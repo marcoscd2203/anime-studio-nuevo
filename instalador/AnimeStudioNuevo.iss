@@ -69,12 +69,17 @@ Name: "{userdesktop}\Anime Studio Nuevo"; Filename: "{app}\AnimeStudioNuevo.exe"
 [Run]
 ; Al terminar: regla del Firewall para el programa instalado, así Windows no pregunta «Permitir o Rechazar» cada vez.
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{tmp}\firewall.ps1"" -Programa ""{app}\AnimeStudioNuevo.exe"""; StatusMsg: "Agregando la regla del Firewall de Windows…"; Flags: runhidden waituntilterminated
+; Actualizador automático: tarea programada que instala sola cada versión nueva publicada en GitHub.
+Filename: "{app}\AnimeStudioNuevo.exe"; Parameters: "--registrar-actualizador"; StatusMsg: "Activando las actualizaciones automáticas…"; Flags: runhidden waituntilterminated
+; Actualización automática (/ABRIR=ventana|bandeja|puente): vuelve a abrir el programa como estaba.
+Filename: "{app}\AnimeStudioNuevo.exe"; Parameters: "{code:ArgsAbrir}"; Flags: nowait; Check: AbrirTrasActualizar
 Filename: "{app}\AnimeStudioNuevo.exe"; Description: "Abrir Anime Studio Nuevo"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Instructivo.html"; Description: "Leer el instructivo"; Flags: shellexec nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Get-NetFirewallApplicationFilter | Where-Object Program -eq '{app}\AnimeStudioNuevo.exe' | Get-NetFirewallRule | Remove-NetFirewallRule; Get-NetFirewallRule -Group 'Anime Studio Nuevo' | Remove-NetFirewallRule"""; Flags: runhidden waituntilterminated; RunOnceId: "QuitarFirewall"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarInicio"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo (actualizador)"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarActualizador"
 
 [Code]
 const
@@ -85,6 +90,27 @@ function CarpetaAnterior(Param: String): String;
 begin
   if not RegQueryStringValue(HKCU, ClaveDesinstalar, 'Inno Setup: App Path', Result) or (Result = '') then
     Result := ExpandConstant('{localappdata}\Programs\Anime Studio Nuevo');
+end;
+
+function AbrirTrasActualizar: Boolean;
+var
+  Modo: String;
+begin
+  Modo := Lowercase(ExpandConstant('{param:ABRIR|}'));
+  Result := (Modo = 'ventana') or (Modo = 'bandeja') or (Modo = 'puente');
+end;
+
+function ArgsAbrir(Param: String): String;
+var
+  Modo: String;
+begin
+  Modo := Lowercase(ExpandConstant('{param:ABRIR|}'));
+  if Modo = 'bandeja' then
+    Result := '--bandeja'
+  else if Modo = 'puente' then
+    Result := '--solo-puente'
+  else
+    Result := '';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

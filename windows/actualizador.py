@@ -1,0 +1,349 @@
+"""Actualizador automático desde GitHub.
+
+Busca la última release de marcoscd2203/anime-studio-nuevo, descarga su setup, comprueba el SHA-256 que publica GitHub
+y lo instala en silencio. Funciona de dos formas:
+
+- Con el programa abierto (ventana o bandeja): revisa al rato de abrir y cada 4 horas. Espera a que no haya una
+  generación ni un entrenamiento en curso, cierra el programa, el setup lo actualiza y lo vuelve a abrir igual que
+  estaba (ventana, bandeja o solo el puente).
+- Con el programa cerrado: la tarea programada «Anime Studio Nuevo (actualizador)», que crea el setup, corre
+  `AnimeStudioNuevo.exe --actualizar` al iniciar sesión y cada 6 horas. Si el programa está abierto no hace nada
+  (se encarga él).
+
+El programa y el setup corren como administrador, así que la instalación no pide permiso.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import urllib.request
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QSettings, QTimer, Signal
+
+from windows.version import VERSION
+
+REPO = "marcoscd2203/anime-studio-nuevo"
+API = f"https://api.github.com/repos/{REPO}/releases/latest"
+RELEASES = f"https://github.com/{REPO}/releases"
+SETUP_NAME = re.compile(r"^AnimeStudioNuevo-Setup-[\d.]+(-completo)?\.exe$", re.IGNORECASE)
+PREF_AUTO = "actualizaciones/automaticas"
+TASK_NAME = "Anime Studio Nuevo (actualizador)"
+FIRST_CHECK_MS = 90_000
+CHECK_EVERY_MS = 4 * 60 * 60 * 1000
+BUSY_RETRY_MS = 5 * 60 * 1000
+
+
+class UpdateError(Exception):
+    pass
+
+
+def frozen():
+    return bool(getattr(sys, "frozen", False))
+
+
+def data_folder():
+    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo"
+
+
+def downloads_folder():
+    return data_folder() / "actualizaciones"
+
+
+def parse_version(text):
+    numbers = re.findall(r"\d+", str(text or ""))
+    return tuple(int(number) for number in numbers[:4])
+
+
+def newer(version, current=VERSION):
+    return bool(parse_version(version)) and parse_version(version) > parse_version(current)
+
+
+def _open(url, timeout):
+    request = urllib.request.Request(url, headers={"User-Agent": "AnimeStudioNuevo-Actualizador",
+                                                   "Accept": "application/vnd.github+json"})
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def latest_release(timeout=20):
+    """Datos de la última release con setup, o None si no hay. UpdateError si no se pudo consultar."""
+    try:
+        with _open(API, timeout) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise UpdateError(f"GitHub respondió {error.code}.") from error
+    except (OSError, ValueError) as error:
+        raise UpdateError("No se pudo consultar GitHub (¿sin internet?).") from error
+    if data.get("draft") or data.get("prerelease"):
+        return None
+    for asset in data.get("assets") or []:
+        if SETUP_NAME.match(str(asset.get("name", ""))):
+            digest = str(asset.get("digest") or "")
+            return dict(version=".".join(map(str, parse_version(data.get("tag_name")))), tag=data.get("tag_name", ""),
+                        name=asset["name"], url=asset["browser_download_url"], size=int(asset.get("size") or 0),
+                        sha256=digest.split(":", 1)[1].lower() if digest.startswith("sha256:") else "",
+                        page=data.get("html_url") or RELEASES, notes=str(data.get("body") or ""))
+    return None
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _valid(path, release):
+    if not path.is_file() or (release["size"] and path.stat().st_size != release["size"]):
+        return False
+    return not release["sha256"] or _sha256(path) == release["sha256"]
+
+
+def download(release, progress=None, timeout=60):
+    """Baja el setup (o reusa uno ya bajado y válido) y devuelve su ruta."""
+    folder = downloads_folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / release["name"]
+    if _valid(target, release):
+        return target
+    partial = target.with_suffix(".parcial")
+    try:
+        with _open(release["url"], timeout) as response, open(partial, "wb") as file:
+            total = int(response.headers.get("Content-Length") or release["size"] or 0)
+            done = 0
+            for chunk in iter(lambda: response.read(1 << 20), b""):
+                file.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(done, total)
+    except OSError as error:
+        partial.unlink(missing_ok=True)
+        raise UpdateError("Se cortó la descarga de la actualización.") from error
+    if not _valid(partial, release):
+        partial.unlink(missing_ok=True)
+        raise UpdateError("El setup descargado no coincide con el publicado en GitHub; se descartó.")
+    partial.replace(target)
+    return target
+
+
+def clean_downloads(keep=None):
+    folder = downloads_folder()
+    if not folder.is_dir():
+        return
+    for path in folder.iterdir():
+        if keep is None or path.name != keep:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+
+def run_setup(setup, open_as=""):
+    """Lanza el setup en silencio. open_as: ventana, bandeja, puente o "" (no abrir nada al terminar)."""
+    log = downloads_folder() / "setup.log"
+    arguments = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
+                 f'/LOG="{log}"', "/ACTUALIZACION"] + ([f"/ABRIR={open_as}"] if open_as else [])
+    # «runas»: desde el programa (ya administrador) no pide nada; si no lo fuera, Windows pide permiso.
+    os.startfile(str(setup), "runas", " ".join(arguments), str(setup.parent), 0)
+
+
+def auto_enabled(preferences=None):
+    if preferences is None:
+        preferences = QSettings(str(data_folder() / "preferencias.ini"), QSettings.Format.IniFormat)
+    return preferences.value(PREF_AUTO, True, type=bool)
+
+
+# Tarea programada (la crea el setup con --registrar-actualizador) ------------------------------------------------
+TASK_XML = """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Instala solo las versiones nuevas de Anime Studio Nuevo publicadas en GitHub.</Description></RegistrationInfo>
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId><Delay>PT3M</Delay></LogonTrigger>
+    <CalendarTrigger><StartBoundary>2026-01-01T12:00:00</StartBoundary><Enabled>true</Enabled>
+      <Repetition><Interval>PT6H</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>
+  </Triggers>
+  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType>
+    <RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
+    <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>--actualizar</Arguments></Exec></Actions>
+</Task>
+"""
+
+
+def _schtasks(*args):
+    return subprocess.run(["schtasks", *args], capture_output=True, text=True, errors="replace",
+                          creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def register_task(exe=None):
+    exe = str(exe or Path(sys.executable))
+    user = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}".lstrip("\\")
+    escape = lambda text: text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    xml = Path(os.environ.get("TEMP", ".")) / "anime_studio_actualizador.xml"
+    xml.write_text(TASK_XML.format(user=escape(user), exe=escape(exe)), encoding="utf-16")
+    try:
+        return _schtasks("/Create", "/TN", TASK_NAME, "/XML", str(xml), "/F").returncode == 0
+    finally:
+        xml.unlink(missing_ok=True)
+
+
+def task_registered():
+    return _schtasks("/Query", "/TN", TASK_NAME).returncode == 0
+
+
+def unregister_task():
+    _schtasks("/Delete", "/TN", TASK_NAME, "/F")
+
+
+# Sin ventana: la tarea programada ------------------------------------------------------------------------------
+def headless(program_running, bridge_running):
+    """Modo --actualizar. Devuelve el código de salida. program_running/bridge_running: funciones sin argumentos."""
+    if not frozen() or not auto_enabled() or program_running():
+        return 0
+    try:
+        release = latest_release()
+        if not release or not newer(release["version"]):
+            clean_downloads()
+            return 0
+        setup = download(release)
+        clean_downloads(keep=setup.name)
+        if program_running():
+            return 0
+        run_setup(setup, "puente" if bridge_running() else "")
+    except (UpdateError, OSError):
+        return 1
+    return 0
+
+
+# Con el programa abierto ---------------------------------------------------------------------------------------
+class Updater(QObject):
+    """Revisa, baja e instala. Las señales llegan al hilo de la ventana."""
+    status = Signal(str)                 # texto para Ajustes
+    available = Signal(dict)             # hay versión nueva (con la actualización automática apagada)
+    installing = Signal(str)             # versión que se va a instalar: el programa se cierra
+    _checked = Signal(object, str)       # release o None, error
+    _downloaded = Signal(object, str)    # ruta o None, error
+
+    def __init__(self, preferences, busy, open_as, quit_program, parent=None):
+        super().__init__(parent)
+        self.preferences = preferences
+        self.busy = busy                  # () -> bool: generación o entrenamiento en curso
+        self.open_as = open_as            # () -> "ventana" | "bandeja"
+        self.quit_program = quit_program
+        self.release = None
+        self.setup = None
+        self.working = False
+        self.install_after = False
+        self.last_text = f"Versión instalada: {VERSION}."
+        self._checked.connect(self._on_checked)
+        self._downloaded.connect(self._on_downloaded)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(lambda: self.check(manual=False))
+        if frozen():
+            QTimer.singleShot(FIRST_CHECK_MS, lambda: self.check(manual=False))
+            self.timer.start(CHECK_EVERY_MS)
+
+    def auto(self):
+        return auto_enabled(self.preferences)
+
+    def set_auto(self, enabled):
+        self.preferences.setValue(PREF_AUTO, bool(enabled))
+        if enabled and self.release and newer(self.release["version"]):
+            self.check(manual=False)
+
+    def _say(self, text):
+        self.last_text = text
+        self.status.emit(text)
+
+    def check(self, manual=True, install=False):
+        """manual: lo pidió el usuario (avisa aunque no haya nada). install: instala aunque esté apagado lo automático."""
+        if self.working:
+            return
+        if not manual and not self.auto() and not install:
+            return
+        self.working = True
+        self.install_after = install or self.auto()
+        self._say("Buscando actualizaciones en GitHub…")
+
+        def work():
+            try:
+                self._checked.emit(latest_release(), "")
+            except UpdateError as error:
+                self._checked.emit(None, str(error))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_checked(self, release, error):
+        if error:
+            self.working = False
+            self._say(error)
+            return
+        if not release or not newer(release["version"]):
+            self.working = False
+            self.release = release
+            clean_downloads()
+            self._say(f"Tenés la última versión ({VERSION}).")
+            return
+        self.release = release
+        if not self.install_after:
+            self.working = False
+            self._say(f"Hay una versión nueva: {release['version']}.")
+            self.available.emit(release)
+            return
+        if not frozen():
+            self.working = False
+            self._say(f"Hay una versión nueva ({release['version']}); se instala sola en la versión instalada.")
+            return
+        self._say(f"Descargando la versión {release['version']}…")
+
+        def progress(done, total):
+            if total:
+                self.status.emit(f"Descargando la versión {release['version']}… {done * 100 // total} %")
+
+        def work():
+            try:
+                self._downloaded.emit(download(release, progress), "")
+            except (UpdateError, OSError) as error:
+                self._downloaded.emit(None, str(error))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_downloaded(self, setup, error):
+        if setup is None:
+            self.working = False
+            self._say(error or "No se pudo descargar la actualización.")
+            return
+        clean_downloads(keep=Path(setup).name)
+        self.setup = Path(setup)
+        self._install_when_idle()
+
+    def _install_when_idle(self):
+        if self.busy():
+            self._say(f"La versión {self.release['version']} se instala al terminar lo que se está generando.")
+            QTimer.singleShot(BUSY_RETRY_MS, self._install_when_idle)
+            return
+        version = self.release["version"]
+        self._say(f"Instalando la versión {version}…")
+        try:
+            run_setup(self.setup, self.open_as())
+        except OSError as error:
+            self.working = False
+            self._say(f"No se pudo abrir el setup: {error}")
+            return
+        self.installing.emit(version)
+        QTimer.singleShot(1500, self.quit_program)

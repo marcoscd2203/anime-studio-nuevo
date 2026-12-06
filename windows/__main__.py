@@ -16,6 +16,8 @@ from puente.biblioteca import Library
 from puente.comfy import Comfy, EngineError
 from puente.motor import ManagedMotor
 from windows import ayuda
+from windows import actualizador
+from windows.actualizador import Updater
 from windows.ajustes import Connection, SettingsPage
 from windows.api import Studio
 from windows.asistente import Wizard
@@ -402,6 +404,19 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     engine.message.connect(lambda text: text and stack.currentWidget() is create and
                            QMessageBox.warning(window, "Motor ComfyUI", text))
     settings.hide_to_tray.connect(window.hide_to_tray)
+    updater = Updater(preferences, lambda: studio.busy() or bool(studio.training()),
+                      lambda: "ventana" if window.isVisible() and not window.isMinimized() else "bandeja",
+                      lambda: window.exit_studio(keep_bridge=False), window)
+    context.updater = updater
+    settings.set_updater(updater)
+
+    def update_installing(version):
+        if window.tray is not None and window.tray.isVisible():
+            window.tray.showMessage("Actualizando Anime Studio Nuevo",
+                                    f"Se instala la versión {version} y el programa se vuelve a abrir solo.",
+                                    QSystemTrayIcon.MessageIcon.Information, 6000)
+
+    updater.installing.connect(update_installing)
     settings.add_models(motor_page.models_card)
     create.open_model_settings.connect(lambda: (stack.setCurrentWidget(settings), settings.show_models_tab()))
 
@@ -752,5 +767,26 @@ if __name__ == "__main__":
     parser.add_argument("--solo-puente", action="store_true")
     parser.add_argument("--funnel", default="")
     parser.add_argument("--motor", action="store_true")
+    parser.add_argument("--actualizar", action="store_true")
+    parser.add_argument("--registrar-actualizador", action="store_true")
     args = parser.parse_args()
+    if args.registrar_actualizador:
+        raise SystemExit(0 if actualizador.register_task() else 1)
+    if args.actualizar:
+        record_errors()
+        QCoreApplication(sys.argv[:1])
+
+        def program_running():
+            from PySide6.QtNetwork import QLocalSocket
+            probe = QLocalSocket()
+            probe.connectToServer(INSTANCE)
+            running = probe.waitForConnected(500)
+            if running:
+                probe.write(b"nada")
+                probe.flush()
+                probe.waitForBytesWritten(500)
+                probe.disconnectFromServer()
+            return running
+
+        raise SystemExit(actualizador.headless(program_running, lambda: not port_free()))
     raise SystemExit(bridge_only(args.funnel) if args.solo_puente else main(start_in_tray=args.bandeja, start_motor=args.motor))

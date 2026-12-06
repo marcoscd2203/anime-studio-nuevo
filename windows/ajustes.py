@@ -314,6 +314,7 @@ class SettingsPage(Page):
         layout.addWidget(self.build_animation())
         layout.addWidget(self.build_startup())
         layout.addWidget(self.build_civitai())
+        layout.addWidget(self.build_updates())
         layout.addWidget(self.build_about())
         layout.addStretch()
         self.tabs = QTabWidget()
@@ -651,6 +652,38 @@ class SettingsPage(Page):
         get.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://civitai.com/user/account")))
         card.add(field("Clave de API", row(self.civitai_key, show, get, grow=0)))
         return card
+
+    def build_updates(self):
+        card = Card("Actualizaciones", "Cuando sale una versión nueva en GitHub, se descarga, se instala sola y el "
+                                       "programa se vuelve a abrir. Si estás generando, espera a que termine.",
+                    icon="download")
+        self.auto_update = QCheckBox("Actualizar automáticamente")
+        self.auto_update.setStyleSheet("font-weight:600")
+        self.update_status = label(f"Versión instalada: {VERSION}.", "muted", True)
+        self.update_check = button("Buscar ahora", "refresh", "ghost")
+        self.update_install = button("Instalar ahora", "download", "accent")
+        self.update_install.hide()
+        notes = button("Novedades", "open", "ghost", "Abre las versiones publicadas en GitHub")
+        notes.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(
+            (self.updater.release or {}).get("page") if getattr(self, "updater", None) and self.updater.release
+            else "https://github.com/marcoscd2203/anime-studio-nuevo/releases")))
+        card.add(self.auto_update)
+        card.add(row(self.update_status, self.update_check, self.update_install, notes, grow=0))
+        if not getattr(sys, "frozen", False):
+            card.add(label("En esta copia de desarrollo solo se busca; se instala sola en la versión instalada.",
+                           "hint", True))
+        return card
+
+    def set_updater(self, updater):
+        self.updater = updater
+        self.auto_update.setChecked(updater.auto())
+        self.auto_update.toggled.connect(updater.set_auto)
+        self.update_status.setText(updater.last_text)
+        updater.status.connect(self.update_status.setText)
+        updater.available.connect(lambda release: self.update_install.show())
+        updater.installing.connect(lambda version: self.update_install.hide())
+        self.update_check.clicked.connect(lambda: updater.check(manual=True))
+        self.update_install.clicked.connect(lambda: updater.check(manual=True, install=True))
 
     def build_about(self):
         card = Card("Acerca de", icon="info")
