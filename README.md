@@ -2,7 +2,9 @@
 
 **Generador de imágenes anime con IA local para Windows, con app para Android.** Usa ComfyUI (Anima, Illustrious, NoobAI-XL) y todo corre en tu PC, sin nube ni cuentas.
 
-**[Descargar la última versión](https://github.com/marcoscd2203/kizuna-image-forge/releases/latest)** · [Instructivo](instalador/instructivo.html) · [Capturas](diseno/artwork/README.md)
+**[Descargar la última versión](https://github.com/marcoscd2203/kizuna-image-forge/releases/latest)** · [Página web](https://marcoscd2203.github.io/kizuna-image-forge/) · [Instructivo](instalador/instructivo.html) · [Capturas](diseno/artwork/README.md)
+
+> **English:** free local AI anime image generator for Windows with an Android companion app. Runs ComfyUI with Anima, Illustrious and NoobAI-XL on your own GPU: LoRA characters, scenes, ControlNet, gallery and LoRA training, no cloud. [Website](https://marcoscd2203.github.io/kizuna-image-forge/en/) · [Download](https://github.com/marcoscd2203/kizuna-image-forge/releases/latest)
 
 ![Pestaña Crear de Kizuna Image Forge](diseno/artwork/capturas/pc-crear.png)
 

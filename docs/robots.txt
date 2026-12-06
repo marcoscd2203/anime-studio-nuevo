@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://marcoscd2203.github.io/kizuna-image-forge/sitemap.xml
