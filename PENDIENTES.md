@@ -971,6 +971,7 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - Calibración: `fondo_impuesto` compara el borde liso con la misma escena sin LoRA (margen 25 %).
 - `rasgos_y_ropa` deja un solo color de pelo base; `con_refuerzo` suaviza el ojo cuyo color ya está en el pelo (1.15).
 - Escena `OUTFIT_PROP`: el reemplazo de ropa también saca utilería que fichas viejas tienen en el positivo.
-- `windows/entrenamiento.prompt_danbooru`: `asignar` llena `danbooru` (vía `danbooru.auto`, familia anima) en fichas nuevas y existentes.
+- `windows/entrenamiento.prompt_danbooru`: `asignar` llena `danbooru` (vía `danbooru.auto`, familia anima) en fichas nuevas y existentes. Si lo armó de nuevo, suma personaje y serie con `imagenes_web.character_source` (build solo pone la serie si ya estaba en las etiquetas). Con Anima, Crear/APK mandan ese campo en lugar de positivo+ropa; `anticlon.no_clones` le agrega `1girl, (solo:1.3)` (verificado: las fichas con danbooru se reconocen todas).
+- Ayame: LoRA v2 asignada (0.45); mejora el fondo de calle/aula frente a v1 (hoja en scratchpad `ayame/comparacion_v1_v2.jpg`).
 - Ayame v2 entrenada en paralelo para comparar con la LoRA actual.
 

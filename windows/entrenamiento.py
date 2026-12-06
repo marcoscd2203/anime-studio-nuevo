@@ -29,14 +29,35 @@ FIRMAS = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"))
 
 
 def prompt_danbooru(entry, previa=None):
-    """Campo «Danbooru» de una ficha del entrenador: personaje (nakiri_ayame…), ancla de edad, rasgos y ropa.
+    """Campo «Danbooru» de una ficha del entrenador: con Anima reemplaza al positivo y la ropa, así que lleva
+    personaje y serie de Danbooru (nakiri_ayame, hololive), el ancla de edad, rasgos, ropa y el disparador.
 
     Las LoRA del entrenador son de Anima, así que el disparador se conserva. Sin conexión queda la versión
     sin consultar (mismas etiquetas, ancla primero); una edición a mano se respeta si no cambió la identidad.
     """
     from puente import danbooru
+    actual = str(entry.get("danbooru") or "").strip()
     prompt, _descartadas = danbooru.auto(entry, previa, {"anima"})
-    return prompt or danbooru.offline(entry.get("positivo", ""), entry.get("ropa", ""))
+    prompt = prompt or danbooru.offline(entry.get("positivo", ""), entry.get("ropa", ""))
+    if prompt == actual:
+        return prompt  # editado a mano o sin cambios: no se toca
+    try:
+        from puente.imagenes_web import character_source
+        personaje, serie, _rasgos = character_source(entry.get("nombre", "")) or ("", "", ())
+    except Exception:  # noqa: BLE001 — sin conexión o sin coincidencia: queda lo armado
+        return prompt
+    partes = [p.strip() for p in prompt.split(",") if p.strip()]
+    tiene = {danbooru.to_tag(p) for p in partes}
+    identidad = [danbooru.to_prompt(t) for t in (personaje, serie) if t and t not in tiene]
+    if not identidad:
+        return prompt
+    # personaje y serie primero, como los arma build; la serie va detrás del personaje si este ya estaba
+    if personaje in tiene:
+        i = next(i for i, p in enumerate(partes) if danbooru.to_tag(p) == personaje) + 1
+        partes[i:i] = identidad
+    else:
+        partes = identidad + partes
+    return ", ".join(partes)
 
 
 class Existe(ValueError):
