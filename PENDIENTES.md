@@ -965,3 +965,12 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - Colores saturados: la ficha repetía rojo (red_hair, grey_hair, red_eyes 1.3 + «deep red eyes» 1.2, red_kimono). Ficha limpiada; LoRA a 0.45.
 - Entrenador: armas, vainas, cuerda/shimenawa, máscara, zettai_ryouiki y calzado van a ropa. La calibración rechaza fuerzas que saturan más de 12 % sobre la mínima (`SATURACION_MAXIMA`).
 - Falta (opcional): reentrenar Ayame con descripciones que incluyan fondos (las 41 casi no tienen).
+
+## LoRA fieles y obedientes a Escena, Danbooru en fichas del entrenador — 1.6.57 (6/12)
+- Causa principal de que la LoRA ignore el fondo: `imagenes_web.caption` quitaba `simple_background` y casi todo el dataset son primeros planos sobre fondo liso → el fondo quedaba pegado al disparador. Ahora se conserva; el entrenador además lo detecta (`fondo_de`, borde liso ≥ 45 %).
+- Calibración: `fondo_impuesto` compara el borde liso con la misma escena sin LoRA (margen 25 %).
+- `rasgos_y_ropa` deja un solo color de pelo base; `con_refuerzo` suaviza el ojo cuyo color ya está en el pelo (1.15).
+- Escena `OUTFIT_PROP`: el reemplazo de ropa también saca utilería que fichas viejas tienen en el positivo.
+- `windows/entrenamiento.prompt_danbooru`: `asignar` llena `danbooru` (vía `danbooru.auto`, familia anima) en fichas nuevas y existentes.
+- Ayame v2 entrenada en paralelo para comparar con la LoRA actual.
+

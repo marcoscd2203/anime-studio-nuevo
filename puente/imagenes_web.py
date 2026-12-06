@@ -38,7 +38,12 @@ VARIANTS = {"alternate_costume", "alternate_hairstyle", "alternate_hair_color", 
 OFFICIAL = {"official_art", "anime_screencap", "game_cg", "official_wallpaper"}
 COVERAGE = ("full_body", "upper_body", "portrait", "from_behind", "from_side")
 NOISE = {"solo", "highres", "absurdres", "commentary", "commentary_request", "english_commentary", "translated",
-         "signature", "watermark", "artist_name", "web_address", "dated", "twitter_username", "simple_background"}
+         "signature", "watermark", "artist_name", "web_address", "dated", "twitter_username"}
+# «simple_background» se queda en la descripción: si se borra, la LoRA ata el fondo liso al disparador y después no
+# obedece el fondo de Escena. Utilería del traje: solo se nombra en las imágenes que la muestran; pegada en todas, la
+# LoRA la fija al personaje (la espada y la cuerda aparecían también en la playa).
+PROP = re.compile(r"(^|_)(sword|katana|sheath|sheathed|scabbard|weapon|gun|rifle|staff|spear|polearm|shield|rope|"
+                  r"shimenawa|mask|holding|bag|umbrella|instrument|microphone|book|fan)($|_)")
 
 
 class WebImagesError(Exception):
@@ -75,7 +80,9 @@ def caption(post, character, series, sheet=None):
             continue
         tags.append(tag)
     subjects = [tag for tag in tags if tag in {"1girl", "1boy", "1other"}]
-    fixed = [*sheet["cuerpo"], *sheet["rasgos"], *sheet["ropa"]] if sheet else []
+    present = set(post.get("tag_string_general", "").split())
+    fixed = [*sheet["cuerpo"], *sheet["rasgos"],
+             *(tag for tag in sheet["ropa"] if not PROP.search(tag) or tag in present)] if sheet else []
     details = [tag for tag in tags if tag not in subjects and tag != "adult" and tag not in fixed]
     return ", ".join(dict.fromkeys([*subjects, "adult", "solo", *fixed, *details][:48]))
 
@@ -362,7 +369,9 @@ def character_sheet(character, series):
     links = WIKI_URL.findall(body_text)
     profile = re.search(r"!post #(\d+)", costume_text or body_text)
     # lo que va en el pelo (moños, broches) es del personaje; la ropa es lo que cambian las opciones de escena
-    worn = [t for t in [*outfit, *traits] if ROPA_TAG.search(t) and "hair" not in t]
+    # (la utilería del traje también: espada, cuerda, máscara; si queda en rasgos, se pega en todas las imágenes)
+    worn = [t for t in [*outfit, *traits]
+            if (ROPA_TAG.search(t) or PROP.search(t) or t.startswith(("zettai", "japanese_clothes"))) and "hair" not in t]
     sheet = {"traje": costume, "rasgos": [t for t in [*traits, *outfit] if t not in worn][:18],
              "ropa": list(dict.fromkeys(worn))[:20],
              "cuerpo": BODY.get(size, []), "negativo": BODY_NEGATIVE.get(size, ""), "pelo": hair, "ojos": eyes,

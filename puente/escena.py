@@ -197,6 +197,11 @@ MAIN_GARMENT = re.compile(
 ACCESSORY = re.compile(r"(^|_)(?:ribbon|bow|belt|chain|headphones|choker|necklace|earrings|bracelet|"
                        r"thighhighs|kneehighs|detached_sleeves|sleeves|headdress|headband|hairband|"
                        r"collar|tie|zettai_ryouiki)(_|$)")
+# Utilería y prendas sueltas del traje que una ficha vieja (o una LoRA entrenada antes de 1.6.56) dejó en el
+# positivo: con otra vestimenta de Escena se van con la ropa (Ayame seguía con la espada y la cuerda en la playa).
+OUTFIT_PROP = re.compile(r"(^|_)(?:sword|katana|sheath|sheathed|scabbard|weapon|gun|rifle|staff|spear|polearm|shield|"
+                         r"rope|shimenawa|mask|zettai_ryouiki|thighhighs|kneehighs|geta|tabi|zouri|okobo|"
+                         r"sleeves|obi|sash|japanese_clothes|clothes)(_|$)")
 HAIRSTYLE = re.compile(r"^(?:ponytail|high_ponytail|low_ponytail|side_ponytail|twintails|low_twintails|"
                        r"short_twintails|braid|single_braid|twin_braids|french_braid|hair_bun|double_bun|"
                        r"single_hair_bun|bob_cut|hime_cut|drill_hair|twin_drills|short_hair|medium_hair|"
@@ -414,7 +419,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         if tag not in written:  # solo se recorta lo que vino de la ficha
             if tag in original or (tag in replaced and not CHARACTER_COUNT.fullmatch(tag)):
                 continue
-            if replace_outfit and OUTFIT_TAG.search(tag) and "(" not in tag:
+            if replace_outfit and (OUTFIT_TAG.search(tag) or (OUTFIT_PROP.search(tag) and "hair" not in tag))                     and "(" not in tag:
                 continue
             if _hair_kind(tag) in user_hair:
                 continue  # el usuario pidió otro peinado / color: el de la ficha sale

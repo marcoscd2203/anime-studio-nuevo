@@ -6,6 +6,7 @@ Mientras corre deja la marca entrenando.json, que el puente usa para no mandar a
 
 import argparse
 from collections import Counter
+from functools import lru_cache
 import gc
 import hashlib
 import json
@@ -29,6 +30,8 @@ TRAZO_MINIMO = 0.9  # nitidez mínima respecto de la fuerza más baja para acept
 SATURACION_MAXIMA = 1.12  # saturación de la figura que se tolera por encima de la fuerza más baja (colores quemados)
 QUEMADA = 0.6  # por debajo de esto, ya un escalón sobre la mínima, la LoRA está sobreentrenada
 FONDO_CLARO = 0.97  # gris por encima de esto se toma como fondo y no cuenta para la nitidez
+LISO = 0.45  # parte del borde con su color más común para tomar el fondo como liso (la figura tapa el resto)
+FONDO_IMPUESTO = 0.25  # cuánto más liso que sin LoRA puede salir el fondo de un aula o una calle
 TURBO = "anima-turbo-v1.1.safetensors"  # modelo para el que se entrenan las LoRA
 NEGATIVO = "worst quality, low quality, bad anatomy, bad hands, text, watermark, logo, signature, nsfw, explicit"
 # Encuadre, pose y fondo: no describen al personaje, no van al retrato ni a la ficha.
@@ -78,7 +81,49 @@ def expresion_oficial(oficiales):
 def circunstancial(etiqueta):
     """Encuadre, pose, fondo, expresión o metadato: nada de eso es rasgo fijo del personaje."""
     t = etiqueta.strip().lower().replace("_", " ")
-    return t in CIRCUNSTANCIALES or t in EXPRESIONES or bool(META.match(t))
+    return t in CIRCUNSTANCIALES or t in EXPRESIONES or bool(META.match(t)) or t.endswith("background")
+
+
+# Etiquetas que ya dicen algo del fondo. Si una descripción no tiene ninguna, el entrenador mira la imagen.
+FONDO = re.compile(r"(^|[_ ])(background|indoors|outdoors|scenery|sky|clouds?|room|bedroom|classroom|street|city|"
+                   r"forest|beach|ocean|water|night|day|sunset|grass|tree|trees|field|building|window|stage|"
+                   r"shrine|garden|flower field|snow|rain|cherry blossoms|petals|starry)($|[_ ])")
+
+
+def plano(pixeles):
+    """Parte del borde de la imagen pintada con su color más común (1 = fondo liso sin nada encima; un lugar con
+    detalle queda por debajo de 0.35). La figura suele tapar parte del borde: un fondo liso da 0.45 o más."""
+    import numpy as np
+    rgb = pixeles.astype(np.float32) / 255
+    alto, ancho = rgb.shape[:2]
+    b = max(2, min(alto, ancho) // 25)
+    borde = np.concatenate([rgb[:b].reshape(-1, 3), rgb[-b:].reshape(-1, 3),
+                            rgb[:, :b].reshape(-1, 3), rgb[:, -b:].reshape(-1, 3)])
+    q = (borde * 15.99).astype(np.int32)
+    clave = q[:, 0] * 256 + q[:, 1] * 16 + q[:, 2]
+    valores, cuentas = np.unique(clave, return_counts=True)
+    centro = borde[clave == valores[cuentas.argmax()]].mean(0)
+    return float((np.abs(borde - centro).max(1) < 0.1).mean()), centro
+
+
+@lru_cache(maxsize=None)
+def fondo_de(imagen):
+    """Etiquetas de fondo para una imagen cuya descripción no nombra ninguno: el fondo liso tiene que estar escrito.
+    Sin escribirlo, la LoRA lo ata al disparador y después ignora el fondo que pide Escena."""
+    try:
+        import numpy as np
+        from PIL import Image, ImageOps
+        with Image.open(imagen) as archivo:
+            img = ImageOps.exif_transpose(archivo).convert("RGB")
+        img.thumbnail((256, 256))
+        pixeles = np.asarray(img)
+    except Exception:  # noqa: BLE001 — sin poder leerla, no se agrega nada
+        return ()
+    parte, color = plano(pixeles)
+    if parte < LISO:
+        return ()
+    claro = float(color.min()) > 0.9
+    return ("simple_background", "white_background") if claro else ("simple_background",)
 
 
 def imagenes(carpeta):
@@ -90,6 +135,8 @@ def descripcion(imagen, disparador, base):
     texto = archivo.read_text(encoding="utf-8-sig").strip() if archivo.is_file() else ""
     texto = " ".join(texto.replace("\n", ", ").split()) or base
     etiquetas = [t.strip() for t in texto.split(",") if t.strip()]
+    if not any(FONDO.search(t.lower()) for t in etiquetas):
+        etiquetas += fondo_de(imagen)
     if disparador and disparador.lower() not in (t.lower() for t in etiquetas):
         etiquetas.insert(0, disparador)
     return ", ".join(etiquetas)
@@ -376,7 +423,27 @@ def rasgos_y_ropa(etiquetas):
         # lo que va en el pelo (moño, broche) es del personaje y queda aunque cambie la ropa
         es_ropa = (ROPA.search(t.lower()) and "hair" not in t.lower()) or "costume)" in t.lower()
         (ropa if es_ropa else rasgos).append(t)
-    return rasgos, ropa
+    return sin_colores_repetidos(rasgos), ropa
+
+
+GRISES = {"grey_hair", "gray_hair", "silver_hair"}
+
+
+def sin_colores_repetidos(rasgos):
+    """Un solo color de pelo base. Danbooru etiqueta todos los colores de un pelo con mechas («white_hair,
+    grey_hair, red_hair»): en el prompt suman y tiñen todo (Ayame salía pelirroja y saturada). Queda el primero (el más
+    común); los otros salen si la mecha, la punta o el degradé ya los nombra, y el gris junto al blanco es lo mismo."""
+    pelo = [t for t in rasgos if t.lower().endswith("_hair") and color_de(t) or t.lower() in GRISES | {"white_hair"}]
+    if len(pelo) < 2:
+        return rasgos
+    base = pelo[0].lower()
+    nombrados = {color_de(t) for t in rasgos if not t.lower().endswith("_hair") and color_de(t)}
+    fuera = set()
+    for t in pelo[1:]:
+        c = t.lower()
+        if (c in GRISES and base in GRISES | {"white_hair"}) or color_de(c) in nombrados:
+            fuera.add(t)
+    return [t for t in rasgos if t not in fuera]
 
 
 # El cuerpo del diseño original queda fijo: el negativo evita que la LoRA derive a otra silueta.
@@ -399,10 +466,13 @@ def con_refuerzo(rasgos):
     """El color de ojos reforzado: con el pelo claro, el modelo los aclaraba (azul → celeste grisáceo). Un color
     pleno además pide su tono profundo («deep blue eyes»), que Anima entiende como frase."""
     salida = []
+    en_pelo = {color_de(t) for t in rasgos if "hair" in t.lower() or "streak" in t.lower()} - {""}
     for t in rasgos:
         base = t.strip().lower().replace(" ", "_")
         color = base[:-5] if base.endswith("_eyes") else ""
-        if color and color_de(base) and "(" not in t:
+        if color and color_de(base) in en_pelo and "(" not in t:
+            salida.append(f"({t}:1.15)")  # el color ya está en el pelo: reforzarlo más satura toda la figura
+        elif color and color_de(base) and "(" not in t:
             salida.append(f"({t}:1.3)")
             if not base.startswith(OJOS_PALIDOS) and "_" not in color:
                 salida.append(f"(deep {color} eyes:1.2)")
@@ -552,7 +622,17 @@ def generar_muestra(o, destino):
             return (salida[0].clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
 
         serie = candidatas(o.fuerza)
+        # el fondo sin LoRA: con ella, el aula y la calle no pueden salir como fondo liso (la LoRA lo impone)
+        libres = [plano(imagen(0.0, e))[0] if e else 0.0 for e in range(len(ESCENAS))]
+
+        def fondo_impuesto(e, pixeles):
+            return max(0.0, plano(pixeles)[0] - libres[e] - FONDO_IMPUESTO) if e else 0.0
+
         minimas = [imagen(serie[-1], e) for e in range(len(ESCENAS))]
+        if any(fondo_impuesto(e, m) for e, m in enumerate(minimas)):
+            o.notas.append("Aun a la fuerza mínima la LoRA borra el fondo de algunas escenas: el dataset tiene casi "
+                           "solo fondos lisos. Sumá imágenes con lugares (calle, aula, exterior) y reentrená.")
+            print(o.notas[-1], flush=True)
         referencias = [max(nitidez(m), 1e-6) for m in minimas]
         saturadas = [max(saturacion(m), 1e-6) for m in minimas]
         # además del trazo: con otra ropa (escenas 1 y 2) no tiene que colarse el color del traje oficial
@@ -562,24 +642,26 @@ def generar_muestra(o, destino):
         o.calibracion_fuga = {}
         tabla, elegida, pixeles = {}, serie[-1], minimas[0]
         for fuerza in serie[:-1]:
-            peor, primera, colada, quemado = 9.0, None, 0.0, 0.0
+            peor, primera, colada, quemado, liso = 9.0, None, 0.0, 0.0, 0.0
             for e in range(len(ESCENAS)):
                 actual = imagen(fuerza, e)
                 primera = actual if e == 0 else primera
                 peor = min(peor, nitidez(actual) / referencias[e])
                 quemado = max(quemado, saturacion(actual) / saturadas[e])
+                liso = max(liso, fondo_impuesto(e, actual) - fondo_impuesto(e, minimas[e]))
                 if control and e:
                     colada = max(colada, fuga(control, e, actual))
-                if peor < TRAZO_MINIMO or colada > 0 or quemado > SATURACION_MAXIMA:
+                if peor < TRAZO_MINIMO or colada > 0 or quemado > SATURACION_MAXIMA or liso > 0:
                     break
             tabla[f"{fuerza:.2f}"] = round(peor, 2)
             if control:
                 o.calibracion_fuga[f"{fuerza:.2f}"] = round(colada, 3)
             print(f"Fuerza {fuerza:.2f}: peor escena con el trazo al {peor:.0%} de la fuerza {serie[-1]:.2f}"
                   + (f"; colores {quemado - 1:+.0%} más saturados" if quemado > SATURACION_MAXIMA else "")
+                  + ("; borra el fondo de la escena" if liso > 0 else "")
                   + (f"; el traje oficial se cuela en otra escena (+{colada:.0%} de {control[0]})." if colada else "."),
                   flush=True)
-            if peor >= TRAZO_MINIMO and not colada and quemado <= SATURACION_MAXIMA:
+            if peor >= TRAZO_MINIMO and not colada and quemado <= SATURACION_MAXIMA and not liso:
                 elegida, pixeles = fuerza, primera
                 break
         tabla[f"{serie[-1]:.2f}"] = 1.0
@@ -594,7 +676,7 @@ def generar_muestra(o, destino):
         o.notas.append(f"A {o.fuerza:.2f} el traje oficial se colaba en escenas con otra ropa: la ficha usa "
                        f"{elegida:.2f}, que respeta la vestimenta de Escena.")
     elif elegida < o.fuerza:
-        o.notas.append(f"A {o.fuerza:.2f} la LoRA quemaba alguna escena (trazo o colores saturados): la ficha usa "
+        o.notas.append(f"A {o.fuerza:.2f} la LoRA quemaba alguna escena (trazo, colores saturados o fondo): la ficha usa "
                        f"{elegida:.2f}, que aguanta cambio de traje y de fondo.")
     print(f"Muestra guardada a fuerza {elegida:.2f} ({o.modelo_base.rsplit('.', 1)[0]}).", flush=True)
     return elegida, tabla

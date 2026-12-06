@@ -28,6 +28,17 @@ NOMBRE_DATASET = re.compile(r"[\w][\w .()-]{0,59}")
 FIRMAS = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"))
 
 
+def prompt_danbooru(entry, previa=None):
+    """Campo «Danbooru» de una ficha del entrenador: personaje (nakiri_ayame…), ancla de edad, rasgos y ropa.
+
+    Las LoRA del entrenador son de Anima, así que el disparador se conserva. Sin conexión queda la versión
+    sin consultar (mismas etiquetas, ancla primero); una edición a mano se respeta si no cambió la identidad.
+    """
+    from puente import danbooru
+    prompt, _descartadas = danbooru.auto(entry, previa, {"anima"})
+    return prompt or danbooru.offline(entry.get("positivo", ""), entry.get("ropa", ""))
+
+
 class Existe(ValueError):
     """La LoRA ya existe: hace falta confirmar el reemplazo."""
 
@@ -494,12 +505,14 @@ class Entrenador:
                 # al final, la expresión por defecto (la del arte oficial): Escena la cambia al elegir otra
                 rasgos = ", ".join(dict.fromkeys(["1girl", "adult", trigger, *(info.get("rasgos") or []),
                                                   *(info.get("expresion") or [])]))
-                entry = library.save_character({
+                entry = {
                     "nombre": info["nombre"], "positivo": rasgos, "ropa": ", ".join(info.get("ropa") or []),
                     "negativo": info.get("negativo", ""), "trajes": trajes,
                     "loras": [lora],
                     "notas": f"LoRA de Anima entrenada en esta PC. Activación · {trigger}."
-                             + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")})
+                             + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")}
+                entry["danbooru"] = prompt_danbooru(entry)
+                entry = library.save_character(entry)
                 muestra = Path(info.get("trabajo_dir", "")) / "muestra.png"
                 fotos = [muestra] if muestra.is_file() else (
                     imagenes(info.get("carpeta", "")) if info.get("carpeta") else [])
@@ -509,6 +522,7 @@ class Entrenador:
             entry = library.character(target)
             if not entry:
                 return "La ficha elegida ya no existe."
+            previa = dict(entry)
             loras = [item for item in entry["loras"] if item["nombre"] != lora["nombre"]]
             entry["loras"] = (loras + [lora])[-4:]
             # misma regla que la ficha nueva: cara y pelo fijos en el positivo, el traje solo en «ropa» (Escena
@@ -540,6 +554,7 @@ class Entrenador:
                 entry["ropa"] = ", ".join(info["ropa"])
             if trajes:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
+            entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
             return f"Asignada a la ficha «{entry['nombre']}»."
         except Exception as error:  # noqa: BLE001 — la LoRA ya está guardada; solo falló la ficha
