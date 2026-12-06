@@ -111,13 +111,14 @@ final class PantallaEntrenar {
         nuevo.setOnClickListener(v -> e.capas.pedirTexto("Nuevo dataset", "", "Crear", null, this::crearDataset));
         botonDataset = Estilo.botonChico(c, "📷 Fotos y descripciones");
         botonDataset.setOnClickListener(v -> abrirDataset());
-        LinearLayout acciones = Estilo.fila(c);
-        acciones.addView(botonDataset, new LinearLayout.LayoutParams(-2, -2));
-        acciones.addView(nuevo, Estilo.margen(c, -2, -2, 0, 8));
+        // Se parte en dos líneas si no entra: en pantallas angostas «De internet» quedaba afuera.
+        Capas.Flujo acciones = new Capas.Flujo(c, Estilo.dp(c, 8));
+        acciones.addView(botonDataset);
+        acciones.addView(nuevo);
         TextView web = Estilo.secundarioChico(c, "🌐 De internet");
         web.setContentDescription("Buscar imágenes del personaje en internet para un dataset nuevo");
         web.setOnClickListener(v -> e.capas.pedirTexto("Personaje a buscar en internet", nombre.getText().toString(), "Buscar", null, this::buscarWeb));
-        acciones.addView(web, Estilo.margen(c, -2, -2, 0, 8));
+        acciones.addView(web);
         raiz.addView(acciones, Estilo.arriba(c, 8));
 
         raiz.addView(Estilo.campoTitulo(c, "Nombre de la LoRA"), Estilo.arriba(c, 18));

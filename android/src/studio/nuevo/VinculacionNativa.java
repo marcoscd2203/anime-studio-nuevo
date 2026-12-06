@@ -101,10 +101,13 @@ final class VinculacionNativa extends ScrollView {
 
         pin = Estilo.fila(c);
         pin.setGravity(Gravity.CENTER);
+        // Las 6 casillas piden 316 dp: en teléfonos de 360 dp la tarjeta deja 288 y la última quedaba cortada.
+        int interior = Math.min(dp(420), getResources().getDisplayMetrics().widthPixels - dp(36)) - dp(36);
+        int hueco = Math.min(dp(8), interior / 40), lado = Math.min(dp(46), (interior - 5 * hueco) / 6);
         for (int i = 0; i < 6; i++) {
             casillas[i] = casilla(i);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(46), dp(58));
-            if (i > 0) p.leftMargin = dp(8);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(lado, dp(58));
+            if (i > 0) p.leftMargin = hueco;
             pin.addView(casillas[i], p);
         }
         t.addView(pin, Estilo.arriba(c, 14));

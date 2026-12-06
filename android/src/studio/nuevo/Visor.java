@@ -1132,9 +1132,10 @@ final class Visor extends FrameLayout {
                 TextView usar = Estilo.boton(c, "Usar estos ajustes"), copiarB = Estilo.secundario(c, "Copiar prompt");
                 usar.setOnClickListener(z -> usarAjustes(item, info));
                 copiarB.setOnClickListener(z -> copiar("Prompt", info.optString("positivo")));
-                LinearLayout fila = Estilo.fila(c);
-                fila.addView(usar, new LinearLayout.LayoutParams(-2, -2));
-                fila.addView(copiarB, Estilo.margen(c, -2, -2, 0, 8));
+                // En dos líneas si no entran: en teléfonos de 360 dp «Copiar prompt» quedaba al borde.
+                Capas.Flujo fila = new Capas.Flujo(c, dp(8));
+                fila.addView(usar);
+                fila.addView(copiarB);
                 v.add(e.capas.espacio(14));
                 v.add(fila);
             }
