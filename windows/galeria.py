@@ -9,7 +9,7 @@ from tempfile import NamedTemporaryFile
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, QSizeF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QIcon, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit,
-                               QVBoxLayout)
+                               QStyle, QVBoxLayout)
 
 from puente.biblioteca import TRASH, UNSAVED
 from puente.png import metadata
@@ -370,6 +370,19 @@ class Gallery(Page):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.priority.start()
+        QTimer.singleShot(0, self._fit_grid)
+
+    def _fit_grid(self):
+        """Reparte el ancho entre las columnas para no dejar una franja vacía a la derecha."""
+        # Misma cuenta que hace Qt al acomodar los íconos: ancho máximo menos la barra, esté o no a la vista
+        # (si no, la última columna no entra y pasa a la fila siguiente).
+        bar = self.grid.verticalScrollBar()
+        width = (self.grid.maximumViewportSize().width()
+                 - self.grid.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, bar) - 2)
+        columns = max(1, width // (THUMB + 16))
+        cell = max(THUMB + 16, width // columns)
+        if self.grid.gridSize().width() != cell:
+            self.grid.setGridSize(QSize(cell, THUMB + 16))
 
     # Recorrido -----------------------------------------------------------------------------------------------------
 

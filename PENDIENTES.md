@@ -30,6 +30,10 @@
   - Instructivo actualizado (cada 5 minutos; aviso con lo automático apagado).
   - Hecho: 1.6.46 compilada y publicada (Latest, 4 archivos). El aviso por la tubería falló con la 1.6.44 abierta, como se esperaba (no tiene `WorldAccessOption`).
   - Pendiente: instalar la 1.6.46 y publicar la 1.6.47 para ver que el aviso sale a los segundos.
+- 6 de diciembre de 2026 · Revisión de todas las funciones (con la 1.6.44 instalada y el código de la 1.6.46):
+  - Bien: las 7 páginas arman sin errores ni avisos de Qt; puente 8870 (info, estado, perfiles, 108 personajes, escena, galería, papelera, móvil, entrenamiento); motor iniciado y apagado desde la ruta del celular (listo en 15 s); 5 modelos, LoRAs y 1 ControlNet; generación con LoRA en 14 s; lote de 3 con Detener a mitad (quedó «cancelada» con 2 listas); info, miniatura, archivo y vista de la galería; ruta `../` rechazada; refinador; búsqueda Express en Civitai. Logs sin errores.
+  - Arreglado (entra en la próxima versión): con el motor apagado la LoRA elegida ya no dice «(no instalada)»; la galería reparte el ancho entre las columnas (antes dejaba una franja vacía); el combo «Personajes (n/10)» ya no se corta; el nombre del chip de personaje termina en «…» con el nombre completo en el tooltip; imports sin uso en `crear.py`.
+  - Quedaron en la galería dos imágenes de prueba de Hoshimachi Suisei (`imagen_00799_.png` y `imagen_00800_.png`).
 - 6 de diciembre de 2026 · Visibilidad en Google: página en GitHub Pages desde `docs/` de `main` (https://marcoscd2203.github.io/kizuna-image-forge/ en español y `/en/` en inglés, con hreflang, Open Graph `img/og.jpg`, JSON-LD SoftwareApplication y `sitemap.xml`). El repo apunta a la página como homepage, tiene descripción bilingüe y 20 temas. README con enlace y resumen en inglés.
   - Pendiente (usuario): dar de alta la página en Google Search Console (propiedad con prefijo de URL; verificar con el archivo HTML que da Google dentro de `docs/`), enviar `sitemap.xml` y pedir indexación; imagen de vista previa en Settings → Social preview con `docs/img/og.jpg`; difundir en Reddit (r/StableDiffusion, r/comfyui), Civitai, X o YouTube.
 

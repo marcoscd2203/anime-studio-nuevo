@@ -1,8 +1,8 @@
 from pathlib import Path
 from types import SimpleNamespace
 
-from PySide6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, Signal
+from PySide6.QtGui import QFontMetrics, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
                                QScrollArea,
@@ -79,7 +79,9 @@ class LoraRows(QWidget):
             for name in other:
                 combo.addItem(f"{Path(name).stem}  ({NAMES[family_of(self.folder, name)]})", name)
         if selected and combo.findData(selected) < 0:
-            combo.addItem(f"{Path(selected).stem}  (no instalada)", selected)
+            # Con el motor apagado la lista está vacía: no se sabe si falta, así que va solo el nombre.
+            combo.addItem(f"{Path(selected).stem}  (no instalada)" if self.available else Path(selected).stem,
+                          selected)
         combo.setCurrentIndex(max(0, combo.findData(selected)))
         combo.blockSignals(False)
 
@@ -343,7 +345,8 @@ class Create(Page):
 
         prompt_card = Card("Prompt", icon="edit")
         self.characters = QComboBox()
-        self.characters.setMinimumWidth(150)
+        # Ancho para el texto más largo de la cabecera, más la flecha (los nombres de la lista no cuentan).
+        self.characters.setMinimumWidth(self.characters.fontMetrics().horizontalAdvance(f"Personajes ({MAX_CHARACTERS}/{MAX_CHARACTERS})") + 88)
         prompt_card.header.addWidget(self.characters)
         saved = button("Guardados", None, "ghost", "Cargar o importar un prompt guardado")
         self.saved_prompts = QMenu(saved)
@@ -718,9 +721,14 @@ class Create(Page):
                     portrait.setPixmap(pixmap.scaled(34, 34, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                                                      Qt.TransformationMode.SmoothTransformation))
                     portrait.setText("")
-            name = QLabel(entry.get("nombre", "Personaje"))
-            name.setMaximumWidth(90)
+            full = entry.get("nombre", "Personaje")
+            name = QLabel()
             name.setStyleSheet("font-size:12px")
+            font = name.font()
+            font.setPixelSize(12)
+            # Nombre largo: termina en «…» en vez de cortarse a mitad de letra; el completo queda en el tooltip.
+            name.setText(QFontMetrics(font).elidedText(full, Qt.TextElideMode.ElideRight, 110))
+            name.setToolTip(full)
             remove = button("", "clear", "ghost", f"Quitar a {entry.get('nombre', 'personaje')} de Crear")
             remove.setFixedSize(22, 22)
             remove.clicked.connect(lambda checked=False, identifier=entry.get("id"): self.remove_character(identifier))
