@@ -239,6 +239,8 @@ class Updater(QObject):
     """Revisa, baja e instala. Las señales llegan al hilo de la ventana."""
     status = Signal(str)                 # texto para Ajustes
     available = Signal(dict)             # hay versión nueva (con la actualización automática apagada)
+    found = Signal(dict, bool)           # versión nueva detectada (release, se instala sola): una vez por versión
+    failed = Signal(str)                 # no se pudo buscar, bajar o abrir el setup
     installing = Signal(str)             # versión que se va a instalar: el programa se cierra
     _checked = Signal(object, str)       # release o None, error
     _downloaded = Signal(object, str)    # ruta o None, error
@@ -253,6 +255,7 @@ class Updater(QObject):
         self.setup = None
         self.working = False
         self.install_after = False
+        self.announced = ""
         self.last_text = f"Versión instalada: {VERSION}."
         self._checked.connect(self._on_checked)
         self._downloaded.connect(self._on_downloaded)
@@ -296,6 +299,7 @@ class Updater(QObject):
         if error:
             self.working = False
             self._say(error)
+            self.failed.emit(error)
             return
         if not release or not newer(release["version"]):
             self.working = False
@@ -304,6 +308,10 @@ class Updater(QObject):
             self._say(f"Tenés la última versión ({VERSION}).")
             return
         self.release = release
+        will_install = self.install_after and frozen()
+        if self.announced != release["version"]:
+            self.announced = release["version"]
+            self.found.emit(release, will_install)
         if not self.install_after:
             self.working = False
             self._say(f"Hay una versión nueva: {release['version']}.")
@@ -331,6 +339,7 @@ class Updater(QObject):
         if setup is None:
             self.working = False
             self._say(error or "No se pudo descargar la actualización.")
+            self.failed.emit(self.last_text)
             return
         clean_downloads(keep=Path(setup).name)
         self.setup = Path(setup)
@@ -348,6 +357,7 @@ class Updater(QObject):
         except OSError as error:
             self.working = False
             self._say(f"No se pudo abrir el setup: {error}")
+            self.failed.emit(self.last_text)
             return
         self.installing.emit(version)
         QTimer.singleShot(1500, self.quit_program)

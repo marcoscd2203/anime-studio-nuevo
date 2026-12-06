@@ -30,12 +30,12 @@ from windows.galeria import Gallery, load_folder
 from windows.modelos import ModelSettings, recommended
 from windows.motor import MOTOR_TEXT, Engine, MotorPage
 from windows.tema import ARTE, apply_theme
-from windows.ui import Dot, ICONS, avatar, fade_in, glyph_icon, label, set_animation_style
+from windows.ui import Dot, ICONS, avatar, button, fade_in, glyph, glyph_icon, label, set_animation_style
 from windows.version import VERSION
-from PySide6.QtCore import QBuffer, QCoreApplication, QIODevice, QObject, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QImage, QImageReader
+from PySide6.QtCore import QBuffer, QCoreApplication, QIODevice, QObject, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QImage, QImageReader
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QMenu,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -180,6 +180,80 @@ class StudioWindow(QMainWindow):
         if self.tray is not None:
             self.tray.hide()
         QApplication.instance().quit()
+
+
+class UpdateBanner(QFrame):
+    """Franja arriba de las páginas: versión nueva disponible, descarga en curso o versión recién instalada."""
+    PREF_SEEN = "actualizaciones/ultima_version_abierta"
+
+    def __init__(self, updater, parent=None):
+        super().__init__(parent)
+        self.updater = updater
+        self.setObjectName("updatebar")
+        self.setStyleSheet(
+            "QFrame#updatebar { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(139, 92, 246, 0.30),"
+            " stop:1 rgba(236, 72, 153, 0.14)); border-bottom: 1px solid #3a3a55; }")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(20, 9, 12, 9)
+        layout.setSpacing(10)
+        layout.addWidget(glyph("download", 16, "#c4b5fd"))
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        self.title = label("", None)
+        self.title.setStyleSheet("font-weight: 700;")
+        self.detail = label("", "muted")
+        texts.addWidget(self.title)
+        texts.addWidget(self.detail)
+        layout.addLayout(texts, 1)
+        self.install = button("Instalar ahora", "download", "accent")
+        self.install.clicked.connect(lambda: updater.check(manual=True, install=True))
+        notes = button("Novedades", "open", "ghost")
+        notes.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(
+            (updater.release or {}).get("page") or actualizador.RELEASES)))
+        close = button("", "clear", "ghost", "Ocultar este aviso")
+        close.clicked.connect(self.hide)
+        for widget in (self.install, notes, close):
+            layout.addWidget(widget)
+        self.hide()
+        updater.found.connect(self.show_found)
+        updater.status.connect(self.show_status)
+        updater.failed.connect(self.show_failed)
+        updater.installing.connect(self.show_installing)
+
+    def show_found(self, release, automatic):
+        self.title.setText(f"Hay una versión nueva de Kizuna Image Forge: {release['version']}")
+        self.detail.setText("Se descarga e instala sola; si estás generando, espera a que termine." if automatic
+                            else f"Tenés la {VERSION}. Instalala cuando quieras: el programa se vuelve a abrir solo.")
+        self.install.setVisible(not automatic and actualizador.frozen())
+        self.show()
+
+    def show_status(self, text):
+        if self.isVisible() and self.updater.working:
+            self.detail.setText(text)
+
+    def show_failed(self, text):
+        if self.isVisible():
+            self.detail.setText(text)
+            self.install.setVisible(actualizador.frozen() and bool(self.updater.release)
+                                    and actualizador.newer(self.updater.release["version"]))
+
+    def show_installing(self, version):
+        self.title.setText(f"Instalando Kizuna Image Forge {version}")
+        self.detail.setText("El programa se cierra y se vuelve a abrir solo en unos segundos.")
+        self.install.hide()
+        self.show()
+
+    def check_just_updated(self, preferences):
+        """Devuelve la versión anterior si esta es la primera vez que se abre la versión instalada."""
+        before = preferences.value(self.PREF_SEEN, "", type=str)
+        preferences.setValue(self.PREF_SEEN, VERSION)
+        if not before or not actualizador.newer(VERSION, before):
+            return ""
+        self.title.setText(f"Kizuna Image Forge se actualizó a la {VERSION}")
+        self.detail.setText(f"Venías de la {before}. Tus modelos, personajes, galería y ajustes siguen igual.")
+        self.install.hide()
+        self.show()
+        return before
 
 
 def build_sidebar(window, stack):
@@ -345,7 +419,11 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     layout.setContentsMargins(0, 0, 0, 0)
     layout.setSpacing(0)
     layout.addWidget(build_sidebar(window, stack))
-    layout.addWidget(stack, 1)
+    content = QVBoxLayout()
+    content.setContentsMargins(0, 0, 0, 0)
+    content.setSpacing(0)
+    layout.addLayout(content, 1)
+    content.addWidget(stack, 1)
     window.setCentralWidget(central)
     window.stack = stack
     window.pages = SimpleNamespace(create=create, catalog=catalog, scene=scene, gallery=gallery, train=train,
@@ -414,13 +492,25 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
                       lambda: window.exit_studio(keep_bridge=False), window)
     context.updater = updater
     settings.set_updater(updater)
+    banner = UpdateBanner(updater)
+    content.insertWidget(0, banner)
+    window.update_banner = banner
+
+    def notify(title, text, seconds=8):
+        """Notificación de Windows (desde el icono de la bandeja)."""
+        if window.tray is not None and window.tray.isVisible():
+            window.tray.showMessage(title, text, QSystemTrayIcon.MessageIcon.Information, seconds * 1000)
+
+    def update_found(release, automatic):
+        notify(f"Nueva versión de Kizuna Image Forge: {release['version']}",
+               "Se descarga e instala sola y el programa se vuelve a abrir." if automatic
+               else "Tocá este aviso para verla e instalarla.", 10)
 
     def update_installing(version):
-        if window.tray is not None and window.tray.isVisible():
-            window.tray.showMessage("Actualizando Kizuna Image Forge",
-                                    f"Se instala la versión {version} y el programa se vuelve a abrir solo.",
-                                    QSystemTrayIcon.MessageIcon.Information, 6000)
+        notify("Actualizando Kizuna Image Forge",
+               f"Se instala la versión {version} y el programa se vuelve a abrir solo.", 6)
 
+    updater.found.connect(update_found)
     updater.installing.connect(update_installing)
     settings.add_models(motor_page.models_card)
     create.open_model_settings.connect(lambda: (stack.setCurrentWidget(settings), settings.show_models_tab()))
@@ -488,6 +578,11 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
         tray.setContextMenu(menu)
         tray.show()
         tray.activated.connect(lambda reason: window.restore() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+        tray.messageClicked.connect(window.restore)
+    previous = banner.check_just_updated(preferences)
+    if previous:
+        QTimer.singleShot(4000, lambda: notify(f"Kizuna Image Forge se actualizó a la {VERSION}",
+                                               f"Venías de la {previous}. Todo lo tuyo sigue igual."))
     studio.start()
     return window
 
