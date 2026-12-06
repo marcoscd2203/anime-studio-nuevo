@@ -14,6 +14,7 @@ from windows import instalacion, red
 from windows.deteccion import install_from, output_folder
 from windows.galeria import save_folder
 from windows.modelos import ModelEditor, model_title
+from windows.version import VERSION
 from windows.ui import Card, Dot, avatar, button, divider, glyph, label, row
 
 STEPS = ["Bienvenida", "Motor", "Modelos", "Red y firewall", "Instalar la APK", "Vincular el celular", "Listo"]
@@ -81,7 +82,7 @@ class Wizard(QDialog):
         self.studio = context.studio
         self.engine = context.engine
         self.connection = context.connection
-        self.setWindowTitle("Configurar Kizuna Image Forge")
+        self.setWindowTitle(f"Configurar Kizuna Image Forge {VERSION}")
         self.resize(1000, 740)
         self.setMinimumSize(920, 680)
         outer = QHBoxLayout(self)

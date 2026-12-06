@@ -12,6 +12,8 @@
 AppId={{D050AA93-E558-4868-86BB-98495445D201}
 AppName=Kizuna Image Forge
 AppVersion={#AppVersion}
+AppVerName=Kizuna Image Forge {#AppVersion}
+UninstallDisplayName=Kizuna Image Forge {#AppVersion}
 AppPublisher=Kizuna Image Forge
 DefaultDirName={code:CarpetaAnterior}
 DefaultGroupName=Kizuna Image Forge

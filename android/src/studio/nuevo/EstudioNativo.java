@@ -138,7 +138,7 @@ final class EstudioNativo extends FrameLayout {
         logo.setOnClickListener(v -> menuLogo());
         cabecera.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
         LinearLayout titulo = Estilo.columna(inicio);
-        TextView marca = Estilo.texto(inicio, "Kizuna Image Forge", 17, Estilo.TEXTO, Estilo.NEGRITA);
+        TextView marca = Estilo.texto(inicio, "Kizuna Image Forge " + Actualizador.versionActual(inicio), 17, Estilo.TEXTO, Estilo.NEGRITA);
         marca.setLetterSpacing(-0.01f);
         titulo.addView(marca);
         LinearLayout linea = Estilo.fila(inicio);

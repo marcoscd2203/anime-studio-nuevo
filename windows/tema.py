@@ -40,6 +40,7 @@ QLabel {{ background: transparent; }}
 QLabel#h1 {{ font-size: 18pt; font-weight: 700; }}
 QLabel#h2 {{ font-size: 11.5pt; font-weight: 650; }}
 QLabel#brand {{ font-size: 14pt; font-weight: 700; }}
+QLabel#brandside {{ font-size: 12pt; font-weight: 700; }}
 QLabel#muted {{ color: {MUTED}; }}
 QLabel#faint {{ color: {FAINT}; font-size: 9pt; }}
 QLabel#caps {{ color: {MUTED}; font-size: 8.5pt; font-weight: 650; letter-spacing: 1px; }}
