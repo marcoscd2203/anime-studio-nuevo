@@ -629,7 +629,8 @@ def search_images(query, count, add, existing=(), outfit="original"):
     except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:
         raise WebImagesError(f"No se pudo consultar Danbooru: {error}") from error
     existing = {str(name).rsplit(".", 1)[0] for name in existing}
-    posts = [post for post in posts if f"danbooru-{post['id']}" not in existing]
+    posts = [post for post in posts
+             if f"danbooru-{post['id']}" not in existing and f"oficial-danbooru-{post['id']}" not in existing]
     added, skipped, outfits = [], 0, []
     verified = {}
     fingerprints = []
@@ -708,7 +709,10 @@ def search_images(query, count, add, existing=(), outfit="original"):
         description = caption(post, character, series, own_sheet)
         if character == PEKORA_TAG:
             description = f"{PEKORA_COSTUMES[post['outfit']]}, {description}"
-        added.append(add(f"danbooru-{post['id']}", data, description))
+        # El arte oficial (no el fan art) entra como referencia: el entrenador lo pesa ×3 y toma de él
+        # los detalles finos del diseño para la ficha, aunque el resto del dataset no los muestre.
+        official = post.get("outfit") != "alternativo" and bool(post_tags(post) & OFFICIAL)
+        added.append(add(f"{'oficial-' if official else ''}danbooru-{post['id']}", data, description))
     return {"personaje": character, "serie": series, "agregadas": len(added), "archivos": added,
             "omitidas": skipped, "disponibles": len(posts), "traje": sheet["traje"] if sheet else "",
             "fuentes": sheet["fuentes"] if sheet else [], "trajes": merge_outfits("", outfits).splitlines(),

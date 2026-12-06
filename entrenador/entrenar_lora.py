@@ -109,11 +109,24 @@ def con_peso(muestras):
     return [m for m in muestras for _ in range(PESO_REFERENCIA if referencia(m) else 1)]
 
 
-def etiquetas_comunes(textos, disparador):
-    """Etiquetas que aparecen en al menos la mitad de las descripciones: lo que define al personaje o su ropa."""
+def _mayoria(textos, disparador):
     cuenta = Counter(t for texto in textos for t in dict.fromkeys(x.strip().lower() for x in texto.split(",")) if t)
     return [t for t, n in cuenta.most_common()
-            if n * 2 >= len(textos) and t != disparador.lower() and not circunstancial(t)][:36]
+            if n * 2 >= len(textos) and t != disparador.lower() and not circunstancial(t)]
+
+
+def etiquetas_comunes(textos, disparador, oficiales=()):
+    """Etiquetas en al menos la mitad de las descripciones: lo que define al personaje o su ropa.
+
+    El fan art casi nunca etiqueta los detalles finos del diseño (medias distintas, moño trasero,
+    estampado): lo que está en la mitad de las referencias oficiales también entra, aunque el resto
+    del dataset no lo nombre."""
+    comunes = _mayoria(textos, disparador)[:36]
+    largos = {"very_short_hair", "short_hair", "medium_hair", "long_hair", "very_long_hair", "absurdly_long_hair"}
+    con_largo = any(t in largos for t in comunes)  # dos largos de pelo se contradicen: manda el del dataset
+    extra = [t for t in _mayoria(oficiales, disparador)
+             if t not in comunes and not (con_largo and t in largos)] if oficiales else []
+    return comunes + extra[:30]
 
 
 def sin_memoria(error):
@@ -165,7 +178,8 @@ def entrenar(o):
     muestras = depurar(imagenes(o.dataset))
     if len(muestras) < MINIMO:
         raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
-    o.etiquetas = etiquetas_comunes([descripcion(m, o.disparador, o.base_texto) for m in muestras], o.disparador)
+    o.etiquetas = etiquetas_comunes([descripcion(m, o.disparador, o.base_texto) for m in muestras], o.disparador,
+                                    [descripcion(m, o.disparador, o.base_texto) for m in muestras if referencia(m)])
     oficiales = sum(map(referencia, muestras))
     if oficiales:
         print(f"{oficiales} referencias del diseño oficial, con peso ×{PESO_REFERENCIA}.", flush=True)
@@ -317,7 +331,7 @@ ROPA = re.compile(r"(^|[_ ])(dress|shirt|skirt|shorts|pants|jacket|coat|cape|clo
                   r"ribbon|bow|bowtie|necktie|tie|choker|earrings|necklace|scarf|collar|belt|leotard|bodysuit|serafuku|"
                   r"hakama|tiara|crown|veil|costume|clothes|outfit|bikini|swimsuit|sandals|footwear|legwear|"
                   r"underwear|bra|panties|frills|fur-trimmed|buttons|zipper|pocket|bag|jewelry|bracelet|"
-                  r"wristband|garter|harness|epaulettes|sash|obi|shawl|stole|corset|lace|trim)($|[_ ])")
+                  r"wristband|garter|harness|epaulettes|sash|obi|shawl|stole|corset|lace|trim|brooch|chain|print|thighhigh|kneehigh)($|[_ ])")
 SUJETOS = {"1girl", "1boy", "1other", "girl", "boy", "woman", "man", "adult", "solo"}
 # Escenas de calibración tomadas de las opciones de escena: la LoRA tiene que aguantar el traje propio, otro traje
 # y otro fondo/luz. Si quema en cualquiera, no sirve para las opciones de escena ni para un prompt nuevo.
