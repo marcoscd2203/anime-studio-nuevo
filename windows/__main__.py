@@ -794,6 +794,8 @@ def already_running(show):
 def listen_for_copies(window):
     from PySide6.QtNetwork import QLocalServer
     server = QLocalServer(window)
+    # El programa corre como administrador: sin esto, compilar.py (sin elevar) no puede mandar el aviso de release.
+    server.setSocketOptions(QLocalServer.SocketOption.WorldAccessOption)
     QLocalServer.removeServer(INSTANCE)   # restos de una copia que se cerró mal
 
     def incoming():
@@ -801,8 +803,14 @@ def listen_for_copies(window):
             socket = server.nextPendingConnection()
 
             def read(socket=socket):
-                if bytes(socket.readAll()).startswith(b"mostrar"):
+                message = bytes(socket.readAll())
+                if message.startswith(b"mostrar"):
                     window.restore()
+                elif message.startswith(actualizador.SIGNAL_CHECK):
+                    # compilar.py acaba de publicar: GitHub puede tardar en servir la release nueva, así que
+                    # se revisa dos veces (el aviso sale una sola vez por versión).
+                    for delay in (5_000, 60_000):
+                        QTimer.singleShot(delay, lambda: window.context.updater.check(manual=False))
                 socket.deleteLater()
 
             socket.readyRead.connect(read)

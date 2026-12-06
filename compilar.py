@@ -241,6 +241,19 @@ def publish_release():
         finally:
             os.unlink(notes.name)
     print(f"Release publicada: https://github.com/{REPO}/releases/tag/{tag}")
+    signal_running_program()
+
+
+def signal_running_program():
+    """Le avisa al programa abierto en esta PC que busque la actualización ya, sin esperar la próxima consulta.
+    Va por la tubería de instancia única (windows/__main__.py, listen_for_copies); los demás la ven en ≤10 min."""
+    try:
+        with open(r"\\.\pipe\AnimeStudioNuevo-instancia", "wb", buffering=0) as pipe:
+            pipe.write(b"buscar-actualizacion")
+    except OSError:
+        print("El programa no está abierto en esta PC: verá la versión nueva al abrirse.")
+    else:
+        print("Aviso enviado al programa abierto: muestra la actualización en unos segundos.")
 
 def android(sdk, jdk):
     sdk, jdk = Path(sdk).resolve(), Path(jdk).resolve()

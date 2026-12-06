@@ -33,8 +33,11 @@ SETUP_NAME = re.compile(r"^(KizunaImageForge|AnimeStudioNuevo)-Setup-[\d.]+(-com
 PREF_AUTO = "actualizaciones/automaticas"
 TASK_NAME = "Kizuna Image Forge (actualizador)"
 OLD_TASK_NAME = "Anime Studio Nuevo (actualizador)"  # nombre hasta 1.6.40
-FIRST_CHECK_MS = 90_000
-CHECK_EVERY_MS = 4 * 60 * 60 * 1000
+FIRST_CHECK_MS = 30_000
+# Cada 5 minutos: mira la redirección de la página web (latest_tag), que no gasta el límite de la API. Además
+# compilar.py avisa al programa abierto apenas publica (ver SIGNAL_CHECK).
+CHECK_EVERY_MS = 5 * 60 * 1000
+SIGNAL_CHECK = b"buscar-actualizacion"
 BUSY_RETRY_MS = 5 * 60 * 1000
 
 
@@ -63,14 +66,37 @@ def newer(version, current=VERSION):
     return bool(parse_version(version)) and parse_version(version) > parse_version(current)
 
 
-def _open(url, timeout):
-    request = urllib.request.Request(url, headers={"User-Agent": "KizunaImageForge-Actualizador",
-                                                   "Accept": "application/vnd.github+json"})
+LATEST_PAGE = f"https://github.com/{REPO}/releases/latest"
+_cache = {"tag": "", "release": None}
+
+
+def _open(url, timeout, method="GET"):
+    request = urllib.request.Request(url, method=method, headers={"User-Agent": "KizunaImageForge-Actualizador",
+                                                                  "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(request, timeout=timeout)
 
 
-def latest_release(timeout=20):
-    """Datos de la última release con setup, o None si no hay. UpdateError si no se pudo consultar."""
+def latest_tag(timeout=20):
+    """Etiqueta de la última release (sin borradores ni prereleases), o "" si no hay ninguna.
+    Mira a dónde redirige la página web: no gasta el límite de 60 consultas por hora de la API."""
+    try:
+        with _open(LATEST_PAGE, timeout, method="HEAD") as response:
+            final = response.geturl()
+    except (OSError, ValueError) as error:
+        raise UpdateError("No se pudo consultar GitHub (¿sin internet?).") from error
+    match = re.search(r"/releases/tag/([^/?#]+)$", final)
+    return urllib.parse.unquote(match.group(1)) if match else ""
+
+
+def _from_tag(tag):
+    """Datos armados solo con la etiqueta, para cuando la API no responde (límite de consultas)."""
+    version = ".".join(map(str, parse_version(tag)))
+    name = f"KizunaImageForge-Setup-{version}.exe"
+    return dict(version=version, tag=tag, name=name, url=f"{RELEASES}/download/{tag}/{name}", size=0, sha256="",
+                page=f"{RELEASES}/tag/{tag}", notes="")
+
+
+def _from_api(timeout):
     try:
         with _open(API, timeout) as response:
             data = json.loads(response.read().decode("utf-8"))
@@ -80,6 +106,31 @@ def latest_release(timeout=20):
         raise UpdateError(f"GitHub respondió {error.code}.") from error
     except (OSError, ValueError) as error:
         raise UpdateError("No se pudo consultar GitHub (¿sin internet?).") from error
+    return _parse(data)
+
+
+def latest_release(timeout=20):
+    """Datos de la última release con setup, o None si no hay. UpdateError si no se pudo consultar.
+    La API (tamaño, SHA-256 y novedades) se consulta una sola vez por versión nueva."""
+    tag = latest_tag(timeout)
+    if not tag:
+        return None
+    if _cache["tag"] == tag:
+        return _cache["release"]
+    if not newer(tag):
+        release = _from_tag(tag)
+    else:
+        try:
+            release = _from_api(timeout)
+        except UpdateError:
+            return _from_tag(tag)   # avisa igual; la próxima revisión vuelve a probar la API
+        if not release or release["tag"] != tag:
+            return _from_tag(tag)   # la API todavía no ve la release nueva
+    _cache.update(tag=tag, release=release)
+    return release
+
+
+def _parse(data):
     if data.get("draft") or data.get("prerelease"):
         return None
     for asset in data.get("assets") or []:
@@ -126,6 +177,9 @@ def download(release, progress=None, timeout=60):
     except OSError as error:
         partial.unlink(missing_ok=True)
         raise UpdateError("Se cortó la descarga de la actualización.") from error
+    if total and done != total:
+        partial.unlink(missing_ok=True)
+        raise UpdateError("Se cortó la descarga de la actualización.")
     if not _valid(partial, release):
         partial.unlink(missing_ok=True)
         raise UpdateError("El setup descargado no coincide con el publicado en GitHub; se descartó.")
@@ -280,8 +334,6 @@ class Updater(QObject):
     def check(self, manual=True, install=False):
         """manual: lo pidió el usuario (avisa aunque no haya nada). install: instala aunque esté apagado lo automático."""
         if self.working:
-            return
-        if not manual and not self.auto() and not install:
             return
         self.working = True
         self.install_after = install or self.auto()
