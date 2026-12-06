@@ -20,7 +20,7 @@ import java.util.Locale;
 
 /** Guardar en la galería del teléfono, compartir con otras apps y poner como fondo. */
 final class Medios {
-    static final String CARPETA = Environment.DIRECTORY_PICTURES + "/Anime Studio";
+    static final String CARPETA = Environment.DIRECTORY_PICTURES + "/Kizuna Image Forge";
 
     static final class Imagen {
         final String nombre;

@@ -11,7 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-AGENT = "AnimeStudioNuevo"
+AGENT = "KizunaImageForge"
 CIVITAI = "https://civitai.com/api/v1/models"
 CIVITAI_PAGE = "https://civitai.com/models/{id}?modelVersionId={version}"
 HF = "https://huggingface.co"

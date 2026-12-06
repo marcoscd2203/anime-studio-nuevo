@@ -1,4 +1,4 @@
-"""Paleta y estilos de Anime Studio Nuevo, tomados del arte de la APK 1.35."""
+"""Paleta y estilos de Kizuna Image Forge, tomados del arte de la APK 1.35."""
 from pathlib import Path
 
 from PySide6.QtGui import QColor, QFont, QPalette

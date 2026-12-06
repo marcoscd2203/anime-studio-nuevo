@@ -74,7 +74,7 @@ final class SinConexionNativa extends ScrollView {
                     ? "La PC recibió varios códigos incorrectos desde este teléfono. Esperá cinco minutos y reintentá."
                     : "La app vuelve a intentar sola cuando cambia la red."), Estilo.arriba(c, 6));
             if (!bloqueo) {
-                String[] consejos = {"Anime Studio Nuevo tiene que estar abierto en la PC (puede quedar en la bandeja).",
+                String[] consejos = {"Kizuna Image Forge tiene que estar abierto en la PC (puede quedar en la bandeja).",
                         "En casa, el teléfono y la PC tienen que estar en el mismo Wi‑Fi.",
                         "Fuera de casa hace falta la dirección por internet (Tailscale u otra HTTPS)."};
                 for (String x : consejos) {

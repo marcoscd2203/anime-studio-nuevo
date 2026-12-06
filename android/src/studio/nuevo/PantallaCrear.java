@@ -1329,7 +1329,7 @@ final class PantallaCrear {
         String nombre = sem instanceof Number ? String.valueOf(((Number) sem).longValue()) : String.valueOf(System.currentTimeMillis());
         Runnable alTelefono = () -> e.inicio.mediosNativos(accion, EstudioNativo.obj("actual", true, "nombre", nombre, "indice", indice), r -> {
             if (r.has("error")) e.tostada(r.optString("error"));
-            else if ("guardar".equals(accion)) e.tostada("Guardada en Imágenes › Anime Studio.");
+            else if ("guardar".equals(accion)) e.tostada("Guardada en Imágenes › Kizuna Image Forge.");
         });
         if (!"guardar".equals(accion) || t == null) { alTelefono.run(); return; }
         // Guardar primero la pasa de «Sin guardar» a la galería de la PC; después, al teléfono.

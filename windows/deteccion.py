@@ -92,7 +92,7 @@ def find_installs(max_depth=6, budget=25_000, seconds=25):
 
 
 def output_folder(main):
-    """Carpeta donde ComfyUI guarda las imágenes de Anime Studio."""
+    """Carpeta donde ComfyUI guarda las imágenes de Kizuna Image Forge."""
     return Path(main).parent / "output" / "AnimeStudioNuevo" if main else None
 
 

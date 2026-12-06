@@ -986,7 +986,7 @@ final class Visor extends FrameLayout {
     private void medio(String accion, JSONObject item) {
         e.inicio.mediosNativos(accion, EstudioNativo.obj("ruta", item.optString("ruta")), r -> {
             if (r.has("error")) e.tostada(r.optString("error"));
-            else if ("guardar".equals(accion)) e.tostada("Guardada en Imágenes › Anime Studio.");
+            else if ("guardar".equals(accion)) e.tostada("Guardada en Imágenes › Kizuna Image Forge.");
         });
     }
 

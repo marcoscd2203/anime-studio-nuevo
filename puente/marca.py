@@ -1,7 +1,7 @@
-"""Copia del Python del motor con el icono y el nombre de Anime Studio Nuevo.
+"""Copia del Python del motor con el icono y el nombre de Kizuna Image Forge.
 
 Windows muestra en el Administrador de tareas el icono y la descripción del ejecutable. ComfyUI corre con
-python.exe, así que aparecía como «Python». Se hace una copia al lado (AnimeStudioMotor.exe) con los recursos
+python.exe, así que aparecía como «Python». Se hace una copia al lado (KizunaImageForgeMotor.exe) con los recursos
 de icono y versión reemplazados; si algo falla se sigue usando el python.exe original.
 """
 import ctypes
@@ -11,8 +11,8 @@ from pathlib import Path
 import shutil
 import struct
 
-NOMBRE = "AnimeStudioMotor.exe"
-DESCRIPCION = "Anime Studio Nuevo · Motor"
+NOMBRE = "KizunaImageForgeMotor.exe"
+DESCRIPCION = "Kizuna Image Forge · Motor"
 RT_ICON, RT_GROUP_ICON, RT_VERSION, RT_MANIFEST = 3, 14, 16, 24
 
 
@@ -40,9 +40,9 @@ def version_info(version):
     ms, ls = (numeros[0] << 16) | numeros[1], (numeros[2] << 16) | numeros[3]
     fijo = struct.pack("<13I", 0xFEEF04BD, 0x00010000, ms, ls, ms, ls, 0x3F, 0, 0x40004, 1, 0, 0, 0)
     tabla = _nodo("0C0A04B0", hijos=[
-        _cadena("CompanyName", "Anime Studio Nuevo"),
+        _cadena("CompanyName", "Kizuna Image Forge"),
         _cadena("FileDescription", DESCRIPCION),
-        _cadena("ProductName", "Anime Studio Nuevo"),
+        _cadena("ProductName", "Kizuna Image Forge"),
         _cadena("FileVersion", str(version)),
         _cadena("ProductVersion", str(version)),
         _cadena("OriginalFilename", NOMBRE),
@@ -137,6 +137,11 @@ def motor_con_marca(python, ico, version):
         _escribir_recursos(temporal, Path(ico), version, _manifiesto(python))
         os.replace(temporal, copia)
         marca.write_text(firma, encoding="utf-8")
+        for viejo in ("AnimeStudioMotor.exe", "AnimeStudioMotor.exe.version"):  # nombre hasta 1.6.40
+            try:
+                python.with_name(viejo).unlink(missing_ok=True)
+            except OSError:
+                pass  # sigue abierto: se borra la próxima vez
         return copia
     except (OSError, ValueError, struct.error):
         try:

@@ -116,7 +116,7 @@ final class VinculacionNativa extends ScrollView {
         pista.addView(Estilo.texto(c, "💡", 13, SUAVE, Estilo.NORMAL));
         SpannableStringBuilder sp = new SpannableStringBuilder("Lo ves en la PC: ");
         int a = sp.length();
-        sp.append("Anime Studio Nuevo › Ajustes › Celular");
+        sp.append("Kizuna Image Forge › Ajustes › Celular");
         sp.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), a, sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sp.setSpan(new ForegroundColorSpan(TEXTO), a, sp.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         sp.append(".");
@@ -234,7 +234,7 @@ final class VinculacionNativa extends ScrollView {
     }
 
     static TextView titulo(Context c) {
-        TextView h = Estilo.texto(c, "Anime Studio", 26, TEXTO, Estilo.NEGRITA);
+        TextView h = Estilo.texto(c, "Kizuna Image Forge", 26, TEXTO, Estilo.NEGRITA);
         h.setGravity(Gravity.CENTER);
         return h;
     }
@@ -503,7 +503,7 @@ final class VinculacionNativa extends ScrollView {
                 if (n++ == 0) elegir(clave, valor, b);
             }
             if (encontradas.isEmpty()) logo.error();
-            if (encontradas.isEmpty()) mostrar("No apareció ninguna PC. Revisá que Anime Studio Nuevo esté abierto y en el mismo Wi‑Fi, o escribí la IP en Opciones avanzadas.", ERROR);
+            if (encontradas.isEmpty()) mostrar("No apareció ninguna PC. Revisá que Kizuna Image Forge esté abierto y en el mismo Wi‑Fi, o escribí la IP en Opciones avanzadas.", ERROR);
             Estilo.habilitar(buscar, true);
             buscar.setText("Buscar PC en el Wi‑Fi");
         });

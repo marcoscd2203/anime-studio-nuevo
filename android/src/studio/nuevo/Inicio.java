@@ -675,7 +675,7 @@ public final class Inicio extends Activity {
         Medios.Imagen[] imagenes = new Medios.Imagen[rutas.length()];
         if (entrada.optBoolean("actual")) {
             // Última imagen generada, tal como la entrega /api/imagen.
-            String nombre = "anime-studio-" + entrada.optString("nombre", String.valueOf(System.currentTimeMillis()))
+            String nombre = "kizuna-image-forge-" + entrada.optString("nombre", String.valueOf(System.currentTimeMillis()))
                     .replaceAll("[^0-9A-Za-z_-]", "") + ".png";
             int indice = entrada.optInt("indice", -1);   // imagen elegida del lote; -1 = la última
             String ruta = indice >= 0 ? "/api/imagen?i=" + indice : "/api/imagen";
@@ -730,7 +730,7 @@ public final class Inicio extends Activity {
         if (local == 401 || lejos == 401) return salida.put("error", "El código no coincide con el de la PC.");
         if (local == 429 || lejos == 429) return salida.put("error", "Demasiados intentos. Esperá cinco minutos.");
         if (local != 200 && lejos != 200) {
-            return salida.put("error", "La PC no responde. Revisá que Anime Studio Nuevo esté abierto y en el mismo Wi‑Fi.");
+            return salida.put("error", "La PC no responde. Revisá que Kizuna Image Forge esté abierto y en el mismo Wi‑Fi.");
         }
         conexion.guardar(ip, codigo, nombre);
         conexion.guardarRemota(remota);

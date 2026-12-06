@@ -531,7 +531,7 @@ final class PantallaGaleria {
                     for (int i = 0; i < Math.min(30, guardadas.length()); i++) hasta30.put(guardadas.optString(i));
                     e.inicio.mediosNativos("guardar", EstudioNativo.obj("rutas", hasta30), r -> {
                         if (r.has("error")) e.tostada(r.optString("error"));
-                        else e.tostada(rutas.size() + " guardadas en Imágenes › Anime Studio.");
+                        else e.tostada(rutas.size() + " guardadas en Imágenes › Kizuna Image Forge.");
                     });
                     if (SIN_GUARDAR.equals(carpetaElegida)) { salirSeleccion(); cargar(true, null); }
                 });

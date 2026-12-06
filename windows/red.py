@@ -11,10 +11,11 @@ from PySide6.QtNetwork import QAbstractSocket, QNetworkInterface
 
 HTTP_PORT = 8870
 DISCOVERY_PORT = 8871
-RULES = {"AnimeStudioNuevo.Puente.8870": ("TCP", HTTP_PORT, "Anime Studio Nuevo - Puente móvil"),
-         "AnimeStudioNuevo.Busqueda.8871": ("UDP", DISCOVERY_PORT, "Anime Studio Nuevo - Búsqueda desde el celular")}
+RULES = {"KizunaImageForge.Puente.8870": ("TCP", HTTP_PORT, "Kizuna Image Forge - Puente móvil"),
+         "KizunaImageForge.Busqueda.8871": ("UDP", DISCOVERY_PORT, "Kizuna Image Forge - Búsqueda desde el celular")}
 # Solo la red local y Tailscale pueden entrar, en cualquier perfil (privada o pública): así una red que Windows
 # vuelve a marcar como pública no rompe la conexión del teléfono.
+OLD_RULES = ("AnimeStudioNuevo.Puente.8870", "AnimeStudioNuevo.Busqueda.8871")  # nombre hasta 1.6.40
 REMOTE = "LocalSubnet,100.64.0.0/10"
 VIRTUAL = ("vethernet", "virtualbox", "vmware", "hyper-v", "loopback", "bluetooth", "wsl", "docker")
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
@@ -139,7 +140,7 @@ def run_elevated(script):
 
 def fix_firewall():
     exe = executable().replace("'", "''")
-    lines = []
+    lines = [f"Remove-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue" for name in OLD_RULES]
     for name, (protocol, port, display) in RULES.items():
         lines.append(f"Remove-NetFirewallRule -Name '{name}' -ErrorAction SilentlyContinue")
         lines.append(f"New-NetFirewallRule -Name '{name}' -DisplayName '{display}' -Direction Inbound "

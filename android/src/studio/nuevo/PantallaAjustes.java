@@ -299,7 +299,7 @@ final class PantallaAjustes {
         // Acerca de ----------------------------------------------------------------------------------------
         t = tarjeta(col, "Acerca de");
         versionPc = valor();
-        t.addView(Estilo.dato(c, "Anime Studio Nuevo en la PC", versionPc));
+        t.addView(Estilo.dato(c, "Kizuna Image Forge en la PC", versionPc));
 
         pagina = e.pagina(col, false);
         pintarAnimacion();

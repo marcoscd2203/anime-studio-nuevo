@@ -10,7 +10,7 @@ from puente.procesos import pid_en_puerto, ruta, terminar
 class ManagedMotor:
     def __init__(self, engine, log_path, brand=None):
         self.engine = engine
-        self.brand = brand  # (icono .ico, versión): ComfyUI corre como AnimeStudioMotor.exe con ese icono
+        self.brand = brand  # (icono .ico, versión): ComfyUI corre como KizunaImageForgeMotor.exe con ese icono
         self.log_path = log_path
         self.process = None
         self.closed = False
@@ -21,7 +21,7 @@ class ManagedMotor:
     def start(self, interpreter, script):
         with self.engine.lock:
             if self.closed:
-                raise EngineError("Anime Studio se está cerrando.", 409)
+                raise EngineError("Kizuna Image Forge se está cerrando.", 409)
             if self.owns_process():
                 return
             try:
@@ -80,7 +80,7 @@ class ManagedMotor:
         if not pid:
             return  # no hay nada escuchando: ya está apagado
         name = Path(ruta(pid)).name.lower()
-        if name not in ("python.exe", "pythonw.exe", "animestudiomotor.exe"):
+        if name not in ("python.exe", "pythonw.exe", "animestudiomotor.exe", "kizunaimageforgemotor.exe"):
             raise EngineError(f"El puerto {self.engine.port} lo usa otro programa ({name or 'desconocido'}). "
                               "Cerralo desde ahí.", 409)
         if not terminar(pid):

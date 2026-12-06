@@ -1,4 +1,4 @@
-"""Editor de imágenes de Anime Studio Nuevo: ajustes, filtros, recorte, giro, tamaño, texto y marco, con deshacer."""
+"""Editor de imágenes de Kizuna Image Forge: ajustes, filtros, recorte, giro, tamaño, texto y marco, con deshacer."""
 from pathlib import Path
 
 from PIL import Image, PngImagePlugin

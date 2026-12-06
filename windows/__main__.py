@@ -60,9 +60,9 @@ def apk_code(path):
 
 def bundled_apk():
     """La APK de código más alto entre la incluida, la publicada por compilar.py y la de desarrollo."""
-    candidates = [path for path in (ARTE.parent / "movil" / "AnimeStudioNuevo.apk",
-                                    user_data() / "movil" / "AnimeStudioNuevo.apk",
-                                    ROOT / "dist" / "android" / "AnimeStudioNuevo.apk") if path.is_file()]
+    # Hasta 1.6.40 la APK se llamaba AnimeStudioNuevo.apk: se acepta como respaldo.
+    candidates = [folder / name for folder in (ARTE.parent / "movil", user_data() / "movil", ROOT / "dist" / "android")
+                  for name in ("KizunaImageForge.apk", "AnimeStudioNuevo.apk") if (folder / name).is_file()]
     return str(max(candidates, key=apk_code)) if candidates else None
 
 
@@ -164,7 +164,7 @@ class StudioWindow(QMainWindow):
         self.hide()
         if not self.context.preferences.value("bandeja/avisado", False, type=bool):
             self.context.preferences.setValue("bandeja/avisado", True)
-            self.tray.showMessage("Anime Studio Nuevo sigue abierto",
+            self.tray.showMessage("Kizuna Image Forge sigue abierto",
                                   "El celular puede seguir conectándose. Para cerrar del todo, elegí Salir en este icono.",
                                   QSystemTrayIcon.MessageIcon.Information, 5000)
 
@@ -193,7 +193,7 @@ def build_sidebar(window, stack):
     logo.setPixmap(avatar(76))
     layout.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
     layout.addSpacing(6)
-    layout.addWidget(label("Anime Studio", "brand"), 0, Qt.AlignmentFlag.AlignHCenter)
+    layout.addWidget(label("Kizuna Image Forge", "brand"), 0, Qt.AlignmentFlag.AlignHCenter)
     layout.addWidget(label(f"Nuevo · {VERSION}", "faint"), 0, Qt.AlignmentFlag.AlignHCenter)
     layout.addSpacing(18)
     group = QButtonGroup(sidebar)
@@ -259,7 +259,7 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     data_dir = Path(data_dir or user_data())
     data_dir.mkdir(parents=True, exist_ok=True)
     window = StudioWindow()
-    window.setWindowTitle("Anime Studio Nuevo")
+    window.setWindowTitle("Kizuna Image Forge")
     window.setWindowIcon(QIcon(str(ARTE / "icon.ico")))
     window.resize(1320, 840)
     window.setMinimumSize(1100, 700)
@@ -412,7 +412,7 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
 
     def update_installing(version):
         if window.tray is not None and window.tray.isVisible():
-            window.tray.showMessage("Actualizando Anime Studio Nuevo",
+            window.tray.showMessage("Actualizando Kizuna Image Forge",
                                     f"Se instala la versión {version} y el programa se vuelve a abrir solo.",
                                     QSystemTrayIcon.MessageIcon.Information, 6000)
 
@@ -472,9 +472,9 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray = QSystemTrayIcon(window.windowIcon(), window)
         window.tray = tray
-        tray.setToolTip("Anime Studio Nuevo")
+        tray.setToolTip("Kizuna Image Forge")
         menu = QMenu(window)
-        menu.addAction("Abrir Anime Studio Nuevo", window.restore)
+        menu.addAction("Abrir Kizuna Image Forge", window.restore)
         menu.addAction("Crear", lambda: (stack.setCurrentWidget(create), window.restore()))
         menu.addAction("Galería", lambda: (stack.setCurrentWidget(gallery), window.restore()))
         menu.addAction("Instructivo", lambda: ayuda.abrir())
@@ -717,7 +717,7 @@ def main(start_in_tray=False, show_credentials=False, start_motor=False):
     app = QApplication(sys.argv[:1])
     if already_running(show=not start_in_tray):
         return 0
-    app.setApplicationName("Anime Studio Nuevo")
+    app.setApplicationName("Kizuna Image Forge")
     app.setApplicationVersion(VERSION)
     app.setQuitOnLastWindowClosed(False)
     apply_theme(app)
@@ -748,7 +748,7 @@ def main(start_in_tray=False, show_credentials=False, start_motor=False):
             result = app.exec()
     except OSError as error:
         QMessageBox.critical(window, "No se pudo iniciar el puente",
-                             f"El puerto 8870 está ocupado. ¿Hay otra copia de Anime Studio Nuevo abierta?\n\n{error}")
+                             f"El puerto 8870 está ocupado. ¿Hay otra copia de Kizuna Image Forge abierta?\n\n{error}")
         return 1
     try:
         motor.close()
@@ -771,7 +771,13 @@ if __name__ == "__main__":
     parser.add_argument("--registrar-actualizador", action="store_true")
     args = parser.parse_args()
     if args.registrar_actualizador:
-        raise SystemExit(0 if actualizador.register_task() else 1)
+        ok = actualizador.register_task()
+        try:  # pasa el inicio con Windows de la tarea con el nombre viejo a la nueva
+            from windows.ajustes import start_with_windows
+            start_with_windows()
+        except Exception:
+            pass
+        raise SystemExit(0 if ok else 1)
     if args.actualizar:
         record_errors()
         QCoreApplication(sys.argv[:1])

@@ -889,7 +889,7 @@ class Create(Page):
 
     def import_saved_prompts(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Importar prompts guardados", "", "Prompts de Anime Studio (*.txt *.json)")
+            self, "Importar prompts guardados", "", "Prompts de Kizuna Image Forge (*.txt *.json)")
         if not path:
             return
         try:

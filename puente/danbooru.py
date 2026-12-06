@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 API = "https://danbooru.donmai.us/tags.json"
-AGENT = "AnimeStudioNuevo"
+AGENT = "KizunaImageForge"
 BATCH = 80
 CHARACTER, COPYRIGHT = 4, 3
 # Composición: la decide Crear o la escena, no la ficha.

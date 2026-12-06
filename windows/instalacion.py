@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 from threading import Event
 
-AGENTE = "AnimeStudioNuevo/1.5"
+AGENTE = "KizunaImageForge/1.5"
 HF = "https://huggingface.co/circlestone-labs/Anima"
 GITHUB = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
 COMFY_RESPALDO = "https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_{}.7z"

@@ -231,7 +231,7 @@ final class Conexion {
         }
     }
 
-    /** Busca PCs con Anime Studio Nuevo en la red local: {IPv4: nombre}. */
+    /** Busca PCs con Kizuna Image Forge en la red local: {IPv4: nombre}. */
     static Map<String, String> buscar() {
         Map<String, String> encontradas = new LinkedHashMap<>();
         try (DatagramSocket socket = new DatagramSocket()) {

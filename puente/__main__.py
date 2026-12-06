@@ -676,11 +676,11 @@ class Handler(BaseHTTPRequestHandler):
             size = f"{size / 1_048_576:.1f} MB" if size >= 1_048_576 else f"{max(1, size // 1024)} KB"
             version = f" {info['version']}" if info.get("version") else ""
             body = (f'<p>Instalá la app en este teléfono y volvé a la PC para terminar la vinculación.</p>'
-                    f'<a class="b" href="/apk">Descargar Anime Studio Nuevo{version} ({size})</a>'
+                    f'<a class="b" href="/apk">Descargar Kizuna Image Forge{version} ({size})</a>'
                     '<p class="m">Si Android pregunta, permití instalar apps desde el navegador.</p>')
             self.send_payload(200, PAGE.format(body=body).encode(), "text/html; charset=utf-8")
             return
-        self.send_file(Path(apk), True, "application/vnd.android.package-archive", "AnimeStudioNuevo.apk")
+        self.send_file(Path(apk), True, "application/vnd.android.package-archive", "KizunaImageForge.apk")
 
     def send_file(self, path, download=False, kind=None, name=None):
         size = path.stat().st_size
@@ -922,11 +922,11 @@ MAX_FAILURES = 8
 LOCKOUT_SECONDS = 300
 DISCOVERY_QUESTION = b"ANIME_STUDIO_NUEVO?"
 PAGE = """<!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Anime Studio Nuevo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Kizuna Image Forge</title>
 <style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
 background:#0b0b12;color:#f0f0f7;font-family:system-ui,sans-serif}}main{{max-width:360px;margin:24px;
 padding:28px;background:#15151f;border:1px solid #25253a;border-radius:20px;text-align:center}}
 h1{{font-size:22px}}p{{color:#c9c9da;line-height:1.5}}.m{{color:#9a9ab3;font-size:14px}}
 .b{{display:block;margin:20px 0 8px;padding:15px;border-radius:14px;color:#fff;font-weight:700;
 text-decoration:none;background:linear-gradient(90deg,#8b5cf6,#ec4899)}}</style></head>
-<body><main><h1>Anime Studio Nuevo</h1>{body}</main></body></html>"""
+<body><main><h1>Kizuna Image Forge</h1>{body}</main></body></html>"""

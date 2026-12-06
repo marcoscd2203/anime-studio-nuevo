@@ -81,7 +81,7 @@ class Wizard(QDialog):
         self.studio = context.studio
         self.engine = context.engine
         self.connection = context.connection
-        self.setWindowTitle("Configurar Anime Studio Nuevo")
+        self.setWindowTitle("Configurar Kizuna Image Forge")
         self.resize(1000, 740)
         self.setMinimumSize(920, 680)
         outer = QHBoxLayout(self)
@@ -198,7 +198,7 @@ class Wizard(QDialog):
 
     # 1. Bienvenida -----------------------------------------------------------------
     def page_welcome(self):
-        widget, layout = self.page("Bienvenido a Anime Studio Nuevo",
+        widget, layout = self.page("Bienvenido a Kizuna Image Forge",
                                    "En unos minutos dejamos todo listo para generar en la PC y desde el celular.")
         card = Card(margins=20, spacing=14)
         for icon, title, text in (
@@ -218,7 +218,7 @@ class Wizard(QDialog):
 
     # 2. Motor ----------------------------------------------------------------------
     def page_motor(self):
-        widget, layout = self.page("Motor de imágenes", "Anime Studio usa ComfyUI para generar. Elegí la instalación "
+        widget, layout = self.page("Motor de imágenes", "Kizuna Image Forge usa ComfyUI para generar. Elegí la instalación "
                                                         "y probala.")
         auto = Card("Instalación automática", icon="download")
         self.dest = Path(self.context.preferences.value("motor/carpeta", "", type=str)
@@ -267,7 +267,7 @@ class Wizard(QDialog):
         self.motor_error = label("", "error", True)
         self.motor_error.hide()
         test.add(self.motor_error)
-        self.auto = QCheckBox("Iniciar ComfyUI cada vez que abro Anime Studio")
+        self.auto = QCheckBox("Iniciar ComfyUI cada vez que abro Kizuna Image Forge")
         self.auto.setChecked(self.engine.auto_start())
         self.auto.toggled.connect(lambda checked: self.engine.preferences.setValue("motor/auto", checked))
         test.add(self.auto)
@@ -559,7 +559,7 @@ class Wizard(QDialog):
                               "Windows te va a pedir permiso de administrador.", "hint", True)
         card.add(self.net_note)
         layout.addWidget(card)
-        funnel = Card("Funnel HTTPS", "Publica el acceso remoto de Anime Studio con una dirección HTTPS de Tailscale.",
+        funnel = Card("Funnel HTTPS", "Publica el acceso remoto de Kizuna Image Forge con una dirección HTTPS de Tailscale.",
                       icon="open", margins=20, spacing=10)
         self.funnel_status = Check("Consultando estado de Funnel…")
         funnel.add(self.funnel_status)
@@ -609,7 +609,7 @@ class Wizard(QDialog):
                              "La red " + ", ".join(public) + " es pública: Windows bloquea las conexiones entrantes.")
         self.net_firewall.set("ok" if result["firewall_ok"] else "warn",
                               "El firewall permite la conexión del teléfono." if result["firewall_ok"] else
-                              "Faltan las reglas del firewall para Anime Studio.")
+                              "Faltan las reglas del firewall para Kizuna Image Forge.")
         needs = not result["firewall_ok"] or bool(public)
         self.net_fix.setVisible(needs)
         self.net_fix.setEnabled(True)
@@ -631,7 +631,7 @@ class Wizard(QDialog):
         steps = [("1", "Conectá el teléfono al mismo Wi‑Fi que esta PC."),
                  ("2", "Abrí el navegador del teléfono (Chrome) y entrá a:"),
                  ("3", "Tocá «Descargar». Si Android lo pide, permití instalar apps desde el navegador."),
-                 ("4", "Abrí la app «Anime Studio Nuevo». Requiere Android 10 o posterior.")]
+                 ("4", "Abrí la app «Kizuna Image Forge». Requiere Android 10 o posterior.")]
         for number, text in steps:
             badge = label(number, "badge")
             badge.setFixedWidth(28)

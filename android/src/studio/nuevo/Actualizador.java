@@ -29,7 +29,7 @@ final class Actualizador {
     private static volatile long codigoEnviado;
     private static volatile long enviadoEn;
 
-    static final String FALTA_PERMISO = "Falta permitir «Instalar apps desconocidas» para Anime Studio.";
+    static final String FALTA_PERMISO = "Falta permitir «Instalar apps desconocidas» para Kizuna Image Forge.";
 
     static boolean enviada(long codigo) {
         return codigo > 0 && codigo == codigoEnviado && System.currentTimeMillis() - enviadoEn < 5 * 60_000;
@@ -130,7 +130,7 @@ final class Actualizador {
     static void avisarActualizada(Context context) {
         if (!Avisos.activo(context, "actualizaciones") || Avisos.pausados(context)) return;
         Avisos.mostrar(context, Avisos.ID_ACTUALIZACION, Avisos.base(context, Avisos.CANAL_ACTUALIZACIONES,
-                "Anime Studio actualizada", "Ya tenés la versión " + versionActual(context) + ".")
+                "Kizuna Image Forge actualizada", "Ya tenés la versión " + versionActual(context) + ".")
                 .setSmallIcon(Avisos.icono(context))
                 .setContentIntent(Avisos.abrir(context, "crear")).setAutoCancel(true).build());
     }

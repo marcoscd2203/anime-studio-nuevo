@@ -10,11 +10,11 @@
 
 [Setup]
 AppId={{D050AA93-E558-4868-86BB-98495445D201}
-AppName=Anime Studio Nuevo
+AppName=Kizuna Image Forge
 AppVersion={#AppVersion}
-AppPublisher=Anime Studio Nuevo
+AppPublisher=Kizuna Image Forge
 DefaultDirName={code:CarpetaAnterior}
-DefaultGroupName=Anime Studio Nuevo
+DefaultGroupName=Kizuna Image Forge
 ; Con permisos de administrador (lo pide al abrirlo): crea la regla del Firewall al terminar. La carpeta, los accesos y
 ; la entrada de Programas siguen siendo del usuario que instala, como en las versiones anteriores.
 PrivilegesRequired=admin
@@ -26,9 +26,9 @@ DisableProgramGroupPage=yes
 DisableWelcomePage=no
 DisableDirPage=no
 OutputDir=..\dist\windows
-OutputBaseFilename=AnimeStudioNuevo-Setup-{#AppVersion}
+OutputBaseFilename=KizunaImageForge-Setup-{#AppVersion}
 SetupIconFile={#Art}\setup.ico
-UninstallDisplayIcon={app}\AnimeStudioNuevo.exe
+UninstallDisplayIcon={app}\KizunaImageForge.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern dark
@@ -45,11 +45,11 @@ RestartApplications=no
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Messages]
-es.WelcomeLabel1=Bienvenido a Anime Studio Nuevo
-es.WelcomeLabel2=Este asistente instalará Anime Studio Nuevo en tu PC, con la lista completa de personajes, la app para el celular y un instructivo de uso.%n%nAl abrirlo por primera vez, el asistente descarga el motor y los modelos (unos 16 GB, hace falta internet), configura todo solo y te guía para conectar el celular.%n%nRecomendado: placa de video NVIDIA con 8 GB y 25 GB libres en el disco.
-es.FinishedHeadingLabel=Anime Studio Nuevo está listo
-es.FinishedLabel=Abrí Anime Studio Nuevo: el asistente descarga el motor y los modelos y deja todo configurado. El instructivo explica cómo usar el programa y la app del celular.
-es.FinishedLabelNoIcons=Anime Studio Nuevo se instaló correctamente.
+es.WelcomeLabel1=Bienvenido a Kizuna Image Forge
+es.WelcomeLabel2=Este asistente instalará Kizuna Image Forge en tu PC, con la lista completa de personajes, la app para el celular y un instructivo de uso.%n%nAl abrirlo por primera vez, el asistente descarga el motor y los modelos (unos 16 GB, hace falta internet), configura todo solo y te guía para conectar el celular.%n%nRecomendado: placa de video NVIDIA con 8 GB y 25 GB libres en el disco.
+es.FinishedHeadingLabel=Kizuna Image Forge está listo
+es.FinishedLabel=Abrí Kizuna Image Forge: el asistente descarga el motor y los modelos y deja todo configurado. El instructivo explica cómo usar el programa y la app del celular.
+es.FinishedLabelNoIcons=Kizuna Image Forge se instaló correctamente.
 
 [Tasks]
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Flags: unchecked
@@ -57,29 +57,38 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Fl
 [Files]
 Source: "{#Art}\banner.png"; Flags: dontcopy
 Source: "firewall.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "..\dist\windows\{#AppVersion}\AnimeStudioNuevo\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\dist\windows\{#AppVersion}\KizunaImageForge\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Extras}\Instructivo.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Extras}\fichas\*"; DestDir: "{app}\fichas"; Flags: recursesubdirs createallsubdirs ignoreversion
 
+[InstallDelete]
+; Hasta 1.6.40 el programa se llamaba Anime Studio Nuevo: se borran el exe y los accesos con el nombre viejo.
+Type: files; Name: "{app}\AnimeStudioNuevo.exe"
+Type: files; Name: "{userprograms}\Anime Studio Nuevo.lnk"
+Type: files; Name: "{userprograms}\Instructivo de Anime Studio Nuevo.lnk"
+Type: files; Name: "{userdesktop}\Anime Studio Nuevo.lnk"
+
 [Icons]
-Name: "{userprograms}\Anime Studio Nuevo"; Filename: "{app}\AnimeStudioNuevo.exe"
-Name: "{userprograms}\Instructivo de Anime Studio Nuevo"; Filename: "{app}\Instructivo.html"
-Name: "{userdesktop}\Anime Studio Nuevo"; Filename: "{app}\AnimeStudioNuevo.exe"; Tasks: desktopicon
+Name: "{userprograms}\Kizuna Image Forge"; Filename: "{app}\KizunaImageForge.exe"
+Name: "{userprograms}\Instructivo de Kizuna Image Forge"; Filename: "{app}\Instructivo.html"
+Name: "{userdesktop}\Kizuna Image Forge"; Filename: "{app}\KizunaImageForge.exe"; Tasks: desktopicon
 
 [Run]
 ; Al terminar: regla del Firewall para el programa instalado, así Windows no pregunta «Permitir o Rechazar» cada vez.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{tmp}\firewall.ps1"" -Programa ""{app}\AnimeStudioNuevo.exe"""; StatusMsg: "Agregando la regla del Firewall de Windows…"; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{tmp}\firewall.ps1"" -Programa ""{app}\KizunaImageForge.exe"""; StatusMsg: "Agregando la regla del Firewall de Windows…"; Flags: runhidden waituntilterminated
 ; Actualizador automático: tarea programada que instala sola cada versión nueva publicada en GitHub.
-Filename: "{app}\AnimeStudioNuevo.exe"; Parameters: "--registrar-actualizador"; StatusMsg: "Activando las actualizaciones automáticas…"; Flags: runhidden waituntilterminated
+Filename: "{app}\KizunaImageForge.exe"; Parameters: "--registrar-actualizador"; StatusMsg: "Activando las actualizaciones automáticas…"; Flags: runhidden waituntilterminated
 ; Actualización automática (/ABRIR=ventana|bandeja|puente): vuelve a abrir el programa como estaba.
-Filename: "{app}\AnimeStudioNuevo.exe"; Parameters: "{code:ArgsAbrir}"; Flags: nowait; Check: AbrirTrasActualizar
-Filename: "{app}\AnimeStudioNuevo.exe"; Description: "Abrir Anime Studio Nuevo"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\KizunaImageForge.exe"; Parameters: "{code:ArgsAbrir}"; Flags: nowait; Check: AbrirTrasActualizar
+Filename: "{app}\KizunaImageForge.exe"; Description: "Abrir Kizuna Image Forge"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Instructivo.html"; Description: "Leer el instructivo"; Flags: shellexec nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Get-NetFirewallApplicationFilter | Where-Object Program -eq '{app}\AnimeStudioNuevo.exe' | Get-NetFirewallRule | Remove-NetFirewallRule; Get-NetFirewallRule -Group 'Anime Studio Nuevo' | Remove-NetFirewallRule"""; Flags: runhidden waituntilterminated; RunOnceId: "QuitarFirewall"
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarInicio"
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo (actualizador)"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarActualizador"
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Get-NetFirewallApplicationFilter | Where-Object Program -eq '{app}\KizunaImageForge.exe' | Get-NetFirewallRule | Remove-NetFirewallRule; Get-NetFirewallRule -Group 'Kizuna Image Forge' | Remove-NetFirewallRule; Get-NetFirewallRule -Group 'Anime Studio Nuevo' -ErrorAction SilentlyContinue | Remove-NetFirewallRule"""; Flags: runhidden waituntilterminated; RunOnceId: "QuitarFirewall"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Kizuna Image Forge"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarInicio"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Kizuna Image Forge (actualizador)"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarActualizador"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarInicioViejo"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo (actualizador)"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarActualizadorViejo"
 
 [Code]
 const
@@ -89,7 +98,7 @@ const
 function CarpetaAnterior(Param: String): String;
 begin
   if not RegQueryStringValue(HKCU, ClaveDesinstalar, 'Inno Setup: App Path', Result) or (Result = '') then
-    Result := ExpandConstant('{localappdata}\Programs\Anime Studio Nuevo');
+    Result := ExpandConstant('{localappdata}\Programs\Kizuna Image Forge');
 end;
 
 function AbrirTrasActualizar: Boolean;

@@ -150,7 +150,7 @@ class Comfy:
     def upload(self, data, kind=".png"):
         """Sube una imagen de referencia a la carpeta input de ComfyUI y devuelve su nombre."""
         name = f"asn_control_{hashlib.sha256(data).hexdigest()[:20]}{kind}"
-        boundary = "----AnimeStudioNuevo" + token_hex(12)
+        boundary = "----KizunaImageForge" + token_hex(12)
         crlf = "\r\n"
         parts = []
         for field, value in (("type", "input"), ("overwrite", "true")):
@@ -270,7 +270,7 @@ class Comfy:
             fichas = None
         with self.lock:
             if self.state()["estado"] in ("en_cola", "generando", "cancelando"):
-                raise EngineError("Ya hay una generación de Anime Studio en curso.", 409)
+                raise EngineError("Ya hay una generación de Kizuna Image Forge en curso.", 409)
             model = next((model for model in self.models() if model["nombre"] == name), None)
             if not model:
                 raise EngineError("El modelo seleccionado no está disponible.", 400)

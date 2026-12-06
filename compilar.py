@@ -22,7 +22,7 @@ def manifest_code():
 
 def built_code():
     try:
-        return int(json.loads((DIST / "android" / "AnimeStudioNuevo.json").read_text(encoding="utf-8"))["codigo"])
+        return int(json.loads((DIST / "android" / "KizunaImageForge.json").read_text(encoding="utf-8"))["codigo"])
     except (OSError, ValueError, KeyError, TypeError):
         return 0
 
@@ -41,17 +41,19 @@ def default_jdk():
 
 def publish_apk():
     """Copia la APK a la carpeta que lee la app de PC instalada (JSON antes que APK)."""
-    source = DIST / "android" / "AnimeStudioNuevo.apk"
+    source = DIST / "android" / "KizunaImageForge.apk"
     PUBLICADA.mkdir(parents=True, exist_ok=True)
-    temporary = PUBLICADA / "AnimeStudioNuevo.apk.tmp"
+    temporary = PUBLICADA / "KizunaImageForge.apk.tmp"
     shutil.copy2(source, temporary)
-    shutil.copy2(source.with_suffix(".json"), PUBLICADA / "AnimeStudioNuevo.json")
-    os.replace(temporary, PUBLICADA / "AnimeStudioNuevo.apk")
+    shutil.copy2(source.with_suffix(".json"), PUBLICADA / "KizunaImageForge.json")
+    os.replace(temporary, PUBLICADA / "KizunaImageForge.apk")
+    for viejo in ("AnimeStudioNuevo.apk", "AnimeStudioNuevo.json"):  # nombre hasta 1.6.40
+        (PUBLICADA / viejo).unlink(missing_ok=True)
     print(f"APK publicada para el celular en {PUBLICADA}")
 
 def ensure_apk(sdk, jdk):
     """El paquete de Windows nunca lleva una APK más vieja que el manifiesto."""
-    if built_code() == manifest_code() and (DIST / "android" / "AnimeStudioNuevo.apk").is_file():
+    if built_code() == manifest_code() and (DIST / "android" / "KizunaImageForge.apk").is_file():
         return
     if not (sdk and jdk):
         raise SystemExit("La APK compilada no coincide con el manifiesto y no encuentro --sdk/--jdk para recompilarla.")
@@ -71,19 +73,19 @@ def windows(sdk=None, jdk=None):
     mobile = build / "movil"
     shutil.rmtree(mobile, ignore_errors=True)
     mobile.mkdir()
-    apk = DIST / "android" / "AnimeStudioNuevo.apk"
+    apk = DIST / "android" / "KizunaImageForge.apk"
     if not apk.is_file() or not apk.with_suffix(".json").is_file():
         raise SystemExit("Falta la APK. Compilá antes con: python compilar.py android")
-    shutil.copy2(apk, mobile / "AnimeStudioNuevo.apk")
-    shutil.copy2(apk.with_suffix(".json"), mobile / "AnimeStudioNuevo.json")
+    shutil.copy2(apk, mobile / "KizunaImageForge.apk")
+    shutil.copy2(apk.with_suffix(".json"), mobile / "KizunaImageForge.json")
     numeric_version = tuple(map(int, VERSION.split("."))) + (0,)
     version_file.write_text(f"""VSVersionInfo(
     ffi=FixedFileInfo(filevers={numeric_version}, prodvers={numeric_version},
         mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
     kids=[
         StringFileInfo([StringTable('0C0A04B0', [
-            StringStruct('FileDescription', 'Anime Studio Nuevo'),
-            StringStruct('ProductName', 'Anime Studio Nuevo'),
+            StringStruct('FileDescription', 'Kizuna Image Forge'),
+            StringStruct('ProductName', 'Kizuna Image Forge'),
             StringStruct('FileVersion', '{VERSION}'),
             StringStruct('ProductVersion', '{VERSION}')
         ])]),
@@ -92,16 +94,16 @@ def windows(sdk=None, jdk=None):
 )
 """, encoding="utf-8")
     run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onedir", "--uac-admin",
-        "--name", "AnimeStudioNuevo", "--paths", ROOT, "--distpath", release,
+        "--name", "KizunaImageForge", "--paths", ROOT, "--distpath", release,
         "--workpath", build / "windows", "--specpath", build, "--version-file", version_file,
         "--icon", art / "icon.ico", "--add-data", f"{art};windows/arte",
         "--add-data", f"{mobile};windows/movil",
         "--add-data", f"{ROOT / 'entrenador'};entrenador",
         "--add-data", f"{build_guide().parent};windows/ayuda",
         ROOT / "windows" / "__main__.py")
-    package = release / "AnimeStudioNuevo"
+    package = release / "KizunaImageForge"
     shutil.copy2(ROOT / "LEEME.md", package / "LEEME.md")
-    shutil.make_archive(str(output / f"AnimeStudioNuevo-{VERSION}-Windows"), "zip",
+    shutil.make_archive(str(output / f"KizunaImageForge-{VERSION}-Windows"), "zip",
                         root_dir=release, base_dir=package.name)
 
 def build_guide():
@@ -140,7 +142,7 @@ def find_iscc(iscc=None):
 def stage_setup(fichas=None):
     """build/setup: las fichas de personajes (solo los retratos que usan), las LoRA propias y el instructivo de esta
     versión con el logo adentro. Nada de la configuración, la escena, la galería ni el motor de esta PC."""
-    data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Anime Studio Nuevo"
+    data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Kizuna Image Forge"
     source = Path(fichas) if fichas else data_dir / "personajes.json"
     stage = ROOT / "build" / "setup"
     shutil.rmtree(stage, ignore_errors=True)
@@ -173,11 +175,11 @@ def setup(iscc, sdk=None, jdk=None, fichas=None):
     iscc = find_iscc(iscc)
     windows(sdk, jdk)
     stage_setup(fichas)
-    run(iscc, f"/DAppVersion={VERSION}", ROOT / "instalador" / "AnimeStudioNuevo.iss")
+    run(iscc, f"/DAppVersion={VERSION}", ROOT / "instalador" / "KizunaImageForge.iss")
     shutil.copy2(ROOT / "build" / "setup" / "Instructivo.html",
-                 DIST / "windows" / f"AnimeStudioNuevo-{VERSION}-Instructivo.html")
+                 DIST / "windows" / f"KizunaImageForge-{VERSION}-Instructivo.html")
 
-REPO = "marcoscd2203/anime-studio-nuevo"
+REPO = "marcoscd2203/kizuna-image-forge"
 
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
@@ -205,11 +207,20 @@ def publish_release():
     if not Path(gh).exists():
         raise SystemExit("Falta GitHub CLI (gh) para publicar la release.")
     folder = DIST / "windows"
-    files = [folder / f"AnimeStudioNuevo-Setup-{VERSION}.exe", folder / f"AnimeStudioNuevo-{VERSION}-Windows.zip",
-             folder / f"AnimeStudioNuevo-{VERSION}-Instructivo.html"]
+    files = [folder / f"KizunaImageForge-Setup-{VERSION}.exe", folder / f"KizunaImageForge-{VERSION}-Windows.zip",
+             folder / f"KizunaImageForge-{VERSION}-Instructivo.html"]
     missing = [f.name for f in files if not f.exists()]
     if missing:
         raise SystemExit(f"Faltan archivos para publicar: {', '.join(missing)}. Compilá con «setup» primero.")
+    # Los programas 1.6.38-1.6.40 (Anime Studio Nuevo) solo reconocen el setup con el nombre viejo: va una copia
+    # idéntica con ese nombre para que también se actualicen solos.
+    legacy = folder / f"AnimeStudioNuevo-Setup-{VERSION}.exe"
+    legacy.unlink(missing_ok=True)
+    try:
+        os.link(files[0], legacy)
+    except OSError:
+        shutil.copy2(files[0], legacy)
+    files.append(legacy)
     if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
         print("Aviso: hay cambios sin commit; la release apunta al último commit.")
     pushed = git("push", "--quiet", "origin", "HEAD:main")
@@ -226,7 +237,7 @@ def publish_release():
             notes.write(release_notes())
         try:
             run(gh, "release", "create", tag, *files, "-R", REPO, "--target", commit, "--latest",
-                "--title", f"Anime Studio Nuevo {VERSION}", "--notes-file", notes.name)
+                "--title", f"Kizuna Image Forge {VERSION}", "--notes-file", notes.name)
         finally:
             os.unlink(notes.name)
     print(f"Release publicada: https://github.com/{REPO}/releases/tag/{tag}")
@@ -282,15 +293,15 @@ def android(sdk, jdk):
         run(java, "-jar", signer, "sign", "--ks", key, "--ks-pass", "pass:android",
             "--ks-key-alias", "development", "--out", signed, aligned)
         run(java, "-jar", signer, "verify", signed)
-        shutil.copy2(signed, output / "AnimeStudioNuevo.apk")
-    (output / "AnimeStudioNuevo.json").write_text(
+        shutil.copy2(signed, output / "KizunaImageForge.apk")
+    (output / "KizunaImageForge.json").write_text(
         json.dumps({"version": version, "codigo": code, "paquete": "studio.nuevo"}, ensure_ascii=False),
         encoding="utf-8")
-    print(f"APK {version} (código {code}): {output / 'AnimeStudioNuevo.apk'}")
+    print(f"APK {version} (código {code}): {output / 'KizunaImageForge.apk'}")
     publish_apk()
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Compilar Anime Studio Nuevo")
+    parser = argparse.ArgumentParser(description="Compilar Kizuna Image Forge")
     # «completo» queda como sinónimo de «setup»: hay un solo instalador.
     # «publicar» sube a GitHub el setup ya compilado de esta versión, sin recompilar.
     parser.add_argument("destino", choices=("windows", "setup", "completo", "android", "todo", "publicar"),

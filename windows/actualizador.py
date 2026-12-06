@@ -1,13 +1,13 @@
 """Actualizador automático desde GitHub.
 
-Busca la última release de marcoscd2203/anime-studio-nuevo, descarga su setup, comprueba el SHA-256 que publica GitHub
+Busca la última release de marcoscd2203/kizuna-image-forge, descarga su setup, comprueba el SHA-256 que publica GitHub
 y lo instala en silencio. Funciona de dos formas:
 
 - Con el programa abierto (ventana o bandeja): revisa al rato de abrir y cada 4 horas. Espera a que no haya una
   generación ni un entrenamiento en curso, cierra el programa, el setup lo actualiza y lo vuelve a abrir igual que
   estaba (ventana, bandeja o solo el puente).
-- Con el programa cerrado: la tarea programada «Anime Studio Nuevo (actualizador)», que crea el setup, corre
-  `AnimeStudioNuevo.exe --actualizar` al iniciar sesión y cada 6 horas. Si el programa está abierto no hace nada
+- Con el programa cerrado: la tarea programada «Kizuna Image Forge (actualizador)», que crea el setup, corre
+  `KizunaImageForge.exe --actualizar` al iniciar sesión y cada 6 horas. Si el programa está abierto no hace nada
   (se encarga él).
 
 El programa y el setup corren como administrador, así que la instalación no pide permiso.
@@ -26,12 +26,13 @@ from PySide6.QtCore import QObject, QSettings, QTimer, Signal
 
 from windows.version import VERSION
 
-REPO = "marcoscd2203/anime-studio-nuevo"
+REPO = "marcoscd2203/kizuna-image-forge"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES = f"https://github.com/{REPO}/releases"
-SETUP_NAME = re.compile(r"^AnimeStudioNuevo-Setup-[\d.]+(-completo)?\.exe$", re.IGNORECASE)
+SETUP_NAME = re.compile(r"^(KizunaImageForge|AnimeStudioNuevo)-Setup-[\d.]+(-completo)?\.exe$", re.IGNORECASE)
 PREF_AUTO = "actualizaciones/automaticas"
-TASK_NAME = "Anime Studio Nuevo (actualizador)"
+TASK_NAME = "Kizuna Image Forge (actualizador)"
+OLD_TASK_NAME = "Anime Studio Nuevo (actualizador)"  # nombre hasta 1.6.40
 FIRST_CHECK_MS = 90_000
 CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 BUSY_RETRY_MS = 5 * 60 * 1000
@@ -63,7 +64,7 @@ def newer(version, current=VERSION):
 
 
 def _open(url, timeout):
-    request = urllib.request.Request(url, headers={"User-Agent": "AnimeStudioNuevo-Actualizador",
+    request = urllib.request.Request(url, headers={"User-Agent": "KizunaImageForge-Actualizador",
                                                    "Accept": "application/vnd.github+json"})
     return urllib.request.urlopen(request, timeout=timeout)
 
@@ -162,7 +163,7 @@ def auto_enabled(preferences=None):
 # Tarea programada (la crea el setup con --registrar-actualizador) ------------------------------------------------
 TASK_XML = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Instala solo las versiones nuevas de Anime Studio Nuevo publicadas en GitHub.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Instala solo las versiones nuevas de Kizuna Image Forge publicadas en GitHub.</Description></RegistrationInfo>
   <Triggers>
     <LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId><Delay>PT3M</Delay></LogonTrigger>
     <CalendarTrigger><StartBoundary>2026-01-01T12:00:00</StartBoundary><Enabled>true</Enabled>
@@ -197,9 +198,12 @@ def register_task(exe=None):
     xml = Path(os.environ.get("TEMP", ".")) / "anime_studio_actualizador.xml"
     xml.write_text(TASK_XML.format(user=escape(user), exe=escape(exe)), encoding="utf-16")
     try:
-        return _schtasks("/Create", "/TN", TASK_NAME, "/XML", str(xml), "/F").returncode == 0
+        ok = _schtasks("/Create", "/TN", TASK_NAME, "/XML", str(xml), "/F").returncode == 0
     finally:
         xml.unlink(missing_ok=True)
+    if ok:
+        _schtasks("/Delete", "/TN", OLD_TASK_NAME, "/F")
+    return ok
 
 
 def task_registered():

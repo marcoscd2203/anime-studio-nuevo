@@ -15,7 +15,7 @@ from windows.ui import Card, Dot, Page, button, field, label, page_header, row, 
 MOTOR_TEXT = {
     "apagado": ("off", "Apagado", "ComfyUI no está en ejecución."),
     "iniciando": ("busy", "Iniciando…", "ComfyUI está cargando. La primera vez puede tardar un minuto."),
-    "administrado": ("ok", "Activo", "Anime Studio inició ComfyUI y lo apaga al salir."),
+    "administrado": ("ok", "Activo", "Kizuna Image Forge inició ComfyUI y lo apaga al salir."),
     "externo": ("ok", "Activo · externo", "Hay un ComfyUI abierto por fuera en el puerto 8188."),
     "fallo": ("error", "Se detuvo", "ComfyUI terminó con un error. Revisá el registro."),
     "desconocido": ("off", "Consultando…", "Esperando al puente local."),
@@ -147,7 +147,7 @@ class MotorPage(Page):
         self.search_button = button("Buscar instalaciones", "search")
         self.search_button.clicked.connect(self.search)
         self.search_status = label("", "faint")
-        self.auto = QCheckBox("Iniciar ComfyUI al abrir Anime Studio")
+        self.auto = QCheckBox("Iniciar ComfyUI al abrir Kizuna Image Forge")
         self.auto.setChecked(self.engine.auto_start())
         self.auto.toggled.connect(lambda checked: self.engine.preferences.setValue("motor/auto", checked))
         open_log = button("Abrir registro", "open", "ghost")
@@ -306,7 +306,7 @@ class MotorPage(Page):
                 file.seek(max(0, size - 6000))
                 text = file.read().decode("utf-8", "replace")
         except OSError:
-            text = "Todavía no hay registro. Aparece cuando Anime Studio inicia ComfyUI."
+            text = "Todavía no hay registro. Aparece cuando Kizuna Image Forge inicia ComfyUI."
         import re
         text = re.sub(r"\x1b\[[0-9;]*m", "", text)
         lines = text.splitlines()[-40:]

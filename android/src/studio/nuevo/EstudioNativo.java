@@ -138,7 +138,7 @@ final class EstudioNativo extends FrameLayout {
         logo.setOnClickListener(v -> menuLogo());
         cabecera.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
         LinearLayout titulo = Estilo.columna(inicio);
-        TextView marca = Estilo.texto(inicio, "Anime Studio", 17, Estilo.TEXTO, Estilo.NEGRITA);
+        TextView marca = Estilo.texto(inicio, "Kizuna Image Forge", 17, Estilo.TEXTO, Estilo.NEGRITA);
         marca.setLetterSpacing(-0.01f);
         titulo.addView(marca);
         LinearLayout linea = Estilo.fila(inicio);
@@ -958,7 +958,7 @@ final class EstudioNativo extends FrameLayout {
         String[] op = {"✨ Crear", "👤 Personajes", "🎬 Escena", "★ Favoritos", "🖼 Galería", "📝 Prompts guardados",
                 "🧠 Entrenar LoRA", "🔄 Recargar modelos y fichas", remoto ? (motorOn ? "⏻ Apagar motor" : "⏻ Iniciar motor") : null,
                 soloPuente() ? "🖥 Abrir programa de PC" : null, "📖 Instructivo", "⚙️ Ajustes"};
-        capas.menu("Anime Studio", op, null, i -> {
+        capas.menu("Kizuna Image Forge", op, null, i -> {
             capas.cerrarHojas();
             switch (i) {
                 case 0: mostrarVista("crear"); break;
@@ -1079,7 +1079,7 @@ final class EstudioNativo extends FrameLayout {
             if (a.has("error") || a.optBoolean("permiso")) return;
             prefs.edit().putBoolean("permiso_instalar_pedido", true).apply();
             capas.confirmar("Actualizaciones automáticas",
-                    "Para que cada versión nueva que publique la PC se instale sola en segundo plano, Android pide permitir «Instalar apps desconocidas» para Anime Studio. Se pide una sola vez.",
+                    "Para que cada versión nueva que publique la PC se instale sola en segundo plano, Android pide permitir «Instalar apps desconocidas» para Kizuna Image Forge. Se pide una sola vez.",
                     "Permitir", false, () -> inicio.accionNativa("permiso_instalar", new JSONObject()));
         });
     }
@@ -1115,7 +1115,7 @@ final class EstudioNativo extends FrameLayout {
         etiqueta.setPadding(dp(10), dp(4), dp(10), dp(4));
         etiqueta.setBackground(Estilo.redondo(Color.argb(41, 139, 92, 246), dp(999)));
         caja.addView(etiqueta, Estilo.margen(c, -2, -2, 2, 0));
-        TextView h2 = Estilo.texto(c, "Anime Studio " + a.optString("version"), 24, Color.WHITE, Estilo.NEGRITA);
+        TextView h2 = Estilo.texto(c, "Kizuna Image Forge " + a.optString("version"), 24, Color.WHITE, Estilo.NEGRITA);
         h2.setLetterSpacing(-0.02f);
         h2.setGravity(Gravity.CENTER);
         h2.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
@@ -1126,7 +1126,7 @@ final class EstudioNativo extends FrameLayout {
         caja.addView(h2, Estilo.margen(c, -1, -2, 10, 0));
         cartelTexto = Estilo.texto(c, a.optBoolean("instalando") ? "Se está instalando en segundo plano…"
                 : "Tenés la " + a.optString("actual") + ". La nueva versión se descarga desde tu PC, se verifica y se instala"
-                + (a.optBoolean("permiso") ? " sola." : ". Android va a pedir permitir instalar desde Anime Studio (una sola vez)."),
+                + (a.optBoolean("permiso") ? " sola." : ". Android va a pedir permitir instalar desde Kizuna Image Forge (una sola vez)."),
                 14, Estilo.SUAVE, Estilo.NORMAL);
         cartelTexto.setGravity(Gravity.CENTER);
         cartelTexto.setLineSpacing(0, 1.3f);

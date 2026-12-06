@@ -1,6 +1,6 @@
 # Artwork de referencia
 
-## PC · Anime Studio Nuevo 1.1.0
+## PC · Kizuna Image Forge 1.1.0
 
 - [Crear](capturas/pc-crear.png)
 - [Personajes](capturas/pc-personajes.png)

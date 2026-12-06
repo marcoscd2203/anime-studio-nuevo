@@ -186,8 +186,8 @@ class Connection(QObject):
                         "message": f"El puerto Funnel {self.FUNNEL_PORT} ya está ocupado por otro servicio."}
             return {"available": True, "enabled": False,
                     "url": f"https://{machine}:{self.FUNNEL_PORT}" if machine else "",
-                    "message": "Anime Studio solo es visible dentro de Tailscale, no desde internet." if tailnet_only
-                    else "Funnel está apagado para Anime Studio."}
+                    "message": "Kizuna Image Forge solo es visible dentro de Tailscale, no desde internet." if tailnet_only
+                    else "Funnel está apagado para Kizuna Image Forge."}
         except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, AttributeError) as error:
             return {"available": True, "enabled": False, "url": "", "message": f"No se pudo leer Funnel: {error}"}
 
@@ -243,10 +243,11 @@ class Connection(QObject):
         finally:
             self.funnel_busy = False
 
-TASK_NAME = "Anime Studio Nuevo"
+TASK_NAME = "Kizuna Image Forge"
+OLD_TASK_NAME = "Anime Studio Nuevo"  # nombre hasta 1.6.40
 TASK_XML = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>Abre Anime Studio Nuevo en la bandeja al iniciar sesión.</Description></RegistrationInfo>
+  <RegistrationInfo><Description>Abre Kizuna Image Forge en la bandeja al iniciar sesión.</Description></RegistrationInfo>
   <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId><Delay>PT10S</Delay></LogonTrigger></Triggers>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType>
     <RunLevel>HighestAvailable</RunLevel></Principal></Principals>
@@ -278,6 +279,11 @@ def start_with_windows(enabled=None):
         legacy.sync()
         if enabled is None and not _schtasks("/Query", "/TN", TASK_NAME).returncode == 0:
             enabled = True  # migra el inicio que estaba activado
+    # Hasta 1.6.40 la tarea se llamaba «Anime Studio Nuevo» y abría AnimeStudioNuevo.exe: se reemplaza por la nueva.
+    if _schtasks("/Query", "/TN", OLD_TASK_NAME).returncode == 0:
+        _schtasks("/Delete", "/TN", OLD_TASK_NAME, "/F")
+        if enabled is None:
+            enabled = True
     if enabled is None:
         result = _schtasks("/Query", "/TN", TASK_NAME, "/XML")
         return result.returncode == 0 and exe.lower() in result.stdout.lower()
@@ -593,7 +599,7 @@ class SettingsPage(Page):
         return card
 
     def build_startup(self):
-        card = Card("Inicio y bandeja", "Al cerrar la ventana, Anime Studio sigue en el área de notificaciones para que "
+        card = Card("Inicio y bandeja", "Al cerrar la ventana, Kizuna Image Forge sigue en el área de notificaciones para que "
                                          "el celular pueda conectarse. Salir desde el icono (o apagar desde el celular) cierra el programa y el motor; el puente queda solo, sin ventana, atendiendo al celular.",
                     icon="tray")
         self.windows_start = QCheckBox("Iniciar con Windows, oculto en la bandeja")
@@ -603,11 +609,11 @@ class SettingsPage(Page):
         if not frozen:
             self.windows_start.setToolTip("Disponible en la versión instalada.")
         self.windows_start.toggled.connect(start_with_windows)
-        self.auto_motor = QCheckBox("Iniciar ComfyUI al abrir Anime Studio")
+        self.auto_motor = QCheckBox("Iniciar ComfyUI al abrir Kizuna Image Forge")
         self.auto_motor.setChecked(self.engine.auto_start())
         self.auto_motor.toggled.connect(lambda checked: self.engine.preferences.setValue("motor/auto", checked))
         self.start_hidden = QCheckBox("Iniciar siempre oculto en el área de notificaciones")
-        self.start_hidden.setToolTip("Al abrir Anime Studio, queda solo el icono de la bandeja. "
+        self.start_hidden.setToolTip("Al abrir Kizuna Image Forge, queda solo el icono de la bandeja. "
                                      "Hacé clic en el icono para mostrar la ventana.")
         self.start_hidden.setChecked(self.engine.preferences.value("bandeja/iniciar_oculto", False, type=bool))
         self.start_hidden.toggled.connect(
@@ -618,7 +624,7 @@ class SettingsPage(Page):
         # y no arranca con Windows.
         self.background = QCheckBox("Servicios en segundo plano")
         self.background.setToolTip("Apagado: al cerrar la ventana se cierran el puente móvil y ComfyUI, "
-                                   "y Anime Studio no arranca con Windows.")
+                                   "y Kizuna Image Forge no arranca con Windows.")
         self.background.setChecked(self.engine.preferences.value("segundo_plano/activo", True, type=bool))
         self.background.setStyleSheet("font-weight:600")
         background_note = label("Apagado: al cerrar la ventana se cierran el puente móvil y ComfyUI, y no arranca "
@@ -674,7 +680,7 @@ class SettingsPage(Page):
         notes = button("Novedades", "open", "ghost", "Abre las versiones publicadas en GitHub")
         notes.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(
             (self.updater.release or {}).get("page") if getattr(self, "updater", None) and self.updater.release
-            else "https://github.com/marcoscd2203/anime-studio-nuevo/releases")))
+            else "https://github.com/marcoscd2203/kizuna-image-forge/releases")))
         card.add(self.auto_update)
         card.add(row(self.update_status, self.update_check, self.update_install, notes, grow=0))
         if not getattr(sys, "frozen", False):
@@ -697,7 +703,7 @@ class SettingsPage(Page):
         card = Card("Acerca de", icon="info")
         data = button("Carpeta de datos", "folder", "ghost")
         data.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.data_dir))))
-        card.add(row(label(f"Anime Studio Nuevo {VERSION} · puente local en el puerto {red.HTTP_PORT}", "muted"), None, data))
+        card.add(row(label(f"Kizuna Image Forge {VERSION} · puente local en el puerto {red.HTTP_PORT}", "muted"), None, data))
         return card
 
     def showEvent(self, event):

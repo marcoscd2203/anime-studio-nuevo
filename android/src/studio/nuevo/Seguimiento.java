@@ -67,7 +67,7 @@ public final class Seguimiento extends Service {
 
     private void mostrarIndicador(String texto) {
         // Indicador oculto: siempre el mismo texto, sin progreso ni cambios que lo vuelvan a mostrar.
-        Notification.Builder aviso = Avisos.base(this, Avisos.CANAL_SEGUIMIENTO, "Anime Studio", "Seguimiento en segundo plano")
+        Notification.Builder aviso = Avisos.base(this, Avisos.CANAL_SEGUIMIENTO, "Kizuna Image Forge", "Seguimiento en segundo plano")
                 .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
                 .setVisibility(Notification.VISIBILITY_SECRET).setCategory(Notification.CATEGORY_SERVICE);
         startForeground(Avisos.ID_SERVICIO, aviso.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -133,7 +133,7 @@ public final class Seguimiento extends Service {
                 if (fallos >= 3 && estuvoConectada && !perdidaAvisada && !Inicio.visible && Avisos.activo(this, "conexion")
                         && !Avisos.pausados(this)) {
                     Avisos.mostrar(this, Avisos.ID_CONEXION, Avisos.base(this, Avisos.CANAL_CONEXION,
-                            "Sin conexión con la PC", "Revisá que Anime Studio Nuevo siga abierto en la PC y el Wi‑Fi.")
+                            "Sin conexión con la PC", "Revisá que Kizuna Image Forge siga abierto en la PC y el Wi‑Fi.")
                             .setAutoCancel(true).build());
                     perdidaAvisada = true;
                 }

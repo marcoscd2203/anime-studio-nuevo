@@ -157,7 +157,7 @@ class Entrenador:
         if not models or not (models / "diffusion_models" / BASE).is_file():
             return f"Falta {BASE} en models/diffusion_models de ComfyUI."
         if not script_entrenador().is_file():
-            return "Falta el entrenador del programa. Reinstalá Anime Studio Nuevo."
+            return "Falta el entrenador del programa. Reinstalá Kizuna Image Forge."
         return ""
 
     def problemas(self, carpeta, nombre, disparador):
