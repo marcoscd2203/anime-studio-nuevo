@@ -503,9 +503,20 @@ class Entrenador:
                 return "La ficha elegida ya no existe."
             loras = [item for item in entry["loras"] if item["nombre"] != lora["nombre"]]
             entry["loras"] = (loras + [lora])[-4:]
-            tags = [t.strip().lower() for t in entry["positivo"].split(",")]
-            if trigger.lower() not in tags:
-                entry["positivo"] = f"{trigger}, {entry['positivo']}" if entry["positivo"] else trigger
+            # misma regla que la ficha nueva: cara y pelo fijos en el positivo, el traje solo en «ropa» (Escena
+            # la reemplaza). Sin esto una ficha vieja deja el traje oficial pegado en cualquier escena.
+            del_traje = {t.strip().lower() for t in info.get("ropa") or []}
+            tags = [t.strip() for t in str(entry.get("positivo") or "").split(",") if t.strip()]
+            sacadas = [t for t in tags if t.lower() in del_traje]
+            tags = [t for t in tags if t.lower() not in del_traje]
+            vistos = {t.lower() for t in tags}
+            if trigger.lower() not in vistos:
+                tags.insert(0, trigger)
+            tags += [t for t in info.get("rasgos") or [] if t.lower() not in vistos and t.lower() != trigger.lower()]
+            entry["positivo"] = ", ".join(dict.fromkeys(tags))
+            if sacadas:
+                entry["ropa"] = unir_etiquetas(entry.get("ropa") or ", ".join(info.get("ropa") or []),
+                                               ", ".join(sacadas))
             if info.get("negativo"):
                 # la contextura del diseño original: sin esto la ficha vieja puede seguir pidiendo otro cuerpo
                 fijos = {t.strip().lower() for t in entry["positivo"].split(",")}
