@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLineEdit, QListWidget, QLis
 
 from puente.biblioteca import TRASH, UNSAVED
 from puente.png import metadata
+from windows.disposicion import Paneles
 from windows.archivos import edit_image, move_image, trash_image
 from windows.ui import Card, ImageView, Page, button, label, page_header, row
 from windows.visor import ImageLoader, Viewer, image_details, line_icon
@@ -205,9 +206,8 @@ class Gallery(Page):
         self.subtitle = header.subtitle
         self.layout_.addLayout(header)
 
-        body = QHBoxLayout()
-        body.setSpacing(16)
-        self.layout_.addLayout(body, 1)
+        body = Paneles("galeria", [800, 380])
+        self.layout_.addWidget(body, 1)
         self.grid = QListWidget()
         self.grid.setObjectName("thumbs")
         self.grid.setViewMode(QListWidget.ViewMode.IconMode)

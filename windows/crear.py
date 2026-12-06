@@ -17,6 +17,7 @@ from puente.escena import foreign_character_tags
 from puente.etiquetas import split
 from puente.perfiles import PROFILES, SIZES
 from puente.png import metadata
+from windows.disposicion import Paneles
 from windows.archivos import edit_image, move_image, trash_image
 from windows.control import ControlCard
 from windows.loras import NAMES, compatible, family_of
@@ -75,7 +76,6 @@ class FitWidth(QObject):
         need = self.content.minimumSizeHint().width() + bar + margins.left() + margins.right() + 4
         if self.panel.minimumWidth() != max(380, need):
             self.panel.setMinimumWidth(max(380, need))
-            self.panel.setMaximumWidth(max(520, need + 60))
 
 class LoraRows(QWidget):
     """Hasta cuatro LoRA con su fuerza; las de otra familia quedan al final de cada lista."""
@@ -304,13 +304,10 @@ class Create(Page):
         self.share_timer = QTimer(self, interval=600, singleShot=True)
         self.share_timer.timeout.connect(self.push_shared)
         self.layout_.addLayout(page_header("Crear", "Escribí la idea, elegí el modelo y generá."))
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setChildrenCollapsible(False)
+        # Controles y lienzo: el divisor se arrastra y queda guardado; en ventanas angostas se apilan.
+        splitter = Paneles("crear", [430, 800], vertical=[3, 2])
         splitter.addWidget(self.build_controls())
-        splitter.addWidget(self.build_canvas())
-        splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([430, 800])
+        splitter.addWidget(self.build_canvas(), 1)
         self.layout_.addWidget(splitter, 1)
         self.restore()
         studio.state_changed.connect(self.show_state)
@@ -341,7 +338,6 @@ class Create(Page):
     def build_controls(self):
         panel = QWidget()
         panel.setMinimumWidth(380)
-        panel.setMaximumWidth(520)
         outer = QVBoxLayout(panel)
         outer.setContentsMargins(0, 0, 6, 0)
         outer.setSpacing(12)

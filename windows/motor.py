@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, Q
                                QListWidgetItem, QPlainTextEdit, QVBoxLayout, QWidget)
 
 from puente.perfiles import PROFILES, lora_family
+from windows.disposicion import Paneles
 from windows.deteccion import find_installs, install_from, models_folder
 from windows.express import ExpressDialog
 from windows.modelos import ModelEditor, model_title
@@ -169,8 +170,7 @@ class MotorPage(Page):
         card.header.addWidget(downloads)
         card.header.addWidget(self.models_folder)
         card.header.addWidget(self.reload_button)
-        body = QHBoxLayout()
-        body.setSpacing(16)
+        body = Paneles("motor", [300, 700])
         self.model_list = QListWidget()
         self.model_list.setFixedWidth(300)
         self.model_list.setMinimumHeight(300)
@@ -178,7 +178,7 @@ class MotorPage(Page):
         body.addWidget(self.model_list)
         self.editor = ModelEditor(self.model_settings)
         body.addWidget(self.editor, 1)
-        card.add(body)
+        card.add(body, 1)
         self.models_empty = label("", "hint", True)
         card.add(self.models_empty)
         self.lora_summary = label("", "muted", True)

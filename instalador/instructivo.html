@@ -159,6 +159,13 @@
   <li><strong>ControlNet Canny:</strong> copia la composición de una imagen de referencia. Solo funciona con modelos Illustrious / NoobAI (no con Anima).</li>
   <li>Con el resultado podés abrir la imagen, mostrarla en la carpeta, copiar o fijar la semilla.</li>
 </ul>
+<h3 id="disposicion">Acomodar la pantalla a tu gusto</h3>
+<ul>
+  <li><strong>Divisores:</strong> en Crear, Personajes, Galería, Motor, el editor de imágenes y Personaje express, arrastrá la línea entre las columnas para darle más lugar a una u otra. La posición queda guardada. Doble clic en la línea: vuelve a la medida original.</li>
+  <li><strong>Ventana:</strong> el programa vuelve a abrirse con el tamaño, la posición y el estado (maximizado o no) que dejaste.</li>
+  <li><strong>Ventana chica:</strong> se puede achicar hasta 760 × 520. La barra lateral pasa a íconos y, si las columnas no entran una al lado de la otra, se apilan (los controles arriba, la imagen abajo). Al agrandarla vuelven a ponerse lado a lado. Lo que no entra en alto se desplaza con la rueda.</li>
+  <li><strong>Barra lateral:</strong> el botón <strong>«</strong> de arriba la achica a íconos y <strong>»</strong> la vuelve a abrir. Esa elección también queda guardada.</li>
+</ul>
 
 <h3 id="refinador">Escribí la idea y el programa arma el prompt</h3>
 <p>No hace falta saber etiquetas en inglés. Escribí lo que querés ver <strong>en español, con tus palabras</strong>, y el programa lo traduce al idioma del motor. Si nombrás a un personaje que tenés guardado, lo elige solo, con su LoRA.</p>
@@ -228,6 +235,13 @@
   <li><strong>Nueva ficha</strong>, editar, duplicar y eliminar.</li>
   <li><strong>Buscar</strong>: por nombre o por serie.</li>
   <li><strong>Personaje express</strong>: escribís un nombre y el programa busca su LoRA en Civitai y Hugging Face, la descarga y arma la ficha completa con retrato.</li>
+</ul>
+<h3 id="personalidad">La personalidad cuenta al generar</h3>
+<p>Si las notas de la ficha tienen una línea <code>Personalidad · …</code> (o <code>Personalidad — …</code>), el motor la lee y la usa al generar con ese personaje solo. Saca de ahí su expresión y, a veces, un gesto propio: una personaje tímida sale sonrojada o mirando hacia abajo, una segura de sí misma con media sonrisa o la mano en la cadera, una juguetona guiñando un ojo. Cada imagen sortea de nuevo, así que varía, pero siempre «es ella».</p>
+<ul>
+  <li>Para afinarlo, sumá en las notas una línea <code>Expresiones · smug, one_eye_closed, v</code> con etiquetas en inglés: esas mandan sobre lo que se deduce del texto. Las expresiones (<code>smug</code>, <code>:3</code>) cambian la cara; lo demás (<code>v</code>, <code>holding_microphone</code>) es un gesto.</li>
+  <li>Lo que elegís siempre manda: si en Escena o en el prompt pedís una expresión, la personalidad no la cambia; si pedís una pose o una actividad, no agrega gestos.</li>
+  <li>Las fichas incluidas ya traen su personalidad. Funciona igual al generar desde el celular.</li>
 </ul>
 <div class="tarjeta aviso"><strong>Sobre las LoRA de las fichas incluidas.</strong> Las fichas indican qué LoRA usa cada personaje, pero los archivos de LoRA <strong>no vienen en el instalador</strong>. Mientras falten, el programa genera igual, solo con el prompt de la ficha (Anima ya conoce a muchos personajes), y Crear avisa cuántas LoRA faltan. Para mejorar el parecido: abrí la ficha → <strong>Buscar LoRA…</strong>, elegí el resultado de <em>Anima</em> y se descarga sola en la carpeta correcta.</div>
 <h3 id="agregar-lora">Agregar una LoRA que ya tenés</h3>
@@ -489,6 +503,7 @@
   <tr><th>Problema</th><th>Solución</th></tr>
   <tr><td>La descarga del motor se cortó</td><td>Volvé a abrir el programa o el asistente: la descarga sigue desde donde quedó.</td></tr>
   <tr><td>Textos cortados en Crear con la escala de Windows alta</td><td>Desde la 1.6.50 la columna izquierda se ensancha sola. Si igual queda angosta, arrastrá el divisor entre las columnas hacia la derecha.</td></tr>
+  <tr><td>Quiero volver a la disposición original</td><td>Doble clic en cada divisor. Para todo de una vez, cerrá el programa y borrá la sección <code>[disposicion]</code> de <code>preferencias.ini</code> en la carpeta de datos.</td></tr>
   <tr><td>El celular no encuentra la PC</td><td>Revisá que estén en el mismo Wi‑Fi (no en datos móviles ni en una red de invitados). En la PC: <strong>Ajustes → General → Reparar firewall</strong> y que la red de Windows esté como <em>Privada</em>.</td></tr>
   <tr><td>«Código incorrecto»</td><td>Copiá el código que muestra la PC ahora. Después de 8 intentos fallidos hay que esperar 5 minutos.</td></tr>
   <tr><td>La imagen tarda mucho</td><td>Usá <em>Anima Turbo</em>, una sola imagen por vez y cerrá juegos u otros programas que usen la placa de video.</td></tr>

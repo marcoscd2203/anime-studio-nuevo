@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QColorDialog, QComboBox,
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from windows import edicion as E
+from windows.disposicion import Paneles
 from windows.ui import button, label
 
 PREVIEW_MAX = 1100
@@ -181,8 +182,7 @@ class ImageEditor(QDialog):
         root.setContentsMargins(14, 12, 14, 14)
         root.setSpacing(10)
         root.addLayout(self.build_toolbar())
-        body = QHBoxLayout()
-        body.setSpacing(12)
+        body = Paneles("editor", [900, 390])
         self.canvas = Canvas()
         self.canvas.crop_changed.connect(self.crop_from_canvas)
         body.addWidget(self.canvas, 1)
@@ -199,7 +199,7 @@ class ImageEditor(QDialog):
         self.tabs.addTab(self.build_frame(), "Marco")
         self.tabs.currentChanged.connect(self.tab_changed)
         body.addWidget(self.tabs)
-        root.addLayout(body, 1)
+        root.addWidget(body, 1)
 
         QShortcut(QKeySequence.StandardKey.Undo, self, self.undo)
         QShortcut(QKeySequence.StandardKey.Redo, self, self.redo)

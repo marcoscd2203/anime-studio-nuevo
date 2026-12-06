@@ -17,6 +17,8 @@ from puente.comfy import Comfy, EngineError
 from puente.motor import ManagedMotor
 from windows import ayuda
 from windows import actualizador
+from windows import disposicion
+from windows.disposicion import Barra
 from windows.actualizador import Updater
 from windows.ajustes import Connection, SettingsPage
 from windows.api import Studio
@@ -263,18 +265,28 @@ def build_sidebar(window, stack):
     layout = QVBoxLayout(sidebar)
     layout.setContentsMargins(16, 22, 16, 16)
     layout.setSpacing(4)
+    # «« / »»: achica la barra a íconos (o la vuelve a abrir); en ventanas angostas se achica sola.
+    toggle = QPushButton("«")
+    toggle.setObjectName("nav")
+    toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+    toggle.setFixedHeight(28)
+    toggle.setStyleSheet("font-size: 13pt; font-weight: 700;")
+    layout.addWidget(toggle)
     logo = QLabel()
     logo.setPixmap(avatar(76))
     layout.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
     layout.addSpacing(6)
-    marca = QHBoxLayout()
+    brand = QWidget()
+    marca = QHBoxLayout(brand)
+    marca.setContentsMargins(0, 0, 0, 0)
     marca.setSpacing(6)
     marca.addStretch()
     marca.addWidget(label("Kizuna Image Forge", "brandside"), 0, Qt.AlignmentFlag.AlignBaseline)
     marca.addWidget(label(VERSION, "faint"), 0, Qt.AlignmentFlag.AlignBaseline)
     marca.addStretch()
-    layout.addLayout(marca)
+    layout.addWidget(brand)
     layout.addSpacing(18)
+    texts = []
     group = QButtonGroup(sidebar)
     group.setExclusive(True)
     buttons = {}
@@ -289,6 +301,7 @@ def build_sidebar(window, stack):
         group.addButton(nav, index)
         layout.addWidget(nav)
         buttons[key] = nav
+        texts.append((nav, text))
     stack.currentChanged.connect(lambda index: group.button(index).setChecked(True))
     buttons["crear"].setChecked(True)
     layout.addStretch()
@@ -331,6 +344,8 @@ def build_sidebar(window, stack):
     phone.setMinimumHeight(58)
     phone.clicked.connect(lambda: stack.setCurrentIndex(nav_index("ajustes")))
     layout.addWidget(phone)
+    window.sidebar_mode = Barra(window, sidebar, toggle, texts,
+                                [logo, brand, window.motor_title, window.motor_detail, title, window.phone_detail])
     return sidebar
 
 
@@ -341,8 +356,10 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     window.setWindowTitle(f"Kizuna Image Forge {VERSION}")
     window.setWindowIcon(QIcon(str(ARTE / "icon.ico")))
     window.resize(1320, 840)
-    window.setMinimumSize(1100, 700)
+    window.setMinimumSize(760, 520)   # se puede achicar: la barra pasa a íconos y los paneles se apilan
     preferences = QSettings(str(data_dir / "preferencias.ini"), QSettings.Format.IniFormat, window)
+    disposicion.PREFERENCES = preferences
+    disposicion.remember_window(window)
     set_animation_style(preferences.value("apariencia/animacion", "aurora", type=str))
     key = pairing_key or pairing_code(preferences)
     studio = Studio(key, port, window)
@@ -411,7 +428,7 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     trainer = Entrenador(lambda: (fresh_value("motor/python"), fresh_value("motor/main")), studio.busy, data_dir,
                          lambda: fresh_value("entrenar/carpeta"))
     train = TrainPage(studio, library, preferences, trainer)
-    stack = QStackedWidget()
+    stack = disposicion.Paginas()
     for page in (create, catalog, scene, gallery, train, motor_page, settings):
         stack.addWidget(page)
     central = QWidget()

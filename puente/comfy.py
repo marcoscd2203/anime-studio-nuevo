@@ -18,6 +18,7 @@ from puente.etiquetas import split
 from puente.loras import compatible, family_of
 from puente.refinador import character_prompt, needs_refining, refine
 from puente.etiquetas import for_model
+from puente.personalidad import apply as with_personality
 from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, profile_key
 from puente.procesos import entrenamiento_activo
 
@@ -309,6 +310,9 @@ class Comfy:
                 each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
                 pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
                                            family, outfit_negative)
+                # La personalidad de la ficha: expresión y gesto propios si Escena / lo escrito no los eligieron.
+                if len(picked) == 1 and parameters.get("personalidad", True) is not False:
+                    pos = with_personality(pos, picked[0], randbits(31) if fixed else seed + 7)
                 pos, neg = no_clones(pos, neg, genders)   # nunca el mismo personaje dos veces en la imagen
                 if parameters.get("calidad", False) is True:
                     pos = with_quality(pos, PROFILES[model["perfil"]])

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDoubleSpinBox,
 from puente.escena import CUSTOM_KEY, CUSTOM_OUTFIT, ICONS as SCENE_ICONS, RANDOM_ANY, SCENE_OPTIONS, scene_prompt
 from puente import danbooru
 from puente.biblioteca import Library, normalize
+from windows.disposicion import Paneles
 from windows.express import ExpressDialog
 from windows.importar import import_old_library, import_portraits, save_portrait
 from windows.loras import NAMES, family_of
@@ -354,9 +355,8 @@ class Catalog(Page):
         self.subtitle = header.subtitle
         self.layout_.addLayout(header)
 
-        body = QHBoxLayout()
-        body.setSpacing(16)
-        self.layout_.addLayout(body, 1)
+        body = Paneles("personajes", [800, 370])
+        self.layout_.addWidget(body, 1)
         grid_card = Card(margins=10)
         self.grid = QListWidget()
         self.grid.setObjectName("thumbs")

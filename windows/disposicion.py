@@ -1,0 +1,224 @@
+"""Disposición a gusto: paneles que se arrastran, posiciones guardadas y páginas que se acomodan a la ventana.
+
+- Cada página divide su contenido con un `Paneles`: el divisor se arrastra y la posición queda guardada.
+- Si la ventana se achica y los paneles no entran lado a lado, se apilan (uno arriba del otro) y vuelven
+  a ponerse lado a lado al agrandarla. Cada orientación recuerda sus propias medidas.
+- Doble clic en un divisor: vuelve a la medida de fábrica.
+"""
+from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt, QTimer
+from PySide6.QtWidgets import QFrame, QScrollArea, QSplitter, QSplitterHandle, QStackedWidget
+
+PREFERENCES = None   # QSettings de preferencias.ini; lo fija build_window antes de armar las páginas.
+WIDGET_MAX = 16777215
+
+
+def preferences():
+    return PREFERENCES if PREFERENCES is not None else QSettings()
+
+
+class Divisor(QSplitterHandle):
+    def mouseDoubleClickEvent(self, event):
+        self.splitter().reset()
+
+
+class Paneles(QSplitter):
+    """QSplitter que guarda sus medidas y se apila en vertical cuando no entra a lo ancho."""
+
+    def __init__(self, key, sizes=None, adaptable=True, vertical=None, parent=None):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self.key = f"disposicion/{key}"
+        self.default_sizes = list(sizes or [])
+        self.vertical_weights = vertical
+        self.adaptable = adaptable
+        self.restored = {}
+        self.setChildrenCollapsible(False)
+        self.setHandleWidth(10)
+        self.splitterMoved.connect(lambda *_: self.save())
+        self.watch = QTimer(self, singleShot=True, interval=0)
+        self.watch.timeout.connect(self.fit)
+
+    def createHandle(self):
+        handle = Divisor(self.orientation(), self)
+        handle.setToolTip("Arrastrá para cambiar el tamaño · doble clic: medida original")
+        return handle
+
+    def addWidget(self, widget, stretch=0):
+        super().addWidget(widget)
+        self.setStretchFactor(self.count() - 1, stretch)
+        self.weights = getattr(self, "weights", []) + [stretch + 1]
+        if widget.maximumWidth() < WIDGET_MAX:   # anchos fijos de antes: ahora el usuario decide (con un mínimo)
+            fixed = widget.maximumWidth()
+            widget.setMinimumWidth(max(widget.minimumSizeHint().width(), int(fixed * 0.7)))
+            widget.setMaximumWidth(WIDGET_MAX)
+
+    def orientation_key(self):
+        return "v" if self.orientation() == Qt.Orientation.Vertical else "h"
+
+    def save(self):
+        preferences().setValue(f"{self.key}/{self.orientation_key()}", ",".join(map(str, self.sizes())))
+
+    def restore(self):
+        saved = str(preferences().value(f"{self.key}/{self.orientation_key()}", "") or "")
+        try:
+            sizes = [int(part) for part in saved.split(",") if part.strip()]
+        except ValueError:
+            sizes = []
+        if len(sizes) == self.count() and all(size > 0 for size in sizes):
+            self.setSizes(sizes)
+            return True
+        self.reset(save=False)
+        return False
+
+    def reset(self, save=True):
+        if self.orientation() == Qt.Orientation.Horizontal and self.default_sizes:
+            self.setSizes(self.default_sizes)
+        else:
+            weights = self.vertical_weights or getattr(self, "weights", None) or [1] * self.count()
+            total = sum(self.sizes()) or 1000
+            self.setSizes([total * part // sum(weights) for part in weights])
+        if save:
+            preferences().remove(f"{self.key}/{self.orientation_key()}")
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.restored.get(self.orientation_key()):
+            self.restored[self.orientation_key()] = True
+            self.restore()
+        self.watch.start()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.watch.start()
+
+    def minimumSizeHint(self):
+        # Lo mínimo es el panel más ancho (apilados), no la suma: así la página no fuerza una barra
+        # horizontal y el divisor puede notar que no entra y apilarse.
+        hint = super().minimumSizeHint()
+        if self.adaptable and self.orientation() == Qt.Orientation.Horizontal and self.count() > 1:
+            widths = [max(self.widget(i).minimumWidth(), self.widget(i).minimumSizeHint().width())
+                      for i in range(self.count())]
+            hint.setWidth(max(widths))
+        return hint
+
+    def needed_width(self):
+        hints = [self.widget(i).minimumSizeHint().width() for i in range(self.count()) if self.widget(i).isVisible()]
+        return sum(max(self.widget(i).minimumWidth(), hint) for i, hint in enumerate(hints)) + \
+            self.handleWidth() * max(0, len(hints) - 1)
+
+    def fit(self):
+        if not self.adaptable or self.count() < 2 or not self.isVisible():
+            return
+        width = self.width()
+        vertical = self.orientation() == Qt.Orientation.Vertical
+        need = self.needed_width()
+        if not vertical and width < need:
+            self.set_orientation(Qt.Orientation.Vertical)
+        elif vertical and width >= need + 40:   # margen para que no salte de un modo al otro
+            self.set_orientation(Qt.Orientation.Horizontal)
+
+    def set_orientation(self, orientation):
+        self.setOrientation(orientation)
+        for index in range(1, self.count()):
+            self.handle(index).setCursor(Qt.CursorShape.SplitVCursor if orientation == Qt.Orientation.Vertical
+                                         else Qt.CursorShape.SplitHCursor)
+        self.restored[self.orientation_key()] = True
+        self.restore()
+
+
+class Barra:
+    """Barra lateral compacta (solo íconos) en ventanas angostas o cuando el usuario la achica."""
+    COMPACT_BELOW = 1040
+
+    def __init__(self, window, sidebar, toggle, texts, hide_when_compact, full=232, compact=68):
+        self.window, self.sidebar, self.toggle = window, sidebar, toggle
+        self.texts, self.hidden = texts, hide_when_compact
+        self.full, self.compact = full, compact
+        self.state = None
+        toggle.clicked.connect(self.user_toggle)
+        window.installEventFilter(self._filter())
+        QTimer.singleShot(0, self.apply)
+
+    def _filter(self):
+        bar = self
+
+        class Filter(QObject):
+            def eventFilter(self, obj, event):
+                if event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+                    QTimer.singleShot(0, bar.apply)
+                return False
+        self.filter = Filter(self.window)
+        return self.filter
+
+    def choice(self):
+        return preferences().value("disposicion/barra", "auto", type=str)   # auto · completa · compacta
+
+    def user_toggle(self):
+        compact = not (self.state is True)
+        automatic = compact == (self.window.width() < self.COMPACT_BELOW)
+        preferences().setValue("disposicion/barra", "auto" if automatic else ("compacta" if compact else "completa"))
+        self.apply()
+
+    def apply(self):
+        choice = self.choice()
+        compact = choice == "compacta" or (choice == "auto" and self.window.width() < self.COMPACT_BELOW)
+        if compact == self.state:
+            return
+        self.state = compact
+        self.sidebar.setFixedWidth(self.compact if compact else self.full)
+        for button, text in self.texts:
+            button.setText("" if compact else f"  {text}")
+            button.setToolTip(text if compact else "")
+        for widget in self.hidden:
+            widget.setVisible(not compact)
+        self.toggle.setText("»" if compact else "«")
+        self.toggle.setToolTip("Mostrar la barra completa" if compact else "Achicar la barra a íconos")
+
+
+def remember_window(window):
+    """La ventana vuelve con el tamaño, la posición y el estado (maximizada) que eligió el usuario."""
+    geometry = preferences().value("disposicion/ventana", None)
+    if isinstance(geometry, (QByteArray, bytes)):
+        window.restoreGeometry(QByteArray(geometry))
+    timer = QTimer(window, singleShot=True, interval=400)
+    timer.timeout.connect(lambda: preferences().setValue("disposicion/ventana", window.saveGeometry()))
+
+    class Filter(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.WindowStateChange) and \
+                    window.isVisible():
+                timer.start()
+            return False
+    window._geometry_filter = Filter(window)
+    window.installEventFilter(window._geometry_filter)
+
+
+class Paginas(QStackedWidget):
+    """Páginas dentro de un área con barras: si la ventana queda más chica que una página, aparecen barras
+    de desplazamiento en lugar de textos encimados o cortados. Se usa igual que un QStackedWidget."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pages = []
+
+    def addWidget(self, page):
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setObjectName("pagearea")
+        area.setStyleSheet("QScrollArea#pagearea { background: transparent; }")
+        area.viewport().setAutoFillBackground(False)
+        area.setWidget(page)
+        self.pages.append(page)
+        return super().addWidget(area)
+
+    def widget(self, index):
+        return self.pages[index] if 0 <= index < len(self.pages) else None
+
+    def currentWidget(self):
+        return self.widget(self.currentIndex())
+
+    def indexOf(self, page):
+        return self.pages.index(page) if page in self.pages else super().indexOf(page)
+
+    def setCurrentWidget(self, page):
+        self.setCurrentIndex(self.indexOf(page))

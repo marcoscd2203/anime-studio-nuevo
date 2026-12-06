@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QLine
                                QListWidgetItem, QPlainTextEdit, QProgressBar, QSplitter, QVBoxLayout, QWidget)
 
 from puente import express
+from windows.disposicion import Paneles
 from windows.ui import ICONS, button, field, glyph_icon, label, row
 
 FAMILIES = [("Todas las familias", ""), ("Anima", "anima"), ("Illustrious / NoobAI", "checkpoint")]
@@ -90,8 +91,7 @@ class ExpressDialog(QDialog):
         self.key_note = plain(label("", "faint"))
         layout.addLayout(row(label("Buscar en", "caps"), *self.sources.values(), tensor, None, self.key_note))
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setChildrenCollapsible(False)
+        splitter = Paneles("express", [420, 680])
         self.list = QListWidget()
         self.list.setMinimumWidth(380)
         self.list.setWordWrap(True)
@@ -131,8 +131,7 @@ class ExpressDialog(QDialog):
             side.addLayout(field("Retrato", portrait_box), 1)
         else:
             side.addStretch()
-        splitter.addWidget(detail)
-        splitter.setSizes([420, 680])
+        splitter.addWidget(detail, 1)
         layout.addWidget(splitter, 1)
 
         self.bar = QProgressBar()
