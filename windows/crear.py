@@ -492,9 +492,15 @@ class Create(Page):
         configure = button("Configurar motor", "motor", "ghost")
         configure.clicked.connect(self.open_motor)
         empty.addWidget(self.offline_title, 0, Qt.AlignmentFlag.AlignHCenter)
-        # Sin alineación en el layout: un texto con salto de línea alineado así se cortaba a media altura.
+        # Centrado con resortes a los lados: alinearlo en el layout cortaba el texto con salto de línea
+        # a media altura, y sin alinear quedaba pegado a la izquierda.
         self.offline_text.setMaximumWidth(460)
-        empty.addWidget(self.offline_text)
+        centered = QHBoxLayout()
+        centered.setContentsMargins(0, 0, 0, 0)
+        centered.addStretch(1)
+        centered.addWidget(self.offline_text, 100)
+        centered.addStretch(1)
+        empty.addLayout(centered)
         empty.addLayout(row(None, self.offline_button, configure, None))
         stack = QWidget()
         stack_layout = QGridLayout(stack)
