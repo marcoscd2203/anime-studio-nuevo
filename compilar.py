@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -15,16 +16,6 @@ DIST = ROOT / "dist"
 # La app de PC instalada también lee esta carpeta: cada APK compilada se publica al celular sin reinstalar.
 PUBLICADA = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo" / "movil"
 HERRAMIENTAS = Path(r"F:\Herramientas")
-
-def manifest_code():
-    manifest = (ROOT / "android/AndroidManifest.xml").read_text(encoding="utf-8")
-    return int(re.search(r'android:versionCode="(\d+)"', manifest).group(1))
-
-def built_code():
-    try:
-        return int(json.loads((DIST / "android" / "KizunaImageForge.json").read_text(encoding="utf-8"))["codigo"])
-    except (OSError, ValueError, KeyError, TypeError):
-        return 0
 
 def default_sdk():
     found = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
@@ -51,13 +42,34 @@ def publish_apk():
         (PUBLICADA / viejo).unlink(missing_ok=True)
     print(f"APK publicada para el celular en {PUBLICADA}")
 
+def apk_source_hash():
+    """Huella de todo lo que entra en la APK: si cambia sin subir versionCode, los celulares no la reciben."""
+    digest = hashlib.sha256()
+    folder = ROOT / "android"
+    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(folder).as_posix().encode("utf-8") + b"\0")
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+def built_info():
+    try:
+        return json.loads((DIST / "android" / "KizunaImageForge.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
 def ensure_apk(sdk, jdk):
-    """El paquete de Windows nunca lleva una APK más vieja que el manifiesto."""
-    if built_code() == manifest_code() and (DIST / "android" / "KizunaImageForge.apk").is_file():
-        return
+    """Un solo compilador: cada compilación de PC compila también la APK con el código actual,
+    así el setup nunca lleva una APK vieja."""
     if not (sdk and jdk):
-        raise SystemExit("La APK compilada no coincide con el manifiesto y no encuentro --sdk/--jdk para recompilarla.")
+        raise SystemExit("No encuentro el SDK de Android o el JDK para compilar la APK: indicá --sdk y --jdk "
+                         f"o dejalos en {HERRAMIENTAS}.")
+    before = built_info()
     android(sdk, jdk)
+    after = built_info()
+    if before.get("fuente") and before.get("fuente") != after.get("fuente") and before.get("codigo") == after.get("codigo"):
+        print(f"AVISO: la APK cambió pero sigue con versionCode {after.get('codigo')}: "
+              "los celulares que ya la tienen no la van a actualizar. Subí versionCode y versionName en "
+              "android/AndroidManifest.xml.")
 
 def run(*args):
     subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
@@ -324,7 +336,8 @@ def android(sdk, jdk):
         run(java, "-jar", signer, "verify", signed)
         shutil.copy2(signed, output / "KizunaImageForge.apk")
     (output / "KizunaImageForge.json").write_text(
-        json.dumps({"version": version, "codigo": code, "paquete": "studio.nuevo"}, ensure_ascii=False),
+        json.dumps({"version": version, "codigo": code, "paquete": "studio.nuevo", "fuente": apk_source_hash()},
+                   ensure_ascii=False),
         encoding="utf-8")
     print(f"APK {version} (código {code}): {output / 'KizunaImageForge.apk'}")
     publish_apk()
@@ -342,10 +355,10 @@ if __name__ == "__main__":
     parser.add_argument("--sdk", default=default_sdk())
     parser.add_argument("--jdk", default=default_jdk())
     args = parser.parse_args()
-    if args.destino in ("android", "todo") and not (args.sdk and args.jdk):
+    if args.destino != "publicar" and not (args.sdk and args.jdk):
         parser.error("Indica --sdk y --jdk o configura ANDROID_HOME y JAVA_HOME.")
-    # La APK va primero: el paquete de Windows incluye la que haya en dist/android.
-    if args.destino in ("android", "todo"):
+    # Un solo compilador: «windows», «todo» y «setup» compilan primero la APK y después la PC.
+    if args.destino == "android":
         android(args.sdk, args.jdk)
     if args.destino in ("windows", "todo"):
         windows(args.sdk, args.jdk)

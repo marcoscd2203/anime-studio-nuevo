@@ -29,10 +29,11 @@ Las actualizaciones reemplazan solo los archivos del programa. Los datos del usu
 ## Compilar y publicar
 
 ```powershell
-python compilar.py android --sdk "F:\Herramientas\android-sdk" --jdk "F:\Herramientas\jdk\jdk-17.0.21.1+2"
 python compilar.py setup
 ```
 
+- Un solo compilador para PC y celular: `setup` compila primero la APK con el código actual y después el programa de PC, que la lleva adentro. Busca el SDK y el JDK en `ANDROID_HOME`/`JAVA_HOME` o en `F:\Herramientas` (o `--sdk`/`--jdk`). Si la APK cambió y no subiste `versionCode`, avisa: los celulares solo se actualizan a un código mayor.
+- `android` compila solo la APK y la deja en la carpeta `movil` de la PC instalada.
 - `setup` arma `dist/windows/KizunaImageForge-Setup-<versión>.exe`, el ZIP portable y el instructivo, y publica la release Latest en GitHub con `gh`.
 - `--sin-publicar` compila sin subir. `publicar` sube lo ya compilado.
 - Las notas de la release salen de `instalador/notas/<versión>.md`; si no existe, se usan los commits.
