@@ -142,7 +142,7 @@ def find_iscc(iscc=None):
 def stage_setup(fichas=None):
     """build/setup: las fichas de personajes (solo los retratos que usan), las LoRA propias y el instructivo de esta
     versión con el logo adentro. Nada de la configuración, la escena, la galería ni el motor de esta PC."""
-    data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Kizuna Image Forge"
+    data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Anime Studio Nuevo"  # carpeta de datos: conserva el nombre viejo
     source = Path(fichas) if fichas else data_dir / "personajes.json"
     stage = ROOT / "build" / "setup"
     shutil.rmtree(stage, ignore_errors=True)
