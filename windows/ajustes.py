@@ -612,6 +612,7 @@ class SettingsPage(Page):
         self.auto_motor = QCheckBox("Iniciar ComfyUI al abrir Kizuna Image Forge")
         self.auto_motor.setChecked(self.engine.auto_start())
         self.auto_motor.toggled.connect(lambda checked: self.engine.preferences.setValue("motor/auto", checked))
+        self.engine.auto_changed.connect(self.auto_motor.setChecked)
         self.start_hidden = QCheckBox("Iniciar siempre oculto en el área de notificaciones")
         self.start_hidden.setToolTip("Al abrir Kizuna Image Forge, queda solo el icono de la bandeja. "
                                      "Hacé clic en el icono para mostrar la ventana.")

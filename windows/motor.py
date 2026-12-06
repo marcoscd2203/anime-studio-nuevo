@@ -28,6 +28,7 @@ class Engine(QObject):
     message = Signal(str)
     paths_changed = Signal()
     search_done = Signal(list)
+    auto_changed = Signal(bool)
 
     def __init__(self, studio, preferences, log_path):
         super().__init__()
@@ -55,7 +56,15 @@ class Engine(QObject):
     def auto_start(self):
         return self.preferences.value("motor/auto", True, type=bool)
 
-    def start(self, done=None):
+    def remember(self, on):
+        """Iniciar o Apagar a mano también marca o desmarca «Iniciar ComfyUI al abrir»: el próximo inicio
+        respeta lo que quedó (desmarcada, el programa abre con el motor apagado)."""
+        if self.auto_start() != on:
+            self.preferences.setValue("motor/auto", on)
+            self.preferences.sync()
+            self.auto_changed.emit(on)
+
+    def start(self, done=None, remember=True):
         python, main = self.paths()
         if not self.configured():
             self.message.emit("Elegí el Python y el main.py de ComfyUI, o tocá Buscar instalaciones.")
@@ -63,6 +72,8 @@ class Engine(QObject):
                 done(False)
             return
         self.pending = True
+        if remember:
+            self.remember(True)
 
         def finished(ok, data):
             self.pending = False
@@ -72,8 +83,10 @@ class Engine(QObject):
 
         self.studio.motor_action("iniciar", {"python": python, "main": main}, finished)
 
-    def stop(self):
+    def stop(self, remember=True):
         self.pending = True
+        if remember:
+            self.remember(False)
 
         def finished(ok, data):
             self.pending = False
@@ -151,6 +164,7 @@ class MotorPage(Page):
         self.auto = QCheckBox("Iniciar ComfyUI al abrir Kizuna Image Forge")
         self.auto.setChecked(self.engine.auto_start())
         self.auto.toggled.connect(lambda checked: self.engine.preferences.setValue("motor/auto", checked))
+        self.engine.auto_changed.connect(self.auto.setChecked)
         open_log = button("Abrir registro", "open", "ghost")
         open_log.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.engine.log_path))))
         card.add(row(self.search_button, self.found, self.search_status, None))

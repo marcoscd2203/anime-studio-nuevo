@@ -560,7 +560,7 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
         if motor == "apagado" and not auto_started[0]:
             auto_started[0] = True
             if engine.auto_start() and engine.configured():
-                engine.start()
+                engine.start(remember=False)
 
     def training_state(state):
         training = studio.training()

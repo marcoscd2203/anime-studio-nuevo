@@ -721,6 +721,9 @@ class ImageView(QWidget):
         self.slide = 0
         self.reveal_animation = QVariantAnimation(self, startValue=0.0, endValue=1.0)
         self.reveal_animation.valueChanged.connect(self._set_reveal)
+        self.sparkles = False
+        self.twinkle = QTimer(self, interval=50)
+        self.twinkle.timeout.connect(self.update)
         self.setMinimumSize(200, 200)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -924,9 +927,44 @@ class ImageView(QWidget):
         self._scaled = None
         super().resizeEvent(event)
 
-    def set_placeholder(self, text):
+    def set_placeholder(self, text, sparkles=None):
         self.placeholder = text
+        if sparkles is not None:
+            self.sparkles = sparkles
         self.update()
+
+    @staticmethod
+    def _sparkle(cx, cy, size):
+        """Estrella de cuatro puntas de lados curvos (el destello de «IA»)."""
+        path = QPainterPath()
+        path.moveTo(cx, cy - size)
+        k = size * 0.16
+        for tx, ty, sx, sy in ((cx + size, cy, 1, -1), (cx, cy + size, 1, 1),
+                               (cx - size, cy, -1, 1), (cx, cy - size, -1, -1)):
+            path.quadTo(cx + sx * k, cy + sy * k, tx, ty)
+        return path
+
+    def _paint_sparkles(self, painter, text_top):
+        """Destellos de IA sobre el texto del lienzo vacío; titilan suave salvo con animaciones apagadas."""
+        quiet = ANIMATION["estilo"] == "ninguna"
+        t = 0.0 if quiet else time.monotonic()
+        w, h = self.width(), self.height()
+        unit = max(18.0, min(34.0, min(w, h) / 14))
+        cx, cy = w / 2, text_top - unit * 1.9
+        stars = ((0, 0, 1.0, 0.0), (1.05, -0.95, 0.42, 1.7), (-1.15, -0.55, 0.3, 3.1),
+                 (-1.3, 0.45, 0.24, 4.4), (1.2, 0.5, 0.22, 5.6))
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        for dx, dy, scale, phase in stars:
+            pulse = 0.5 + 0.5 * math.sin(t * 2.2 + phase)
+            size = unit * scale * (1.0 if quiet else 0.86 + 0.14 * pulse)
+            x, y = cx + dx * unit * 1.3, cy + dy * unit * 1.3
+            gradient = QLinearGradient(x - size, y - size, x + size, y + size)
+            gradient.setColorAt(0, QColor(ACCENT))
+            gradient.setColorAt(1, QColor(236, 72, 153))
+            painter.setOpacity(0.9 if quiet else 0.55 + 0.45 * pulse)
+            painter.fillPath(self._sparkle(x, y, size), gradient)
+        painter.restore()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -934,10 +972,21 @@ class ImageView(QWidget):
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         if self.pixmap is None:
             if self.placeholder:
+                area = self.rect().adjusted(20, 20, -20, -20)
+                flags = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
+                if self.sparkles and self.height() >= 240:
+                    text_rect = painter.boundingRect(area, flags, self.placeholder)
+                    lift = min(34.0, max(18.0, min(self.width(), self.height()) / 14)) * 1.6
+                    area = area.translated(0, lift)
+                    self._paint_sparkles(painter, text_rect.top() + lift)
                 painter.setPen(QColor("#9a9ab3"))
-                painter.drawText(self.rect().adjusted(20, 20, -20, -20),
-                                 Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.placeholder)
+                painter.drawText(area, flags, self.placeholder)
+            animate = self.sparkles and bool(self.placeholder) and ANIMATION["estilo"] != "ninguna" and self.isVisible()
+            if animate != self.twinkle.isActive():
+                self.twinkle.start() if animate else self.twinkle.stop()
             return
+        if self.twinkle.isActive():
+            self.twinkle.stop()
         shown = self._display()
         r = self.reveal
         style = ANIMATION["estilo"]

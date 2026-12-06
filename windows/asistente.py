@@ -359,7 +359,7 @@ class Wizard(QDialog):
             return
         self.test_button.setEnabled(False)
         self.motor_check.set("busy", "Iniciando ComfyUI…")
-        self.engine.start(lambda ok: self.test_button.setEnabled(not ok))
+        self.engine.start(lambda ok: self.test_button.setEnabled(not ok), remember=False)
 
     def motor_message(self, text):
         if text and self.pages.currentIndex() == 1:
@@ -509,7 +509,7 @@ class Wizard(QDialog):
                 python, main = (str(p) for p in rutas)
                 self.installs.setCurrentItem(self.add_install(python, main))
                 if self.studio.motor in ("administrado", "externo"):
-                    self.engine.stop()
+                    self.engine.stop(remember=False)
                     QTimer.singleShot(4000, self.test_motor)
                 else:
                     self.test_motor()

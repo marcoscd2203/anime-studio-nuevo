@@ -22,7 +22,7 @@ from windows.archivos import edit_image, move_image, trash_image
 from windows.control import ControlCard
 from windows.loras import NAMES, compatible, family_of
 from windows.modelos import model_title
-from windows.ui import Card, GeneratingOverlay, ImageView, Page, button, field, glyph, label, page_header, row, scroll
+from windows.ui import Card, FlowLayout, GeneratingOverlay, ImageView, Page, button, field, glyph, label, page_header, row, scroll
 from windows.visor import Viewer, image_details
 
 MAX_LORAS = 4
@@ -492,7 +492,9 @@ class Create(Page):
         configure = button("Configurar motor", "motor", "ghost")
         configure.clicked.connect(self.open_motor)
         empty.addWidget(self.offline_title, 0, Qt.AlignmentFlag.AlignHCenter)
-        empty.addWidget(self.offline_text, 0, Qt.AlignmentFlag.AlignHCenter)
+        # Sin alineación en el layout: un texto con salto de línea alineado así se cortaba a media altura.
+        self.offline_text.setMaximumWidth(460)
+        empty.addWidget(self.offline_text)
         empty.addLayout(row(None, self.offline_button, configure, None))
         stack = QWidget()
         stack_layout = QGridLayout(stack)
@@ -525,10 +527,13 @@ class Create(Page):
         self.gallery_button.clicked.connect(lambda: self.open_gallery.emit(str(self.current_path or "")))
         self.copy_seed.clicked.connect(lambda: self.current and QGuiApplication.clipboard().setText(str(self.current.get("semilla", ""))))
         self.reuse_seed.clicked.connect(self.fix_seed)
+        # Los botones bajan de renglón cuando el lienzo se angosta (antes se salían de la tarjeta y la desarmaban).
         self.result_actions = QWidget()
-        self.result_actions.setLayout(row(self.info, None, self.open_button, self.folder_button, self.gallery_button,
-                                   self.copy_seed, self.reuse_seed, self.edit_button, self.move_button,
-                                   self.control_button, self.trash_button))
+        actions = FlowLayout(self.result_actions, spacing=8)
+        actions.setContentsMargins(0, 0, 0, 0)
+        for widget in (self.info, self.open_button, self.folder_button, self.gallery_button, self.copy_seed,
+                       self.reuse_seed, self.edit_button, self.move_button, self.control_button, self.trash_button):
+            actions.addWidget(widget)
         layout.addWidget(self.result_actions)
         self.recent = QListWidget()
         self.recent.setObjectName("thumbs")
@@ -567,7 +572,7 @@ class Create(Page):
         empty = not self.studio.online and self.view.pixmap is None
         self.offline.setVisible(empty)
         if self.studio.online and self.view.pixmap is None:
-            self.view.set_placeholder("La imagen aparecerá aquí")
+            self.view.set_placeholder("La imagen aparecerá aquí", sparkles=True)
         elif not self.studio.online:
             self.view.set_placeholder("")
 

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QScrollArea, QSplitter, QSpl
 
 PREFERENCES = None   # QSettings de preferencias.ini; lo fija build_window antes de armar las páginas.
 WIDGET_MAX = 16777215
+PANEL_MIN = 260       # ancho mínimo de cualquier panel al arrastrar un divisor
 
 
 def preferences():
@@ -45,6 +46,10 @@ class Paneles(QSplitter):
 
     def addWidget(self, widget, stretch=0):
         super().addWidget(widget)
+        widget.installEventFilter(self)   # si un panel cambia su mínimo (aparecen botones, etc.) se vuelve a medir
+        # Ningún panel se deja aplastar hasta quedar ilegible (la grilla de Galería llegaba a 94 px).
+        if widget.minimumWidth() < PANEL_MIN:
+            widget.setMinimumWidth(PANEL_MIN)
         self.setStretchFactor(self.count() - 1, stretch)
         self.weights = getattr(self, "weights", []) + [stretch + 1]
         if widget.maximumWidth() < WIDGET_MAX:   # anchos fijos de antes: ahora el usuario decide (con un mínimo)
@@ -90,6 +95,11 @@ class Paneles(QSplitter):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.watch.start()
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Type.LayoutRequest, QEvent.Type.Show, QEvent.Type.Hide):
+            self.watch.start()
+        return False
 
     def minimumSizeHint(self):
         # Lo mínimo es el panel más ancho (apilados), no la suma: así la página no fuerza una barra
