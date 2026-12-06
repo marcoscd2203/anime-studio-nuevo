@@ -37,6 +37,7 @@ class Connection(QObject):
         self.server_ref = server_ref
         self.last = None
         self.working = False
+        self.auto_fixed = False
         self.phones = {}
         self.funnel_url = ""
         self.funnel_on = False
@@ -82,6 +83,13 @@ class Connection(QObject):
 
         def work():
             result = red.diagnose()
+            # El programa corre como administrador: si faltan las reglas, las repara solo, sin aviso de Windows
+            # (una vez por sesión, así un fallo no queda en bucle).
+            if (not result.get("error") and not result.get("firewall_ok") and not self.auto_fixed
+                    and red.is_admin()):
+                self.auto_fixed = True
+                if red.fix_firewall()[0]:
+                    result = red.diagnose()
             self.working = False
             self.last = result
             self.diagnosed.emit(result)

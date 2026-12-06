@@ -30,6 +30,15 @@ Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { 
     Get-NetFirewallRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $nombre -Description 'Puente del celular y búsqueda en la red local' `
     -Direction Inbound -Action Allow -Program $Programa -Profile Private, Domain | Out-Null
+# Las dos reglas que revisa el programa (Ajustes → Teléfono, windows/red.py): mismos nombres y valores que
+# red.fix_firewall. Cualquier perfil de red, solo desde la red local y Tailscale.
+$remotas = @('LocalSubnet', '100.64.0.0/10')
+foreach ($r in @(@('AnimeStudioNuevo.Puente.8870', 'TCP', 8870, 'Anime Studio Nuevo - Puente móvil'),
+                 @('AnimeStudioNuevo.Busqueda.8871', 'UDP', 8871, 'Anime Studio Nuevo - Búsqueda desde el celular'))) {
+    Remove-NetFirewallRule -Name $r[0] -ErrorAction SilentlyContinue
+    New-NetFirewallRule -Name $r[0] -DisplayName $r[3] -Direction Inbound -Action Allow -Profile Any `
+        -RemoteAddress $remotas -Program $Programa -Protocol $r[1] -LocalPort $r[2] | Out-Null
+}
 # Por puertos, sin ruta: vale para cualquier versión del programa, esté donde esté (compilaciones de prueba incluidas).
 Get-NetFirewallRule -Group 'Anime Studio Nuevo' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName "$nombre (puente TCP 8870)" -Group 'Anime Studio Nuevo' -Direction Inbound -Action Allow `

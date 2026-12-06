@@ -104,8 +104,17 @@ $profiles = Get-NetConnectionProfile | ForEach-Object {{ [pscustomobject]@{{ ali
     return {"firewall_ok": not missing, "faltan": missing, "redes": profiles, "publicas": public}
 
 
+def is_admin():
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except (AttributeError, OSError):
+        return False
+
+
 def run_elevated(script):
-    """Ejecuta un script de PowerShell como administrador. Windows muestra el aviso de UAC."""
+    """Ejecuta un script de PowerShell como administrador. Windows muestra el aviso de UAC (salvo que el programa ya
+    corra como administrador)."""
     folder = Path(tempfile.mkdtemp(prefix="animestudio-"))
     path, log = folder / "red.ps1", folder / "red.log"
     path.write_text("$ErrorActionPreference = 'Stop'\ntry {\n" + script +
