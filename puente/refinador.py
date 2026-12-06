@@ -500,13 +500,16 @@ def web_character(name):
     found = None
     try:
         exact = lookup(name_guesses(name) + ["_".join(words)], TIMEOUT)
-        candidates = sorted(((tag, n) for tag, (category, n) in exact.items() if category == CHARACTER),
-                            key=lambda item: -item[1])
-        if not candidates:
-            pattern = (f"{words[0]}_(*" if len(words) == 1 else "*" + "*".join(words) + "*")
-            rows = _get(f"{DANBOORU}/tags.json", {"search[name_or_alias_matches]": pattern, "search[category]": CHARACTER,
-                                                  "search[order]": "count", "limit": 3, "only": "name,post_count"})
-            candidates = [(row["name"], row["post_count"]) for row in rows if isinstance(row, dict)]
+        candidates = {tag: n for tag, (category, n) in exact.items() if category == CHARACTER}
+        # «Suisei» no es suisei_(kancolle) sino hoshimachi_suisei: se compara con todos los personajes cuyo nombre
+        # contiene esas palabras enteras y gana el más conocido (el que la gente quiere decir).
+        rows = _get(f"{DANBOORU}/tags.json", {"search[name_or_alias_matches]": "*" + "*".join(words) + "*",
+                                              "search[category]": CHARACTER, "search[order]": "count", "limit": 40,
+                                              "only": "name,post_count"})
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and set(words) <= set(re.split(r"[_():]+", row.get("name", ""))):
+                candidates[row["name"]] = max(candidates.get(row["name"], 0), row.get("post_count") or 0)
+        candidates = sorted(candidates.items(), key=lambda item: -item[1])
         if candidates and candidates[0][1] >= 50:
             tag = candidates[0][0]
             series, traits = "", []

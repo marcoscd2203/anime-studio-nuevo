@@ -445,6 +445,11 @@ class Handler(BaseHTTPRequestHandler):
                 except WebImagesError as error:
                     raise EngineError(str(error), 400) from error
                 self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
+            elif action == "auto":
+                # Automático: del nombre del personaje a la LoRA entrenada y su ficha, en cola.
+                self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular"))
+            elif action == "quitar":
+                self.respond(200, trainer.quitar_de_cola(body.get("consulta", "")))
             elif action == "rasgos":
                 # Descripción base del personaje desde internet, a partir de su nombre.
                 try:

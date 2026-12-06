@@ -27,7 +27,7 @@ FUERZA_MINIMA = 0.4  # la calibración no baja de acá
 TRAZO_MINIMO = 0.9  # nitidez mínima respecto de la fuerza más baja para aceptar una fuerza
 QUEMADA = 0.6  # por debajo de esto, ya un escalón sobre la mínima, la LoRA está sobreentrenada
 FONDO_CLARO = 0.97  # gris por encima de esto se toma como fondo y no cuenta para la nitidez
-TURBO = "anima-turbo-v1.2.safetensors"
+TURBO = "anima-turbo-v1.1.safetensors"  # modelo para el que se entrenan las LoRA
 NEGATIVO = "worst quality, low quality, bad anatomy, bad hands, text, watermark, logo, signature, nsfw, explicit"
 # Encuadre, pose y fondo: no describen al personaje, no van al retrato ni a la ficha.
 CIRCUNSTANCIALES = {
@@ -83,7 +83,7 @@ def etiquetas_comunes(textos, disparador):
     cuenta = Counter(t for texto in textos for t in dict.fromkeys(x.strip().lower() for x in texto.split(",")) if t)
     fuera = CIRCUNSTANCIALES | {disparador.lower()}
     return [t for t, n in cuenta.most_common()
-            if n * 2 >= len(textos) and t not in fuera and t.replace("_", " ") not in fuera][:24]
+            if n * 2 >= len(textos) and t not in fuera and t.replace("_", " ") not in fuera][:36]
 
 
 def sin_memoria(error):
@@ -183,7 +183,7 @@ def entrenar(o):
     gc.collect()
     memoria.soft_empty_cache()
 
-    print("Cargando Anima base…", flush=True)
+    print(f"Cargando {o.modelo_base.rsplit('.', 1)[0]}…", flush=True)
     unet = nodes.UNETLoader().load_unet(o.modelo_base, "default" if o.bf16 else "fp8_e4m3fn")[0]
     original = nodes_train._setup_lora_adapters_bypass
 
@@ -277,7 +277,8 @@ def entrenar_con_reintentos(o):
 
 
 ROPA = re.compile(r"(^|[_ ])(dress|shirt|skirt|shorts|pants|jacket|coat|cape|cloak|uniform|kimono|hoodie|sweater|vest|"
-                  r"apron|armor|gloves|sleeves?|thighhighs|pantyhose|socks|kneehighs|boots|shoes|hat|cap|beret|hood|"
+                  r"apron|armor|gloves|sleeves?|thighhighs?|pantyhose|socks|kneehighs?|boots|shoes|sneakers|hat|cap|beret|hood|"
+                  r"ascot|miniskirt|cuffs|strap|capelet|double-breasted|plaid|wristband|sailor|neckerchief|"
                   r"ribbon|bow|bowtie|necktie|tie|choker|earrings|necklace|scarf|collar|belt|leotard|bodysuit|serafuku|"
                   r"hakama|tiara|crown|veil|costume|clothes|outfit|bikini|swimsuit|sandals|footwear|legwear|"
                   r"underwear|bra|panties|frills|fur-trimmed|buttons|zipper|pocket|bag|jewelry|bracelet|"
@@ -298,8 +299,23 @@ def rasgos_y_ropa(etiquetas):
     for t in etiquetas:
         if t.lower() in SUJETOS:
             continue
-        (ropa if ROPA.search(t.lower()) or "costume)" in t.lower() else rasgos).append(t)
+        # lo que va en el pelo (moño, broche) es del personaje y queda aunque cambie la ropa
+        es_ropa = (ROPA.search(t.lower()) and "hair" not in t.lower()) or "costume)" in t.lower()
+        (ropa if es_ropa else rasgos).append(t)
     return rasgos, ropa
+
+
+# El cuerpo del diseño original queda fijo: el negativo evita que la LoRA derive a otra silueta.
+CUERPO_NEGATIVO = {
+    "flat_chest": "large_breasts, huge_breasts, gigantic_breasts, curvy, wide_hips, thick_thighs",
+    "small_breasts": "large_breasts, huge_breasts, gigantic_breasts, curvy, wide_hips, thick_thighs",
+    "medium_breasts": "huge_breasts, gigantic_breasts",
+    "large_breasts": "flat_chest, small_breasts",
+}
+
+
+def negativo_cuerpo(etiquetas):
+    return next((CUERPO_NEGATIVO[t.lower()] for t in etiquetas if t.lower() in CUERPO_NEGATIVO), "")
 
 
 def prompt_muestra(o, escena=ESCENAS[0]):
@@ -331,7 +347,7 @@ def candidatas(maxima):
 
 
 def generar_muestra(o, destino):
-    """Calibra la fuerza y deja la muestra con la elegida (Anima Turbo si está, si no Anima base).
+    """Calibra la fuerza y deja la muestra con la elegida, sobre el mismo modelo con que se entrenó.
 
     Para cada escena de ESCENAS genera la imagen con la fuerza más baja (referencia) y prueba fuerzas decrecientes
     desde --fuerza. Se queda con la más alta cuyo trazo conserva al menos TRAZO_MINIMO de la referencia en TODAS las
@@ -348,16 +364,16 @@ def generar_muestra(o, destino):
     memoria.unload_all_models()
     gc.collect()
     memoria.soft_empty_cache()
-    turbo = bool(folder_paths.get_full_path("diffusion_models", TURBO))
+    turbo = "turbo" in o.modelo_base.lower()
     pasos, cfg = (12, 1.0) if turbo else (30, 4.0)
     print(f"Calibrando la fuerza de la LoRA en {len(ESCENAS)} escenas (traje propio, otro traje, otro fondo)…",
           flush=True)
     with torch.inference_mode():
-        base = nodes.UNETLoader().load_unet(TURBO if turbo else o.modelo_base, "default")[0]
+        base = nodes.UNETLoader().load_unet(o.modelo_base, "default")[0]
         lora = comfy.utils.load_torch_file(str(o.salida), safe_load=True)
         clip = nodes.CLIPLoader().load_clip("qwen_3_06b_base.safetensors")[0]
         positivos = [nodes.CLIPTextEncode().encode(clip, prompt_muestra(o, e))[0] for e in ESCENAS]
-        negativo = nodes.CLIPTextEncode().encode(clip, NEGATIVO)[0]
+        negativo = nodes.CLIPTextEncode().encode(clip, ", ".join(filter(None, (NEGATIVO, negativo_cuerpo(o.etiquetas)))))[0]
         vae = nodes.VAELoader().load_vae("qwen_image_vae.safetensors")[0]
         del clip
         cache = {}
@@ -403,7 +419,7 @@ def generar_muestra(o, destino):
     elif elegida < o.fuerza:
         o.notas.append(f"A {o.fuerza:.2f} la LoRA quemaba alguna escena: la ficha usa {elegida:.2f}, "
                        "que aguanta cambio de traje y de fondo.")
-    print(f"Muestra guardada a fuerza {elegida:.2f} ({'Anima Turbo' if turbo else 'Anima base'}).", flush=True)
+    print(f"Muestra guardada a fuerza {elegida:.2f} ({o.modelo_base.rsplit('.', 1)[0]}).", flush=True)
     return elegida, tabla
 
 
@@ -421,7 +437,7 @@ def main():
     a.add_argument("--lr", type=float, default=0.00012)
     a.add_argument("--resolucion", type=int, default=448)
     a.add_argument("--semilla", type=int, default=41222)
-    a.add_argument("--modelo-base", default="anima-base-v1.0.safetensors")
+    a.add_argument("--modelo-base", default=TURBO)
     a.add_argument("--bf16", action="store_true")
     a.add_argument("--descarga", action="store_true", help="descarga bloques a RAM (menos VRAM, más lento)")
     a.add_argument("--fuerza", type=float, default=0.9, help="fuerza máxima: la calibración baja desde acá hasta que la LoRA no queme la imagen")
@@ -445,6 +461,7 @@ def main():
         resultado = {"ok": True, "archivo": Path(o.salida).name, **entrenar_con_reintentos(o)}
         resultado["etiquetas"] = o.etiquetas
         resultado["rasgos"], resultado["ropa"] = rasgos_y_ropa(o.etiquetas)
+        resultado["negativo"] = negativo_cuerpo(o.etiquetas)
         if not o.sin_muestra:
             try:
                 resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")

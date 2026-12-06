@@ -18,7 +18,7 @@ from puente.procesos import entrenamiento_activo, marca_entrenamiento, progreso_
 from windows.deteccion import models_folder
 
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
-BASE = "anima-base-v1.0.safetensors"
+BASE = "anima-turbo-v1.1.safetensors"  # las LoRA se entrenan para Anima Turbo v1.1
 MINIMO = 4
 RANGOS = (4, 8, 16, 32)
 RESOLUCIONES = (384, 448, 512, 640)
@@ -46,6 +46,23 @@ def sugerir_disparador(nombre):
     """Igual que el celular: minúsculas sin acentos, solo letras y números, hasta 24 caracteres."""
     plano = unicodedata.normalize("NFD", str(nombre or "")).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "", plano)[:24]
+
+
+def nombre_personaje(etiqueta):
+    """hoshimachi_suisei → Hoshimachi Suisei; rem_(re:zero) → Rem."""
+    limpio = re.sub(r"_\(.*?\)", "", str(etiqueta or "")).replace("_", " ").strip()
+    return " ".join(palabra[:1].upper() + palabra[1:] for palabra in limpio.split())[:80] or "Personaje"
+
+
+def unir_etiquetas(*textos):
+    vistas, salida = set(), []
+    for texto in textos:
+        for etiqueta in str(texto or "").split(","):
+            etiqueta = etiqueta.strip()
+            if etiqueta and etiqueta.lower() not in vistas:
+                vistas.add(etiqueta.lower())
+                salida.append(etiqueta)
+    return ", ".join(salida)
 
 
 def nombre_desde_carpeta(carpeta):
@@ -132,6 +149,10 @@ class Entrenador:
         self.puntero = self.jobs / "actual.json"
         self.lock = threading.RLock()
         self.process = None
+        self.cola = []           # personajes pedidos en modo automático, en espera
+        self.auto = None         # el que se está preparando ahora: consulta, nombre, etapa
+        self.auto_ultimo = None  # cómo terminó el último pedido automático
+        self.hilo = None
 
     # Trabajo actual ------------------------------------------------------------------------------
     def trabajo(self):
@@ -155,7 +176,8 @@ class Entrenador:
             return "Configurá ComfyUI en Motor y modelos."
         models = models_folder(main)
         if not models or not (models / "diffusion_models" / BASE).is_file():
-            return f"Falta {BASE} en models/diffusion_models de ComfyUI."
+            return (f"Falta {BASE} en models/diffusion_models de ComfyUI "
+                    "(el modo Automático lo descarga solo).")
         if not script_entrenador().is_file():
             return "Falta el entrenador del programa. Reinstalá Kizuna Image Forge."
         return ""
@@ -214,7 +236,8 @@ class Entrenador:
             log = job / "registro.log"
             info = {"nombre": nombre, "archivo": filename, "disparador": disparador, "carpeta": carpeta,
                     "ficha": str(o.get("ficha") or ""), "fuerza": fuerza, "pasos": pasos,
-                    "inicio": time.time(), "procesado": False, "origen": str(o.get("origen") or "pc")}
+                    "inicio": time.time(), "procesado": False, "origen": str(o.get("origen") or "pc"),
+                    "negativo_web": str(o.get("negativo") or "")[:400]}
             escribir_json(job / "trabajo.json", info)
             python, main = self.paths()
             comfy = str(Path(main).parent)
@@ -224,7 +247,7 @@ class Entrenador:
                     "--base-texto", str(o.get("base") or "").strip() or "1girl, solo",
                     "--pasos", str(pasos), "--rango", str(rango), "--lr", f"{lr:.6f}",
                     "--resolucion", str(resolucion), "--fuerza", str(fuerza),
-                    "--marca", str(marca_entrenamiento()), "--log", str(log)]
+                    "--marca", str(marca_entrenamiento()), "--log", str(log), "--modelo-base", BASE]
             if o.get("descarga"):
                 args.append("--descarga")
             env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
@@ -240,6 +263,131 @@ class Entrenador:
             escribir_json(job / "trabajo.json", info)
             escribir_json(self.puntero, {"trabajo": str(job)})
             return info
+
+    # Automático: del nombre del personaje a la LoRA y la ficha -------------------------------------
+    def encolar(self, consulta, cantidad=40, origen="pc"):
+        """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
+        Devuelve el estado automático; ValueError con el motivo si no se puede."""
+        consulta = " ".join(str(consulta or "").replace("_", " ").split())[:60]
+        if len(consulta) < 2:
+            raise ValueError("Escribí el nombre del personaje.")
+        problema = self.problema_motor()
+        if problema and not problema.startswith("Falta " + BASE):   # ese modelo lo descarga asegurar_modelo
+            raise ValueError(problema)
+        try:
+            cantidad = max(15, min(80, int(cantidad or 40)))
+        except (TypeError, ValueError):
+            cantidad = 40
+        with self.lock:
+            pedidos = [c["consulta"].lower() for c in self.cola] + ([self.auto["consulta"].lower()] if self.auto else [])
+            if consulta.lower() in pedidos:
+                raise ValueError(f"«{consulta}» ya está en la cola.")
+            self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen})
+            if not (self.hilo and self.hilo.is_alive()):
+                self.hilo = threading.Thread(target=self._trabajar_cola, name="lora-automatica", daemon=True)
+                self.hilo.start()
+            return self.estado_auto()
+
+    def quitar_de_cola(self, consulta):
+        with self.lock:
+            self.cola = [c for c in self.cola if c["consulta"].lower() != str(consulta or "").lower()]
+            return self.estado_auto()
+
+    def estado_auto(self):
+        with self.lock:
+            return {"actual": dict(self.auto) if self.auto else None,
+                    "cola": [c["consulta"] for c in self.cola], "ultimo": self.auto_ultimo}
+
+    def _etapa(self, texto, **extra):
+        with self.lock:
+            if self.auto is not None:
+                self.auto.update(etapa=texto, **extra)
+
+    def _trabajar_cola(self):
+        while True:
+            with self.lock:
+                if not self.cola:
+                    self.auto = None
+                    return
+                tarea = self.cola.pop(0)
+                self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"], "etapa": "Empezando…"}
+            try:
+                mensaje = self._automatico(tarea)
+                ultimo = {"consulta": tarea["consulta"], "ok": True, "mensaje": mensaje}
+            except Exception as error:  # noqa: BLE001 — se informa y la cola sigue con el próximo
+                ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": str(error) or type(error).__name__}
+            with self.lock:
+                self.auto_ultimo = {**ultimo, "hora": time.time()}
+
+    def asegurar_modelo(self):
+        """Descarga Anima Turbo v1.1 (el modelo para el que se entrenan las LoRA) si el motor no lo tiene."""
+        models = models_folder(self.paths()[1] or "")
+        if not models or (models / "diffusion_models" / BASE).is_file():
+            return
+        from windows import instalacion
+
+        def avisar(texto, hecho=0, total=0):
+            self._etapa(texto + (f" ({hecho * 100 // total}%)" if total else ""))
+        try:
+            instalacion.Instalador(models, motor=False, modelos=("anima_lora",), avisar=avisar).correr()
+        except instalacion.InstalacionError as error:
+            raise ValueError(f"No se pudo descargar {BASE}: {error}") from None
+
+    def _automatico(self, tarea):
+        from puente.imagenes_web import WebImagesError, base_description, search_images
+        consulta = tarea["consulta"]
+        self.asegurar_modelo()
+        self._etapa(f"Buscando en internet la ficha oficial de «{consulta}»…")
+        try:
+            info = base_description(consulta)
+        except WebImagesError as error:
+            raise ValueError(str(error)) from None
+        if not info.get("descripcion"):
+            raise ValueError(f"No hay suficientes imágenes del diseño original de «{consulta}» para entrenar.")
+        nombre = nombre_personaje(info["personaje"])
+        self._etapa(f"Descargando imágenes del diseño original de «{nombre}»…", nombre=nombre)
+        carpeta = self.datasets / (re.sub(r"[^\w .()-]+", "", nombre).strip(" .")[:60] or "personaje")
+        carpeta.mkdir(parents=True, exist_ok=True)
+        actuales = imagenes(carpeta)
+        if len(actuales) < tarea["cantidad"]:
+            def agregar(archivo, datos, texto):
+                guardado = self.agregar(carpeta.name, archivo, datos)
+                guardar_descripcion(carpeta / guardado, texto)
+                return guardado
+            try:
+                search_images(consulta, tarea["cantidad"] - len(actuales), agregar, [p.name for p in actuales])
+            except WebImagesError as error:
+                raise ValueError(str(error)) from None
+        cantidad = len(imagenes(carpeta))
+        if cantidad < 12:
+            raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}»; hacen falta 12.")
+        # La GPU: espera a que termine el entrenamiento o la generación en curso y a que se asigne su ficha.
+        desde = time.time()
+        while True:
+            job = self.trabajo()
+            info_job = leer_json(job / "trabajo.json") if job else None
+            resultado = leer_json(job / "resultado.json") if job else None
+            pendiente = bool(info_job and resultado and resultado.get("ok") and not info_job.get("procesado")
+                             and time.time() - desde < 120)
+            if self.corriendo():
+                self._etapa(f"{cantidad} imágenes listas · en cola hasta que termine el entrenamiento en curso…")
+            elif self.busy():
+                self._etapa(f"{cantidad} imágenes listas · en cola hasta que termine la generación en curso…")
+            elif pendiente:
+                self._etapa("Guardando la ficha del entrenamiento anterior…")
+            else:
+                break
+            time.sleep(4)
+        archivo = self.carpeta_loras() / nombre_archivo(nombre)
+        if archivo.exists():
+            respaldo = self.jobs / "respaldos"
+            respaldo.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(archivo, respaldo / f"{archivo.stem}-{time.strftime('%Y%m%d-%H%M%S')}{archivo.suffix}")
+        self._etapa(f"Entrenando «{nombre}»…")
+        self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": info["descripcion"],
+                      "ficha": "auto:" + nombre, "negativo": info.get("negativo") or "",
+                      "reemplazar": True, "origen": tarea["origen"]})
+        return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
 
     def detener(self):
         with self.lock:
@@ -283,6 +431,7 @@ class Entrenador:
             result = {"ok": False, "error": "El entrenador se cerró sin terminar. Mirá el registro."}
             escribir_json(job / "resultado.json", result)
         salida = {"corriendo": running, "trabajo": info, "resultado": None if running else result,
+                  "automatico": self.estado_auto(),
                   "registro": lineas_registro(texto) if texto and (not running or mine or not active) else [],
                   "problema": self.problema_motor()}
         if result and result.get("muestra") and job and (job / result["muestra"]).is_file():
@@ -311,6 +460,7 @@ class Entrenador:
             return
         info["trabajo_dir"], info["etiquetas"] = str(job), result.get("etiquetas") or []
         info["rasgos"], info["ropa"] = result.get("rasgos") or [], result.get("ropa") or []
+        info["negativo"] = unir_etiquetas(info.get("negativo_web"), result.get("negativo"))
         if isinstance(result.get("fuerza"), (int, float)):
             info["fuerza"] = round(float(result["fuerza"]), 2)  # la calibrada, no la máxima pedida
         info["asignacion"] = self.asignar(info, library, load_catalog)
@@ -323,6 +473,11 @@ class Entrenador:
         target = info.get("ficha")
         if not target:
             return ""
+        if target.startswith("auto:"):
+            # modo automático: la ficha con el mismo nombre del personaje, o una nueva
+            buscado = sugerir_disparador(target[5:])
+            target = next((e["id"] for e in library.characters()
+                           if sugerir_disparador(e["nombre"]) == buscado), "nueva")
         lora = {"nombre": info["archivo"], "fuerza": info.get("fuerza", 0.9)}
         trigger = info["disparador"]
         etiquetas = info.get("etiquetas") or []
@@ -333,6 +488,7 @@ class Entrenador:
                 rasgos = ", ".join(dict.fromkeys(["1girl", "adult", trigger, *(info.get("rasgos") or [])]))
                 entry = library.save_character({
                     "nombre": info["nombre"], "positivo": rasgos, "ropa": ", ".join(info.get("ropa") or []),
+                    "negativo": info.get("negativo", ""),
                     "loras": [lora],
                     "notas": f"LoRA de Anima entrenada en esta PC. Activación · {trigger}."
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")})
@@ -350,6 +506,13 @@ class Entrenador:
             tags = [t.strip().lower() for t in entry["positivo"].split(",")]
             if trigger.lower() not in tags:
                 entry["positivo"] = f"{trigger}, {entry['positivo']}" if entry["positivo"] else trigger
+            if info.get("negativo"):
+                # la contextura del diseño original: sin esto la ficha vieja puede seguir pidiendo otro cuerpo
+                fijos = {t.strip().lower() for t in entry["positivo"].split(",")}
+                entry["negativo"] = unir_etiquetas(entry.get("negativo"), ", ".join(
+                    t for t in info["negativo"].split(",") if t.strip().lower() not in fijos))
+            if not str(entry.get("ropa") or "").strip() and info.get("ropa"):
+                entry["ropa"] = ", ".join(info["ropa"])
             library.save_character(entry)
             return f"Asignada a la ficha «{entry['nombre']}»."
         except Exception as error:  # noqa: BLE001 — la LoRA ya está guardada; solo falló la ficha

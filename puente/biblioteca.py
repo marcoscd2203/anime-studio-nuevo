@@ -94,6 +94,7 @@ def normalize(entry):
             "positivo": str(entry.get("positivo", "")), "ropa": str(entry.get("ropa", "")),
             "danbooru": str(entry.get("danbooru", "")),
             "negativo": str(entry.get("negativo", "")), "ropa_negativo": str(entry.get("ropa_negativo", "")),
+            "trajes": str(entry.get("trajes", "")),  # trajes alternativos, uno por línea: «Nombre: etiquetas»
             "loras": loras, "notas": str(entry.get("notas", "")), "retrato": str(entry.get("retrato", ""))}
 
 

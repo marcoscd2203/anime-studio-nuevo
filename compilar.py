@@ -270,6 +270,15 @@ def android(sdk, jdk):
     key = ROOT / "build/android-dev.jks"
     key.parent.mkdir(exist_ok=True)
     if not key.exists():
+        # En un worktree de git, la llave está en la carpeta principal: firmar con otra hace que el celular
+        # rechace la actualización («conflicto con un paquete existente»).
+        comun = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                               capture_output=True, text=True,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.strip()
+        original = Path(comun).parent / "build/android-dev.jks" if comun else None
+        if original and original.is_file() and original.resolve() != key.resolve():
+            shutil.copy2(original, key)
+    if not key.exists():
         run(jdk / "bin/keytool.exe", "-genkeypair", "-keystore", key, "-storepass",
             "android", "-keypass", "android", "-alias", "development", "-keyalg",
             "RSA", "-validity", "10000", "-dname", "CN=Anime Studio Nuevo Development")

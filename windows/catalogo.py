@@ -154,6 +154,8 @@ class FichaDialog(QDialog):
         self.name = QLineEdit(self.entry["nombre"], placeholderText="Nombre")
         self.positive = QPlainTextEdit(self.entry["positivo"], placeholderText="Etiquetas de identidad: personaje, serie, pelo, ojos…")
         self.outfit = QPlainTextEdit(self.entry["ropa"], placeholderText="Ropa original (opcional)")
+        self.outfits = QPlainTextEdit(self.entry.get("trajes", ""), placeholderText="Uno por línea, «Nombre: etiquetas»:" + chr(10) +
+                                      "Casual: white_hoodie, denim_shorts" + chr(10) + "Navidad: santa_costume, red_capelet")
         self.negative = QPlainTextEdit(self.entry["negativo"], placeholderText="Opcional")
         self.outfit_negative = QPlainTextEdit(self.entry["ropa_negativo"], placeholderText="Opcional")
         self.notes = QPlainTextEdit(self.entry["notas"], placeholderText="Notas, enlaces, palabras de activación…")
@@ -164,14 +166,14 @@ class FichaDialog(QDialog):
         self.build_danbooru.clicked.connect(self.fill_danbooru)
         self.danbooru_note = label("", "faint", True)
         self.danbooru_note.setTextFormat(Qt.TextFormat.PlainText)
-        for widget, height in ((self.positive, 80), (self.outfit, 64), (self.negative, 48),
+        for widget, height in ((self.positive, 80), (self.outfit, 64), (self.outfits, 64), (self.negative, 48),
                                (self.outfit_negative, 48), (self.notes, 70), (self.danbooru, 64)):
             widget.setFixedHeight(height)
         self.loras = LoraEditor(available_loras, loras_folder)
         self.loras.set_loras(self.entry["loras"])
         form.addLayout(field("Nombre", self.name))
         form.addLayout(field("Identidad", self.positive))
-        form.addLayout(field("Ropa original", self.outfit))
+        form.addLayout(row(field("Ropa original", self.outfit), field("Trajes alternativos (Escena)", self.outfits)))
         form.addLayout(field("Prompt Danbooru (Anima)", self.danbooru))
         form.addLayout(row(self.danbooru_note, None, self.build_danbooru, grow=0))
         form.addLayout(row(field("Negativo", self.negative), field("Negativo de la ropa", self.outfit_negative)))
@@ -270,7 +272,7 @@ class FichaDialog(QDialog):
         finally:
             QApplication.restoreOverrideCursor()
         self.entry.update(nombre=name, positivo=positive, ropa=self.outfit.toPlainText().strip(),
-                          danbooru=tags,
+                          trajes=self.outfits.toPlainText().strip(), danbooru=tags,
                           negativo=self.negative.toPlainText().strip(),
                           ropa_negativo=self.outfit_negative.toPlainText().strip(),
                           loras=self.loras.loras(), notas=self.notes.toPlainText().strip())

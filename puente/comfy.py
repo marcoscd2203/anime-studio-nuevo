@@ -1,5 +1,6 @@
 import hashlib
 import json
+import random
 import time
 from secrets import randbits, token_hex
 from threading import RLock
@@ -12,7 +13,7 @@ from uuid import UUID, uuid4
 from puente.biblioteca import UNSAVED
 from puente.danbooru import to_tag
 from puente.anticlon import chosen, gender, no_clones
-from puente.escena import FORMATS, condition_scene, valid_scene
+from puente.escena import FORMATS, condition_scene, resolve_alternate, valid_scene
 from puente.etiquetas import split
 from puente.loras import compatible, family_of
 from puente.refinador import character_prompt, needs_refining, refine
@@ -289,7 +290,8 @@ class Comfy:
             if parameters.get("refinar", True) is not False:
                 positive, character_text, negative, chain = self.refine_prompt(
                     positive, character_text, negative, chain, family, fichas, available)
-            genders = [gender(entry) for entry in chosen(character_text, fichas, lambda e: character_prompt(e, family))]
+            picked = chosen(character_text, fichas, lambda e: character_prompt(e, family))
+            genders = [gender(entry) for entry in picked]
             fixed = parameters.get("semilla") is not None
             # Desde el celular: queda en «Sin guardar» hasta que se toca Guardar (visor, galería o Crear).
             prefix = (f"{GALLERY}/{UNSAVED}/imagen_{time.strftime('%Y%m%d-%H%M%S')}"
@@ -303,7 +305,9 @@ class Comfy:
                 each = dict(options, semilla=seed)
                 # Lo «Aleatorio» de Escena se sortea siempre de nuevo: con semilla fija (p. ej. tras «Usar ajustes»)
                 # cada tanda repetía la misma escena. Para repetir una imagen exacta, su prompt ya trae la escena.
-                pos, neg = condition_scene(positive, negative, scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
+                # «Traje alternativo» de Escena: la vestimenta cargada en la ficha (cada imagen sortea de nuevo).
+                each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
+                pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
                                            family, outfit_negative)
                 pos, neg = no_clones(pos, neg, genders)   # nunca el mismo personaje dos veces en la imagen
                 if parameters.get("calidad", False) is True:

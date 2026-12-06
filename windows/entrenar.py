@@ -42,6 +42,7 @@ class TrainPage(Page):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 8, 0)
         layout.setSpacing(14)
+        layout.addWidget(self.build_auto())
         layout.addWidget(self.build_dataset())
         layout.addWidget(self.build_settings())
         layout.addWidget(self.build_progress())
@@ -62,6 +63,52 @@ class TrainPage(Page):
         guide = button("Cómo se usa", "info", "ghost", "Abre el capítulo «Entrenar tu propia LoRA» del instructivo")
         guide.clicked.connect(lambda: ayuda.abrir("entrenar"))
         return guide
+
+    def build_auto(self):
+        card = Card("Automático", "Escribí el nombre de un personaje conocido y el programa hace todo: busca su ficha "
+                    "oficial en internet, la corrobora con cientos de ilustraciones, descarga imágenes fieles al diseño "
+                    "original con su descripción, entrena la LoRA y la deja en la ficha del personaje (la crea si no "
+                    "existe). Podés sumar varios: se entrenan uno tras otro.", icon="spark")
+        self.auto_name = QLineEdit()
+        self.auto_name.setPlaceholderText("Ej.: Suisei, Korone, Frieren, Rem")
+        self.auto_name.returnPressed.connect(self.start_auto)
+        self.auto_count = QSpinBox()
+        self.auto_count.setRange(15, 80)
+        self.auto_count.setValue(40)
+        self.auto_count.setSuffix(" imágenes")
+        self.auto_count.setToolTip("Cuántas imágenes buscar. 40 da buen parecido en unos 15 minutos de entrenamiento.")
+        self.auto_button = button("Crear LoRA", "play", "accent", "Buscar, armar el dataset, entrenar y crear la ficha")
+        self.auto_button.clicked.connect(self.start_auto)
+        card.add(row(self.auto_name, self.auto_count, self.auto_button, grow=0))
+        self.auto_status = label("", "muted", True)
+        card.add(self.auto_status)
+        return card
+
+    def start_auto(self):
+        name = " ".join(self.auto_name.text().split())
+        if not name:
+            self.auto_name.setFocus()
+            return
+        try:
+            self.trainer.encolar(name, self.auto_count.value(), "pc")
+        except ValueError as error:
+            QMessageBox.warning(self, "Crear LoRA", str(error))
+            return
+        self.auto_name.clear()
+        self.refresh()
+
+    def show_auto(self, auto):
+        auto = auto or {}
+        parts = []
+        if auto.get("actual"):
+            parts.append(f"⏳ {auto['actual'].get('etapa') or 'Preparando…'}")
+        if auto.get("cola"):
+            parts.append("En cola: " + ", ".join(auto["cola"]))
+        last = auto.get("ultimo")
+        if last and not auto.get("actual"):
+            parts.append(("✅ " if last.get("ok") else "⚠️ ") + str(last.get("mensaje") or ""))
+        self.auto_status.setText("\n".join(parts))
+        self.auto_status.setVisible(bool(parts))
 
     def build_dataset(self):
         card = Card("Imágenes", "Una carpeta con 15 a 60 imágenes del personaje o estilo. Cada imagen puede tener "
@@ -387,8 +434,12 @@ class TrainPage(Page):
                 return
             self.base_text.setText(data["descripcion"])
             serie = f" ({data['serie'].replace('_', ' ')})" if data.get("serie") else ""
-            self.base_status.setText(f"Rasgos sugeridos de {data['personaje'].replace('_', ' ')}{serie} "
-                                     f"a partir de {data.get('referencias', 0)} referencias de Danbooru.")
+            traje = f", traje oficial {data['traje'].replace('_', ' ')}" if data.get("traje") else ""
+            fuentes = "; ".join(data.get("fuentes") or []) or "Danbooru"
+            aviso = (" Las fuentes no coinciden en los colores: revisá la descripción."
+                     if data.get("coinciden") is False else "")
+            self.base_status.setText(f"Ficha de {data['personaje'].replace('_', ' ')}{serie}{traje}, corroborada con "
+                                     f"{data.get('referencias', 0)} imágenes del diseño original ({fuentes}).{aviso}")
 
         self.studio.request("/api/entrenar/rasgos", done, {"consulta": name}, timeout=20_000)
 
@@ -456,6 +507,7 @@ class TrainPage(Page):
         state = self.trainer.estado()
         info, result = state["trabajo"], state["resultado"]
         running = state["corriendo"]
+        self.show_auto(state.get("automatico"))
         self.start_button.setEnabled(not running)
         self.stop_button.setEnabled(running)
         if state["registro"]:
@@ -478,7 +530,7 @@ class TrainPage(Page):
             else:
                 self.bar.setRange(0, 0)
                 self.status.setText(f"Preparando «{name}»…")
-                self.detail.setText("Liberando la GPU, codificando imágenes y cargando Anima base." + origin)
+                self.detail.setText("Liberando la GPU, codificando imágenes y cargando Anima Turbo v1.1." + origin)
             return
         self.bar.setRange(0, 100)
         if not info or not result:

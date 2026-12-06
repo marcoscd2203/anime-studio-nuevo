@@ -34,7 +34,7 @@ final class PantallaEntrenar {
     private String rango = "16", resolucion = "448";
     private boolean pasosTocados, poniendoPasos, baseTocada, poniendoBase;
     private String baseConsulta = "";
-    private TextView baseEstado;
+    private TextView baseEstado, autoEstado;
 
     private LinearLayout raiz, tarjetaEstado, barra, listaDatasets, grilla;
     private View relleno;
@@ -91,6 +91,18 @@ final class PantallaEntrenar {
         tarjetaEstado.addView(muestra, Estilo.arriba(c, 10));
         tarjetaEstado.addView(detener, Estilo.margen(c, -2, -2, 10, 0));
         raiz.addView(tarjetaEstado, Estilo.arriba(c, 12));
+
+        LinearLayout auto = Estilo.tarjeta(c);
+        auto.addView(Estilo.texto(c, "✨ Automático", 15, Estilo.TEXTO, Estilo.FUERTE));
+        auto.addView(Estilo.nota(c, "Escribí el nombre de un personaje conocido: la PC busca su ficha oficial, descarga "
+                + "imágenes fieles al diseño original, entrena la LoRA y la deja en su ficha. Podés sumar varios."), Estilo.arriba(c, 4));
+        TextView crearAuto = Estilo.botonChico(c, "✨ Crear LoRA de un personaje");
+        crearAuto.setOnClickListener(v -> e.capas.pedirTexto("Personaje (ej.: Suisei, Korone, Frieren)", "", "Crear", null, this::encolarAuto));
+        auto.addView(crearAuto, Estilo.margen(c, -2, -2, 10, 0));
+        autoEstado = Estilo.nota(c, "");
+        autoEstado.setVisibility(View.GONE);
+        auto.addView(autoEstado, Estilo.arriba(c, 8));
+        raiz.addView(auto, Estilo.arriba(c, 12));
 
         raiz.addView(Estilo.campoTitulo(c, "Dataset"), Estilo.arriba(c, 18));
         listaDatasets = Estilo.columna(c);
@@ -241,8 +253,39 @@ final class PantallaEntrenar {
         Estilo.habilitar(entrenar, false);
     }
 
+    private void encolarAuto(String consulta) {
+        consulta = consulta == null ? "" : consulta.trim();
+        if (consulta.isEmpty()) return;
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", 40), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            pintarAuto(r);
+            e.tostada("La PC se encarga: busca, descarga, entrena y crea la ficha.");
+        });
+    }
+
+    private void pintarAuto(JSONObject a) {
+        if (autoEstado == null) return;
+        StringBuilder s = new StringBuilder();
+        JSONObject actual = a == null ? null : a.optJSONObject("actual");
+        if (actual != null) s.append("⏳ ").append(actual.optString("etapa", "Preparando…"));
+        JSONArray cola = a == null ? null : a.optJSONArray("cola");
+        if (cola != null && cola.length() > 0) {
+            if (s.length() > 0) s.append('\n');
+            s.append("En cola: ");
+            for (int i = 0; i < cola.length(); i++) s.append(i > 0 ? ", " : "").append(cola.optString(i));
+        }
+        JSONObject ultimo = a == null ? null : a.optJSONObject("ultimo");
+        if (ultimo != null && actual == null) {
+            if (s.length() > 0) s.append('\n');
+            s.append(ultimo.optBoolean("ok") ? "✅ " : "⚠️ ").append(ultimo.optString("mensaje"));
+        }
+        autoEstado.setText(s);
+        autoEstado.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+    }
+
     private void mostrarEstado(JSONObject r) {
         estado = r;
+        pintarAuto(r.optJSONObject("automatico"));
         JSONArray lista = r.optJSONArray("datasets");
         if (lista != null) { datasets = lista; pintarDatasets(); }
         boolean corriendo = r.optBoolean("corriendo");

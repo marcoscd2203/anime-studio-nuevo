@@ -244,6 +244,17 @@
 
 <h2 id="entrenar">7. Entrenar tu propia LoRA</h2>
 <p>Una <strong>LoRA</strong> es un archivo chico que le enseña al modelo un personaje, un traje o un estilo a partir de tus imágenes. El programa la entrena en tu PC con la placa de video y, al terminar, la deja lista para usar y la puede guardar en una ficha.</p>
+<p>Las LoRA se entrenan para <strong>Anima Turbo v1.1</strong> (<code>anima-turbo-v1.1.safetensors</code>), y la muestra y la calibración de la fuerza se hacen con ese mismo modelo. Si tu ComfyUI no lo tiene, el modo Automático lo descarga solo (unos 4 GB, una sola vez).</p>
+
+<h3 id="lora-automatica">Modo Automático: solo el nombre del personaje</h3>
+<p>Es la forma más fácil. En <strong>🧠 Entrenar LoRA</strong>, la primera tarjeta es <strong>Automático</strong>. Escribí el nombre del personaje (por ejemplo <code>Hoshimachi Suisei</code>), elegí cuántas imágenes usar (40 por defecto) y tocá <strong>Crear LoRA</strong>. El programa hace todo solo:</p>
+<ol>
+  <li>Busca en internet la ficha oficial del personaje y corrobora el diseño entre varias fuentes (ver <a href="#ficha-oficial">ficha oficial</a>).</li>
+  <li>Descarga imágenes fieles al diseño original, descarta las que no coinciden con su paleta y les escribe la descripción.</li>
+  <li>Espera a que la placa de video esté libre y entrena la LoRA. Si ya existía una con ese nombre, guarda una copia en <code>entrenamientos\respaldos</code>.</li>
+  <li>Al terminar, la asigna a la ficha del personaje (o crea una nueva) con su disparador, su ropa, la fuerza calibrada y el negativo de cuerpo (por ejemplo, que Suisei no salga voluptuosa).</li>
+</ol>
+<p>Podés poner varios personajes seguidos: quedan en cola y se entrenan uno detrás de otro. Desde el celular es igual: en <strong>Entrenar</strong>, tocá <strong>✨ Crear LoRA de un personaje</strong> y escribí el nombre.</p>
 
 <h3>Antes de empezar: las imágenes</h3>
 <table>
@@ -255,8 +266,19 @@
 </table>
 
 <h3>Las descripciones</h3>
-<p>Cada imagen lleva una descripción con etiquetas en inglés separadas por comas. La regla es simple: <strong>describí lo que puede cambiar</strong> (pose, expresión, fondo, encuadre, ropa alternativa) y <strong>no describas lo que es fijo del personaje</strong> (color de pelo, ojos, traje original). Lo que no describís queda «pegado» al disparador.</p>
+<p>Cada imagen lleva una descripción con etiquetas en inglés separadas por comas. Describí lo que puede cambiar (pose, expresión, fondo, encuadre) y <strong>siempre la ropa, también la del traje original</strong>. Lo que no describís queda «pegado» al disparador: si el traje queda pegado, la LoRA vuelve a ese traje aunque en Escena elijas otra vestimenta.</p>
 <p>Ejemplo: <code>standing, smile, looking at viewer, upper body, white background</code>. El programa agrega solo el <strong>disparador</strong> y la <strong>descripción base</strong> (por defecto <code>1girl, solo</code>) a cada imagen, así que no hace falta escribirlos.</p>
+
+<h3 id="ficha-oficial">Personajes conocidos: ficha oficial desde internet</h3>
+<p>Si escribís el nombre de un personaje conocido (por ejemplo <code>Suisei</code> o <code>Korone</code>), el programa lo busca en internet apenas terminás de escribirlo:</p>
+<ul>
+  <li><strong>Identifica al personaje correcto</strong> aunque escribas solo el nombre o el apellido, y su serie.</li>
+  <li><strong>Arma su ficha</strong> con la wiki del personaje y la de su traje oficial en Danbooru: color y largo de pelo, ojos, peinado, accesorios, ropa del traje original y <strong>contextura</strong> (por ejemplo, pecho chico). Esa ficha es la <strong>descripción base</strong>.</li>
+  <li><strong>La corrobora</strong> con cientos de ilustraciones de Danbooru y Safebooru: solo quedan los rasgos que se repiten en el diseño original, y avisa si las fuentes no coinciden en el color de pelo u ojos.</li>
+  <li><strong>Busca imágenes del diseño original</strong> («Buscar imágenes»): solo del traje oficial, con prioridad al arte oficial; descarta parodias, escenas oscuras, bocetos sin color, imágenes con colores que no corresponden y las que se alejan de la paleta de la ilustración oficial.</li>
+  <li><strong>Suma otros trajes del personaje</strong> (una de cada seis imágenes: uniforme, casual, trajes de evento), descritos con su propia ropa y con el mismo peinado y colores. Así la LoRA aprende la cara y el pelo aparte del traje y <strong>respeta la vestimenta, la pose y el fondo que elijas en Escena</strong>.</li>
+  <li><strong>Fija la contextura:</strong> todas las descripciones llevan las mismas etiquetas de cuerpo y la ficha guarda un negativo (por ejemplo <code>large_breasts, curvy, wide_hips</code> si el personaje es delgado), así la LoRA no sale más voluptuosa que el original.</li>
+</ul>
 
 <h3>Desde la PC</h3>
 <ol>
@@ -367,7 +389,7 @@
 <h3>Si el resultado no convence</h3>
 <table>
   <tr><th>Síntoma</th><th>Qué probar</th></tr>
-  <tr><td>No se parece</td><td>Más pasos (+30 %), más imágenes variadas o rango 32.</td></tr>
+  <tr><td>No se parece</td><td>Si es un personaje conocido, escribí su nombre y tocá «Buscar imágenes» para usar la <a href="#ficha-oficial">ficha oficial</a>. Si no, más pasos (+30 %), más imágenes variadas o rango 32.</td></tr>
   <tr><td>Siempre la misma pose o el mismo fondo</td><td>Está pasada: menos pasos, más variedad, y describí pose y fondo en cada imagen.</td></tr>
   <tr><td>El traje solo aparece si lo escribís</td><td>Sacá el traje de las descripciones para que quede unido al disparador.</td></tr>
   <tr><td>Colores lavados o deformaciones</td><td>Bajá la fuerza de la ficha 0.1. Si el registro avisa que la LoRA quedó <strong>sobreentrenada</strong> (quema ya un escalón arriba de la mínima), reentrená con menos pasos.</td></tr>
@@ -383,6 +405,10 @@
   <li><strong>Sortear una vez:</strong> elige una opción fija por categoría.</li>
   <li><strong>Limpiar:</strong> quita la escena. Crear siempre muestra qué escena está activa.</li>
 </ul>
+<h3 id="trajes-alternativos">Trajes alternativos del personaje</h3>
+<p>Cada ficha puede guardar <strong>trajes alternativos</strong>, uno por línea, con la forma <code>Nombre: etiquetas</code>. Por ejemplo:</p>
+<p><code>Uniforme escolar: school_uniform, serafuku, pleated_skirt</code><br><code>Año Nuevo: kimono, red_kimono, obi, hair_flower</code></p>
+<p>En Escena → Vestimenta, <strong>Traje alternativo 1, 2 o 3</strong> usa ese traje de la ficha y <strong>Traje alternativo (aleatorio)</strong> sortea uno por imagen. La ropa original de la ficha sale y la cara, el pelo y la LoRA quedan. Si la ficha no tiene trajes alternativos, se usa el diseño oficial. Se cargan en la ficha desde la PC (<strong>Trajes alternativos (Escena)</strong>) o desde el celular.</p>
 
 <h2 id="galeria">9. Galería y visor</h2>
 <p>La <strong>Galería</strong> muestra todas las imágenes, de la más nueva a la más vieja. Al seleccionar una ves su tamaño, fecha, semilla, modelo, LoRA y prompt (se leen de la propia imagen). Desde ahí podés reutilizar el prompt en Crear, copiar, mover, mostrar en el Explorador o borrar (va a la papelera).</p>

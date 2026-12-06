@@ -338,7 +338,7 @@ final class PantallaPersonajes {
             v.add(e.capas.espacio(10));
         }
         v.add(Estilo.texto(c, f.optString("nombre"), 22, Estilo.TEXTO, Estilo.NEGRITA));
-        String[][] bloques = {{"Identidad", f.optString("positivo")}, {"Ropa", f.optString("ropa")}, {"Prompt Danbooru (Anima)", f.optString("danbooru")},
+        String[][] bloques = {{"Identidad", f.optString("positivo")}, {"Ropa", f.optString("ropa")}, {"Trajes alternativos", f.optString("trajes")}, {"Prompt Danbooru (Anima)", f.optString("danbooru")},
                 {"Negativo", f.optString("negativo")}, {"Negativo de ropa", f.optString("ropa_negativo")}, {"LoRA", lorasTexto(f)}, {"Notas", f.optString("notas")}};
         for (String[] b : bloques) {
             if (b[1].trim().isEmpty()) continue;
@@ -446,14 +446,14 @@ final class PantallaPersonajes {
 
     // Editor ---------------------------------------------------------------------------------------------
 
-    private static final String[][] CAMPOS = {{"nombre", "Nombre", "0"}, {"positivo", "Identidad (rasgos)", "3"}, {"ropa", "Ropa", "2"},
+    private static final String[][] CAMPOS = {{"nombre", "Nombre", "0"}, {"positivo", "Identidad (rasgos)", "3"}, {"ropa", "Ropa", "2"}, {"trajes", "Trajes alternativos (Escena · «Nombre: etiquetas» por línea)", "3"},
             {"danbooru", "Prompt Danbooru (Anima · se arma solo)", "2"}, {"negativo", "Negativo", "2"}, {"ropa_negativo", "Negativo de ropa", "2"}};
 
     private void editar(JSONObject f, JSONObject fichaExpress, String retratoInicial) {
         JSONObject ficha;
         if (f != null) ficha = EstudioNativo.copia(f);
         else {
-            ficha = EstudioNativo.obj("nombre", "", "positivo", "", "ropa", "", "danbooru", "", "negativo", "", "ropa_negativo", "",
+            ficha = EstudioNativo.obj("nombre", "", "positivo", "", "ropa", "", "trajes", "", "danbooru", "", "negativo", "", "ropa_negativo", "",
                     "loras", new JSONArray(), "notas", "");
             if (fichaExpress != null) for (Iterator<String> k = fichaExpress.keys(); k.hasNext(); ) { String n = k.next(); EstudioNativo.poner(ficha, n, fichaExpress.opt(n)); }
         }

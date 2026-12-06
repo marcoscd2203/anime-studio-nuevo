@@ -25,10 +25,15 @@ SKIP = {"comic", "4koma", "monochrome", "greyscale", "sketch", "lineart", "multi
         "photo_(medium)", "ai-generated", "ai-assisted", "text_focus", "character_sheet", "reference_sheet",
         "variations", "collage", "split_screen", "silhouette", "pixel_art", "3d", "faceless", "out_of_frame",
         "loli", "shota", "child", "aged_down", "foot_focus", "ass_focus", "thigh_focus", "leg_focus", "breast_focus",
-        "ass", "feet", "soles", "pantyshot", "panties", "underwear", "cleavage", "censored", "nude", "bikini"}
+        "ass", "feet", "soles", "pantyshot", "panties", "underwear", "cleavage", "censored", "nude", "bikini",
+        # el diseño tiene que verse claro: nada de figuras diminutas, paletas limitadas, parodias ni cartas
+        "parody", "meme", "very_wide_shot", "wide_shot", "scenery", "limited_palette", "partially_colored",
+        "spot_color", "tarot", "upside-down", "blurry", "dark", "fisheye", "head_out_of_frame", "cropped_torso",
+        "too_many", "mosaic_censoring", "western_comics_(style)"}
 VARIANTS = {"alternate_costume", "alternate_hairstyle", "alternate_hair_color", "alternate_eye_color",
             "alternate_universe", "age_progression", "age_regression", "aged_up", "genderbend",
-            "fusion", "costume_switch", "style_parody"}
+            "fusion", "costume_switch", "style_parody", "official_alternate_costume",
+            "official_alternate_hairstyle", "official_alternate_hair_length"}
 OFFICIAL = {"official_art", "anime_screencap", "game_cg", "official_wallpaper"}
 COVERAGE = ("full_body", "upper_body", "portrait", "from_behind", "from_side")
 NOISE = {"solo", "highres", "absurdres", "commentary", "commentary_request", "english_commentary", "translated",
@@ -41,8 +46,14 @@ class WebImagesError(Exception):
 
 def _get(path, params, timeout=8):
     url = f"{DANBOORU}{path}?{urlencode(params)}"
-    with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=timeout) as response:
-        return json.loads(response.read(8_000_000))
+    for attempt in (1, 2):
+        try:
+            with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=timeout) as response:
+                return json.loads(response.read(8_000_000))
+        except (TimeoutError, URLError) as error:
+            # Danbooru a veces tarda en la primera página: un reintento evita perder toda la búsqueda
+            if attempt == 2 or (isinstance(error, URLError) and not isinstance(error.reason, TimeoutError)):
+                raise
 
 
 def _download(url, timeout=12):
@@ -50,17 +61,22 @@ def _download(url, timeout=12):
         return response.read(MAX_BYTES + 1)
 
 
-def caption(post, character, series):
-    """Etiquetas generales legibles, sin el personaje ni la serie (el entrenador antepone el disparador)."""
+def caption(post, character, series, sheet=None):
+    """Etiquetas generales legibles, sin el personaje ni la serie (el entrenador antepone el disparador).
+
+    Con la ficha del personaje, los rasgos corroborados y el cuerpo van iguales en todas las descripciones: así
+    quedan atados al disparador y no varían de una imagen a otra (un fan art más voluptuoso no cambia el diseño).
+    """
     own = set(character.split("_")) | {character, series}
     tags = []
     for tag in post.get("tag_string_general", "").split():
-        if tag in NOISE or tag in own:
+        if tag in NOISE or tag in own or (sheet and (tag in SIZE or tag in BODY_DRIFT)):
             continue
         tags.append(tag)
     subjects = [tag for tag in tags if tag in {"1girl", "1boy", "1other"}]
-    details = [tag for tag in tags if tag not in subjects and tag != "adult"]
-    return ", ".join([*subjects, "adult", "solo", *details][:40])
+    fixed = [*sheet["cuerpo"], *sheet["rasgos"], *sheet["ropa"]] if sheet else []
+    details = [tag for tag in tags if tag not in subjects and tag != "adult" and tag not in fixed]
+    return ", ".join(dict.fromkeys([*subjects, "adult", "solo", *fixed, *details][:48]))
 
 
 LOOK = re.compile(r"(^|_)(hair|bangs|ponytail|twintails|braids?|bun|sidelocks|ahoge|ears|horns|tail|wings|halo|eyes|"
@@ -72,14 +88,26 @@ LOOK = re.compile(r"(^|_)(hair|bangs|ponytail|twintails|braids?|bun|sidelocks|ah
 NOT_LOOK = {"looking_at_viewer", "hair_between_eyes", "closed_eyes", "half-closed_eyes", "one_eye_closed",
             "hand_in_own_hair", "hair_ornament", "hand_on_own_hip", "open_clothes", "long_sleeves", "short_sleeves",
             "wide_sleeves", "sleeves_past_wrists", "puffy_sleeves", "breasts", "medium_breasts", "covered_navel"}
-SIZE = {"small_breasts", "medium_breasts", "large_breasts", "huge_breasts", "flat_chest"}
+ROPA_TAG = re.compile(r"(^|_)(dress|shirt|skirt|miniskirt|shorts|pants|jacket|coat|cape|cloak|uniform|kimono|"
+                      r"hoodie|sweater|vest|apron|armor|gloves|sleeves|thighhighs|thighhigh|pantyhose|socks|"
+                      r"kneehighs|kneehigh|strap|boots|shoes|sneakers|hat|cap|beret|hood|ribbon|bow|bowtie|necktie|tie|choker|"
+                      r"earrings|necklace|scarf|collar|belt|leotard|bodysuit|serafuku|hakama|tiara|crown|veil|ascot|"
+                      r"wristband|cuffs|legwear|footwear|headwear|brooch|bracelet|"
+                      r"double-breasted|plaid|waist|neckerchief|sailor)($|_)")
+SIZE = {"small_breasts", "medium_breasts", "large_breasts", "huge_breasts", "flat_chest", "gigantic_breasts"}
+BODY_DRIFT = {"curvy", "plump", "thick_thighs", "wide_hips", "mature_female", "breasts", "cleavage", "sideboob",
+              "underboob", "skindentation", "muscular_female", "toned"}
+COLORS = ("aqua|black|blonde|blue|brown|green|grey|orange|pink|purple|red|silver|white|yellow|light_blue|"
+          "light_brown|dark_blue|light_purple|dark_green")
+HAIR_COLOR = re.compile(rf"^({COLORS})_hair$")
+EYE_COLOR = re.compile(rf"^({COLORS})_eyes$")
 
 
 def post_tags(post):
     return set(post.get("tag_string_general", "").split()) | set(post.get("tag_string_meta", "").split())
 
 
-def design_match(post, character, series, outfit=""):
+def design_match(post, character, series, outfit="", costume=""):
     tags = post_tags(post)
     characters = set(post.get("tag_string_character", "").split())
     allowed = {character}
@@ -90,7 +118,13 @@ def design_match(post, character, series, outfit=""):
         if PEKORA_COSTUMES[outfit] not in characters:
             return False
         if outfit != "original":
-            excluded = excluded - {"alternate_costume", "alternate_hairstyle"}
+            excluded = excluded - {"alternate_costume", "alternate_hairstyle", "official_alternate_costume",
+                                   "official_alternate_hairstyle"}
+    elif costume:
+        # el traje oficial por defecto es una etiqueta de personaje en Danbooru: solo ese diseño
+        allowed.add(costume)
+        if costume not in characters:
+            return False
     return (post.get("rating") in ("g", "s") and not post.get("is_deleted") and not post.get("is_banned")
             and character in characters and characters <= allowed and "solo" in tags and not tags.intersection(excluded)
             and (not series or series in post.get("tag_string_copyright", "").split()))
@@ -182,10 +216,210 @@ def inspect_image(data, min_side=MIN_SIDE):
         return visual, rgb.width / rgb.height, color
 
 
-def base_description(query):
-    """Descripción base del personaje desde Danbooru: 1girl/1boy, solo, rasgos fijos y ropa canónica.
+# ---------------------------------------------------------------------------------------------------------------
+# Ficha del personaje: lo que dicen las fuentes, corroborado con las imágenes
+SAFEBOORU = "https://safebooru.org/index.php"
+WIKI_LINK = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]")
+WIKI_URL = re.compile(r'"[^"]+":(https?://[^\s\]]+)')
+COSTUME_LINK = re.compile(r"\[\[([^\]|]*\((?:1st|first|original|default)[ _]costume\))", re.IGNORECASE)
+CORROBORATION = 0.1    # un rasgo de la wiki tiene que verse en al menos el 10 % de las imágenes del diseño
+CONSENSUS = 0.6        # sin wiki, solo entra lo que muestra la mayoría
+BODY = {"small": ["small_breasts"], "medium": ["medium_breasts"], "large": ["large_breasts"]}
+BODY_NEGATIVE = {"small": "large_breasts, huge_breasts, gigantic_breasts, curvy, wide_hips, thick_thighs",
+                 "medium": "huge_breasts, gigantic_breasts",
+                 "large": "flat_chest, small_breasts"}
+_sheets = {}
 
-    Devuelve {'personaje', 'serie', 'descripcion'}; el nombre del personaje no va (lo reemplaza el disparador).
+
+def _wiki(tag):
+    try:
+        data = _get(f"/wiki_pages/{tag}.json", {}, timeout=6)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        return ""
+    return data.get("body", "") if isinstance(data, dict) else ""
+
+
+def _intro(body):
+    """La descripción del aspecto: lo que está antes de las listas de trajes y de las secciones."""
+    lines = []
+    for line in body.splitlines():
+        if line.lstrip().startswith(("h4.", "h5.", "h6.", "* !", "* [[")):
+            break
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _wiki_tags(text):
+    """Etiquetas generales que la wiki enlaza al describir el diseño (pelo, ojos, ropa...)."""
+    names = list(dict.fromkeys(m.strip().lower().replace(" ", "_") for m in WIKI_LINK.findall(text)))[:90]
+    if not names:
+        return []
+    rows = _get("/tags.json", {"search[name_comma]": ",".join(names), "limit": 100,
+                               "only": "name,category,post_count"}, timeout=6)
+    general = {row["name"] for row in rows if isinstance(row, dict) and row.get("category") == 0
+               and (row.get("post_count") or 0) >= 50}
+    blocked = NOISE | SKIP | NOT_LOOK | SIZE | BODY_DRIFT | VARIANTS | OFFICIAL | {"virtual_youtuber"}
+    return [name for name in names if name in general and name not in blocked]
+
+
+def _costume(character, body):
+    """Etiqueta del traje oficial por defecto (p. ej. hoshimachi_suisei_(1st_costume)), si Danbooru la tiene."""
+    if character == PEKORA_TAG:
+        return PEKORA_COSTUMES["original"]
+    match = COSTUME_LINK.search(body)
+    name = match.group(1).strip().lower().replace(" ", "_") if match else f"{character}_(1st_costume)"
+    try:
+        rows = _get("/tags.json", {"search[name]": name, "only": "name,category,post_count"}, timeout=6)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        return ""
+    return name if rows and rows[0].get("category") == 4 and (rows[0].get("post_count") or 0) >= 30 else ""
+
+
+def _safebooru(character):
+    """Frecuencia de etiquetas en Safebooru: segunda fuente para corroborar colores de pelo y ojos."""
+    url = SAFEBOORU + "?" + urlencode({"page": "dapi", "s": "post", "q": "index", "json": 1, "limit": 200,
+                                       "tags": f"{character} solo -multiple_views -alternate_costume"})
+    with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=6) as response:
+        rows = json.loads(response.read(4_000_000) or b"[]")
+    counts = {}
+    for row in rows if isinstance(rows, list) else []:
+        for tag in set(str(row.get("tags", "")).split()):
+            counts[tag] = counts.get(tag, 0) + 1
+    total = max(1, len(rows) if isinstance(rows, list) else 0)
+    return {tag: n / total for tag, n in counts.items()}, len(rows) if isinstance(rows, list) else 0
+
+
+def _top(freq, pattern):
+    found = sorted(((n, tag) for tag, n in freq.items() if pattern.match(tag)), reverse=True)
+    return found[0][1] if found else ""
+
+
+def _body(posts):
+    """Proporciones del diseño por votación, con el arte oficial pesando el triple."""
+    votes = {"small": 0, "medium": 0, "large": 0}
+    for post in posts:
+        tags = post_tags(post)
+        weight = 3 if tags & OFFICIAL else 1
+        if tags & {"flat_chest", "small_breasts"}:
+            votes["small"] += weight
+        elif "medium_breasts" in tags:
+            votes["medium"] += weight
+        elif tags & {"large_breasts", "huge_breasts", "gigantic_breasts"}:
+            votes["large"] += weight
+    if sum(votes.values()) < 3:
+        return ""
+    return max(votes, key=lambda key: (votes[key], key == "medium"))
+
+
+def character_sheet(character, series):
+    """Ficha armada desde varias fuentes: wiki del personaje y de su traje oficial (Danbooru), arte oficial y
+    referencias del traje, y Safebooru para corroborar los colores. Cada rasgo de la wiki tiene que verse en las
+    imágenes del diseño; las proporciones salen de una votación. Se guarda en memoria mientras el puente corre."""
+    if character in _sheets:
+        return _sheets[character]
+    body_text = _wiki(character)
+    costume = _costume(character, body_text)
+    costume_text = _wiki(costume) if costume and character != PEKORA_TAG else ""
+    query = {"outfit": "original"} if character == PEKORA_TAG else {"costume": costume}
+    posts = candidates(character, 60, series, pages=2, **query)
+    if len(posts) < 10 and costume and character != PEKORA_TAG:
+        costume, costume_text = "", ""
+        posts = candidates(character, 60, series, pages=2)
+    weight = sum(3 if post_tags(post) & OFFICIAL else 1 for post in posts) or 1
+    freq = {}
+    for post in posts:
+        for tag in post_tags(post):
+            freq[tag] = freq.get(tag, 0) + (3 if post_tags(post) & OFFICIAL else 1) / weight
+    sources = ["Danbooru: imágenes del diseño original"]
+    try:
+        traits = [tag for tag in _wiki_tags(_intro(body_text)) if freq.get(tag, 0) >= CORROBORATION]
+        outfit = [tag for tag in _wiki_tags(_intro(costume_text)) if freq.get(tag, 0) >= CORROBORATION]
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        traits, outfit = [], []
+    if body_text:
+        sources.append("Danbooru: wiki del personaje")
+    if costume_text:
+        sources.append(f"Danbooru: wiki del traje oficial ({costume})")
+    own = set(character.split("_")) | {character, series}
+    for tag, n in sorted(freq.items(), key=lambda item: -item[1]):
+        if (n >= CONSENSUS and LOOK.search(tag) and tag not in own and tag not in NOT_LOOK and tag not in SIZE
+                and tag not in traits and tag not in outfit and tag not in NOISE):
+            traits.append(tag)
+    hair, eyes = _top(freq, HAIR_COLOR), _top(freq, EYE_COLOR)
+    agreement = None
+    try:
+        other, count = _safebooru(character)
+        if count >= 10:
+            sources.append(f"Safebooru: {count} imágenes")
+            agreement = all(not tag or other.get(tag, 0) >= 0.3 for tag in (hair, eyes))
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        pass
+    for tag in (hair, eyes):
+        if tag and tag not in traits:
+            traits.insert(0, tag)
+    size = _body(posts)
+    links = WIKI_URL.findall(body_text)
+    profile = re.search(r"!post #(\d+)", costume_text or body_text)
+    # lo que va en el pelo (moños, broches) es del personaje; la ropa es lo que cambian las opciones de escena
+    worn = [t for t in [*outfit, *traits] if ROPA_TAG.search(t) and "hair" not in t]
+    sheet = {"traje": costume, "rasgos": [t for t in [*traits, *outfit] if t not in worn][:18],
+             "ropa": list(dict.fromkeys(worn))[:20],
+             "cuerpo": BODY.get(size, []), "negativo": BODY_NEGATIVE.get(size, ""), "pelo": hair, "ojos": eyes,
+             "coinciden": agreement, "fuentes": sources, "referencias": len(posts),
+             "oficiales": sum(1 for post in posts if post_tags(post) & OFFICIAL),
+             "perfil": int(profile.group(1)) if profile else 0,
+             "enlaces": [url for url in links if "danbooru" not in url][:3]}
+    _sheets[character] = sheet
+    return sheet
+
+
+def color_conflict(post, sheet):
+    """Imagen con otro color de pelo u ojos que la ficha (versión alternativa mal etiquetada): no sirve."""
+    tags = post_tags(post)
+    for wanted, pattern in ((sheet["pelo"], HAIR_COLOR), (sheet["ojos"], EYE_COLOR)):
+        colors = {tag for tag in tags if pattern.match(tag)}
+        if wanted and colors and wanted not in colors:
+            return True
+    return False
+
+
+def profile_image(post_id):
+    """Imagen oficial de perfil del traje que enlaza la wiki (la «ficha» del diseño), si es apta."""
+    post = _get(f"/posts/{post_id}.json", {"only": "id,rating,file_ext,file_url,large_file_url,file_size,"
+                                                   "tag_string_general,tag_string_meta"}, timeout=6)
+    if (post.get("rating") not in ("g", "s") or post.get("file_ext") not in ("jpg", "jpeg", "png", "webp")
+            or post_tags(post) & (SKIP - {"character_sheet", "reference_sheet"})):
+        return None
+    return post.get("large_file_url") if (post.get("file_size") or 0) > MAX_BYTES else post.get("file_url")
+
+
+def palette(data):
+    """Paleta del dibujo: colores (12 tonos × 3 brillos) más grises, sin sombras. Sirve para comparar cada
+    imagen con el diseño oficial: un fan art con otros colores, en gris o casi a oscuras no representa al personaje."""
+    from PIL import Image
+    with Image.open(io.BytesIO(data)) as image:
+        image = image.convert("RGB")
+        image.thumbnail((128, 128))
+        raw = image.convert("HSV").tobytes()
+    bins, total = [0] * 39, 0
+    for i in range(0, len(raw), 3):
+        hue, sat, val = raw[i], raw[i + 1], raw[i + 2]
+        if val < 40:
+            continue
+        bins[36 + min(2, val // 86) if sat < 40 else (hue * 12 // 256) * 3 + min(2, val // 86)] += 1
+        total += 1
+    return [n / max(1, total) for n in bins]
+
+
+def resemblance(a, b):
+    return sum(min(x, y) for x, y in zip(a, b))
+
+
+def base_description(query):
+    """Descripción base del personaje: 1girl/1boy, solo, cuerpo, rasgos fijos y ropa del diseño original.
+
+    Sale de la ficha corroborada (wiki del personaje y del traje, arte oficial, Safebooru). Devuelve
+    {'personaje', 'serie', 'descripcion', 'negativo', 'fuentes', ...}; el nombre no va (lo reemplaza el disparador).
     """
     query = " ".join(str(query or "").split())[:80]
     if not query:
@@ -194,39 +428,27 @@ def base_description(query):
     if not found:
         raise WebImagesError(f"No encontré a «{query}» en Danbooru (o no hay conexión a internet).")
     character, series, traits = found
-    own = set(character.split("_")) | {character, series}
+    links = reference_links(character, series)
     try:
-        rows = candidates(character, 30, series)
+        sheet = character_sheet(character, series)
     except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:
         raise WebImagesError(f"No se pudieron verificar las referencias de «{query}».") from error
-    official = [row for row in rows if post_tags(row) & OFFICIAL]
-    rows = official if len(official) >= 3 else rows
-    links = reference_links(character, series)
-    if len(rows) < 3:
-        return {"personaje": character, "serie": series, "descripcion": "", "referencias": len(rows), **links}
-    counts = {}
-    for row in rows:
-        for tag in set(row.get("tag_string_general", "").split()):
-            counts[tag] = counts.get(tag, 0) + 1
-    subject = "1boy" if counts.get("1boy", 0) > counts.get("1girl", 0) or "1boy" in traits else "1girl"
-    tags = [subject, "adult", "solo"]
-    # Los rasgos se infieren del mismo conjunto filtrado que alimenta el dataset.
-    floor = max(2, (len(rows) * 2 + 2) // 3)
-    common = sorted((tag for tag, n in counts.items() if n >= floor), key=lambda tag: (-counts[tag], tag))
-    for tag in common:
-        if tag in tags or tag in own or tag in NOISE or tag in SKIP or tag in NOT_LOOK or tag in SIZE:
-            continue
-        if LOOK.search(tag):
-            tags.append(tag)
-    tags = tags[:24]
-    text = ", ".join(tags)
-    return {"personaje": character, "serie": series, "descripcion": text, "referencias": len(rows), "solo_oficiales": len(official) >= 3, **links}
+    if sheet["enlaces"] and not links["ficha_oficial"]:
+        links["ficha_oficial"] = sheet["enlaces"][0]
+    info = {"personaje": character, "serie": series, "traje": sheet["traje"], "referencias": sheet["referencias"],
+            "solo_oficiales": False, "oficiales": sheet["oficiales"], "fuentes": sheet["fuentes"],
+            "coinciden": sheet["coinciden"], "negativo": sheet["negativo"], **links}
+    if sheet["referencias"] < 3:
+        return {**info, "descripcion": ""}
+    subject = "1boy" if "1boy" in traits else "1girl"
+    tags = [subject, "adult", "solo", *sheet["cuerpo"], *sheet["rasgos"], *sheet["ropa"]]
+    return {**info, "descripcion": ", ".join(dict.fromkeys(tags))}
 
 
-def candidates(character, wanted, series="", outfit="original", pages=5):
+def candidates(character, wanted, series="", outfit="original", pages=5, costume=""):
     """Posts de Danbooru del personaje solo, aptos (g/s), grandes, sin cómics ni bocetos, mejor puntaje primero."""
     found, seen = [], set()
-    query_tag = PEKORA_COSTUMES[outfit] if character == PEKORA_TAG else character
+    query_tag = PEKORA_COSTUMES[outfit] if character == PEKORA_TAG else (costume or character)
     for page in range(1, pages + 1):
         rows = _get("/posts.json", {"tags": f"{query_tag} solo", "limit": 200, "page": page,
                                     "only": "id,rating,score,image_width,image_height,file_ext,file_size,file_url,"
@@ -237,7 +459,7 @@ def candidates(character, wanted, series="", outfit="original", pages=5):
             if not isinstance(post, dict) or post.get("id") in seen:
                 continue
             seen.add(post.get("id"))
-            if (not design_match(post, character, series, outfit)
+            if (not design_match(post, character, series, outfit, costume)
                     or post.get("file_ext") not in ("jpg", "jpeg", "png", "webp")
                     or min(post.get("image_width") or 0, post.get("image_height") or 0) < MIN_SIDE
                     or not (post.get("file_url") or post.get("large_file_url"))):
@@ -261,6 +483,52 @@ def candidates(character, wanted, series="", outfit="original", pages=5):
     return ordered
 
 
+FORMS = re.compile(r"_\((?:dog|cat|fox|bird|animal|mascot|chibi|plush|creature|monster)\)$")
+
+
+def alternate_candidates(character, series, costume, wanted, pages=2):
+    """El personaje solo con OTRO traje (uniforme, casual, traje de evento…), para que la LoRA aprenda la cara y el
+    pelo separados del diseño oficial: así responde a las opciones de vestimenta de Escena en lugar de volver al traje
+    original. La ropa de estas imágenes se describe con sus propias etiquetas, nunca con la del diseño oficial."""
+    found, seen = [], set()
+    for page in range(1, pages + 1):
+        rows = _get("/posts.json", {"tags": f"{character} alternate_costume", "limit": 200, "page": page,
+                                    "only": "id,rating,score,image_width,image_height,file_ext,file_size,file_url,"
+                                            "large_file_url,tag_string_general,tag_string_meta,tag_string_character,"
+                                            "tag_string_copyright,is_deleted,is_banned"})
+        if not isinstance(rows, list) or not rows:
+            break
+        for post in rows:
+            if not isinstance(post, dict) or post.get("id") in seen:
+                continue
+            seen.add(post.get("id"))
+            tags = post_tags(post)
+            characters = set(post.get("tag_string_character", "").split())
+            # solo este personaje (sus etiquetas de traje «personaje_(…)» también valen), pero no el traje oficial
+            own = all(name == character or (name.startswith(character + "_(") and not FORMS.search(name))
+                      for name in characters)
+            if (post.get("rating") not in ("g", "s") or post.get("is_deleted") or post.get("is_banned")
+                    or character not in characters or not own or (costume and costume in characters)
+                    or "solo" not in tags or tags & (SKIP | (VARIANTS - {"alternate_costume", "official_alternate_costume"}))
+                    or any(tag.startswith(("alternate_hair", "colored_inner_hair", "streaked_hair")) for tag in tags)
+                    or (series and series not in post.get("tag_string_copyright", "").split())
+                    or post.get("file_ext") not in ("jpg", "jpeg", "png", "webp")
+                    or min(post.get("image_width") or 0, post.get("image_height") or 0) < MIN_SIDE
+                    or not (post.get("file_url") or post.get("large_file_url"))):
+                continue
+            found.append({**post, "outfit": "alternativo"})
+        if len(found) >= wanted * 3:
+            break
+    found.sort(key=lambda post: (post.get("rating") != "g", -(post.get("score") or 0), post["id"]))
+    # trajes variados: primero uno de cada etiqueta de traje distinta
+    first, rest, kinds = [], [], set()
+    for post in found:
+        kind = frozenset(post.get("tag_string_character", "").split())
+        (rest if kind in kinds else first).append(post)
+        kinds.add(kind)
+    return (first + rest)[:wanted]
+
+
 def search_images(query, count, add, existing=(), outfit="original"):
     """Busca y guarda hasta `count` imágenes. add(nombre, bytes, descripcion) -> nombre guardado.
 
@@ -277,7 +545,11 @@ def search_images(query, count, add, existing=(), outfit="original"):
                              "Probá con el nombre completo o en inglés.")
     character, series, _traits = found
     try:
-        posts = candidates(character, count, series, outfit)
+        sheet = character_sheet(character, series) if outfit == "original" else None
+        costume = sheet["traje"] if sheet and character != PEKORA_TAG else ""
+        posts = candidates(character, count, series, outfit, costume=costume)
+        if sheet:
+            posts = [post for post in posts if not color_conflict(post, sheet)]
         if character == PEKORA_TAG and outfit == "original" and count >= 8:
             # Reserva una minoría de referencias para outfits alternativos identificables.
             quota = max(1, count // 8)
@@ -289,6 +561,16 @@ def search_images(query, count, add, existing=(), outfit="original"):
                     continue
             split_at = max(1, count - 1 - len(alternate))
             posts = posts[:split_at] + alternate + posts[split_at:]
+        elif sheet and count >= 8:
+            # Una de cada seis con otro traje: la LoRA no ata el diseño oficial al disparador (Escena lo cambia).
+            quota = max(1, count // 6)
+            try:
+                alternate = [post for post in alternate_candidates(character, series, costume, quota)
+                             if not color_conflict(post, sheet)]
+            except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+                alternate = []
+            split_at = max(1, count - 1 - len(alternate))
+            posts = posts[:split_at] + alternate + posts[split_at:]
     except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:
         raise WebImagesError(f"No se pudo consultar Danbooru: {error}") from error
     existing = {str(name).rsplit(".", 1)[0] for name in existing}
@@ -297,13 +579,19 @@ def search_images(query, count, add, existing=(), outfit="original"):
     verified = {}
     fingerprints = []
     official_name = "oficial-" + character.replace("_", "-")
+    official_palette = None
     if outfit == "original" and official_name not in existing:
         try:
-            url = official_visual(character)
+            url = official_visual(character) or (sheet and sheet["perfil"] and profile_image(sheet["perfil"]))
             if url:
-                data = _download(url, timeout=4)
+                data = _download(url, timeout=6)
                 fingerprints.append(inspect_image(data, min_side=192))
-                added.append(add(official_name, data, official_caption(character)))
+                official_palette = palette(data)
+                text = official_caption(character)
+                if sheet and character != PEKORA_TAG:
+                    text = ", ".join(dict.fromkeys(["1girl", "adult", "solo", *sheet["cuerpo"], *sheet["rasgos"],
+                                                    *sheet["ropa"], "official_art"]))
+                added.append(add(official_name, data, text))
         except (OSError, ValueError, TypeError, KeyError):
             skipped += 1
 
@@ -312,21 +600,35 @@ def search_images(query, count, add, existing=(), outfit="original"):
         data = _download(url or post.get("large_file_url"))
         if len(data) > MAX_BYTES:
             data = _download(post.get("large_file_url"))
-        return post, data, inspect_image(data)
+        return post, data, inspect_image(data), palette(data)
 
     pool = ThreadPoolExecutor(6)
-    futures = [pool.submit(fetch, post) for post in posts[:count + 10]]
+    futures = [pool.submit(fetch, post) for post in posts[:count + max(10, count // 2)]]
     try:
-        for future in as_completed(futures, timeout=max(1.0, DEADLINE - (time.monotonic() - start))):
+        for future in as_completed(futures, timeout=max(10.0, DEADLINE - (time.monotonic() - start))):
             try:
-                post, data, fingerprint = future.result()
-                verified[post["id"]] = (data, fingerprint)
+                post, data, fingerprint, colors = future.result()
+                verified[post["id"]] = (data, fingerprint, colors)
             except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError):
                 skipped += 1
     except TimeoutError:
         pass   # lo que llegó a tiempo queda; se puede volver a buscar para sumar más
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+    # Escaneo visual: cada imagen se compara con la imagen oficial (o con la paleta promedio si no hay) y se
+    # descartan las que quedan muy por debajo del resto (otra paleta, gris, oscuras, el personaje diminuto).
+    if len(verified) >= 6:
+        reference = official_palette or [sum(v[2][i] for v in verified.values()) / len(verified) for i in range(39)]
+        scores = {key: resemblance(reference, value[2]) for key, value in verified.items()}
+        median = sorted(scores.values())[len(scores) // 2]
+        colored = sum(reference[:36])     # un boceto en gris de un diseño colorido tampoco sirve
+        others = {post["id"] for post in posts if post.get("outfit") == "alternativo"}
+        for key, score in scores.items():
+            if key in others:
+                continue
+            if score < median * 0.7 or (colored >= 0.1 and sum(verified[key][2][:36]) < colored * 0.25):
+                del verified[key]
+                skipped += 1
     hashes = set()
     for post in posts:
         if len(added) >= count:
@@ -334,7 +636,7 @@ def search_images(query, count, add, existing=(), outfit="original"):
         result = verified.get(post["id"])
         if result is None:
             continue
-        data, (visual, ratio, color) = result
+        data, (visual, ratio, color), _colors = result
         digest = hashlib.sha256(data).digest()
         duplicate = any((visual ^ previous).bit_count() <= 4 and abs(ratio - shape) < 0.08
                         and max(abs(a - b) for a, b in zip(color, palette)) < 16
@@ -344,9 +646,13 @@ def search_images(query, count, add, existing=(), outfit="original"):
             continue
         hashes.add(digest)
         fingerprints.append((visual, ratio, color))
-        description = caption(post, character, series)
+        own_sheet = sheet if character != PEKORA_TAG else None
+        if own_sheet and post.get("outfit") == "alternativo":
+            own_sheet = {**own_sheet, "ropa": []}   # su propia ropa, descrita por sus etiquetas
+        description = caption(post, character, series, own_sheet)
         if character == PEKORA_TAG:
             description = f"{PEKORA_COSTUMES[post['outfit']]}, {description}"
         added.append(add(f"danbooru-{post['id']}", data, description))
     return {"personaje": character, "serie": series, "agregadas": len(added), "archivos": added,
-            "omitidas": skipped, "disponibles": len(posts), **reference_links(character, series)}
+            "omitidas": skipped, "disponibles": len(posts), "traje": sheet["traje"] if sheet else "",
+            "fuentes": sheet["fuentes"] if sheet else [], **reference_links(character, series)}

@@ -60,6 +60,9 @@ FORMATS = {
 CUSTOM_OUTFIT = "Vestimenta personalizada"
 CUSTOM_KEY = "ropa_personalizada"
 ORIGINAL_OUTFITS = {"Diseño oficial", "Uniforme original"}
+# Trajes alternativos de la ficha («Nombre: etiquetas», uno por línea): se resuelven al generar con la ficha elegida.
+ALTERNATE_OUTFITS = ("Traje alternativo 1", "Traje alternativo 2", "Traje alternativo 3")
+ALTERNATE_RANDOM = "Traje alternativo (aleatorio)"
 RANDOM_RANGES = {
     "Outfit de moda (aleatorio)": ("Balletcore", "Estilo costero"),
     "Traje del mundo (aleatorio)": ("Del mundo · Hanbok (Corea)", "Del mundo · Hanfu de la dinastía Tang (China)"),
@@ -83,9 +86,48 @@ ICONS = {"ropa": "👗", "expresion": "😊", "pose": "🤸", "fondo": "🏞️"
 RANDOM_ANY = "🎲 Aleatorio"
 RANDOM_POOL = {
     key: [name for name, value in options.items()
-          if name not in (CUSTOM_OUTFIT, *RANDOM_RANGES, *RANDOM_CHOICES) and not EXPLICIT.search(value.lower())]
+          if name not in (CUSTOM_OUTFIT, *RANDOM_RANGES, *RANDOM_CHOICES, *ALTERNATE_OUTFITS, ALTERNATE_RANDOM)
+          and not EXPLICIT.search(value.lower())]
     for key, (_, options) in SCENE_OPTIONS.items()
 }
+
+
+def outfit_list(entry):
+    """Trajes alternativos de una ficha: [(nombre, etiquetas)], en el orden en que se escribieron."""
+    out = []
+    for line in str((entry or {}).get("trajes", "")).splitlines():
+        name, sep, tags = line.partition(":")
+        if not sep:
+            name, tags = "", name
+        tags = ", ".join(part for part in split(tags) if part)
+        if tags:
+            out.append((name.strip() or f"Traje {len(out) + 1}", tags))
+    return out
+
+
+def resolve_alternate(choices, entries, rng):
+    """«Traje alternativo N» → la vestimenta N de cada ficha elegida (como vestimenta personalizada).
+    Sin trajes cargados en la ficha queda el diseño oficial: nunca una etiqueta vacía que borre la ropa."""
+    choice = choices.get("ropa")
+    if choice not in (*ALTERNATE_OUTFITS, ALTERNATE_RANDOM):
+        return choices
+    picked = []
+    for entry in entries or []:
+        outfits = outfit_list(entry)
+        if not outfits:
+            continue
+        if choice == ALTERNATE_RANDOM:
+            picked.append(rng.choice(outfits)[1])
+        else:
+            index = ALTERNATE_OUTFITS.index(choice)
+            picked.append(outfits[min(index, len(outfits) - 1)][1])
+    out = dict(choices)
+    out.pop(CUSTOM_KEY, None)
+    if picked:
+        out.update({"ropa": CUSTOM_OUTFIT, CUSTOM_KEY: ", ".join(dict.fromkeys(picked))[:600]})
+    else:
+        out["ropa"] = "Diseño oficial"
+    return out
 
 
 def resolve_random(choices, rng):
@@ -195,7 +237,7 @@ def scene_tags(choices, rng=None):
             if rng is None:
                 continue        # vista previa: se sortea al generar
             choice = rng.choice(RANDOM_POOL[key])
-        if key == "ropa" and choice in ORIGINAL_OUTFITS:
+        if key == "ropa" and (choice in ORIGINAL_OUTFITS or choice in (*ALTERNATE_OUTFITS, ALTERNATE_RANDOM)):
             continue  # la ropa de la ficha queda tal cual: no hay etiqueta que la nombre
         if choice == CUSTOM_OUTFIT:
             tags[key] = choices.get(CUSTOM_KEY, "").strip() or options[choice]
