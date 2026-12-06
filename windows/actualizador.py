@@ -135,8 +135,10 @@ def latest_release(timeout=20):
 def _parse(data):
     if data.get("draft") or data.get("prerelease"):
         return None
-    for asset in data.get("assets") or []:
-        if SETUP_NAME.match(str(asset.get("name", ""))):
+    # El nombre nuevo primero; el de «AnimeStudioNuevo» es una copia idéntica para los programas viejos.
+    for asset in sorted(data.get("assets") or [], key=lambda item: not str(item.get("name", "")).startswith("Kizuna")):
+        # «starter»: el archivo todavía se está subiendo; bajarlo da un setup cortado.
+        if SETUP_NAME.match(str(asset.get("name", ""))) and asset.get("state", "uploaded") == "uploaded":
             digest = str(asset.get("digest") or "")
             return dict(version=".".join(map(str, parse_version(data.get("tag_name")))), tag=data.get("tag_name", ""),
                         name=asset["name"], url=asset["browser_download_url"], size=int(asset.get("size") or 0),

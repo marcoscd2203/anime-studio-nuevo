@@ -230,8 +230,13 @@ def publish_release():
     tag = f"v{VERSION}"
     if subprocess.run([gh, "release", "view", tag, "-R", REPO], capture_output=True).returncode == 0:
         # Misma versión recompilada: reemplaza los archivos (el actualizador valida con el tamaño y SHA-256 nuevos).
-        run(gh, "release", "upload", tag, *files, "-R", REPO, "--clobber")
-        run(gh, "release", "edit", tag, "-R", REPO, "--latest")
+        # Mientras se suben vuelve a borrador: si no, los programas la ven como Latest con el setup a medio subir
+        # y la descarga «se corta» al tocar «Instalar ahora».
+        run(gh, "release", "edit", tag, "-R", REPO, "--draft=true")
+        try:
+            run(gh, "release", "upload", tag, *files, "-R", REPO, "--clobber")
+        finally:
+            run(gh, "release", "edit", tag, "-R", REPO, "--draft=false", "--latest")
     else:
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as notes:
             notes.write(release_notes())
