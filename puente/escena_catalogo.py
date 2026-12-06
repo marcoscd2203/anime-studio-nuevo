@@ -781,7 +781,7 @@ CATALOG = {
         "Taller de relojero": "Clockmaking workshop",
         "Taller de pintura": "Painting workshop",
         "Laboratorio de alquimia": "Alchemy laboratory",
-        "Estudio de grabación": "Recording studio",
+        "Estudio de grabación": "Recording studio, singing her song into a studio microphone with a pop filter",
         "Camerino": "backstage dressing room",
         "Club nocturno": "Nightclub",
         "Panadería": "Bakery",

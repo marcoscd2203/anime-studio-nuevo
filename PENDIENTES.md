@@ -985,4 +985,27 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - APK 2.13 (código 213): `Sugerencias.enganchar` pone chips debajo del campo en Personaje express (tocar busca) y en «✨ Crear LoRA de un personaje» (`Capas.pedirTexto` con vista `debajo`). Compilada; falta verla en el teléfono.
 - Pedido: «que también funcione en el entrenador y el creador de personajes express». Sumado en Entrenar → Ajustes → «Nombre de la LoRA» (elegir completa disparador y descripción base) y en el diálogo «De internet», en la PC (`QInputDialog` propio con la sugerencia en su `QLineEdit`) y en la APK (chips bajo «Nombre de la LoRA» y en «Personaje a buscar en internet»). La APK solo sugiere con el campo enfocado, para no saltar al cargar un dataset. APK 2.13 recompilada.
 - Instructivo: «Sugerencias de nombres al escribir» (#sugerencias) y menciones en Personajes y en el modo Automático.
-- Falta: subir `VERSION` a 1.6.58, compilar y publicar; probarlo en la ventana real (solo se probó sin pantalla).
+- Publicada la 1.6.58 (Latest, 4 archivos) con la APK 2.13. Falta probarlo en la ventana real y en el teléfono (solo se probó sin pantalla).
+
+## Placas de video viejas — próxima versión (1.6.59) (6/12)
+- Pedido: «Se podría crear una versión del programa para qué funcione en esas placas más viejas de AMD e Nvidia?» y «que no afecte el programa de cómo funciona ahora, que se adapte a la placa de video que detecta al momento de la instalación».
+- Motivo: el motor trae PyTorch 2.14.1+cu130, y CUDA 13 ya no corre en Maxwell, Pascal ni Volta. El motor AMD es solo para RDNA 3 y 4. DirectML descartado: `torch-directml` exige torch 2.4.1 y Python ≤ 3.12, y el portable usa 3.13.
+- `instalacion.perfil_gpu()` → nvidia | nvidia_vieja | amd | procesador | intel. Solo se aparta de lo de siempre si reconoce una placa vieja por nombre (GTX 7xx/9xx/10xx, Titan X/Xp/V, Quadro K/M/P, Tesla, MX 1xx–3xx; AMD RX 4xx/5xx/5000/6000, Vega, R7/R9, HD, «Radeon Graphics»). Lo desconocido sigue igual que antes. 27 casos de nombres probados.
+- nvidia_vieja: baja el mismo portable Nvidia y cambia torch y torchvision por la misma versión `+cu126` (`pip --no-deps --force-reinstall`; si esa versión no está, la última cu126). Pide 12 GB libres.
+- procesador (AMD vieja): portable Nvidia arrancado con `--cpu`. Entrenar queda bloqueado con un mensaje.
+- `kizuna_motor.json` en la raíz del motor guarda el perfil. Sin ese archivo (instalaciones anteriores o ComfyUI propio) todo funciona como antes. `puente/motor.opciones_placa` agrega `--cpu`, y el asistente muestra el aviso del perfil al terminar.
+- Entrenador: con capacidad de cómputo < 7 (Pascal o anterior) entrena en fp32 en vez de bf16. Turing y posteriores no cambian.
+- Instructivo: fila «Placa de video» de Requisitos.
+- Probado en la RTX 3070 Ti: PyTorch 2.14.1+cu126 trae sm_50…sm_90. Con el motor, ComfyUI 0.47 arranca (`--quick-test-for-ci`), comfy_kitchen importa y CUDA calcula. Con `--cpu` arranca con «Device: cpu». Las versiones fijadas (torch 2.14.1, torchvision 0.29.1 y torchaudio 2.11.0, todas cu126) existen para cp313. Sin placa vieja para probar una generación real.
+- Publicada en la 1.6.59.
+- Pedido: «Asegúrate que el código quede sin errores y funcione óptimamente en esas placas de video». Arreglado un bloqueo: pip escribía en un PIPE que nadie leía, y con la salida larga podía colgar la instalación. Ahora escribe en `adaptar_pytorch.log` y además verifica que quedó CUDA 12.6 (`torch_cuda`). `adaptar_existente()`: al tocar «Reinstalar o completar», un motor sin marca en una placa vieja se adapta una vez. En placas modernas no hace nada ni deja marca. Si falla, no deja marca y reintenta la próxima vez.
+- Precisión al generar: la decide ComfyUI (fp16 en GTX 1000 en Windows, fp32 en GTX 900; Anima admite bf16, fp16 y fp32). No se fuerza ninguna bandera.
+- Probado: las 450 opciones de fondo de Escena en las dos familias; las rutas del instalador con un motor falso (placa moderna, procesador y una descarga fallida).
+
+## Escena: Estudio de grabación — próxima versión (1.6.59) (6/12)
+- Pedido: «arregla también la opción de escena estudio de grabación, que sea un lugar donde las chicas graben sus canciones».
+- Antes mandaba solo la frase «Recording studio», sin traducción a Danbooru: Illustrious no la entendía y salía un estudio fotográfico o un fondo liso.
+- Ahora el catálogo dice «Recording studio, singing her song into a studio microphone with a pop filter» y en `escena_danbooru` queda: recording studio, indoors, headphones, music stand, sheet music, mixing console, singing, studio microphone, pop filter, microphone stand. Todas las etiquetas se verificaron en Danbooru.
+- `to_danbooru` ya no repite una etiqueta que solo cambia en mayúsculas («Recording studio» y «recording studio» en Anima).
+- Falta: generarlo y mirarlo en la ventana real.
+

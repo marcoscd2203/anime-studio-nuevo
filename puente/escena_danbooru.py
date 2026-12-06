@@ -904,6 +904,9 @@ TAGS = {
     'recent_footprints_in_the_snow': 'footprints',
     'reclining_against_the_headboard': 'lying, reclining',
     'recording_a_podcast': 'microphone',
+    # Donde las chicas graban sus canciones: cabina con micrófono de estudio, auriculares y la letra en el atril.
+    'recording_studio': 'recording studio, indoors, headphones, music stand, sheet music, mixing console',
+    'singing_her_song_into_a_studio_microphone_with_a_pop_filter': 'singing, studio microphone, pop filter, microphone stand',
     'red_brick_and_beige_palette': 'limited palette, red theme',
     'red_hooded_cape': 'hooded cape',
     'red_sandstone_canyon': 'canyon',

@@ -507,6 +507,9 @@ class Wizard(QDialog):
             self.inst_estado.setText("ComfyUI y los modelos Anima quedaron instalados." if ok else error)
             if ok and rutas:
                 python, main = (str(p) for p in rutas)
+                aviso = instalacion.AVISO_PERFIL.get(instalacion.perfil_motor(python))
+                if aviso:
+                    self.inst_estado.setText(f"ComfyUI y los modelos Anima quedaron instalados. {aviso}")
                 self.installs.setCurrentItem(self.add_install(python, main))
                 if self.studio.motor in ("administrado", "externo"):
                     self.engine.stop(remember=False)

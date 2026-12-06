@@ -206,6 +206,10 @@ class Entrenador:
         python, main = self.paths()
         if not (python and main and Path(python).is_file() and Path(main).is_file()):
             return "Configurá ComfyUI en Motor y modelos."
+        from windows import instalacion
+        if instalacion.perfil_motor(python) == "procesador":
+            return ("Tu placa de video no es compatible con el entrenamiento: ComfyUI se instaló en modo procesador. "
+                    "Entrenar LoRA necesita una placa Nvidia.")
         models = models_folder(main)
         if not models or not (models / "diffusion_models" / BASE).is_file():
             return (f"Falta {BASE} en models/diffusion_models de ComfyUI "

@@ -8,6 +8,7 @@ Uso por consola:  python -m windows.instalacion DESTINO [--sin-motor] [--traer C
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,15 @@ HF = "https://huggingface.co/circlestone-labs/Anima"
 GITHUB = "https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest"
 COMFY_RESPALDO = "https://github.com/Comfy-Org/ComfyUI/releases/download/v0.47.0/ComfyUI_windows_portable_{}.7z"
 PORTABLE = "ComfyUI_windows_portable"
+PERFIL = "kizuna_motor.json"   # en la raíz del motor: cómo se adaptó a la placa al instalarlo
+TORCH_VIEJAS = "https://download.pytorch.org/whl/cu126"
+# El motor trae PyTorch para CUDA 13, que ya no corre en Maxwell, Pascal ni Volta.
+NVIDIA_VIEJA = re.compile(r"\bgtx\s*(?:7\d0|9\d0|10[5-8]0)|\bgt\s*(?:7\d0|10[0-3]0)|titan\s*(?:x|xp|v|black|z)\b|"
+                          r"gtx\s*titan|quadro\s*[kmp]\d|\btesla\s*[kmpv]\d|\b[pv]100\b|\bmx\s*(?:1[1-5]0|2[35]0|3[35]0)\b")
+# El motor AMD es para RDNA 3 y 4; estas no tienen ROCm en Windows y van en modo procesador.
+AMD_VIEJA = re.compile(r"\brx\s*(?:4\d0|5\d0|5\d{3}|6\d{3}|vega)|\b(?:r[579]|hd)\s*\d|radeon\s*(?:\(tm\)\s*)?(?:vega|graphics)|"
+                       r"radeon\s*pro\s*(?:w[56]\d{3}|wx)")
+AMD_NUEVA = re.compile(r"\brx\s*[79]\d{3}|radeon\s*(?:pro\s*)?w7\d{3}|ai\s*pro|r9700|radeon\s*(?:\(tm\)\s*)?[78]\d0m|80[56]0s")
 
 # (id, nombre, ruta en el repositorio de Anima, subcarpeta de models, obligatorio)
 MODELOS = [
@@ -89,22 +99,62 @@ def faltantes(models, elegidos):
     return out
 
 
-def variante_gpu():
-    """nvidia, amd o intel según la placa de video (nvidia si no se puede saber)."""
+def placas():
     try:
         salida = subprocess.run(["powershell", "-NoProfile", "-Command",
                                  "(Get-CimInstance Win32_VideoController).Name -join ';'"],
                                 capture_output=True, text=True, timeout=20,
-                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout.lower()
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
         salida = ""
-    if "nvidia" in salida or not salida:
-        return "nvidia"
-    if "radeon" in salida or "amd" in salida:
-        return "amd"
-    if "intel" in salida and "arc" in salida:
+    return [n.strip() for n in salida.split(";") if n.strip()]
+
+
+def perfil_gpu(nombres=None):
+    """nvidia, nvidia_vieja, amd, procesador o intel. Solo se aparta de nvidia/amd si reconoce una placa vieja."""
+    nombres = [n.lower() for n in (placas() if nombres is None else nombres)]
+    nvidia = [n for n in nombres if "nvidia" in n or "geforce" in n or "quadro" in n]
+    if nvidia or not nombres:
+        return "nvidia_vieja" if nvidia and all(NVIDIA_VIEJA.search(n) for n in nvidia) else "nvidia"
+    amd = [n for n in nombres if "radeon" in n or "amd" in n]
+    if amd:
+        return "procesador" if all(AMD_VIEJA.search(n) and not AMD_NUEVA.search(n) for n in amd) else "amd"
+    if any("intel" in n and "arc" in n for n in nombres):
         return "intel"
     return "nvidia"
+
+
+AVISO_PERFIL = {
+    "nvidia_vieja": "Tu placa Nvidia es anterior a la serie GTX 16: ComfyUI quedó adaptado con PyTorch para CUDA 12.6. "
+                    "Genera más lento que una RTX y entrenar LoRA tarda bastante más.",
+    "procesador": "Tu placa AMD no es compatible con el motor de AMD: ComfyUI quedó en modo procesador. "
+                  "Cada imagen tarda varios minutos y no se pueden entrenar LoRA.",
+}
+VARIANTE = {"nvidia": "nvidia", "nvidia_vieja": "nvidia", "procesador": "nvidia", "amd": "amd", "intel": "intel"}
+
+
+def variante_gpu():
+    """nvidia, amd o intel: qué ComfyUI portable bajar (nvidia si no se puede saber)."""
+    return VARIANTE[perfil_gpu()]
+
+
+def torch_cuda(python):
+    """Versión de CUDA del PyTorch de ese motor, leída de torch/version.py ("" si no se sabe)."""
+    try:
+        texto = (Path(python).parent / "Lib" / "site-packages" / "torch" / "version.py").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    encontrado = re.search(r"^cuda[^=]*=\s*'([^']+)'", texto, re.M)
+    return encontrado.group(1) if encontrado else ""
+
+
+def perfil_motor(python):
+    """Perfil con que se instaló el motor de este python.exe ("" si no lo instaló este programa o es de antes)."""
+    try:
+        datos = json.loads((Path(python).parent.parent / PERFIL).read_text(encoding="utf-8"))
+        return str(datos.get("perfil") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def _abrir(url, desde=0):
@@ -346,6 +396,8 @@ class Instalador:
     def correr(self):
         if self.motor and not motor_instalado(self.destino):
             self.instalar_motor()
+        elif self.motor:
+            self.adaptar_existente()
         models = self.models()
         hashes = hashes_anima()
         for ident, nombre, ruta, sub, obligatorio in MODELOS:
@@ -363,7 +415,11 @@ class Instalador:
         libre = shutil.disk_usage(self.destino).free
         if libre < 9e9:
             raise InstalacionError(f"Hay {gb(libre)} libres en {self.destino.anchor}. ComfyUI necesita unos 9 GB.")
-        variante = variante_gpu()
+        perfil = perfil_gpu()
+        variante = VARIANTE[perfil]
+        if perfil == "nvidia_vieja" and libre < 12e9:
+            raise InstalacionError(f"Hay {gb(libre)} libres en {self.destino.anchor}. "
+                                   "ComfyUI adaptado a tu placa necesita unos 12 GB.")
         url, total = url_motor(variante)
         archivo = self.destino / f"{PORTABLE}_{variante}.7z"
         if not (archivo.is_file() and archivo.stat().st_size == total):
@@ -377,6 +433,52 @@ class Instalador:
         if proceso.returncode != 0 or not motor_instalado(self.destino):
             raise InstalacionError("No se pudo extraer ComfyUI: " + (proceso.stderr.strip()[-300:] or "error de tar"))
         archivo.unlink(missing_ok=True)
+        if perfil == "nvidia_vieja":
+            self.torch_para_viejas()
+        raiz = self.destino / PORTABLE
+        (raiz / PERFIL).write_text(json.dumps({"perfil": perfil, "placas": placas()}, ensure_ascii=False),
+                                   encoding="utf-8")
+
+    def torch_para_viejas(self):
+        """Cambia PyTorch (CUDA 13) por la misma versión para CUDA 12.6, que todavía corre en GTX 900/1000."""
+        python = rutas_motor(self.destino)[0]
+        paquetes = python.parent / "Lib" / "site-packages"
+        fijos = []
+        for nombre in ("torch", "torchvision", "torchaudio"):
+            info = next(paquetes.glob(f"{nombre}-*.dist-info"), None)
+            if info:
+                fijos.append(f"{nombre}=={info.name[len(nombre) + 1:-len('.dist-info')].split('+')[0]}+cu126")
+        base = [str(python), "-s", "-m", "pip", "install", "--no-deps", "--force-reinstall", "--no-cache-dir",
+                "--disable-pip-version-check", "--no-warn-script-location", "--progress-bar", "off",
+                "--index-url", TORCH_VIEJAS]
+        registro = self.destino / PORTABLE / "adaptar_pytorch.log"
+        for pedido in (fijos, [f.split("==")[0] for f in fijos]):
+            self.avisar("Adaptando ComfyUI a tu placa: descargando PyTorch para CUDA 12.6 (unos 3 GB)…", 0, 0)
+            with registro.open("w", encoding="utf-8", errors="replace") as log:   # archivo: un PIPE sin leer se llena
+                proceso = subprocess.Popen(base + pedido, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                while proceso.poll() is None:
+                    if self.cancelar.wait(1):
+                        proceso.kill()
+                        proceso.wait()
+                        raise Cancelada("Instalación cancelada.")
+            if proceso.returncode == 0 and torch_cuda(python) == "12.6":
+                return
+        salida = registro.read_text(encoding="utf-8", errors="replace").strip()
+        raise InstalacionError("No se pudo adaptar PyTorch a tu placa: " + salida[-300:])
+
+    def adaptar_existente(self):
+        """Motor instalado antes de reconocer placas viejas: se adapta una vez, al reinstalar o completar."""
+        python = rutas_motor(self.destino)[0]
+        marca = python.parent.parent / PERFIL
+        if marca.is_file():
+            return
+        perfil = perfil_gpu()
+        if perfil not in ("nvidia_vieja", "procesador"):
+            return   # placas de siempre: el motor queda como está, sin marca
+        if perfil == "nvidia_vieja" and torch_cuda(python) != "12.6":
+            self.torch_para_viejas()
+        marca.write_text(json.dumps({"perfil": perfil, "placas": placas()}, ensure_ascii=False), encoding="utf-8")
 
     # Modelos ------------------------------------------------------------------------
     def buscar_local(self, nombre, tamano):

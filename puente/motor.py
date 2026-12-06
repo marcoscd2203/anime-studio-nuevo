@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -44,7 +45,7 @@ class ManagedMotor:
                 with self.log_path.open("ab") as log:
                     self.process = subprocess.Popen(
                         [str(executable), "-u", str(main.resolve()), "--listen", "127.0.0.1",
-                         "--port", str(self.engine.port), "--disable-auto-launch"],
+                         "--port", str(self.engine.port), "--disable-auto-launch", *opciones_placa(python)],
                         cwd=main.resolve().parent, stdin=subprocess.DEVNULL, stdout=log,
                         stderr=subprocess.STDOUT,
                         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
@@ -107,3 +108,12 @@ class ManagedMotor:
                     return "fallo"
                 self.process = None
             return "externo" if online else "apagado"
+
+
+def opciones_placa(python):
+    """Banderas de ComfyUI según cómo se adaptó el motor a la placa al instalarlo (kizuna_motor.json)."""
+    try:
+        perfil = json.loads((Path(python).resolve().parent.parent / "kizuna_motor.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return ["--cpu"] if isinstance(perfil, dict) and perfil.get("perfil") == "procesador" else []

@@ -281,6 +281,8 @@ def entrenar(o):
             o.notas.append(f"«Ahorrar VRAM» activado solo (la GPU tiene {vram:.1f} GB).")
             print(o.notas[-1], flush=True)
 
+    # GTX 900/1000 no calculan en bf16: entrenan en fp32 (más lento, mismo resultado).
+    o.precision = "fp32" if torch.cuda.is_available() and torch.cuda.get_device_capability(0)[0] < 7 else "bf16"
     modelo("diffusion_models", "diffusion_models", o.modelo_base)
     modelo("text_encoders", "text_encoders", "qwen_3_06b_base.safetensors")
     modelo("vae", "vae", "qwen_image_vae.safetensors")
@@ -334,7 +336,7 @@ def entrenar(o):
         pesos, perdidas, pasos = nodes_train.TrainLoraNode.execute(
             model=[unet], latents=latentes, positive=condicion, batch_size=[1], steps=[o.pasos],
             grad_accumulation_steps=[1], learning_rate=[o.lr], rank=[o.rango], optimizer=["AdamW"],
-            loss_function=["MSE"], seed=[o.semilla], training_dtype=["bf16"], lora_dtype=["fp32"],
+            loss_function=["MSE"], seed=[o.semilla], training_dtype=[o.precision], lora_dtype=["fp32"],
             quantized_backward=[False], algorithm=["LoRA"], gradient_checkpointing=[True],
             checkpoint_depth=[2], offloading=[o.descarga], existing_lora=["[None]"],
             bucket_mode=[False], bypass_mode=[True],

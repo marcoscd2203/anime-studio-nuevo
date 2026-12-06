@@ -370,7 +370,7 @@ def to_danbooru(value, family="anima"):
         if family == "anima" or not tags:
             out.append(part)
         out.extend(split(tags))
-    return ", ".join(dict.fromkeys(out))
+    return ", ".join({to_tag(part): part for part in reversed(out)}[key] for key in dict.fromkeys(map(to_tag, out)))
 
 
 def condition_scene(positive, negative, choices, seed, original_outfit="", character_text="", fichas=None,
