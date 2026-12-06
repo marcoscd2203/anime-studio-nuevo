@@ -50,6 +50,22 @@ def split(text):
     return [part for part in (to_tag(item) for item in re.split(r",(?![^()]*\))", text or "")) if part]
 
 
+def weights(*texts):
+    """{etiqueta: peso} de las que la ficha trae reforzadas, «(blue_eyes:1.3)»: el prompt Danbooru las conserva así
+    (sin el peso, los ojos de una LoRA de pelo claro salían celeste grisáceo)."""
+    found = {}
+    for text in texts:
+        for item in re.split(r",(?![^()]*\))", text or ""):
+            weighted = re.fullmatch(r"\((.*):\s*(-?\d+(?:\.\d+)?)\s*\)", item.strip())
+            if weighted and to_tag(item):
+                found[to_tag(item)] = weighted.group(2)
+    return found
+
+
+def _prompt(tag, weight):
+    return f"({to_prompt(tag)}:{weight[tag]})" if tag in weight else to_prompt(tag)
+
+
 def lookup(tags, timeout=20):
     """{etiqueta: (categoría, publicaciones)} de las que existen en Danbooru."""
     missing = [tag for tag in dict.fromkeys(tags) if tag not in _cache]
@@ -116,14 +132,16 @@ def build(name, *texts, keep_unknown=False):
     anchors = [tag for tag in rest if tag in AGE_ANCHORS]
     ordered = characters + copyrights + (anchors or [ANCHOR]) + [tag for tag in rest if tag not in AGE_ANCHORS]
     dropped = [tag for tag in tags if tag not in known]
-    return ", ".join(to_prompt(tag) for tag in dict.fromkeys(ordered)), dropped
+    weight = weights(*texts)
+    return ", ".join(_prompt(tag, weight) for tag in dict.fromkeys(ordered)), dropped
 
 
 def offline(*texts):
     """Sin conexión a Danbooru: mismas etiquetas en orden, sin composición y con el ancla de edad primero."""
     tags = [tag for tag in dict.fromkeys(tag for text in texts for tag in split(text)) if tag not in COMPOSITION]
     anchors = [tag for tag in tags if tag in AGE_ANCHORS] or [ANCHOR]
-    return ", ".join(to_prompt(tag) for tag in dict.fromkeys(anchors + tags))
+    weight = weights(*texts)
+    return ", ".join(_prompt(tag, weight) for tag in dict.fromkeys(anchors + tags))
 
 
 def auto(entry, previous=None, families=()):

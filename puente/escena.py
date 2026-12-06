@@ -397,6 +397,13 @@ OPTION_TAGS = {
           if (tag := to_tag(part)) and (key == "ropa" or not _clothing(tag))}
     for key, (_, options) in SCENE_OPTIONS.items()
 }
+# La expresión por defecto de la ficha (la que trae una LoRA entrenada: «light_smile, closed_mouth») también la
+# reemplaza la expresión elegida en Escena; si no, la «Riendo» o la «Enojada» peleaban con la boca cerrada fija.
+DEFAULT_EXPRESSIONS = {
+    "light_smile", "closed_mouth", "smile", "grin", "smirk", "smug", "teeth", "upper_teeth_only", "parted_lips",
+    "open_mouth", ":d", ":3", ":o", ";d", "happy", "expressionless", "light_blush", "blush", "fang_out", ":p",
+}
+OPTION_TAGS["expresion"] |= DEFAULT_EXPRESSIONS
 
 
 def _ficha_tags(entry):

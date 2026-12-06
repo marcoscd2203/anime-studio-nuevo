@@ -52,6 +52,31 @@ def people_tags(prompts):
     return danbooru_count(girls, "girl") + danbooru_count(boys, "boy") + danbooru_count(others, "other")
 
 
+
+class FitWidth(QObject):
+    """Ensancha la columna de controles hasta lo que pide su contenido: con escalas de Windows
+    altas (150 % o más) el contenido supera el ancho fijo y se recortaba por la derecha."""
+
+    def __init__(self, panel, area, content):
+        super().__init__(panel)
+        self.panel, self.area, self.content = panel, area, content
+        content.installEventFilter(self)
+        QTimer.singleShot(0, self.fit)
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Type.LayoutRequest, QEvent.Type.Show, QEvent.Type.FontChange,
+                            QEvent.Type.StyleChange):
+            QTimer.singleShot(0, self.fit)
+        return False
+
+    def fit(self):
+        margins = self.panel.layout().contentsMargins()
+        bar = self.area.verticalScrollBar().sizeHint().width()
+        need = self.content.minimumSizeHint().width() + bar + margins.left() + margins.right() + 4
+        if self.panel.minimumWidth() != max(380, need):
+            self.panel.setMinimumWidth(max(380, need))
+            self.panel.setMaximumWidth(max(520, need + 60))
+
 class LoraRows(QWidget):
     """Hasta cuatro LoRA con su fuerza; las de otra familia quedan al final de cada lista."""
     changed = Signal()
@@ -414,7 +439,9 @@ class Create(Page):
         for combo in content.findChildren(QComboBox):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setMinimumContentsLength(8)
-        outer.addWidget(scroll(content), 1)
+        area = scroll(content)
+        outer.addWidget(area, 1)
+        self._fit_controls = FitWidth(panel, area, content)
 
         self.generate = button("Generar", "spark", "primary")
         self.generate.setIconSize(QSize(20, 20))

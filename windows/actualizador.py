@@ -19,6 +19,8 @@ import re
 import subprocess
 import sys
 import threading
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -157,29 +159,49 @@ def _valid(path, release):
     return not release["sha256"] or _sha256(path) == release["sha256"]
 
 
-def download(release, progress=None, timeout=60):
-    """Baja el setup (o reusa uno ya bajado y válido) y devuelve su ruta."""
+def download(release, progress=None, timeout=60, attempts=8):
+    """Baja el setup (o reusa uno ya bajado y válido) y devuelve su ruta. Si la conexión se corta, sigue desde
+    donde quedó (Range) en lugar de empezar de nuevo los ~180 MB."""
     folder = downloads_folder()
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / release["name"]
     if _valid(target, release):
         return target
     partial = target.with_suffix(".parcial")
-    try:
-        with _open(release["url"], timeout) as response, open(partial, "wb") as file:
-            total = int(response.headers.get("Content-Length") or release["size"] or 0)
-            done = 0
-            for chunk in iter(lambda: response.read(1 << 20), b""):
-                file.write(chunk)
-                done += len(chunk)
-                if progress:
-                    progress(done, total)
-    except OSError as error:
-        partial.unlink(missing_ok=True)
-        raise UpdateError("Se cortó la descarga de la actualización.") from error
-    if total and done != total:
-        partial.unlink(missing_ok=True)
-        raise UpdateError("Se cortó la descarga de la actualización.")
+    total = release["size"] or 0
+    for attempt in range(attempts):
+        done = partial.stat().st_size if partial.is_file() else 0
+        if total and done >= total:
+            break
+        request = urllib.request.Request(release["url"], headers={"User-Agent": "KizunaImageForge-Actualizador",
+                                                                  **({"Range": f"bytes={done}-"} if done else {})})
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                if done and response.status != 206:
+                    done = 0  # el servidor no reanuda: se empieza de nuevo
+                length = int(response.headers.get("Content-Length") or 0)
+                total = total or (done + length if length else 0)
+                with open(partial, "ab" if done else "wb") as file:
+                    for chunk in iter(lambda: response.read(1 << 20), b""):
+                        file.write(chunk)
+                        done += len(chunk)
+                        if progress:
+                            progress(done, total)
+            if not total or done >= total:
+                break
+        except urllib.error.HTTPError as error:
+            if error.code == 416 and total and done >= total:
+                break
+            if error.code == 404:
+                # la release recién publicada todavía está subiendo el setup: se reintenta en la próxima revisión
+                partial.unlink(missing_ok=True)
+                raise UpdateError("La versión nueva todavía se está publicando; se descarga en la próxima revisión.") from error
+            if attempt == attempts - 1:
+                raise UpdateError("Se cortó la descarga de la actualización.") from error
+        except OSError as error:
+            if attempt == attempts - 1:
+                raise UpdateError("Se cortó la descarga de la actualización; se sigue desde ahí en la próxima revisión.") from error
+        time.sleep(min(30, 2 ** attempt))
     if not _valid(partial, release):
         partial.unlink(missing_ok=True)
         raise UpdateError("El setup descargado no coincide con el publicado en GitHub; se descartó.")

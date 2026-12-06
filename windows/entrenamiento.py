@@ -463,6 +463,7 @@ class Entrenador:
         info["trabajo_dir"], info["etiquetas"] = str(job), result.get("etiquetas") or []
         info["rasgos"], info["ropa"] = result.get("rasgos") or [], result.get("ropa") or []
         info["negativo"] = unir_etiquetas(info.get("negativo_web"), result.get("negativo"))
+        info["expresion"] = result.get("expresion") or []
         if isinstance(result.get("fuerza"), (int, float)):
             info["fuerza"] = round(float(result["fuerza"]), 2)  # la calibrada, no la máxima pedida
         info["asignacion"] = self.asignar(info, library, load_catalog)
@@ -490,7 +491,9 @@ class Entrenador:
             if target == "nueva":
                 # rasgos fijos en el positivo y la ropa aparte: las opciones de escena reemplazan la ropa y el
                 # personaje sigue reconocible (el disparador solo no lo reproduce)
-                rasgos = ", ".join(dict.fromkeys(["1girl", "adult", trigger, *(info.get("rasgos") or [])]))
+                # al final, la expresión por defecto (la del arte oficial): Escena la cambia al elegir otra
+                rasgos = ", ".join(dict.fromkeys(["1girl", "adult", trigger, *(info.get("rasgos") or []),
+                                                  *(info.get("expresion") or [])]))
                 entry = library.save_character({
                     "nombre": info["nombre"], "positivo": rasgos, "ropa": ", ".join(info.get("ropa") or []),
                     "negativo": info.get("negativo", ""), "trajes": trajes,
@@ -514,10 +517,16 @@ class Entrenador:
             tags = [t.strip() for t in str(entry.get("positivo") or "").split(",") if t.strip()]
             sacadas = [t for t in tags if t.lower() in del_traje]
             tags = [t for t in tags if t.lower() not in del_traje]
+            # «(blue_eyes:1.3)» del entrenador reemplaza al «blue_eyes» suelto que ya tenía la ficha
+            reforzadas = {r.strip("()").rsplit(":", 1)[0].lower() for r in info.get("rasgos") or [] if r.startswith("(")}
+            tags = [t for t in tags if t.lower() not in reforzadas]
             vistos = {t.lower() for t in tags}
             if trigger.lower() not in vistos:
                 tags.insert(0, trigger)
             tags += [t for t in info.get("rasgos") or [] if t.lower() not in vistos and t.lower() != trigger.lower()]
+            from puente.escena import DEFAULT_EXPRESSIONS
+            if not any(t.lower().replace(" ", "_") in DEFAULT_EXPRESSIONS for t in tags):
+                tags += info.get("expresion") or []  # sin expresión propia, la del arte oficial
             entry["positivo"] = ", ".join(dict.fromkeys(tags))
             if sacadas:
                 entry["ropa"] = unir_etiquetas(entry.get("ropa") or ", ".join(info.get("ropa") or []),

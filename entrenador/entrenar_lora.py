@@ -54,6 +54,26 @@ META = re.compile(r"^(holding|looking|hand|hands|arm|arms|finger|fingers|own|paw
                   r"motion|sound|cowboy|from|out of frame|crossed legs|leg up|legs up|head tilt|light rays)\b")
 
 
+# Expresión por defecto de la ficha: la de la mayoría del arte oficial, o una sonrisa leve con la boca cerrada. Sin
+# ninguna, el modelo elige solo y suele salir la sonrisa enorme con los dientes. Escena la reemplaza al elegir otra.
+CARAS = {"light smile", "smile", "closed mouth", "open mouth", "parted lips", ":3", ":d", "grin", "smirk", "smug",
+         "happy", "expressionless", "light blush", "blush", "fang out"}
+BOCAS = {"closed mouth", "open mouth", "parted lips", ":3", ":d", "grin", "smirk"}
+EXPRESION_POR_DEFECTO = ["light_smile", "closed_mouth"]
+
+
+def expresion_oficial(oficiales):
+    if not oficiales:
+        return list(EXPRESION_POR_DEFECTO)
+    cuenta = Counter(t for texto in oficiales for t in dict.fromkeys(x.strip().lower() for x in texto.split(",")) if t)
+    caras = [t for t, n in cuenta.most_common() if n * 2 >= len(oficiales) and t.replace("_", " ") in CARAS]
+    if not any(t.replace("_", " ") in BOCAS for t in caras):
+        caras.append("closed_mouth")  # sin boca definida, cerrada: los dientes aparecen solo si se piden
+    if not any("smile" in t or t in (":3", ":d", "happy", "expressionless", "grin", "smirk", "smug") for t in caras):
+        caras.insert(0, "light_smile")
+    return caras
+
+
 def circunstancial(etiqueta):
     """Encuadre, pose, fondo, expresión o metadato: nada de eso es rasgo fijo del personaje."""
     t = etiqueta.strip().lower().replace("_", " ")
@@ -181,6 +201,7 @@ def entrenar(o):
     o.etiquetas = etiquetas_comunes([descripcion(m, o.disparador, o.base_texto) for m in muestras], o.disparador,
                                     [descripcion(m, o.disparador, o.base_texto) for m in muestras if referencia(m)])
     oficiales = sum(map(referencia, muestras))
+    o.expresion = expresion_oficial([descripcion(m, o.disparador, o.base_texto) for m in muestras if referencia(m)])
     if oficiales:
         print(f"{oficiales} referencias del diseño oficial, con peso ×{PESO_REFERENCIA}.", flush=True)
     muestras = con_peso(muestras)
@@ -367,13 +388,32 @@ def negativo_cuerpo(etiquetas):
     return next((CUERPO_NEGATIVO[t.lower()] for t in etiquetas if t.lower() in CUERPO_NEGATIVO), "")
 
 
+OJOS_PALIDOS = ("light_", "pale_", "grey_", "gray_", "white_")
+
+
+def con_refuerzo(rasgos):
+    """El color de ojos reforzado: con el pelo claro, el modelo los aclaraba (azul → celeste grisáceo). Un color
+    pleno además pide su tono profundo («deep blue eyes»), que Anima entiende como frase."""
+    salida = []
+    for t in rasgos:
+        base = t.strip().lower().replace(" ", "_")
+        color = base[:-5] if base.endswith("_eyes") else ""
+        if color and color_de(base) and "(" not in t:
+            salida.append(f"({t}:1.3)")
+            if not base.startswith(OJOS_PALIDOS) and "_" not in color:
+                salida.append(f"(deep {color} eyes:1.2)")
+        else:
+            salida.append(t)
+    return salida
+
+
 def prompt_muestra(o, escena=ESCENAS[0]):
     base = [t.strip() for t in o.base_texto.split(",") if t.strip()]
     sujeto = [t for t in base if t.lower() in SUJETOS - {"solo"}]
     # el disparador solo no alcanza: la LoRA aprende al personaje junto con sus etiquetas Danbooru
     rasgos, ropa = rasgos_y_ropa(o.etiquetas)
-    partes = ["masterpiece, best quality, score_7, safe", *sujeto, "adult", o.disparador, *rasgos,
-              escena.replace("{ropa}", ", ".join(ropa))]
+    partes = ["masterpiece, best quality, score_7, safe", *sujeto, "adult", o.disparador, *con_refuerzo(rasgos),
+              *getattr(o, "expresion", EXPRESION_POR_DEFECTO), escena.replace("{ropa}", ", ".join(ropa))]
     return ", ".join(dict.fromkeys(t.strip() for p in partes for t in p.split(",") if t.strip()))
 
 
@@ -581,7 +621,9 @@ def main():
         resultado = {"ok": True, "archivo": Path(o.salida).name, **entrenar_con_reintentos(o)}
         resultado["etiquetas"] = o.etiquetas
         resultado["rasgos"], resultado["ropa"] = rasgos_y_ropa(o.etiquetas)
+        resultado["rasgos"] = con_refuerzo(resultado["rasgos"])
         resultado["negativo"] = negativo_cuerpo(o.etiquetas)
+        resultado["expresion"] = getattr(o, "expresion", EXPRESION_POR_DEFECTO)
         if not o.sin_muestra:
             try:
                 resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")

@@ -236,8 +236,11 @@ def publish_release():
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as notes:
             notes.write(release_notes())
         try:
-            run(gh, "release", "create", tag, *files, "-R", REPO, "--target", commit, "--latest",
+            # Primero como borrador con todos los archivos y recién después Latest: publicada antes de terminar de
+            # subir el setup, los programas abiertos la veían, pedían el setup y la descarga «se cortaba» (404).
+            run(gh, "release", "create", tag, *files, "-R", REPO, "--target", commit, "--draft",
                 "--title", f"Kizuna Image Forge {VERSION}", "--notes-file", notes.name)
+            run(gh, "release", "edit", tag, "-R", REPO, "--draft=false", "--latest")
         finally:
             os.unlink(notes.name)
     print(f"Release publicada: https://github.com/{REPO}/releases/tag/{tag}")

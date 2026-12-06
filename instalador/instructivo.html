@@ -277,6 +277,7 @@
   <li><strong>La corrobora</strong> con cientos de ilustraciones de Danbooru y Safebooru: solo quedan los rasgos que se repiten en el diseño original, y avisa si las fuentes no coinciden en el color de pelo u ojos.</li>
   <li><strong>Busca imágenes del diseño original</strong> («Buscar imágenes»): solo del traje oficial, con prioridad al arte oficial; descarta parodias, escenas oscuras, bocetos sin color, imágenes con colores que no corresponden y las que se alejan de la paleta de la ilustración oficial.</li>
   <li><strong>Suma otros trajes del personaje</strong> (una de cada seis imágenes: uniforme, casual, trajes de evento), descritos con su propia ropa y con el mismo peinado y colores. Así la LoRA aprende la cara y el pelo aparte del traje y <strong>respeta la vestimenta, la pose y el fondo que elijas en Escena</strong>.</li>
+  <li><strong>Refuerza el color de ojos y fija una expresión por defecto:</strong> la ficha lleva el color de ojos con peso (<code>(blue_eyes:1.3), (deep blue eyes:1.2)</code>) para que no salga más claro, y la expresión del arte oficial (por ejemplo <code>light_smile, closed_mouth</code>). La expresión que elijas en Escena reemplaza esa expresión por defecto.</li>
   <li><strong>Fija la contextura:</strong> todas las descripciones llevan las mismas etiquetas de cuerpo y la ficha guarda un negativo (por ejemplo <code>large_breasts, curvy, wide_hips</code> si el personaje es delgado), así la LoRA no sale más voluptuosa que el original.</li>
 </ul>
 
@@ -406,6 +407,7 @@
   <li><strong>Sortear una vez:</strong> elige una opción fija por categoría.</li>
   <li><strong>Limpiar:</strong> quita la escena. Crear siempre muestra qué escena está activa.</li>
 </ul>
+<p>Con un personaje que tiene LoRA, la ficha deja fijos la cara, el pelo y los ojos. <strong>La vestimenta, la expresión, la pose y el fondo que elijas en Escena reemplazan</strong> el traje y la expresión por defecto de la ficha.</p>
 <h3 id="trajes-alternativos">Trajes alternativos del personaje</h3>
 <p>Cada ficha puede guardar <strong>trajes alternativos</strong>, uno por línea, con la forma <code>Nombre: etiquetas</code>. Por ejemplo:</p>
 <p><code>Uniforme escolar: school_uniform, serafuku, pleated_skirt</code><br><code>Año Nuevo: kimono, red_kimono, obi, hair_flower</code></p>
@@ -442,7 +444,7 @@
 <p>El programa se actualiza solo desde GitHub. Con la ventana abierta o en el área de notificaciones, revisa <strong>cada 5 minutos</strong> si hay versión nueva. Cuando sale una:</p>
 <ul>
   <li>Aparece una <strong>notificación de Windows</strong> («Nueva versión de Kizuna Image Forge») y una <strong>franja arriba de la ventana</strong> con <strong>Instalar ahora</strong> y <strong>Novedades</strong>. Tocar la notificación abre la ventana.</li>
-  <li>Con <strong>Actualizar automáticamente</strong> apagado igual avisa, pero no instala hasta que tocás <strong>Instalar ahora</strong>. Con la opción activada se descarga y se instala sola; si estás generando, espera a que termine. La franja muestra el avance de la descarga y «Instalando…».</li>
+  <li>Con <strong>Actualizar automáticamente</strong> apagado igual avisa, pero no instala hasta que tocás <strong>Instalar ahora</strong>. Con la opción activada se descarga y se instala sola; si estás generando, espera a que termine. La franja muestra el avance de la descarga y «Instalando…». Si la conexión se corta, la descarga sigue desde donde quedó.</li>
   <li>Al volver a abrirse, avisa <strong>a qué versión se actualizó</strong>.</li>
 </ul>
 <p>Todo esto está en <strong>Ajustes → General → Actualizaciones</strong>: activar o no la instalación automática, <strong>Buscar ahora</strong> e <strong>Instalar ahora</strong>. Con el programa cerrado, una tarea de Windows revisa cada tanto e instala sola. Las actualizaciones <strong>conservan</strong> motor, modelos, personajes, galería, ajustes y el vínculo con el celular.</p>
@@ -486,6 +488,7 @@
 <table>
   <tr><th>Problema</th><th>Solución</th></tr>
   <tr><td>La descarga del motor se cortó</td><td>Volvé a abrir el programa o el asistente: la descarga sigue desde donde quedó.</td></tr>
+  <tr><td>Textos cortados en Crear con la escala de Windows alta</td><td>Desde la 1.6.50 la columna izquierda se ensancha sola. Si igual queda angosta, arrastrá el divisor entre las columnas hacia la derecha.</td></tr>
   <tr><td>El celular no encuentra la PC</td><td>Revisá que estén en el mismo Wi‑Fi (no en datos móviles ni en una red de invitados). En la PC: <strong>Ajustes → General → Reparar firewall</strong> y que la red de Windows esté como <em>Privada</em>.</td></tr>
   <tr><td>«Código incorrecto»</td><td>Copiá el código que muestra la PC ahora. Después de 8 intentos fallidos hay que esperar 5 minutos.</td></tr>
   <tr><td>La imagen tarda mucho</td><td>Usá <em>Anima Turbo</em>, una sola imagen por vez y cerrá juegos u otros programas que usen la placa de video.</td></tr>
