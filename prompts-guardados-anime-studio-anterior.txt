@@ -1,0 +1,172 @@
+nuded
+
+POSITIVO
+masterpiece, best quality, amazing quality, very aesthetic, absurdres, highres,
+1girl, solo, [TUS TAGS DE PERSONAJE], long hair, wet hair,
+beach, ocean, sea, waves, sunset, golden hour, orange sky, sand, outdoors,
+standing, wet skin, water droplets, sand on skin, glistening skin,
+completely nude, naked, bare breasts, medium breasts, nipples, areola, navel, collarbone, thighs,
+arms behind back, blush, looking at viewer, shy expression,
+full body, dynamic angle, depth of field, cinematic lighting, rim light, sun rays, lens flare
+
+NEGATIVO
+worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts
+
+top nude
+
+POSITIVO
+masterpiece, best quality, amazing quality, very aesthetic, absurdres, highres,
+1girl, solo, [TUS TAGS DE PERSONAJE], long hair, wet hair,
+beach, ocean, sea, waves, sunny day, blue sky, white clouds, sand, outdoors,
+standing, wet skin, water droplets, sand on skin, glistening skin,
+bikini bottom, swimsuit, string bikini, topless, bare breasts, medium breasts, nipples, areola,
+arms up, holding bikini top in one hand, bikini top dangling,
+blush, embarrassed, shy smile, looking at viewer,
+cowboy shot, dynamic angle, depth of field, cinematic lighting, soft sunlight, lens flare, backlighting
+
+
+
+NEGATIVO
+worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts
+
+Bajo la falda
+
+POSITIVO
+completely unaware, as she walks.
+
+mostly unaware candid pose, looking away, distracted expression, slightly embarrassed, flushed cheeks, soft blush, shy and flustered reaction to the low angle, casual routine activity, hands holding phone or in bag or adjusting hair, one hand occasionally tugging nervously at the hem, skirt hanging loose and incidentally lifted above the panties, dynamic natural stance, [PERSONAJE], [RASGOS ANATÓMICOS: complexión, proporciones, altura, tipo de cuerpo], [VESTIMENTA], standing, legs slightly apart, weight on one leg, full body from below, worm's eye view, 90° low angle, straight-up shot from the ground, camera centered on crotch, panties fully visible, [COLOR/MODELO DE PANTIES aleatorio por generación: encaje, satén, algodón, colores sólidos, estampados, tira o culotte], upskirt, skirt/dress hanging above the panties, thighs framing the shot, inner thigh detail, soft daylight, sharp focus on the crotch and panties, shallow depth of field, detailed fabric folds, anatomical consistency, photorealistic anime, ultra detailed, sometimes one hand lifting the hem of the skirt deliberately showing the panties, bashful glance toward camera, sheepish confident stance, unaware candid pose dominant over intentional skirt-lifting pose, panty design and color randomized every generation
+
+
+
+NEGATIVO
+
+
+Bajo la falda 3
+
+POSITIVO
+masterpiece, best_quality, highres, absurdres, newest,
+1girl, solo, adult, long_hair, wavy_hair, brown_hair, amber_eyes, ahoge, fair_skin,
+slender, medium_breasts, cel_shading, flat_color, sharp_lineart, lineart,
+
+walking, walking_towards_viewer, stride, one_foot_up, distracted, unaware,
+holding_phone, cellphone, looking_at_phone, looking_away, shop_window,
+headphones, eyes_closed, humming, skirt_lift, fluttering_skirt, wind,
+
+serafuku, navy_serafuku, pleated_skirt, long_skirt, sundress, floral_print,
+sportswear, track_jacket, shorts, winter_coat, scarf, business_suit, pencil_skirt,
+oversized_shirt, white_socks, kneehighs, loafers, sneakers, hair_ribbon, bag,
+outfit_custom, extra_pieces, outfit_must_leave_crotch_visible,
+
+panties, panties_visible, (panties_visible:1.4), panties_as_focal_point,
+white_panties, ribbon, black_lace, lace_trim, pastel_stripes, polka_dot,
+strawberry_print, grey_panties, sporty, see_through, frilled,
+design_custom, classic_briefs, boyshorts, thong,
+
+extreme_low_angle, from_below, worm's_eye_view, (camera_below_skirt_hem:1.3),
+(rear_upskirt_from_below:1.3), camera_behind_and_below, looking_up_under_back_hem,
+(camera_tilted_96_degrees_upward:1.3), skirt_interior_visible_from_behind,
+panties_framed_by_back_hem, hem_opening_framing_hips, skirt_hem_lifted_above_lens,
+camera_nearly_touching_ground, ground_level_camera, frontal_upskirt_from_between_legs,
+camera_pointed_steeply_upward, (centered_on_crotch:1.3), crotch_in_center_of_frame,
+panties_at_focal_point, (wide_angle:1.2), strong_foreshortening,
+upward_tilt_30, upward_tilt_45, upward_tilt_60, upward_tilt_75, upward_tilt_90,
+upward_tilt_96, upward_tilt_110,
+full_body, cowboy_shot, hips_filling_frame, centered_composition, dynamic_angle,
+dutch_angle,
+
+outdoors, day, street, japanese_street, power_lines, vending_machine, park,
+cherry_blossoms, school_hallway, city_street, night, sunlight, backlighting,
+neon_lights, overcast, depth_of_field, blurry_background, detailed_background
+
+NEGATIVO
+
+
+Bajo la falda 2
+
+POSITIVO
+masterpiece, best_quality, highres, absurdres, newest,
+1girl, solo, adult, long_hair, wavy_hair, brown_hair, amber_eyes, ahoge, fair_skin,
+slender, medium_breasts, cel_shading, flat_color, sharp_lineart, lineart,
+
+walking, walking_towards_viewer, stride, mid_stride, one_foot_up, weight_shift,
+hips_swaying, arm_swing, natural_posture, relaxed, casual, distracted, unaware,
+holding_phone, cellphone, looking_at_phone, looking_away, shop_window,
+headphones, eyes_closed, humming,
+natural_motion, cloth_motion, skirt_swinging, skirt_swaying, skirt_in_motion,
+skirt_following_leg_swing, skirt_flare, wind_blowing_skirt, wind,
+(no_hands_on_skirt:1.2), (skirt_hangs_naturally:1.2),
+
+serafuku, navy_serafuku, pleated_skirt, long_skirt, sundress, floral_print,
+sportswear, track_jacket, shorts, winter_coat, scarf, business_suit, pencil_skirt,
+oversized_shirt, white_socks, kneehighs, loafers, sneakers, hair_ribbon, bag,
+outfit_custom, extra_pieces, outfit_must_leave_crotch_visible,
+
+panties, panties_visible, (panties_visible:1.4), panties_as_focal_point,
+white_panties, ribbon, black_lace, lace_trim, pastel_stripes, polka_dot,
+strawberry_print, grey_panties, sporty, see_through, frilled,
+design_custom, classic_briefs, boyshorts, thong,
+
+extreme_low_angle, from_below, worm's_eye_view, (camera_below_skirt_hem:1.3),
+(angle_found_under_swinging_hem:1.3), camera_aligned_with_skirt_flare,
+view_through_gap_between_hem_and_legs, skirt_opening_naturally_revealing_panties,
+hem_swinging_above_the_lens, (camera_tilted_96_degrees_upward:1.3),
+camera_behind_and_below, looking_up_under_back_hem, skirt_interior_visible_from_behind,
+panties_framed_by_back_hem, hem_opening_framing_hips, camera_nearly_touching_ground,
+ground_level_camera, frontal_upskirt_from_between_legs, camera_pointed_steeply_upward,
+(centered_on_crotch:1.3), crotch_in_center_of_frame, panties_at_focal_point,
+(wide_angle:1.2), strong_foreshortening,
+upward_tilt_30, upward_tilt_45, upward_tilt_60, upward_tilt_75, upward_tilt_90,
+upward_tilt_96, upward_tilt_110,
+full_body, cowboy_shot, hips_filling_frame, centered_composition, dynamic_angle,
+dutch_angle,
+
+outdoors, day, street, japanese_street, power_lines, vending_machine, park,
+cherry_blossoms, school_hallway, city_street, night, sunlight, backlighting,
+neon_lights, overcast, depth_of_field, blurry_background, detailed_background
+
+NEGATIVO
+
+
+Arrodillada 1
+
+POSITIVO
+1girl, solo, completely nude, naked, sitting, on bed, spread legs, legs apart, knees up, front view, facing viewer, looking at viewer, spread pussy, pussy, detailed pussy, uncensored, arms behind, hands on bed, bedroom, indoors, bed sheet, full body, masterpiece, best quality, highres, absurdres
+
+NEGATIVO
+
+
+Arrodillada 2
+
+POSITIVO
+masterpiece, best quality, absurdres, 1girl, solo, single girl only, one character,
+adult woman, **[CHARACTER]**, **[hair color] [long/short] hair**, **[eye color] eyes**, **[body type]**, **[skin tone] skin**,
+completely nude, (both breasts visible:1.3), (nipples:1.2), (vagina visible:1.3), spread legs, knees apart,
+kneeling on bed, **[POSE]**, dynamic pose, hair flowing, **[ANGLE]**,
+**[LOCATION]**, depth of field, soft lighting, rim light, cel shading, anime coloring, sharp focus, detailed skin
+
+NEGATIVO
+
+
+Sentana en la cama rodillas arriba
+
+POSITIVO
+Acostada sobre la cama boca arriba,without pantyhose, skirt hitched up, showed panty, fully naked, nude, pussy, vagina 
+
+NEGATIVO
+
+
+Acostadas falda arriba
+
+POSITIVO
+without pantyhose, skirt hitched up, showed panty, fully naked, nude, pussy, vagina, separate legs, completely naked, random pose
+
+NEGATIVO
+
+
+Acostada piernas extendidas
+
+POSITIVO
+without pantyhose, skirt hitched up, no pantys, randomized pose, legs extended, legs open, showed pussy, vagina
+
+NEGATIVO
+

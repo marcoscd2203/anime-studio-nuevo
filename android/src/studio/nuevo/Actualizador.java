@@ -1,0 +1,294 @@
+package studio.nuevo;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Consulta la APK que publica la PC, la descarga, verifica su SHA-256 y abre el instalador de Android. */
+final class Actualizador {
+    private static final long LIMITE = 200L * 1024 * 1024;
+    private static volatile boolean instalando;
+    /** Versión ya entregada al instalador de Android (esperando el toque en «Actualizar»): no se vuelve a bajar. */
+    private static volatile long codigoEnviado;
+    private static volatile long enviadoEn;
+
+    static final String FALTA_PERMISO = "Falta permitir «Instalar apps desconocidas» para Anime Studio.";
+
+    static boolean enviada(long codigo) {
+        return codigo > 0 && codigo == codigoEnviado && System.currentTimeMillis() - enviadoEn < 5 * 60_000;
+    }
+
+    interface Progreso {
+        void avisar(String fase, int avance);
+    }
+
+    private Actualizador() { }
+
+    static long codigoActual(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode();
+        } catch (PackageManager.NameNotFoundException error) {
+            return 0;
+        }
+    }
+
+    static String versionActual(Context context) {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException error) {
+            return "";
+        }
+    }
+
+    /** Android deja instalar actualizaciones solo si el usuario concedió «Instalar apps desconocidas» a esta app. */
+    static boolean permiso(Context context) {
+        return context.getPackageManager().canRequestPackageInstalls();
+    }
+
+    static Intent ajustesPermiso(Context context) {
+        return new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:" + context.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** Revisión desde el hilo principal (app abierta): la red va en otro hilo. */
+    static void revisarAparte(Context context) {
+        Context app = context.getApplicationContext();
+        new Thread(() -> revisar(app, false), "revision-actualizacion").start();
+    }
+
+    private static void anotarMotivo(Context context, String motivo) {
+        Avisos.ajustes(context).edit().putString("actualizacion_motivo", motivo).apply();
+    }
+
+    static final String APK = "actualizacion.apk";
+
+    /**
+     * Abre el instalador de Android con la APK ya verificada: un toque en «Actualizar». Con la app en segundo
+     * plano queda guardado para cuando vuelva, y una notificación lo abre directo.
+     */
+    static boolean instalarClasico(Context context) {
+        File archivo = new File(new File(context.getCacheDir(), Archivos.CARPETA), APK);
+        if (!archivo.isFile()) return false;
+        Intent ver = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(Archivos.uri(APK), "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        registrar(context, "instalador");
+        if (Inicio.visible && Inicio.abrirDesdeApp(ver)) return true;
+        confirmacionPendiente = ver;
+        PendingIntent abrir = PendingIntent.getActivity(context, 41, ver,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Avisos.mostrar(context, Avisos.ID_ACTUALIZACION, Avisos.base(context, Avisos.CANAL_ACTUALIZACIONES,
+                "Actualización lista", "Tocá para abrir el instalador y tocá «Actualizar».")
+                .setSmallIcon(Avisos.icono(context))
+                .setContentIntent(abrir).setAutoCancel(true).build());
+        return true;
+    }
+
+    /** Instalador de Android pendiente de abrir: se muestra al volver a la app. */
+    static volatile Intent confirmacionPendiente;
+
+    /** Deja en el registro del puente cada paso de la actualización (ruta /api/diag/act_...). */
+    static void registrar(Context context, String paso) {
+        Context app = context.getApplicationContext();
+        new Thread(() -> {
+            String t = "act_" + paso + "_v" + codigoActual(app) + "_sdk" + Build.VERSION.SDK_INT + "_vis" + (Inicio.visible ? 1 : 0)
+                    + "_perm" + (permiso(app) ? 1 : 0);
+            t = t.replaceAll("[^A-Za-z0-9._-]", "-");
+            if (t.length() > 400) t = t.substring(0, 400);
+            try { new Conexion(app).pedir("/api/diag/" + t, null, null, 1000); } catch (Exception ignorada) { }
+        }, "registro-actualizacion").start();
+    }
+
+    /** Aviso único por versión: falta el permiso para instalar en segundo plano. */
+    private static void avisarPermiso(Context context, String version) {
+        PendingIntent abrir = PendingIntent.getActivity(context, 42, ajustesPermiso(context),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Avisos.mostrar(context, Avisos.ID_ACTUALIZACION, Avisos.base(context, Avisos.CANAL_ACTUALIZACIONES,
+                "Versión " + version + " lista para instalar", "Tocá y activá «Permitir de esta fuente» para que se instale sola.")
+                .setSmallIcon(Avisos.icono(context))
+                .setContentIntent(abrir).setAutoCancel(true).build());
+    }
+
+    /** Después de actualizarse (MY_PACKAGE_REPLACED): confirma la versión instalada. */
+    static void avisarActualizada(Context context) {
+        if (!Avisos.activo(context, "actualizaciones") || Avisos.pausados(context)) return;
+        Avisos.mostrar(context, Avisos.ID_ACTUALIZACION, Avisos.base(context, Avisos.CANAL_ACTUALIZACIONES,
+                "Anime Studio actualizada", "Ya tenés la versión " + versionActual(context) + ".")
+                .setSmallIcon(Avisos.icono(context))
+                .setContentIntent(Avisos.abrir(context, "crear")).setAutoCancel(true).build());
+    }
+
+    static JSONObject consultar(Context context) throws IOException, JSONException {
+        JSONObject info = new Conexion(context).pedirJson("/api/info");
+        JSONObject apk = info.optJSONObject("apk");
+        JSONObject salida = new JSONObject().put("ok", true).put("actual", versionActual(context))
+                .put("actual_codigo", codigoActual(context)).put("pc", info.optString("pc"))
+                .put("version_pc", info.optString("version_pc"));
+        if (apk == null) return salida.put("disponible", false).put("publicada", false);
+        long codigo = apk.optLong("codigo");
+        return salida.put("publicada", true).put("version", apk.optString("version")).put("codigo", codigo)
+                .put("bytes", apk.optLong("bytes")).put("disponible", codigo > codigoActual(context))
+                .put("instalando", instalando || enviada(codigo)).put("permiso", permiso(context))
+                .put("automatica", Avisos.activo(context, "instalacion_automatica"))
+                .put("motivo", Avisos.ajustes(context).getString("actualizacion_motivo", ""));
+    }
+
+    /** Al conectar: avisa una vez por versión nueva y, si está habilitado, la instala sola. */
+    static void revisar(Context context, boolean forzar) {
+        try {
+            JSONObject estado = consultar(context);
+            if (!estado.optBoolean("disponible")) return;
+            long codigo = estado.optLong("codigo");
+            android.content.SharedPreferences prefs = Avisos.ajustes(context);
+            if (Avisos.activo(context, "instalacion_automatica")) {
+                if (permiso(context)) {
+                    // Descarga y verifica en segundo plano; después abre el instalador de Android.
+                    instalar(context, null);
+                    return;
+                }
+                if (prefs.getLong("permiso_avisado", 0) != codigo) {
+                    prefs.edit().putLong("permiso_avisado", codigo).apply();
+                    avisarPermiso(context, estado.optString("version"));
+                }
+                return;
+            }
+            if (!forzar && prefs.getLong("actualizacion_avisada", 0) == codigo) return;
+            prefs.edit().putLong("actualizacion_avisada", codigo).apply();
+            if (Avisos.activo(context, "actualizaciones") && !Avisos.pausados(context)) {
+                Avisos.mostrar(context, Avisos.ID_ACTUALIZACION, Avisos.base(context, Avisos.CANAL_ACTUALIZACIONES,
+                        "Nueva versión " + estado.optString("version"), "La PC publicó una actualización de la app. Tocá para instalarla.")
+                        .setSmallIcon(Avisos.icono(context))
+                        .setContentIntent(Avisos.abrir(context, "ajustes")).setAutoCancel(true).build());
+            }
+        } catch (Exception ignorada) { }
+    }
+
+    /** Quien mira el progreso (la app abierta), aunque la instalación la haya empezado el segundo plano. */
+    private static volatile Progreso oyente;
+
+    static void instalar(Context context, Progreso progreso) {
+        if (progreso != null) oyente = progreso;
+        if (instalando) return;
+        instalando = true;
+        Context app = context.getApplicationContext();
+        Thread hilo = new Thread(() -> {
+            try {
+                instalarAhora(app, progreso);
+            } catch (Exception error) {
+                avisar(progreso, "error:" + (error.getMessage() == null ? "No se pudo actualizar." : error.getMessage()), 0);
+            } finally {
+                instalando = false;
+                oyente = null;
+            }
+        }, "actualizador");
+        hilo.start();
+    }
+
+    private static void avisar(Progreso progreso, String fase, int avance) {
+        Progreso o = oyente;
+        if (o != null) o.avisar(fase, avance);
+        else if (progreso != null) progreso.avisar(fase, avance);
+    }
+
+    private static void instalarAhora(Context context, Progreso progreso) throws Exception {
+        JSONObject estado = consultar(context);
+        if (!estado.optBoolean("publicada")) throw new IOException("La PC no tiene una APK publicada.");
+        if (!estado.optBoolean("disponible")) throw new IOException("Ya tenés la última versión.");
+        // Sin el permiso, el instalador de Android lo pregunta en medio y, si esa pantalla se cierra,
+        // no instala. Se pide antes de descargar.
+        if (!permiso(context)) throw new IOException(FALTA_PERMISO);
+        if (enviada(estado.optLong("codigo"))) {
+            // Ya se descargó: se vuelve a abrir el instalador, sin descargar otra vez.
+            avisar(progreso, "instalando", 100);
+            if (instalarClasico(context)) return;
+        }
+        Conexion conexion = new Conexion(context);
+        JSONObject info = conexion.pedirJson("/api/info").optJSONObject("apk");
+        String esperado = info == null ? "" : info.optString("sha256").toLowerCase(Locale.ROOT);
+        long tamano = info == null ? 0 : info.optLong("bytes");
+        if (!esperado.matches("[0-9a-f]{64}") || tamano <= 0 || tamano > LIMITE) {
+            throw new IOException("La PC publicó datos de APK inválidos.");
+        }
+        // Queda en la carpeta del proveedor, desde donde la abre el instalador de Android.
+        // Inicio.limpiarDisco la borra a los 30 min.
+        File carpeta = new File(context.getCacheDir(), Archivos.CARPETA);
+        carpeta.mkdirs();
+        File archivo = new File(carpeta, APK);
+        String obtenido;
+        try {
+            obtenido = descargar(conexion, archivo, tamano, progreso);
+        } catch (IOException corte) {
+            // Se cortó (cambio de Wi‑Fi a datos, PC que cambió de IP): elige la ruta que responda y reintenta una vez.
+            String ruta = conexion.elegirRuta();
+            if (ruta == null || !ruta.startsWith("http")) throw corte;
+            avisar(progreso, "descargando", 0);
+            obtenido = descargar(new Conexion(context), archivo, tamano, progreso);
+        }
+        if (!obtenido.equals(esperado)) {
+            archivo.delete();
+            throw new IOException("La APK descargada no coincide con la publicada. No se instaló.");
+        }
+        avisar(progreso, "instalando", 100);
+        // Sesiones de instalación silenciosa que dejaron versiones viejas: se cierran para no trabar la cola de Android.
+        PackageInstaller instalador = context.getPackageManager().getPackageInstaller();
+        for (PackageInstaller.SessionInfo vieja : instalador.getMySessions()) {
+            try { instalador.abandonSession(vieja.getSessionId()); } catch (RuntimeException ignorada) { }
+        }
+        codigoEnviado = estado.optLong("codigo");
+        enviadoEn = System.currentTimeMillis();
+        anotarMotivo(context, "");
+        if (!instalarClasico(context)) throw new IOException("No se pudo abrir el instalador de Android.");
+    }
+
+    private static String descargar(Conexion conexion, File archivo, long tamano, Progreso progreso)
+            throws IOException, NoSuchAlgorithmException {
+        HttpURLConnection http = (HttpURLConnection) new URL(conexion.base() + "/apk").openConnection();
+        http.setInstanceFollowRedirects(false);
+        http.setConnectTimeout(5000);
+        http.setReadTimeout(30000);
+        http.setRequestProperty("X-Studio-Key", conexion.codigo());
+        MessageDigest huella = MessageDigest.getInstance("SHA-256");
+        try {
+            if (http.getResponseCode() != 200) throw new IOException("La PC respondió HTTP " + http.getResponseCode() + ".");
+            long recibidos = 0;
+            int ultimo = -1;
+            try (InputStream entrada = http.getInputStream(); OutputStream salida = new FileOutputStream(archivo)) {
+                byte[] bloque = new byte[65536];
+                int leidos;
+                while ((leidos = entrada.read(bloque)) != -1) {
+                    recibidos += leidos;
+                    if (recibidos > tamano) throw new IOException("La APK es más grande que lo publicado.");
+                    salida.write(bloque, 0, leidos);
+                    huella.update(bloque, 0, leidos);
+                    int avance = (int) (recibidos * 100 / tamano);
+                    if (avance != ultimo) {
+                        ultimo = avance;
+                        avisar(progreso, "descargando", avance);
+                    }
+                }
+            }
+        } finally {
+            http.disconnect();
+        }
+        StringBuilder texto = new StringBuilder();
+        for (byte b : huella.digest()) texto.append(String.format(Locale.ROOT, "%02x", b));
+        return texto.toString();
+    }
+}

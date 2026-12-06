@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instructivo · Anime Studio Nuevo</title>
+<style>
+  :root { --fondo:#0c1734; --tarjeta:#13214a; --borde:#24386e; --texto:#eef2ff; --suave:#b7c3e6;
+          --celeste:#38bdf8; --naranja:#f59e0b; --rosa:#ec4899; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fondo); color:var(--texto); font:16px/1.6 "Segoe UI", system-ui, sans-serif; }
+  header { background:linear-gradient(120deg,#0a1230 0%,#1b2a66 55%,#3a1d5c 100%); border-bottom:2px solid var(--borde);
+           padding:28px 24px; display:flex; gap:20px; align-items:center; justify-content:center; }
+  header img { width:96px; height:96px; border-radius:50%; box-shadow:0 0 24px rgba(56,189,248,.55); }
+  header h1 { margin:0; font-size:2rem; }
+  header h1 span { color:var(--naranja); }
+  header p { margin:4px 0 0; color:var(--suave); }
+  main { max-width:920px; margin:0 auto; padding:24px 20px 60px; }
+  nav { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px 20px; margin-bottom:28px; }
+  nav ol { margin:6px 0 0; padding-left:22px; columns:2; }
+  a { color:var(--celeste); }
+  nav a { color:var(--celeste); text-decoration:none; }
+  h2 { margin:36px 0 12px; padding-bottom:6px; border-bottom:2px solid var(--borde); color:var(--celeste); }
+  h3 { margin:22px 0 8px; color:var(--naranja); }
+  .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px 20px; margin:14px 0; }
+  .aviso { border-left:4px solid var(--naranja); }
+  .ok { border-left:4px solid #22c55e; }
+  code, kbd { background:#0a1230; border:1px solid var(--borde); border-radius:6px; padding:1px 6px; font-size:.92em; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--borde); vertical-align:top; }
+  th { color:var(--suave); font-weight:600; }
+  ol li, ul li { margin:4px 0; }
+  footer { text-align:center; color:var(--suave); font-size:.9em; margin-top:40px; }
+  figure { margin:18px 0; }
+  figure img { width:100%; display:block; border-radius:12px; border:1px solid var(--borde); box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  figcaption { color:var(--suave); font-size:.93em; margin-top:10px; line-height:1.7; }
+  figcaption.leyenda { display:flex; flex-wrap:wrap; gap:4px 18px; }
+  figcaption.leyenda > span { white-space:nowrap; }
+  .pasos3 { display:flex; gap:14px; flex-wrap:wrap; margin:16px 0; }
+  .pasos3 div { flex:1 1 180px; background:var(--tarjeta); border:1px solid var(--borde); border-radius:14px; padding:14px 16px; }
+  .pasos3 b { display:block; font-size:1.05em; margin:6px 0 4px; }
+  .pasos3 .n { margin:0; width:28px; height:28px; font-size:.95em; }
+  .traduce td:first-child { color:#fbcfe8; white-space:nowrap; }
+  .traduce td:nth-child(2) { color:var(--rosa); font-weight:700; text-align:center; width:30px; }
+  .traduce code { white-space:nowrap; }
+  .n { display:inline-flex; align-items:center; justify-content:center; width:21px; height:21px; border-radius:50%;
+       background:var(--rosa); color:#fff; font-weight:700; font-size:.78em; border:2px solid #fff; vertical-align:-3px; margin:0 3px 0 6px; }
+  .telefonos { display:flex; gap:22px; flex-wrap:wrap; justify-content:center; margin:18px 0; }
+  .telefono { width:230px; text-align:center; }
+  .pantalla { background:#0e0e14; border:7px solid #2a2a36; border-radius:26px; overflow:hidden; text-align:left;
+              font:12px/1.45 "Segoe UI", system-ui, sans-serif; color:#ececf3; height:410px; position:relative;
+              box-shadow:0 8px 24px rgba(0,0,0,.45); }
+  .pantalla .barra-sup { display:flex; align-items:center; gap:8px; padding:12px 12px 8px; font-weight:700; font-size:13px; }
+  .pantalla .barra-sup img { width:26px; height:26px; border-radius:50%; }
+  .pantalla .barra-sup small { margin-left:auto; color:#9a9aab; font-weight:400; font-size:10px; }
+  .banda { margin:0 0 8px; padding:8px 12px; background:#332a14; color:#e3b341; font-size:11.5px; font-variant-numeric:tabular-nums; }
+  .pista { height:5px; border-radius:9px; background:#21212c; margin-top:6px; overflow:hidden; }
+  .pista i { display:block; height:100%; border-radius:9px; background:linear-gradient(90deg,#8b5cf6,#ec4899); }
+  .pantalla .lienzo { margin:6px 12px; height:190px; border-radius:14px; background:linear-gradient(160deg,#1c1c28,#2a1d40); }
+  .pantalla .boton { margin:8px 12px; padding:9px; border-radius:12px; text-align:center; font-weight:700;
+                     background:linear-gradient(90deg,#8b5cf6,#ec4899); }
+  .pantalla .pestanas { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-around;
+                        padding:8px 0 10px; background:#16161f; font-size:15px; color:#9a9aab; }
+  .hoja { position:absolute; left:0; right:0; bottom:0; background:#181822; border-radius:18px 18px 0 0; padding:10px 0 12px;
+          box-shadow:0 -6px 18px rgba(0,0,0,.5); }
+  .hoja b { display:block; padding:2px 16px 8px; font-size:13px; }
+  .hoja div { padding:6px 16px; }
+  .hoja .marcado { background:rgba(236,72,153,.18); border-left:3px solid #ec4899; }
+  .velo { position:absolute; inset:0; background:rgba(0,0,0,.55); }
+  .tarj { margin:8px 12px; padding:10px 12px; border-radius:14px; background:#181822; border:1px solid #2a2a36; }
+  .tarj .nota { color:#9a9aab; font-size:11px; }
+  .chico { display:inline-block; margin-top:8px; padding:3px 10px; border-radius:9px; background:#3b1520; color:#fecaca; font-size:11px; }
+  .telefono p { color:var(--suave); font-size:.88em; margin:10px 4px 0; }
+  @media (max-width:640px) { nav ol { columns:1; } header { flex-direction:column; text-align:center; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="{{LOGO}}" alt="Logo de Anime Studio">
+  <div>
+    <h1>Anime <span>Studio</span> Nuevo</h1>
+    <p>Instructivo de uso · versión {{VERSION}} · programa de PC y app de celular</p>
+  </div>
+</header>
+<main>
+
+<nav>
+  <strong>Contenido</strong>
+  <ol>
+    <li><a href="#que-es">Qué es</a></li>
+    <li><a href="#requisitos">Requisitos</a></li>
+    <li><a href="#instalar">Instalar</a></li>
+    <li><a href="#asistente">Primer inicio: el asistente</a></li>
+    <li><a href="#crear">Crear imágenes</a></li>
+    <li><a href="#personajes">Personajes y LoRA</a></li>
+    <li><a href="#entrenar">Entrenar tu propia LoRA</a></li>
+    <li><a href="#escena">Escena</a></li>
+    <li><a href="#galeria">Galería y visor</a></li>
+    <li><a href="#motor">Motor, modelos y ajustes</a></li>
+    <li><a href="#celular">App de celular (APK)</a></li>
+    <li><a href="#problemas">Problemas frecuentes</a></li>
+    <li><a href="#datos">Datos y desinstalación</a></li>
+  </ol>
+</nav>
+
+<h2 id="que-es">1. Qué es</h2>
+<p>Anime Studio Nuevo es un programa de Windows para crear ilustraciones de estilo anime con inteligencia artificial, <strong>en tu propia PC</strong>, sin servicios en la nube. Por dentro usa <strong>ComfyUI</strong> (el «motor») y los modelos <strong>Anima</strong>. Escribís qué querés ver o elegís un personaje, y el programa arma la imagen.</p>
+<p>Además trae una <strong>app para Android</strong> que se conecta a la PC por Wi‑Fi: desde el celular podés crear imágenes, elegir personajes y ver la galería, mientras la PC hace el trabajo pesado.</p>
+
+<h2 id="requisitos">2. Requisitos</h2>
+<table>
+  <tr><th>Elemento</th><th>Necesario</th></tr>
+  <tr><td>Sistema</td><td>Windows 10 u 11 de 64 bits.</td></tr>
+  <tr><td>Placa de video</td><td>NVIDIA con 8 GB de memoria de video o más (recomendado). También hay variantes para AMD e Intel, más lentas.</td></tr>
+  <tr><td>Disco</td><td>Unos <strong>25 GB libres</strong>: el motor y los modelos ocupan cerca de 16 GB, y el resto queda para las imágenes.</td></tr>
+  <tr><td>Internet</td><td>Solo la primera vez, para descargar el motor y los modelos (unos 16 GB). Después funciona sin conexión.</td></tr>
+  <tr><td>Celular (opcional)</td><td>Android 10 o posterior, conectado a la <strong>misma red Wi‑Fi</strong> que la PC.</td></tr>
+</table>
+
+<h2 id="instalar">3. Instalar</h2>
+<ol>
+  <li>Ejecutá <code>AnimeStudioNuevo-Setup-{{VERSION}}-completo.exe</code>. No pide permisos de administrador: se instala para tu usuario.</li>
+  <li>Elegí la carpeta (la propuesta sirve) y si querés un acceso directo en el escritorio.</li>
+  <li>Al terminar, dejá marcado <strong>Abrir Anime Studio Nuevo</strong>.</li>
+</ol>
+<div class="tarjeta ok">El instalador viene <strong>limpio</strong>: no trae imágenes, ajustes ni configuraciones de otra persona. Sí trae la <strong>lista completa de personajes</strong> con sus retratos, lista para usar.</div>
+
+<h2 id="asistente">4. Primer inicio: el asistente</h2>
+<p>La primera vez se abre solo el <strong>asistente de configuración</strong>. Seguí los pasos con <strong>Siguiente</strong>; casi todo es automático.</p>
+<table>
+  <tr><th>Paso</th><th>Qué hace</th></tr>
+  <tr><td><strong>Motor</strong></td><td>Busca ComfyUI en la PC. En una PC nueva no lo encuentra y <strong>empieza a descargarlo solo</strong>, junto con los modelos Anima Turbo, Anima Aesthetic, el codificador de texto y el VAE. Son unos 16 GB: la descarga usa varias conexiones, verifica cada archivo y se puede reanudar si se corta. Por defecto se guarda en <code>%LOCALAPPDATA%\Anime Studio Nuevo\motor</code>; con <strong>Cambiar…</strong> elegís otra carpeta o disco antes de empezar.</td></tr>
+  <tr><td><strong>Modelos</strong></td><td>Reconoce cada modelo y le pone la configuración recomendada (pasos, CFG, sampler). No hace falta tocar nada.</td></tr>
+  <tr><td><strong>Red y firewall</strong></td><td>Revisa que la red sea privada y que Windows deje pasar la conexión del celular. Si algo falta, <strong>Reparar ahora</strong> lo arregla (pide permiso de administrador una vez).</td></tr>
+  <tr><td><strong>Instalar la APK</strong></td><td>Muestra la dirección que tenés que abrir en el navegador del celular para bajar la app. Ver <a href="#celular">App de celular</a>.</td></tr>
+  <tr><td><strong>Vincular el celular</strong></td><td>Muestra un código de 6 dígitos y avisa en vivo cuando el teléfono se conecta.</td></tr>
+  <tr><td><strong>Listo</strong></td><td>Resume lo que quedó configurado. Lo que hayas salteado (por ejemplo, el celular) se puede hacer después.</td></tr>
+</table>
+<div class="tarjeta">El asistente se puede volver a abrir cuando quieras desde <strong>Ajustes → Asistente de configuración</strong>.</div>
+
+<h2 id="crear">5. Crear imágenes</h2>
+<ol>
+  <li>Entrá en <strong>Crear</strong>.</li>
+  <li>Elegí el <strong>modelo</strong>: <em>Anima Turbo</em> es el rápido (ideal para probar); <em>Anima Aesthetic</em> tarda más y cuida más el detalle.</li>
+  <li>Elegí un <strong>personaje</strong> de la lista o escribí el <strong>prompt</strong>. Podés escribir la idea en español, como se la contarías a alguien (mirá <a href="#refinador">Escribí la idea y el programa arma el prompt</a>), o etiquetas en inglés separadas por comas, por ejemplo <code>1girl, long hair, smile, school uniform, cherry blossoms</code>.</li>
+  <li>Opcional: el <strong>negativo</strong> (lo que no querés que aparezca), la proporción (retrato, apaisado, cuadrado…), la cantidad de imágenes y la semilla.</li>
+  <li>Tocá <strong>Generar</strong> o presioná <kbd>Ctrl</kbd> + <kbd>Enter</kbd>.</li>
+</ol>
+<figure>
+  <img src="{{IMG:pc_crear}}" alt="Pantalla Crear del programa de PC">
+  <figcaption><span class="n">1</span> Modelo y LoRA · <span class="n">2</span> agregar un personaje guardado ·
+  <span class="n">3</span> el prompt (etiquetas en inglés) · <span class="n">4</span> <strong>Generar</strong> ·
+  <span class="n">5</span> acá aparece la imagen con su avance.</figcaption>
+</figure>
+<p>Cada modelo ya trae sus etiquetas de calidad y su negativo recomendado, así que no hace falta escribir «masterpiece» ni similares. La <strong>semilla</strong> decide la variación: con la misma semilla y el mismo prompt sale la misma imagen; en «aleatoria», cada imagen es distinta.</p>
+<h3>Extras de Crear</h3>
+<ul>
+  <li><strong>LoRA:</strong> hasta cuatro, con su fuerza. Son complementos que enseñan un personaje o un estilo.</li>
+  <li><strong>ControlNet Canny:</strong> copia la composición de una imagen de referencia. Solo funciona con modelos Illustrious / NoobAI (no con Anima).</li>
+  <li>Con el resultado podés abrir la imagen, mostrarla en la carpeta, copiar o fijar la semilla.</li>
+</ul>
+
+<h3 id="refinador">Escribí la idea y el programa arma el prompt</h3>
+<p>No hace falta saber etiquetas en inglés. Escribí lo que querés ver <strong>en español, con tus palabras</strong>, y el programa lo traduce al idioma del motor. Si nombrás a un personaje que tenés guardado, lo elige solo, con su LoRA.</p>
+<div class="pasos3">
+  <div><span class="n">1</span><b>Escribí la idea</b>Por ejemplo: <em>«Romelia comiendo un helado en la playa al atardecer con un vestido blanco, sonriendo»</em>.</div>
+  <div><span class="n">2</span><b>Tocá ✨ Refinar idea</b>Está debajo del cuadro del prompt. Ves al instante lo que entendió, y podés corregirlo antes de generar.</div>
+  <div><span class="n">3</span><b>Tocá Generar</b>Si te salteás el paso 2 no pasa nada: <strong>Generar</strong> refina la idea solo.</div>
+</div>
+<figure>
+  <img src="{{IMG:pc_refinar}}" alt="El prompt antes y después de tocar Refinar idea">
+  <figcaption class="leyenda"><span><span class="n">1</span> la idea, escrita en español</span><span><span class="n">2</span> <strong>Refinar idea</strong></span><span><span class="n">3</span> el personaje nombrado quedó elegido</span><span><span class="n">4</span> su LoRA se cargó sola</span><span><span class="n">5</span> la idea ya está en etiquetas que el motor entiende</span></figcaption>
+</figure>
+<p><strong>Qué entendió cada parte de la frase:</strong></p>
+<table class="traduce">
+  <tr><th>Lo que escribiste</th><th></th><th>Lo que recibe el motor</th></tr>
+  <tr><td>Romelia</td><td>→</td><td>su ficha completa (cara, pelo, cuerpo) y su LoRA</td></tr>
+  <tr><td>comiendo un helado</td><td>→</td><td><code>eating</code> <code>ice cream</code></td></tr>
+  <tr><td>en la playa</td><td>→</td><td><code>beach</code> <code>ocean</code></td></tr>
+  <tr><td>al atardecer</td><td>→</td><td><code>sunset</code></td></tr>
+  <tr><td>con un vestido blanco</td><td>→</td><td><code>white dress</code> (reemplaza el uniforme de su ficha)</td></tr>
+  <tr><td>sonriendo</td><td>→</td><td><code>smile</code></td></tr>
+</table>
+<figure>
+  <img src="{{IMG:pc_refinar_resultado}}" alt="Imagen generada: Romelia con vestido blanco comiendo un helado en la playa al atardecer">
+  <figcaption>El resultado: <strong>una sola Romelia</strong>, con el vestido blanco en lugar de su uniforme, el helado, la playa y el atardecer.</figcaption>
+</figure>
+<div class="telefonos">
+  <div class="telefono">
+    <div class="pantalla">
+      <div class="barra-sup">‹ Crear</div>
+      <div class="tarj"><span class="nota">PERSONAJES</span><br><span class="nota">Ninguno elegido</span></div>
+      <div class="tarj"><span class="nota">PROMPT POSITIVO</span> <span class="chico" style="float:right;margin:0;background:rgba(236,72,153,.25);color:#fff;border:1px solid #ec4899">✨ Refinar idea</span><br><br>
+        Romelia comiendo un helado en la playa al atardecer con un vestido blanco, sonriendo</div>
+      <div class="boton">✨ Generar</div>
+    </div>
+    <p><span class="n">1</span> En el celular es igual: escribí la idea y tocá <strong>✨ Refinar idea</strong>, arriba a la derecha del prompt.</p>
+  </div>
+  <div class="telefono">
+    <div class="pantalla">
+      <div class="barra-sup">‹ Crear</div>
+      <div class="tarj"><span class="nota">PERSONAJES</span><br>👤 Romelia von Graham ✕</div>
+      <div class="tarj"><span class="nota">PROMPT POSITIVO</span><br>romelia von graham, adult, blonde hair, long hair, … smile, white dress, eating, ice cream, beach, ocean, sunset</div>
+      <div class="boton">✨ Generar</div>
+    </div>
+    <p><span class="n">2</span> Romelia queda elegida arriba y el prompt, listo. Tocá <strong>✨ Generar</strong>.</p>
+  </div>
+</div>
+<div class="tarjeta ok"><strong>Lo que conviene saber</strong>
+<ul>
+  <li><strong>Con el nombre alcanza:</strong> «Romelia» encuentra la ficha «Romelia von Graham». Podés nombrar a varios: «Romelia y Miku en un café».</li>
+  <li><strong>Lo que escribís manda sobre la ficha:</strong> si pedís otra ropa, otro peinado o un gesto, reemplaza lo que trae la ficha.</li>
+  <li><strong>Nunca el mismo personaje dos veces:</strong> el programa cuenta cuántas personas pediste y evita que el personaje salga repetido en la imagen.</li>
+  <li><strong>Internet solo si hace falta:</strong> casi todo se traduce sin conexión. Si nombrás a un personaje conocido que no tenés guardado, o una palabra que no conoce, lo busca en internet.</li>
+  <li>Si algo no se pudo traducir, aparece el aviso <em>«Sin traducir (revisalo a mano)»</em> con esas palabras.</li>
+  <li>Podés mezclar: <em>«Romelia en la playa, upper body, looking at viewer»</em>. Las etiquetas en inglés quedan como están.</li>
+</ul></div>
+
+<h2 id="personajes">6. Personajes y LoRA</h2>
+<p>La sección <strong>Personajes</strong> muestra una grilla de fichas con retrato. Cada ficha guarda el nombre, la descripción física, la ropa original, el prompt Danbooru, el negativo, las LoRA y notas. El instalador trae <strong>más de cien personajes</strong> ya armados.</p>
+<figure>
+  <img src="{{IMG:pc_personajes}}" alt="Pantalla Personajes del programa de PC">
+  <figcaption><span class="n">1</span> <strong>Nueva ficha</strong> · <span class="n">2</span> <strong>Personaje express</strong> (busca la LoRA y arma la ficha solo) ·
+  <span class="n">3</span> <strong>Importar</strong> fichas · <span class="n">4</span> <strong>Usar solo este</strong> lo carga en Crear (o <strong>Agregar a Crear</strong> para sumar varios).</figcaption>
+</figure>
+<ul>
+  <li><strong>Usar solo este</strong> o doble clic: carga el personaje en Crear. <strong>Agregar a Crear</strong> lo suma a los que ya están.</li>
+  <li><strong>Nueva ficha</strong>, editar, duplicar y eliminar.</li>
+  <li><strong>Buscar</strong>: por nombre o por serie.</li>
+  <li><strong>Personaje express</strong>: escribís un nombre y el programa busca su LoRA en Civitai y Hugging Face, la descarga y arma la ficha completa con retrato.</li>
+</ul>
+<div class="tarjeta aviso"><strong>Sobre las LoRA de las fichas incluidas.</strong> Las fichas indican qué LoRA usa cada personaje, pero los archivos de LoRA <strong>no vienen en el instalador</strong>. Mientras falten, el programa genera igual, solo con el prompt de la ficha (Anima ya conoce a muchos personajes), y Crear avisa cuántas LoRA faltan. Para mejorar el parecido: abrí la ficha → <strong>Buscar LoRA…</strong>, elegí el resultado de <em>Anima</em> y se descarga sola en la carpeta correcta.</div>
+<h3 id="agregar-lora">Agregar una LoRA que ya tenés</h3>
+<p>Una LoRA es un archivo <code>.safetensors</code> (por ejemplo, una que entrenaste, que te pasaron o que bajaste de Civitai). Para usarla:</p>
+<ol>
+  <li><strong>Copiá el archivo a la carpeta de LoRA del motor.</strong> En <strong>Motor y modelos</strong>, con el motor encendido, tocá <strong>Carpeta de modelos</strong> y entrá en <code>loras</code>. Normalmente es <code>…\ComfyUI\models\loras</code>. Si el nombre del archivo dice <code>anima</code>, el programa sabe que es para Anima.</li>
+  <li>Tocá <strong>Recargar</strong> en <strong>Motor y modelos</strong> (o en el celular: logo → <strong>🔄 Recargar modelos y fichas</strong>). La LoRA ya aparece en las listas.</li>
+  <li><strong>Para usarla una vez:</strong> en Crear → <strong>Agregar LoRA</strong>, elegila, poné la fuerza (0.8–1.0) y escribí su <strong>disparador</strong> en el prompt.</li>
+  <li><strong>Para dejarla en una ficha:</strong> Personajes → editá la ficha → <strong>Agregar LoRA</strong>, elegila y poné la fuerza. Escribí el disparador al principio del prompt de la ficha. Desde ahí, cada vez que uses el personaje (en la PC o en el celular) la LoRA se carga sola.</li>
+</ol>
+<div class="tarjeta ok">Las LoRA que entrenás con el programa <strong>no necesitan nada de esto</strong>: se guardan solas en esa carpeta y, si elegiste «Crear ficha nueva», la ficha ya queda armada con la LoRA a la fuerza calibrada, el disparador, los rasgos y la ropa del personaje, y el retrato.</div>
+<p>El archivo siempre vive en la PC, que es la que genera. El celular la usa a través de la ficha o del selector de LoRA de Crear: no hace falta copiarla al teléfono.</p>
+<p>Algunas descargas de Civitai piden una clave gratuita: se carga en <strong>Ajustes → Personaje express y descargas</strong>.</p>
+
+<h2 id="entrenar">7. Entrenar tu propia LoRA</h2>
+<p>Una <strong>LoRA</strong> es un archivo chico que le enseña al modelo un personaje, un traje o un estilo a partir de tus imágenes. El programa la entrena en tu PC con la placa de video y, al terminar, la deja lista para usar y la puede guardar en una ficha.</p>
+
+<h3>Antes de empezar: las imágenes</h3>
+<table>
+  <tr><th>Qué</th><th>Recomendación</th></tr>
+  <tr><td>Cantidad</td><td>Entre <strong>15 y 40</strong> imágenes. Con menos de 10 aprende poco; con más de 60 tarda mucho sin mejorar demasiado.</td></tr>
+  <tr><td>Variedad</td><td>Distintas poses, ángulos, encuadres (cara, medio cuerpo, cuerpo entero) y fondos. Si todas son iguales, la LoRA solo sabe repetir esa imagen.</td></tr>
+  <tr><td>Calidad</td><td>Nítidas, sin marcas de agua, sin texto encima y con <strong>un solo personaje</strong>. Recortá las que tengan otros personajes.</td></tr>
+  <tr><td>Coherencia</td><td>Todas del mismo diseño. Si querés varios trajes, incluilos y nombralos en las descripciones.</td></tr>
+</table>
+
+<h3>Las descripciones</h3>
+<p>Cada imagen lleva una descripción con etiquetas en inglés separadas por comas. La regla es simple: <strong>describí lo que puede cambiar</strong> (pose, expresión, fondo, encuadre, ropa alternativa) y <strong>no describas lo que es fijo del personaje</strong> (color de pelo, ojos, traje original). Lo que no describís queda «pegado» al disparador.</p>
+<p>Ejemplo: <code>standing, smile, looking at viewer, upper body, white background</code>. El programa agrega solo el <strong>disparador</strong> y la <strong>descripción base</strong> (por defecto <code>1girl, solo</code>) a cada imagen, así que no hace falta escribirlos.</p>
+
+<h3>Desde la PC</h3>
+<ol>
+  <li>Entrá en <strong>Entrenar LoRA</strong> (después de Galería).</li>
+  <li>Elegí la <strong>carpeta de imágenes</strong>. Aparecen las miniaturas y cuántas tienen descripción.</li>
+  <li>Hacé clic en cada imagen y escribí su descripción. Se guarda como un <code>.txt</code> con el mismo nombre, al lado de la imagen.</li>
+  <li>Completá los ajustes (ver tabla) y tocá <strong>Entrenar</strong>.</li>
+  <li>Mirá el progreso y el registro. Con <strong>Detener</strong> lo cortás.</li>
+</ol>
+<figure>
+  <img src="{{IMG:pc_entrenar}}" alt="Pantalla Entrenar LoRA del programa de PC">
+  <figcaption><span class="n">1</span> <strong>Elegir carpeta</strong> con las imágenes · <span class="n">2</span> <strong>Del celular</strong>: usar un dataset subido desde el teléfono ·
+  <span class="n">3</span> la descripción de la imagen elegida · <span class="n">4</span> los ajustes: si dejás los campos en «Automático», el nombre, el disparador y los pasos se completan solos.
+  El botón <strong>Entrenar</strong> está al final de los ajustes.</figcaption>
+</figure>
+
+<h3>Desde el celular</h3>
+<ol>
+  <li>Tocá el logo → <strong>🧠 Entrenar LoRA</strong>.</li>
+  <li><strong>＋ Nuevo dataset</strong>: ponele un nombre (por ejemplo <code>teto-traje2</code>). Se abre solo.</li>
+  <li><strong>＋ Agregar fotos</strong>: elegí varias de la galería de una vez. Se enderezan, se achican a 1280 px y se suben a la PC.</li>
+  <li>Tocá cada foto para escribir su descripción (las descritas muestran ✎) o borrarla.</li>
+  <li>Volvé atrás, completá los ajustes y tocá <strong>🧠 Entrenar en la PC</strong>. Arriba ves el avance; <strong>■ Detener</strong> lo corta.</li>
+</ol>
+<div class="telefonos">
+  <div class="telefono">
+    <div class="pantalla">
+      <div class="barra-sup"><img src="{{LOGO}}" alt=""> Anime Studio <small>PC conectada</small></div>
+      <div class="lienzo"></div>
+      <div class="boton">✨ Generar</div>
+      <div class="velo"></div>
+      <div class="hoja"><b>Anime Studio</b><div>✨ Crear</div><div>👤 Personajes</div><div>🖼 Galería</div>
+        <div class="marcado">🧠 Entrenar LoRA</div><div>🔄 Recargar modelos y fichas</div><div>📖 Instructivo</div><div>⚙️ Ajustes</div></div>
+    </div>
+    <p><span class="n">1</span> Tocá el logo de arriba a la izquierda y elegí <strong>🧠 Entrenar LoRA</strong>.</p>
+  </div>
+  <div class="telefono">
+    <div class="pantalla">
+      <div class="barra-sup">‹ Entrenar LoRA</div>
+      <div class="tarj"><strong>⏳ Entrenando «Mi personaje»</strong>
+        <div class="nota">Paso 230 de 561 · faltan ~6 min</div>
+        <div class="pista"><i style="width:41%"></i></div>
+        <span class="chico">■ Detener</span></div>
+      <div class="tarj"><span class="nota">DATASET</span><br>mi-personaje · 24 fotos ✎<br>💻 carpeta-pc · 18 fotos</div>
+      <div class="tarj">＋ Agregar fotos<br><span class="nota">Tocá una foto para describirla.</span></div>
+      <div class="boton">🧠 Entrenar en la PC</div>
+    </div>
+    <p><span class="n">2</span> Arriba está el <strong>estado</strong>: paso, tiempo que falta y <strong>■ Detener</strong>. Abajo, los datasets, las fotos y el botón para entrenar.</p>
+  </div>
+</div>
+<p>La carpeta elegida en la PC también aparece en el celular como dataset 💻, así que podés preparar las imágenes en la PC y lanzar el entrenamiento desde el teléfono.</p>
+
+<h3 id="aviso-entrenando">¿Cómo sé si la PC está entrenando?</h3>
+<p>Mientras la PC entrena, la app muestra una <strong>franja dorada</strong> arriba, en todas las pestañas, con el nombre de la LoRA, el porcentaje y una barra de avance. Tocala para abrir <strong>Entrenar LoRA</strong>. Cuando termina, la franja cambia a <strong>✅ Terminó el entrenamiento</strong>; al tocarla ves la imagen de muestra y desaparece. En la PC, el avance se ve en <strong>Entrenar LoRA</strong>.</p>
+<div class="telefonos">
+  <div class="telefono">
+    <div class="pantalla">
+      <div class="barra-sup"><img src="{{LOGO}}" alt=""> Anime Studio <small>PC conectada</small></div>
+      <div class="banda">🧠 Entrenando «Mi personaje» · 41 % (230/561)  ›<div class="pista"><i style="width:41%"></i></div></div>
+      <div class="lienzo"></div>
+      <div class="boton">✨ Generar</div>
+      <div class="pestanas"><span>✨</span><span>👤</span><span>🎬</span><span>🖼</span><span>⚙️</span></div>
+    </div>
+    <p>Entrenando: la franja muestra el avance. Mientras tanto la PC no genera imágenes.</p>
+  </div>
+  <div class="telefono">
+    <div class="pantalla">
+      <div class="barra-sup"><img src="{{LOGO}}" alt=""> Anime Studio <small>PC conectada</small></div>
+      <div class="banda">✅ Terminó el entrenamiento de «Mi personaje» · tocá para ver  ›</div>
+      <div class="lienzo"></div>
+      <div class="boton">✨ Generar</div>
+      <div class="pestanas"><span>✨</span><span>👤</span><span>🎬</span><span>🖼</span><span>⚙️</span></div>
+    </div>
+    <p>Terminado: tocá la franja para ver la muestra. La ficha nueva ya está en <strong>Personajes</strong>.</p>
+  </div>
+</div>
+<h3>Los ajustes</h3>
+<table>
+  <tr><th>Ajuste</th><th>Qué es</th><th>Valor recomendado</th></tr>
+  <tr><td>Nombre</td><td>Nombre del archivo de la LoRA.</td><td>Vacío: se usa el nombre del dataset.</td></tr>
+  <tr><td>Disparador</td><td>Palabra inventada que activa la LoRA en el prompt. Tiene que ser única, que no sea una palabra real.</td><td>Vacío: se arma solo desde el nombre (<code>Kasane Teto</code> → <code>kasaneteto</code>).</td></tr>
+  <tr><td>Descripción base</td><td>Etiquetas que se suman a todas las imágenes.</td><td><code>1girl, solo</code></td></tr>
+  <tr><td>Pasos</td><td>Cuánto entrena. Más pasos, más parecido, pero con demasiados se «quema» (repite las imágenes y pierde flexibilidad).</td><td>Vacío o el sugerido: unas 13 por imagen, entre 300 y 1500.</td></tr>
+  <tr><td>Rango</td><td>Capacidad de la LoRA. Más alto aprende más detalle y pesa más.</td><td>16 (8 para un estilo simple, 32 para diseños muy cargados).</td></tr>
+  <tr><td>Resolución</td><td>Tamaño al que se entrenan las imágenes.</td><td>448. 512 o 640 si sobra memoria de video.</td></tr>
+  <tr><td>Ahorrar VRAM</td><td>Usa menos memoria de video, a cambio de tardar más.</td><td>Se activa solo con placas de menos de 8 GB o si se acaba la memoria.</td></tr>
+  <tr><td>Ficha</td><td>Qué hacer al terminar: solo guardar la LoRA, crear una <strong>ficha nueva</strong> (con el disparador y los rasgos fijos en el prompt, la ropa en su campo aparte, la LoRA y la imagen de muestra como retrato) o sumarla a una ficha existente.</td><td>Nueva, para un personaje nuevo.</td></tr>
+  <tr><td>Fuerza máxima en la ficha</td><td>El tope de fuerza. Al terminar, el programa la calibra solo y la baja si la LoRA quema la imagen (ver abajo).</td><td>0.9</td></tr>
+</table>
+
+<h3>Lo que hace solo</h3>
+<ul>
+  <li><strong>Revisa el dataset:</strong> saltea imágenes rotas, repetidas o de menos de 192 px, y lo anota en el registro.</li>
+  <li><strong>Cuida la memoria:</strong> si la placa se queda sin memoria, reintenta solo, primero ahorrando VRAM y después bajando la resolución.</li>
+  <li><strong>Calibra la fuerza:</strong> prueba la LoRA en tres escenas de las opciones de escena: el traje propio con fondo simple, un uniforme escolar en un aula y ropa de invierno en la ciudad de noche. Empieza en la fuerza máxima y baja de a 0.15 (nunca menos de 0.4) hasta que ninguna de las tres imágenes salga quemada, lavada o sin trazo. Esa fuerza va a la ficha, así la LoRA funciona con cualquier opción de escena o prompt nuevo. La PC y el celular muestran la <strong>fuerza calibrada</strong>.</li>
+  <li><strong>Prueba la LoRA:</strong> deja una <strong>imagen de muestra</strong> con la fuerza elegida, que aparece en la PC y en el celular y queda como retrato de la ficha nueva. La muestra usa los rasgos del personaje, no solo el disparador: el disparador solo no alcanza para reproducirlo.</li>
+  <li><strong>Separa rasgos y ropa:</strong> las etiquetas que se repiten en las descripciones se dividen en rasgos fijos (pelo, ojos, orejas), que van al prompt de la ficha, y ropa, que va a su campo aparte para que las opciones de escena la puedan cambiar. Todas quedan además en las notas.</li>
+</ul>
+
+<h3>Al terminar</h3>
+<ul>
+  <li>La LoRA queda en la carpeta <code>models\loras</code> del motor y ya aparece en Crear.</li>
+  <li>Si elegiste una ficha, ya la tiene asignada: abrila y tocá <strong>Usar solo este</strong>.</li>
+  <li>Para usarla a mano: agregala en Crear y escribí el <strong>disparador</strong> en el prompt (ver <a href="#agregar-lora">Agregar una LoRA que ya tenés</a>).</li>
+  <li>Si existe una LoRA con el mismo nombre, el programa pregunta si querés reemplazarla.</li>
+</ul>
+
+<h3>Si el resultado no convence</h3>
+<table>
+  <tr><th>Síntoma</th><th>Qué probar</th></tr>
+  <tr><td>No se parece</td><td>Más pasos (+30 %), más imágenes variadas o rango 32.</td></tr>
+  <tr><td>Siempre la misma pose o el mismo fondo</td><td>Está pasada: menos pasos, más variedad, y describí pose y fondo en cada imagen.</td></tr>
+  <tr><td>El traje solo aparece si lo escribís</td><td>Sacá el traje de las descripciones para que quede unido al disparador.</td></tr>
+  <tr><td>Colores lavados o deformaciones</td><td>Bajá la fuerza de la ficha 0.1. Si el registro avisa que la LoRA quedó <strong>sobreentrenada</strong> (quema ya un escalón arriba de la mínima), reentrená con menos pasos.</td></tr>
+  <tr><td>Error de memoria de video</td><td>Activá <strong>Ahorrar VRAM</strong> o bajá la resolución a 384.</td></tr>
+</table>
+<div class="tarjeta aviso">Mientras entrena, la placa de video está ocupada: <strong>no se generan imágenes</strong> hasta que termine o lo detengas. El programa de PC tiene que estar abierto (aunque sea en la bandeja). En una NVIDIA de 8 GB, una LoRA de 30 imágenes tarda unos 10 a 20 minutos.</div>
+<div class="tarjeta">Si entrenás con imágenes de otros autores, la LoRA es para tu uso personal: no la publiques sin su permiso.</div>
+
+<h2 id="escena">8. Escena</h2>
+<p>En <strong>Escena</strong> elegís vestimenta, expresión, pose, escenario, contexto, cámara, iluminación, paleta, efectos y clima, sin escribir etiquetas. Cada selector tiene buscador.</p>
+<ul>
+  <li><strong>Todo aleatorio:</strong> cada imagen sortea opciones nuevas. Ideal para variar sin pensar.</li>
+  <li><strong>Sortear una vez:</strong> elige una opción fija por categoría.</li>
+  <li><strong>Limpiar:</strong> quita la escena. Crear siempre muestra qué escena está activa.</li>
+</ul>
+
+<h2 id="galeria">9. Galería y visor</h2>
+<p>La <strong>Galería</strong> muestra todas las imágenes, de la más nueva a la más vieja. Al seleccionar una ves su tamaño, fecha, semilla, modelo, LoRA y prompt (se leen de la propia imagen). Desde ahí podés reutilizar el prompt en Crear, copiar, mover, mostrar en el Explorador o borrar (va a la papelera).</p>
+<table>
+  <tr><th>Tecla</th><th>En el visor</th></tr>
+  <tr><td><kbd>Enter</kbd> / doble clic</td><td>Abre el visor a pantalla completa</td></tr>
+  <tr><td>Rueda del mouse / arrastrar</td><td>Zoom y desplazamiento</td></tr>
+  <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Imagen anterior / siguiente</td></tr>
+  <tr><td><kbd>0</kbd></td><td>Encajar en pantalla</td></tr>
+  <tr><td><kbd>I</kbd></td><td>Mostrar los datos</td></tr>
+  <tr><td><kbd>Espacio</kbd></td><td>Presentación</td></tr>
+  <tr><td><kbd>Supr</kbd></td><td>Borrar</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Cerrar</td></tr>
+</table>
+
+<h2 id="motor">10. Motor, modelos y ajustes</h2>
+<ul>
+  <li><strong>Motor y modelos:</strong> estado de ComfyUI, encenderlo y apagarlo, registro en vivo y <strong>Buscar y descargar</strong> para sumar modelos y LoRA.</li>
+  <li><strong>Ajustes → Motores y modelos:</strong> la configuración de cada modelo (pasos, CFG, sampler, negativo, calidad). Vale para la PC y el celular.</li>
+  <li><strong>Ajustes → General:</strong> código del celular, teléfonos conectados, firewall, carpeta de imágenes, iniciar con Windows y bandeja.</li>
+</ul>
+<figure>
+  <img src="{{IMG:pc_motor}}" alt="Pantalla Motor y modelos del programa de PC">
+  <figcaption><span class="n">1</span> <strong>Buscar instalaciones</strong> encuentra ComfyUI solo si ya lo tenías · <span class="n">2</span> <strong>Iniciar</strong> enciende el motor.
+  Con el motor encendido aparecen abajo los modelos, <strong>Recargar</strong>, <strong>Carpeta de modelos</strong> y <strong>Buscar y descargar</strong>.</figcaption>
+</figure>
+<p>Al cerrar la ventana, el programa queda en el <strong>área de notificaciones</strong> (junto al reloj) para que el celular siga conectado. Para cerrarlo del todo: clic derecho en el ícono → <strong>Salir</strong>.</p>
+
+<h2 id="celular">11. App de celular (APK)</h2>
+<p>La app de Android es un <strong>control remoto completo</strong> del programa: la imagen se genera en la PC y llega al celular. No necesita internet, solo la misma red Wi‑Fi.</p>
+<h3>Instalarla</h3>
+<ol>
+  <li>Con el programa abierto en la PC, mirá la dirección en el paso <strong>Instalar la APK</strong> del asistente o en <strong>Ajustes → General</strong>. Tiene la forma <code>http://192.168.x.x:8870</code>.</li>
+  <li>En el celular, conectado al <strong>mismo Wi‑Fi</strong>, abrí esa dirección en el navegador (Chrome) y tocá la descarga de la APK.</li>
+  <li>Abrí el archivo descargado. Android puede pedir permiso para <strong>instalar apps de origen desconocido</strong> desde el navegador: aceptalo (es la forma normal de instalar una app que no viene de Play Store).</li>
+  <li>Si aparece un aviso de Play Protect, tocá <strong>Más detalles → Instalar de todas formas</strong>.</li>
+</ol>
+<figure>
+  <img src="{{IMG:pc_ajustes}}" alt="Ajustes, sección Celular, del programa de PC">
+  <figcaption>En la PC, <strong>Ajustes → General → Celular</strong>: <span class="n">1</span> el <strong>código</strong> para vincular ·
+  <span class="n">2</span> la <strong>dirección</strong> de la PC en tu red · <span class="n">3</span> la dirección que abrís en el navegador del teléfono para bajar la APK.
+  Tus números van a ser otros.</figcaption>
+</figure>
+<h3>Vincularla</h3>
+<ol>
+  <li>Abrí la app. Busca la PC sola en la red; si no la encuentra, escribí la dirección IP que muestra la PC.</li>
+  <li>Escribí el <strong>código de 6 dígitos</strong> que aparece en la PC (asistente o <strong>Ajustes → General</strong>).</li>
+  <li>Listo: la app recuerda la PC y se reconecta sola cada vez que la abrís.</li>
+</ol>
+<h3>Qué se puede hacer desde el celular</h3>
+<ul>
+  <li><strong>Crear:</strong> modelo, prompt, personajes, LoRA, escena, proporción, cantidad y variaciones. Muestra el avance de la generación.</li>
+  <li><strong>Personajes:</strong> ver, crear y editar fichas, y Personaje express.</li>
+  <li><strong>Escena</strong> y <strong>Galería</strong> con visor (pellizco para zoom, deslizar para pasar o cerrar, favoritos, compartir y guardar).</li>
+  <li><strong>Entrenar LoRA:</strong> subir fotos, describirlas y entrenar en la PC (ver <a href="#entrenar">Entrenar tu propia LoRA</a>). Mientras la PC entrena, una <a href="#aviso-entrenando">franja dorada</a> lo avisa en todas las pestañas.</li>
+  <li><strong>Ajustes:</strong> conexión, modelos, motor (encender y apagar), avisos y borrado de imágenes sin guardar.</li>
+  <li><strong>Actualizaciones:</strong> cuando la PC tiene una versión nueva de la app, el celular lo avisa y se actualiza desde ahí.</li>
+</ul>
+<h3 id="sin-guardar">Imágenes sin guardar</h3>
+<p>Lo que generás desde el celular queda en <strong>Galería → Sin guardar</strong> hasta que tocás <strong>Guardar</strong>. Mientras tanto, en Crear aparece debajo de la imagen (nunca encima) el aviso <strong>⏳ Sin guardar</strong>. Al tocar Guardar, pasa a la galería de la PC y se guarda también en el teléfono.</p>
+<p>Por defecto, esas imágenes <strong>nunca se borran solas</strong>: solo las borrás vos. Si preferís que se limpien, activá el borrado automático (12 h, 24 h, 3 días o 7 días) en <strong>Ajustes → Imágenes sin guardar</strong> del celular o en <strong>Ajustes → General → Carpeta de imágenes</strong> de la PC.</p>
+<div class="tarjeta aviso">Para generar desde el celular, el programa tiene que estar abierto en la PC (aunque sea en la bandeja). Si cambiás el código en la PC (<strong>Ajustes → Nuevo código</strong>), hay que volver a vincular el teléfono.</div>
+
+<h2 id="problemas">12. Problemas frecuentes</h2>
+<table>
+  <tr><th>Problema</th><th>Solución</th></tr>
+  <tr><td>La descarga del motor se cortó</td><td>Volvé a abrir el programa o el asistente: la descarga sigue desde donde quedó.</td></tr>
+  <tr><td>El celular no encuentra la PC</td><td>Revisá que estén en el mismo Wi‑Fi (no en datos móviles ni en una red de invitados). En la PC: <strong>Ajustes → General → Reparar firewall</strong> y que la red de Windows esté como <em>Privada</em>.</td></tr>
+  <tr><td>«Código incorrecto»</td><td>Copiá el código que muestra la PC ahora. Después de 8 intentos fallidos hay que esperar 5 minutos.</td></tr>
+  <tr><td>La imagen tarda mucho</td><td>Usá <em>Anima Turbo</em>, una sola imagen por vez y cerrá juegos u otros programas que usen la placa de video.</td></tr>
+  <tr><td>El personaje no se parece</td><td>Descargá su LoRA: ficha → <strong>Buscar LoRA…</strong>, o entrená la tuya (<a href="#entrenar">Entrenar tu propia LoRA</a>).</td></tr>
+  <tr><td>Tengo una LoRA y no aparece</td><td>Tiene que estar en <code>models\loras</code> del motor y hay que tocar <strong>Recargar</strong> (ver <a href="#agregar-lora">Agregar una LoRA</a>).</td></tr>
+  <tr><td>La PC no genera y el celular muestra una franja dorada</td><td>Está entrenando una LoRA. Esperá a que termine o detenelo desde <strong>Entrenar LoRA</strong>.</td></tr>
+  <tr><td>Error de memoria de video</td><td>Bajá la cantidad de imágenes por lote y probá con un tamaño más chico.</td></tr>
+</table>
+
+<h2 id="datos">13. Datos y desinstalación</h2>
+<ul>
+  <li><strong>Ajustes, fichas y código del celular:</strong> <code>%LOCALAPPDATA%\Anime Studio Nuevo</code></li>
+  <li><strong>Imágenes:</strong> en la carpeta <code>output\AnimeStudioNuevo</code> del motor (se cambia en <strong>Ajustes → General</strong>).</li>
+  <li><strong>Motor y modelos:</strong> <code>%LOCALAPPDATA%\Anime Studio Nuevo\motor</code>, o la carpeta que elegiste en el asistente.</li>
+</ul>
+<p>Para desinstalar: <strong>Configuración de Windows → Aplicaciones → Anime Studio Nuevo → Desinstalar</strong>. Tus imágenes, fichas y el motor no se borran; si querés liberar espacio, borrá a mano las carpetas de arriba.</p>
+
+<footer>Anime Studio Nuevo {{VERSION}}</footer>
+</main>
+</body>
+</html>

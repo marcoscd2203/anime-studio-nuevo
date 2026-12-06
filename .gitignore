@@ -1,0 +1,21 @@
+__pycache__/
+build/
+dist/
+*.jks
+*.keystore
+
+# Pesado o regenerable: queda solo en local
+motor/
+entrenamiento/
+_internal/
+.pytest_cache/
+.codex-attachments/
+.gradle/
+*.safetensors
+*.ckpt
+*.pt
+*.zip
+*.exe
+unins*.dat
+local.properties
+.env

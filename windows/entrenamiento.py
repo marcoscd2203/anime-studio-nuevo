@@ -1,0 +1,425 @@
+"""Núcleo del entrenador de LoRA, compartido por la página «Entrenar LoRA» y el puente (celular).
+
+Todo lo que hace se puede llamar desde cualquier hilo, salvo `finalizar`, que toca la interfaz y
+corre en el temporizador de la página de PC. El trabajo en curso se recuerda en entrenamientos/actual.json.
+"""
+import json
+import os
+import re
+import unicodedata
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from puente.procesos import entrenamiento_activo, marca_entrenamiento, progreso_entrenamiento, terminar, vivo
+from windows.deteccion import models_folder
+
+EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
+BASE = "anima-base-v1.0.safetensors"
+MINIMO = 4
+RANGOS = (4, 8, 16, 32)
+RESOLUCIONES = (384, 448, 512, 640)
+PERDIDA = re.compile(r"loss=([0-9.]+)")
+DISPARADOR = re.compile(r"[\w .()-]{2,40}")
+NOMBRE_DATASET = re.compile(r"[\w][\w .()-]{0,59}")
+FIRMAS = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"))
+
+
+class Existe(ValueError):
+    """La LoRA ya existe: hace falta confirmar el reemplazo."""
+
+
+def script_entrenador():
+    raiz = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    return raiz / "entrenador" / "entrenar_lora.py"
+
+
+def nombre_archivo(nombre):
+    limpio = re.sub(r"[^A-Za-z0-9._-]+", "-", nombre.strip()).strip("-.") or "LoRA"
+    return limpio[:80] + ".safetensors"
+
+
+def sugerir_disparador(nombre):
+    """Igual que el celular: minúsculas sin acentos, solo letras y números, hasta 24 caracteres."""
+    plano = unicodedata.normalize("NFD", str(nombre or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "", plano)[:24]
+
+
+def nombre_desde_carpeta(carpeta):
+    nombre = re.sub(r"[_-]+", " ", Path(str(carpeta or "")).name).strip()
+    return nombre[:1].upper() + nombre[1:] if nombre else "LoRA"
+
+
+def pasos_sugeridos(cantidad):
+    return int(round(max(300, min(1500, cantidad * 13)) / 50) * 50)
+
+
+def minutos_estimados(pasos, resolucion):
+    factor = {384: 0.8, 448: 1.0, 512: 1.3, 640: 2.0}.get(resolucion, 1.0)
+    return round(pasos * factor / 60 + 3)
+
+
+def leer_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def escribir_json(path, datos):
+    Path(path).write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def imagenes(carpeta):
+    try:
+        return sorted(p for p in Path(carpeta).iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES)
+    except OSError:
+        return []
+
+
+def descripcion(imagen):
+    txt = Path(imagen).with_suffix(".txt")
+    try:
+        return txt.read_text(encoding="utf-8-sig").strip() if txt.is_file() else ""
+    except OSError:
+        return ""
+
+
+def guardar_descripcion(imagen, texto):
+    texto = " ".join(str(texto or "").replace("\n", ", ").split())
+    txt = Path(imagen).with_suffix(".txt")
+    if texto:
+        txt.write_text(texto, encoding="utf-8")
+    elif txt.is_file():
+        txt.unlink()
+    return texto
+
+
+def cola(path, tamano=6000):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - tamano))
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def lineas_registro(texto, cuantas=14):
+    lineas = [parte.strip() for trozo in texto.split("\n") for parte in trozo.split("\r")[-1:] if parte.strip()]
+    return [linea for linea in lineas if not linea.startswith(("WARNING: You are using", "warnings.warn"))][-cuantas:]
+
+
+def tipo_imagen(datos):
+    for firma, tipo in FIRMAS:
+        if datos.startswith(firma):
+            return tipo
+    if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+class Entrenador:
+    def __init__(self, paths, busy, data_dir, carpeta_pc=lambda: ""):
+        self.paths = paths            # () -> (python, main); se puede llamar desde cualquier hilo
+        self.busy = busy              # () -> True si hay una generación en curso
+        self.carpeta_pc = carpeta_pc  # () -> carpeta elegida en la página de PC
+        self.jobs = Path(data_dir) / "entrenamientos"
+        self.datasets = Path(data_dir) / "datasets"
+        self.puntero = self.jobs / "actual.json"
+        self.lock = threading.RLock()
+        self.process = None
+
+    # Trabajo actual ------------------------------------------------------------------------------
+    def trabajo(self):
+        datos = leer_json(self.puntero) or {}
+        path = Path(datos.get("trabajo") or "")
+        return path if datos.get("trabajo") and path.is_dir() else None
+
+    def adoptar(self, path):
+        """Migra el puntero viejo (preferencia de la página) al archivo compartido."""
+        if path and not self.puntero.exists() and Path(path).is_dir():
+            self.jobs.mkdir(parents=True, exist_ok=True)
+            escribir_json(self.puntero, {"trabajo": str(path)})
+
+    def carpeta_loras(self):
+        folder = models_folder(self.paths()[1])
+        return folder / "loras" if folder else None
+
+    def problema_motor(self):
+        python, main = self.paths()
+        if not (python and main and Path(python).is_file() and Path(main).is_file()):
+            return "Configurá ComfyUI en Motor y modelos."
+        models = models_folder(main)
+        if not models or not (models / "diffusion_models" / BASE).is_file():
+            return f"Falta {BASE} en models/diffusion_models de ComfyUI."
+        if not script_entrenador().is_file():
+            return "Falta el entrenador del programa. Reinstalá Anime Studio Nuevo."
+        return ""
+
+    def problemas(self, carpeta, nombre, disparador):
+        problema = self.problema_motor()
+        if problema:
+            return problema
+        if len(imagenes(carpeta)) < MINIMO if carpeta else True:
+            return f"Elegí un dataset con al menos {MINIMO} imágenes."
+        if str(disparador or "").strip() and not DISPARADOR.fullmatch(str(disparador).strip()):
+            return "El disparador tiene que ser una palabra o frase corta (letras, números, guiones)."
+        return ""
+
+    def corriendo(self):
+        if entrenamiento_activo() or (self.process is not None and self.process.poll() is None):
+            return True
+        job = self.trabajo()
+        info = leer_json(job / "trabajo.json") if job else None
+        return bool(info and not (job / "resultado.json").exists() and vivo(int(info.get("pid") or 0)))
+
+    def iniciar(self, o):
+        """o: carpeta, nombre, disparador, base, pasos, rango, lr, resolucion, descarga, ficha, fuerza,
+        reemplazar, origen. Devuelve la info del trabajo; ValueError con el motivo si no se puede."""
+        with self.lock:
+            if self.corriendo():
+                raise ValueError("Ya hay un entrenamiento en curso.")
+            carpeta = str(o.get("carpeta") or "")
+            # Lo que quede vacío se completa solo: nombre de la carpeta, disparador del nombre, pasos por cantidad.
+            nombre = str(o.get("nombre") or "").strip()[:80] or nombre_desde_carpeta(carpeta)
+            disparador = str(o.get("disparador") or "").strip() or sugerir_disparador(nombre)
+            if len(disparador) < 2:
+                disparador = "personaje" + sugerir_disparador(Path(carpeta).name)[:12] or "personaje"
+            problema = self.problemas(carpeta, nombre, disparador)
+            if problema:
+                raise ValueError(problema)
+            if self.busy():
+                raise ValueError("Esperá a que termine la generación en curso.")
+            try:
+                pasos = int(o.get("pasos") or 0) or pasos_sugeridos(len(imagenes(carpeta)))
+                pasos = max(50, min(5000, pasos))
+                rango = int(o.get("rango") or 16)
+                lr = max(0.00001, min(0.001, float(o.get("lr") or 0.00012)))
+                resolucion = int(o.get("resolucion") or 448)
+                fuerza = round(max(0.1, min(1.5, float(o.get("fuerza") or 0.9))), 2)
+            except (TypeError, ValueError):
+                raise ValueError("Ajustes inválidos.") from None
+            if rango not in RANGOS or resolucion not in RESOLUCIONES:
+                raise ValueError("Ajustes inválidos.")
+            filename = nombre_archivo(nombre)
+            target = self.carpeta_loras() / filename
+            if target.exists() and not o.get("reemplazar"):
+                raise Existe(f"Ya existe {filename}. ¿Reemplazarla cuando termine?")
+            job = self.jobs / f"{time.strftime('%Y%m%d-%H%M%S')}-{Path(filename).stem}"
+            job.mkdir(parents=True, exist_ok=True)
+            log = job / "registro.log"
+            info = {"nombre": nombre, "archivo": filename, "disparador": disparador, "carpeta": carpeta,
+                    "ficha": str(o.get("ficha") or ""), "fuerza": fuerza, "pasos": pasos,
+                    "inicio": time.time(), "procesado": False, "origen": str(o.get("origen") or "pc")}
+            escribir_json(job / "trabajo.json", info)
+            python, main = self.paths()
+            comfy = str(Path(main).parent)
+            args = [python, "-s", "-X", "utf8", "-u", str(script_entrenador()),
+                    "--comfy", comfy, "--dataset", carpeta, "--salida", str(target),
+                    "--trabajo", str(job), "--nombre", nombre, "--disparador", disparador,
+                    "--base-texto", str(o.get("base") or "").strip() or "1girl, solo",
+                    "--pasos", str(pasos), "--rango", str(rango), "--lr", f"{lr:.6f}",
+                    "--resolucion", str(resolucion), "--fuerza", str(fuerza),
+                    "--marca", str(marca_entrenamiento()), "--log", str(log)]
+            if o.get("descarga"):
+                args.append("--descarga")
+            env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+            try:
+                with log.open("wb") as out:
+                    self.process = subprocess.Popen(
+                        args, cwd=comfy, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env,
+                        creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP)
+                        if os.name == "nt" else 0)
+            except OSError as error:
+                raise ValueError(f"No se pudo iniciar el entrenamiento. {error}") from None
+            info["pid"] = self.process.pid
+            escribir_json(job / "trabajo.json", info)
+            escribir_json(self.puntero, {"trabajo": str(job)})
+            return info
+
+    def detener(self):
+        with self.lock:
+            active = entrenamiento_activo()
+            job = self.trabajo()
+            info = leer_json(job / "trabajo.json") if job else None
+            pid = int((active or {}).get("pid") or 0)
+            if not pid and self.process is not None and self.process.poll() is None:
+                pid = self.process.pid
+            if not pid and info and vivo(int(info.get("pid") or 0)):
+                pid = int(info["pid"])
+            if not pid:
+                return False
+            terminar(pid, 10)
+            if job and not (job / "resultado.json").exists():
+                escribir_json(job / "resultado.json", {"ok": False, "error": "Detenido por el usuario."})
+            try:
+                marca_entrenamiento().unlink()
+            except OSError:
+                pass
+            return True
+
+    def muestra(self):
+        """Ruta de la imagen de muestra del último trabajo, si terminó bien y la generó."""
+        job = self.trabajo()
+        result = leer_json(job / "resultado.json") if job else None
+        if result and result.get("ok") and result.get("muestra") and (job / result["muestra"]).is_file():
+            return job / result["muestra"]
+        return None
+
+    def estado(self):
+        """Lo que muestran la página de PC y el celular."""
+        active = entrenamiento_activo()
+        job = self.trabajo()
+        info = leer_json(job / "trabajo.json") if job else None
+        result = leer_json(job / "resultado.json") if job else None
+        texto = cola(job / "registro.log") if job else ""
+        mine = bool(active and info and int(active.get("pid") or 0) == int(info.get("pid") or -1))
+        running = self.corriendo()
+        if info and not result and not running:
+            result = {"ok": False, "error": "El entrenador se cerró sin terminar. Mirá el registro."}
+            escribir_json(job / "resultado.json", result)
+        salida = {"corriendo": running, "trabajo": info, "resultado": None if running else result,
+                  "registro": lineas_registro(texto) if texto and (not running or mine or not active) else [],
+                  "problema": self.problema_motor()}
+        if result and result.get("muestra") and job and (job / result["muestra"]).is_file():
+            salida["muestra"] = True
+        if running:
+            salida["nombre"] = (active or {}).get("nombre") or (info or {}).get("nombre") or "LoRA"
+            progreso = progreso_entrenamiento(active) if active else None
+            if progreso:
+                paso, total = progreso
+                perdidas = PERDIDA.findall(texto) if mine else []
+                transcurrido = time.time() - float((active or {}).get("inicio") or time.time())
+                salida.update(paso=paso, total=total, perdida=perdidas[-1] if perdidas else None)
+                if paso > 10:
+                    ritmo = paso / max(1.0, transcurrido)
+                    salida["restante_min"] = max(1, round((total - paso) / max(ritmo, 0.01) / 60))
+            else:
+                salida["preparando"] = True
+        return salida
+
+    def finalizar(self, library, load_catalog):
+        """Si el trabajo terminó bien y no se procesó, asigna la LoRA a la ficha. Solo en el hilo de la interfaz."""
+        job = self.trabajo()
+        info = leer_json(job / "trabajo.json") if job else None
+        result = leer_json(job / "resultado.json") if job else None
+        if not (info and result and result.get("ok")) or info.get("procesado"):
+            return
+        info["trabajo_dir"], info["etiquetas"] = str(job), result.get("etiquetas") or []
+        info["rasgos"], info["ropa"] = result.get("rasgos") or [], result.get("ropa") or []
+        if isinstance(result.get("fuerza"), (int, float)):
+            info["fuerza"] = round(float(result["fuerza"]), 2)  # la calibrada, no la máxima pedida
+        info["asignacion"] = self.asignar(info, library, load_catalog)
+        info["procesado"] = True
+        escribir_json(job / "trabajo.json", info)
+
+    @staticmethod
+    def asignar(info, library, load_catalog):
+        load_catalog()
+        target = info.get("ficha")
+        if not target:
+            return ""
+        lora = {"nombre": info["archivo"], "fuerza": info.get("fuerza", 0.9)}
+        trigger = info["disparador"]
+        etiquetas = info.get("etiquetas") or []
+        try:
+            if target == "nueva":
+                # rasgos fijos en el positivo y la ropa aparte: las opciones de escena reemplazan la ropa y el
+                # personaje sigue reconocible (el disparador solo no lo reproduce)
+                rasgos = ", ".join(dict.fromkeys(["1girl", "adult", trigger, *(info.get("rasgos") or [])]))
+                entry = library.save_character({
+                    "nombre": info["nombre"], "positivo": rasgos, "ropa": ", ".join(info.get("ropa") or []),
+                    "loras": [lora],
+                    "notas": f"LoRA de Anima entrenada en esta PC. Activación · {trigger}."
+                             + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")})
+                muestra = Path(info.get("trabajo_dir", "")) / "muestra.png"
+                fotos = [muestra] if muestra.is_file() else (
+                    imagenes(info.get("carpeta", "")) if info.get("carpeta") else [])
+                if fotos:
+                    library.save_portrait(entry["id"], library.thumbnail(fotos[0], 256, "png"))
+                return f"Ficha nueva «{entry['nombre']}» creada."
+            entry = library.character(target)
+            if not entry:
+                return "La ficha elegida ya no existe."
+            loras = [item for item in entry["loras"] if item["nombre"] != lora["nombre"]]
+            entry["loras"] = (loras + [lora])[-4:]
+            tags = [t.strip().lower() for t in entry["positivo"].split(",")]
+            if trigger.lower() not in tags:
+                entry["positivo"] = f"{trigger}, {entry['positivo']}" if entry["positivo"] else trigger
+            library.save_character(entry)
+            return f"Asignada a la ficha «{entry['nombre']}»."
+        except Exception as error:  # noqa: BLE001 — la LoRA ya está guardada; solo falló la ficha
+            return f"No se pudo asignar a la ficha: {error}"
+
+    # Datasets (celular) ------------------------------------------------------------------------
+    def lista_datasets(self):
+        salida = []
+        if self.datasets.is_dir():
+            for carpeta in sorted((p for p in self.datasets.iterdir() if p.is_dir()), key=lambda p: p.name.lower()):
+                fotos = imagenes(carpeta)
+                salida.append({"id": carpeta.name, "nombre": carpeta.name, "imagenes": len(fotos),
+                               "descritas": sum(1 for f in fotos if f.with_suffix(".txt").is_file()),
+                               "origen": "celular"})
+        pc = self.carpeta_pc()
+        if pc and Path(pc).is_dir():
+            fotos = imagenes(pc)
+            salida.append({"id": "pc", "nombre": Path(pc).name, "imagenes": len(fotos),
+                           "descritas": sum(1 for f in fotos if f.with_suffix(".txt").is_file()),
+                           "origen": "pc"})
+        return salida
+
+    def carpeta(self, ident, crear=False):
+        ident = str(ident or "").strip()
+        if ident == "pc":
+            pc = self.carpeta_pc()
+            if not pc or not Path(pc).is_dir():
+                raise ValueError("La carpeta elegida en la PC ya no existe.")
+            return Path(pc)
+        if not NOMBRE_DATASET.fullmatch(ident) or ident.endswith("."):
+            raise ValueError("Nombre de dataset inválido (letras, números, espacios y guiones).")
+        carpeta = self.datasets / ident
+        if crear:
+            carpeta.mkdir(parents=True, exist_ok=True)
+        elif not carpeta.is_dir():
+            raise ValueError("Ese dataset ya no existe.")
+        return carpeta
+
+    def imagen(self, ident, archivo):
+        carpeta = self.carpeta(ident)
+        path = next((p for p in imagenes(carpeta) if p.name == str(archivo)), None)
+        if path is None:
+            raise ValueError("La imagen ya no está en el dataset.")
+        return path
+
+    def contenido(self, ident):
+        carpeta = self.carpeta(ident)
+        return [{"archivo": p.name, "descripcion": descripcion(p), "v": int(p.stat().st_mtime)}
+                for p in imagenes(carpeta)]
+
+    def agregar(self, ident, nombre, datos):
+        tipo = tipo_imagen(datos)
+        if not tipo:
+            raise ValueError("La imagen tiene que ser PNG, JPEG o WebP.")
+        carpeta = self.carpeta(ident, crear=True)
+        base = re.sub(r"[^\w.-]+", "-", Path(str(nombre or "")).stem).strip("-.")[:60] or time.strftime("%Y%m%d-%H%M%S")
+        destino = carpeta / f"{base}{tipo}"
+        n = 2
+        while destino.exists() or destino.with_suffix(".txt").exists():
+            destino = carpeta / f"{base}-{n}{tipo}"
+            n += 1
+        destino.write_bytes(datos)
+        return destino.name
+
+    def borrar(self, ident, archivo=""):
+        if archivo:
+            path = self.imagen(ident, archivo)
+            path.unlink()
+            path.with_suffix(".txt").unlink(missing_ok=True)
+            return
+        if ident == "pc":
+            raise ValueError("La carpeta de la PC se borra desde el Explorador.")
+        shutil.rmtree(self.carpeta(ident))

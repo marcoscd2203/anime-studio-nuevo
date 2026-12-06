@@ -1,0 +1,1884 @@
+[
+ {
+  "id": "c9202e5beabb",
+  "nombre": "Hatsune Miku",
+  "positivo": "1girl, hatsune miku, vocaloid, adult, aqua eyes, aqua hair, twintails, very long hair, hair ornament",
+  "ropa": "detached sleeves, aqua necktie, grey shirt, sleeveless shirt, black skirt, pleated skirt, thighhighs",
+  "danbooru": "1girl, hatsune miku, vocaloid, adult, aqua eyes, aqua hair, twintails, very long hair, hair ornament, detached sleeves, aqua necktie, grey shirt, sleeveless shirt, black skirt, pleated skirt, thighhighs",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Hatsune Miku(voc)-Anima.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "",
+  "retrato": "c9202e5beabb.png"
+ },
+ {
+  "id": "cb86e337f21f",
+  "nombre": "Rem (Re:Zero)",
+  "positivo": "1girl, rem (re:zero), re:zero kara hajimeru isekai seikatsu, adult, blue eyes, blue hair, short hair, hair over one eye, x hair ornament, hair ornament",
+  "ropa": "maid, maid headdress, roswaal mansion maid uniform",
+  "danbooru": "1girl, rem (re:zero), re:zero kara hajimeru isekai seikatsu, adult, blue eyes, blue hair, short hair, hair over one eye, x hair ornament, hair ornament, maid, maid headdress, roswaal mansion maid uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Diligente y responsable. Admira a Ram, su hermana mayor, y demuestra su afecto con dedicación y lealtad.\nReferencia — https://re-zero-anime.jp/tv/character/",
+  "retrato": "cb86e337f21f.png"
+ },
+ {
+  "id": "6c5c56b42fde",
+  "nombre": "Frieren",
+  "positivo": "1girl, frieren, sousou no frieren, adult, green eyes, pointy ears, white hair, long hair, twintails, elf, earrings",
+  "ropa": "white capelet, striped shirt",
+  "danbooru": "1girl, frieren, sousou no frieren, adult, green eyes, pointy ears, white hair, long hair, twintails, elf, earrings, white capelet, striped shirt",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "6c5c56b42fde.png"
+ },
+ {
+  "id": "8bc01405b444",
+  "nombre": "Nijika Ijichi (Bocchi the Rock!)",
+  "positivo": "1girl, ijichi nijika, bocchi the rock!, nijika ijichi, adult, red eyes, blonde hair, long hair, side ponytail, ahoge",
+  "ropa": "shuka high school uniform",
+  "danbooru": "1girl, ijichi nijika, bocchi the rock!, nijika ijichi, adult, red eyes, blonde hair, long hair, side ponytail, ahoge, shuka high school uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "nijika-ijichi-trailer-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Batería de Kessoku Band. LoRA de Civitai (Anima, nochekaiser): palabra clave «nijika ijichi». El LoRA antiguo era de SD 1.5 y no servía.\n\nPersonalidad — Alegre, organizada y atenta. Suele tomar la iniciativa y sostiene al grupo cuando las demás se dispersan.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "8bc01405b444.png"
+ },
+ {
+  "id": "9bea1f53494c",
+  "nombre": "Kasane Teto SV2",
+  "positivo": "1girl, tetosv2, kasane teto, synthesizer v, utau, adult, red eyes, red hair, twin drills, drill hair, short hair, ahoge, hair between eyes, white hair ribbon, hair ornament, streaked hair",
+  "ropa": "sv2 uniform, military uniform, grey jacket, cropped jacket, double-breasted, gold buttons, high collar, red trim, layered sleeves, ruffled capelet, shoulder strap, black strap, long sleeves, black wristband, red buttons, midriff peek, grey skirt, high-waist skirt, pleated skirt, red skirt hem, two-tone skirt, black petticoat, frilled skirt, red socks, black boots, lace-up boots, cross-laced footwear",
+  "danbooru": "1girl, tetosv2, kasane teto, synthesizer v, utau, adult, red eyes, red hair, twin drills, drill hair, short hair, ahoge, hair between eyes, white hair ribbon, hair ornament, streaked hair, sv2 uniform, military uniform, grey jacket, cropped jacket, double-breasted, gold buttons, high collar, red trim, layered sleeves, ruffled capelet, shoulder strap, black strap, long sleeves, black wristband, red buttons, midriff peek, grey skirt, high-waist skirt, pleated skirt, red skirt hem, two-tone skirt, black petticoat, frilled skirt, red socks, black boots, lace-up boots, cross-laced footwear",
+  "negativo": "worst quality, low quality, bad anatomy, bad hands, text, watermark, logo, signature, user interface, nsfw, explicit",
+  "ropa_negativo": "detached sleeves, sleeveless, bare shoulders, necktie, black skirt, thighhighs, long hair, twintails without drills, blue eyes, pink hair, school uniform, sailor collar",
+  "loras": [
+   {
+    "nombre": "Teto-SV2-Anima-v2.safetensors",
+    "fuerza": 0.9
+   }
+  ],
+  "notas": "Kasane Teto, diseño de Synthesizer V 2 AI (TwinDrill, diseño de 坂内若). LoRA de Anima entrenada en esta PC con la hoja oficial y la ilustración principal. Activación · tetosv2.\n\nKasane Teto Synthesizer V AI design. Bright crimson red hair in two thick spiral drill twintails with thin white stripes spiraling around the drills, short bangs and a single ahoge, a white folded ribbon hair ornament on the right side. Crimson red eyes. Light grey military-style cropped jacket with a high red-edged stand collar, double-breasted with small gold buttons, a thin black strap with a gold buckle running diagonally across the chest, gold shoulder boards. Wide grey ruffled capelet over the shoulders, its layered edges trimmed in red. Long grey sleeves with black wrist cuffs decorated with red buttons. High-waisted light grey flared skirt with thin black wavy lines like a music staff, a broad crimson red band at the hem, a black frilled petticoat peeking underneath, black side pocket flaps. Red socks and black lace-up combat boots with chunky heels. Clean anime illustration.",
+  "retrato": "9bea1f53494c.png"
+ },
+ {
+  "id": "50430724c3f6",
+  "nombre": "Akita Neru",
+  "positivo": "1girl, akita neru, vocaloid, adult, yellow eyes, blonde hair, side ponytail, long hair",
+  "ropa": "detached sleeves",
+  "danbooru": "1girl, akita neru, vocaloid, adult, yellow eyes, blonde hair, side ponytail, long hair, detached sleeves",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "50430724c3f6.png"
+ },
+ {
+  "id": "92bb7481c58a",
+  "nombre": "Megurine Luka",
+  "positivo": "1girl, megurine luka, vocaloid, adult, blue eyes, pink hair, very long hair, headset",
+  "ropa": "detached sleeves",
+  "danbooru": "1girl, megurine luka, vocaloid, adult, blue eyes, pink hair, very long hair, headset, detached sleeves",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "92bb7481c58a.png"
+ },
+ {
+  "id": "e203aae981af",
+  "nombre": "Kagamine Rin",
+  "positivo": "1girl, kagamine rin, vocaloid, adult, blue eyes, blonde hair, short hair, hair bow, hairclip, hair ornament",
+  "ropa": "sailor collar, detached sleeves",
+  "danbooru": "1girl, kagamine rin, vocaloid, adult, blue eyes, blonde hair, short hair, hair bow, hairclip, hair ornament, sailor collar, detached sleeves",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "e203aae981af.png"
+ },
+ {
+  "id": "f70c41823c6e",
+  "nombre": "GUMI",
+  "positivo": "1girl, gumi, vocaloid, adult, green eyes, green hair, short hair, goggles on head",
+  "ropa": "",
+  "danbooru": "1girl, gumi, vocaloid, adult, green eyes, green hair, short hair, goggles on head",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "f70c41823c6e.png"
+ },
+ {
+  "id": "ee4e01d59c79",
+  "nombre": "IA",
+  "positivo": "1girl, ia (vocaloid), vocaloid, adult, blue eyes, white hair, very long hair, braid",
+  "ropa": "",
+  "danbooru": "1girl, ia (vocaloid), vocaloid, adult, blue eyes, white hair, very long hair, braid",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "ee4e01d59c79.png"
+ },
+ {
+  "id": "5e27cc9442af",
+  "nombre": "Mayu",
+  "positivo": "1girl, mayu (vocaloid), vocaloid, adult, yellow eyes, blonde hair, gradient hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, mayu (vocaloid), vocaloid, adult, yellow eyes, blonde hair, gradient hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "5e27cc9442af.png"
+ },
+ {
+  "id": "ad68da16cc22",
+  "nombre": "MEIKO",
+  "positivo": "1girl, meiko (vocaloid), vocaloid, adult, brown eyes, brown hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, meiko (vocaloid), vocaloid, adult, brown eyes, brown hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "",
+  "retrato": "ad68da16cc22.png"
+ },
+ {
+  "id": "a9e941020c62",
+  "nombre": "Sakiko Togawa",
+  "positivo": "1girl, togawa sakiko, bang dream! it's mygo!!!!!, adult, yellow eyes, blue hair, long hair, twintails, hair ribbon",
+  "ropa": "",
+  "danbooru": "1girl, togawa sakiko, bang dream! it's mygo!!!!!, adult, yellow eyes, blue hair, long hair, twintails, hair ribbon",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Togawa_Sakiko-Bang_Dream!-variant-10484-anima-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "sakiko_togawa-bang_dream!_ave_mujica_s1-v2-ixl-anime-soralz.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "También sale en Ave Mujica.\n\nPersonalidad — Fundadora de Ave Mujica. Determinada y exigente, dirige con precisión y guarda para sí buena parte de lo que le preocupa.\nReferencia — https://en.bang-dream.com/anime/avemujica/\n\nBanG Dream! · Ave Mujica\nFicha oficial — https://bang-dream-on.bushimo.jp/character/avemujica/togawa-sakiko/\n\nLoRA — Anima · https://civitai.com/models/2925839 · Activación: togawa sakiko, long hair, blue hair, yellow eyes, sidelocks, two side up, hair ribbon, black ribbon, long sleeves, white shirt, short sleeves, school uniform, red shirt, jacket\n\nLoRA — Illustrious · https://civitai.com/models/1388269 · Activación: <lora:sakiko_togawa-bang_dream!_ave_mujica_s1-v2-ixl-anime-soralz:1>, sakiko togawa (bang dream! ave mujica), long hair, wavy hair, light blue hair, braid, sidelocks, striped hair ribbon, gold eyes, haneoka school uniform, grey jacket, white collared shirt, diagonal-striped necktie, long sleeves, plaid skirt, black kneehighs, brown loafers, casual outfit, white blouse, neck ribbon, bobby socks, mary janes, oblivionis outfit, black hair ribbon, domino mask, earrings, red dress, jewelry, ascot, short sleeves, puffy sleeves, black gloves, corset, frills, layered dress, black pantyhose, cross-laced high heels boots",
+  "retrato": "a9e941020c62.png"
+ },
+ {
+  "id": "a41a42e53c00",
+  "nombre": "Anon Chihaya",
+  "positivo": "1girl, chihaya anon, bang dream! it's mygo!!!!!, adult, grey eyes, pink hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, chihaya anon, bang dream! it's mygo!!!!!, adult, grey eyes, pink hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "chihaya_anon.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Chihaya AnonV1-Nuclear1811-IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Civitai: https://civitai.com/models/3053766\nLoRA: Chihaya Anon (MyGO!!!!!) - BanG Dream! Our Notes | Anima LoRA (v1.0) · kuriou44595\n\nPersonalidad — Sociable e ingeniosa. Se esfuerza por encajar y se moviliza rápido para formar una banda, aunque a veces se preocupa por la imagen que proyecta.\nReferencia — https://en.bang-dream.com/anime/mygo/\n\nBanG Dream! · MyGO!!!!!\nFicha oficial — https://bang-dream-on.bushimo.jp/character/mygo/chihaya-anon/\n\nLoRA — Illustrious · https://civitai.com/models/1495194 · Activación: <LORA:CHIHAYA ANONV1-NUCLEAR1811-IL:1>, CHIHAYA ANON, GREY EYES, LONG HAIR, BANGS, PINK HAIR",
+  "retrato": "a41a42e53c00.png"
+ },
+ {
+  "id": "37da3c8221a2",
+  "nombre": "Kasumi Toyama",
+  "positivo": "1girl, toyama kasumi, bang dream!, bang dream! girls band party!, adult, purple eyes, brown hair, short hair, hair ornament",
+  "ropa": "",
+  "danbooru": "1girl, toyama kasumi, bang dream!, bang dream! girls band party!, adult, purple eyes, brown hair, short hair, hair ornament",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-poppinparty-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Kasumi_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Poppin'Party.\n\nPersonalidad — Entusiasta, espontánea y perseverante. Su emoción por la música la lleva a reunir a sus amigas y proponer nuevas ideas.\nReferencia — https://en.bang-dream.com/anime/3rd/\n\nBanG Dream! · Poppin'Party\nFicha oficial — https://bang-dream.bushimo.jp/character/poppinparty/toyama-kasumi/\n\nLoRA — Illustrious · https://civitai.com/models/1671055 · Activación: kasumi\n\nLoRA — Anima · https://civitai.com/models/2716089 · Activación: toyama kasumi",
+  "retrato": "37da3c8221a2.png"
+ },
+ {
+  "id": "852aad318daf",
+  "nombre": "Tae Hanazono",
+  "positivo": "1girl, hanazono tae, bang dream!, bang dream! girls band party!, adult, green eyes, black hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, hanazono tae, bang dream!, bang dream! girls band party!, adult, green eyes, black hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-poppinparty-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "TaeHanazono-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Poppin'Party.\n\nPersonalidad — Tranquila, peculiar y muy dedicada a la guitarra. Tiende a sorprender con observaciones espontáneas y una lógica muy propia.\nReferencia — https://en.bang-dream.com/anime/3rd/\n\nBanG Dream! · Poppin'Party\nFicha oficial — https://bang-dream.bushimo.jp/character/poppinparty/hanazono-tae/\n\nLoRA — Illustrious · https://civitai.com/models/111598 · Activación: otae_bdgbp, black hair, long hair, green eyes, brown hair, small breasts\n\nLoRA — Anima · https://civitai.com/models/2716089 · Activación: hanazono tae",
+  "retrato": "852aad318daf.png"
+ },
+ {
+  "id": "16014c3615b6",
+  "nombre": "Sāya Yamabuki",
+  "positivo": "1girl, yamabuki saya, bang dream!, bang dream! girls band party!, yamabuki saaya, adult, blue eyes, brown hair, ponytail, long hair, wavy hair",
+  "ropa": "",
+  "danbooru": "1girl, yamabuki saya, bang dream!, bang dream! girls band party!, adult, blue eyes, brown hair, ponytail, long hair, wavy hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-poppinparty-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "yamabuki-saaya-illustrious_AnimeXD_epoch-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Poppin'Party.\n\nPersonalidad — Considerada, sensata y responsable. Está pendiente de sus amistades y de su familia, y suele apoyar al grupo con calma.\nReferencia — https://en.bang-dream.com/anime/3rd/\n\nLoRA — Illustrious · https://civitai.com/models/3065988 · Activación: yamabuki saya\n\nLoRA — Anima · https://civitai.com/models/2716089 · Activación: yamabuki saaya",
+  "retrato": "16014c3615b6.png"
+ },
+ {
+  "id": "7365779a697f",
+  "nombre": "Arisa Ichigaya",
+  "positivo": "1girl, ichigaya arisa, bang dream!, bang dream! girls band party!, adult, purple eyes, blonde hair, twintails, long hair, hair ornament, x hair ornament",
+  "ropa": "",
+  "danbooru": "1girl, ichigaya arisa, bang dream!, bang dream! girls band party!, adult, purple eyes, blonde hair, twintails, long hair, hair ornament, x hair ornament",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-poppinparty-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Arisa_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Poppin'Party.\n\nPersonalidad — Aplicada, práctica y mordaz cuando se avergüenza. Bajo sus protestas se nota el cariño que siente por sus amigas.\nReferencia — https://en.bang-dream.com/anime/3rd/\n\nBanG Dream! · Poppin'Party\nFicha oficial — https://bang-dream.bushimo.jp/character/poppinparty/ichigaya-arisa/\n\nLoRA — Illustrious · https://civitai.com/models/1457826 · Activación: arisa\n\nLoRA — Anima · https://civitai.com/models/2716089 · Activación: ichigaya arisa",
+  "retrato": "7365779a697f.png"
+ },
+ {
+  "id": "37fa35d5e1e3",
+  "nombre": "Mutsumi Wakaba",
+  "positivo": "1girl, wakaba mutsumi, bang dream! it's mygo!!!!!, adult, yellow eyes, green hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, wakaba mutsumi, bang dream! it's mygo!!!!!, adult, yellow eyes, green hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Mutsumi-Alpha.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "wakaba_mutsumi_IlluXL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "También sale en Ave Mujica.\n\nPersonalidad — Callada y difícil de leer. Habla poco de sí misma y suele expresar lo que siente mediante gestos discretos o su guitarra.\nReferencia — https://en.bang-dream.com/anime/avemujica/\n\nBanG Dream! · Ave Mujica\nFicha oficial — https://bang-dream-on.bushimo.jp/character/avemujica/wakaba-mutsumi/\n\nLoRA — Anima · https://civitai.com/models/2965686\n\nLoRA — Illustrious · https://civitai.com/models/862268 · Activación: wakaba mutsumi",
+  "retrato": "37fa35d5e1e3.png"
+ },
+ {
+  "id": "fc29047927d1",
+  "nombre": "Yukina Minato",
+  "positivo": "1girl, minato yukina, bang dream!, bang dream! girls band party!, adult, mature female, tall female, yellow eyes, grey hair, long hair, straight hair, sidelocks, blunt bangs",
+  "ropa": "black dress, goth fashion, frills, blue rose, hair flower, choker, detached sleeves",
+  "danbooru": "1girl, minato yukina, bang dream!, bang dream! girls band party!, teenager, mature female, tall female, yellow eyes, grey hair, long hair, straight hair, sidelocks, blunt bangs, black dress, goth fashion, frills, blue rose, hair flower, choker, detached sleeves",
+  "negativo": "white hair, blonde hair, red eyes, blue eyes, short hair, twintails, ponytail",
+  "ropa_negativo": "chibi",
+  "loras": [
+   {
+    "nombre": "minato-yukina-illustrious-v2.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "roselia-anima-v1.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Roselia.\n\nPersonalidad — Disciplinada, seria y muy exigente con la música. Se compromete a fondo con Roselia y tiene una debilidad por los gatos.\nReferencia — https://roselia-movie.bang-dream.com/character/",
+  "retrato": "fc29047927d1.png"
+ },
+ {
+  "id": "d566f3ea63d6",
+  "nombre": "Lisa Imai",
+  "positivo": "1girl, imai lisa, bang dream!, bang dream! girls band party!, adult, mature female, tall female, green eyes, brown hair, long hair, wavy hair, half updo",
+  "ropa": "black dress, goth fashion, frills, blue rose, hair flower, choker, earrings",
+  "danbooru": "1girl, imai lisa, bang dream!, bang dream! girls band party!, adult, mature female, tall female, green eyes, brown hair, long hair, wavy hair, half updo, black dress, goth fashion, frills, blue rose, hair flower, choker, earrings",
+  "negativo": "black hair, blonde hair, blue eyes, straight hair, short hair, twintails",
+  "ropa_negativo": "chibi",
+  "loras": [
+   {
+    "nombre": "roselia-anima-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Lisachi-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Roselia.\n\nPersonalidad — Sociable, cariñosa y perceptiva. Se da cuenta de las tensiones entre sus compañeras y ayuda a acercarlas.\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nBanG Dream! · Roselia\nFicha oficial — https://bang-dream.bushimo.jp/character/roselia/imai-lisa/\n\nLoRA — Illustrious · https://civitai.com/models/134200 · Activación: lisachi, brown hair, long hair, green eyes, grey eyes, half updo",
+  "retrato": "d566f3ea63d6.png"
+ },
+ {
+  "id": "268adb2778d7",
+  "nombre": "Sayo Hikawa",
+  "positivo": "1girl, hikawa sayo, bang dream!, bang dream! girls band party!, adult, mature female, tall female, green eyes, aqua hair, long hair, straight hair, blunt bangs, sidelocks",
+  "ropa": "black dress, goth fashion, frills, blue rose, hair flower, choker",
+  "danbooru": "1girl, hikawa sayo, bang dream!, bang dream! girls band party!, adult, mature female, tall female, green eyes, aqua hair, long hair, straight hair, blunt bangs, sidelocks, black dress, goth fashion, frills, blue rose, hair flower, choker",
+  "negativo": "hikawa hina, short hair, braid, blue eyes, yellow eyes",
+  "ropa_negativo": "chibi",
+  "loras": [
+   {
+    "nombre": "roselia-anima-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "SayoHikawa-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Roselia.\n\nPersonalidad — Metódica, estricta y perseverante. Se exige mucho y va aprendiendo a mostrar su lado considerado.\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nBanG Dream! · Roselia\nFicha oficial — https://bang-dream.bushimo.jp/character/roselia/hikawa-sayo/\n\nLoRA — Illustrious · https://civitai.com/models/107385 · Activación: sayohikawa, long hair, aqua hair, green eyes, medium breasts, swept bangs",
+  "retrato": "268adb2778d7.png"
+ },
+ {
+  "id": "60bba40517bd",
+  "nombre": "Ako Udagawa",
+  "positivo": "1girl, udagawa ako, bang dream!, udagawaako, adult, mature female, purple eyes, fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon",
+  "ropa": "black hoodie, oversized clothes, band shirt, black skirt, pleated skirt, studded belt, chain, fingerless gloves, black thighhighs, zettai ryouiki, headphones around neck",
+  "danbooru": "1girl, udagawa ako, bang dream!, adult, mature female, purple eyes, fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon, black hoodie, oversized clothes, band shirt, black skirt, pleated skirt, studded belt, chain, fingerless gloves, black thighhighs, zettai ryouiki, headphones around neck",
+  "negativo": "brown hair, blue eyes, short hair, single hair bun",
+  "ropa_negativo": "chibi",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-roselia-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "AkoUdagawa-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Roselia.\nCivitai: https://civitai.com/models/1713475\nLoRA: Udagawa Ako [BanG Dream] (Ako_IllustriousV1) · Praelatus\n\nPersonalidad — Inquieta, entusiasta y teatral. Admira a su hermana Tomoe y adora dramatizar con expresiones de fantasía oscura.\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nLoRA — Anima · https://civitai.com/models/2716910 · Activación: udagawa ako",
+  "retrato": "60bba40517bd.png"
+ },
+ {
+  "id": "5b26522b6abd",
+  "nombre": "Rinko Shirokane",
+  "positivo": "1girl, shirokane rinko, bang dream!, bang dream! girls band party!, adult, mature female, tall female, blue eyes, black hair, long hair, straight hair, blunt bangs",
+  "ropa": "black dress, goth fashion, frills, blue rose, hair flower, choker",
+  "danbooru": "1girl, shirokane rinko, bang dream!, bang dream! girls band party!, adult, mature female, tall female, blue eyes, black hair, long hair, straight hair, blunt bangs, black dress, goth fashion, frills, blue rose, hair flower, choker",
+  "negativo": "brown hair, purple hair, green eyes, red eyes, short hair, twintails, ponytail",
+  "ropa_negativo": "chibi",
+  "loras": [
+   {
+    "nombre": "roselia-anima-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Rinko-10_2213497.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Roselia.\n\nPersonalidad — Muy tímida, delicada y perseverante. Gana confianza al tocar el piano y se desenvuelve mejor con personas de confianza.\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nBanG Dream! · Roselia\nFicha oficial — https://bang-dream.bushimo.jp/character/roselia/shirokane-rinko/\n\nLoRA — Illustrious · https://civitai.com/models/131414 · Activación: rinrinko, long hair, black hair, purple eyes, large breasts, bangs",
+  "retrato": "5b26522b6abd.png"
+ },
+ {
+  "id": "776ffa051df8",
+  "nombre": "Kokoro Tsurumaki",
+  "positivo": "1girl, tsurumaki kokoro, bang dream!, bang dream! girls band party!, adult, yellow eyes, blonde hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, tsurumaki kokoro, bang dream!, bang dream! girls band party!, adult, yellow eyes, blonde hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "kokoroaav0523_dim24aa2_comfy.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Kokoro-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Hello, Happy World!.\n\nPersonalidad — Expansiva, optimista e imaginativa. Se propone hacer sonreír a todo el mundo y se entrega por completo a sus ideas.\nReferencia — https://en.bang-dream.com/anime/3rd/\n\nBanG Dream! · Hello, Happy World!\nFicha oficial — https://bang-dream.bushimo.jp/character/hello-happy-world/tsurumaki-kokoro/\n\nLoRA — Anima · https://civitai.com/models/2647552 · Activación: 1girl, tsurumaki kokoro\n\nLoRA — Illustrious · https://civitai.com/models/642869 · Activación: tsurumaki kokoro, hanasakigawa school uniform, kokorohhw, kokoroalt",
+  "retrato": "776ffa051df8.png"
+ },
+ {
+  "id": "e55bdf6bfa5b",
+  "nombre": "Nico Yazawa",
+  "positivo": "1girl, yazawa nico, love live!, love live! school idol project, adult, red eyes, black hair, twintails, hair bow",
+  "ropa": "",
+  "danbooru": "1girl, yazawa nico, love live!, love live! school idol project, adult, red eyes, black hair, twintails, hair bow",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "μ's.\n\nPersonalidad — Ambiciosa, competitiva y muy constante con su sueño de ser idol. Su personaje escénico alegre convive con un trato directo y temperamental.\nReferencia — https://www.lovelive-anime.jp/otonokizaka/worldwide/caststaff.php",
+  "retrato": "e55bdf6bfa5b.png"
+ },
+ {
+  "id": "b66c71917a12",
+  "nombre": "Maki Nishikino",
+  "positivo": "1girl, nishikino maki, love live!, love live! school idol project, adult, purple eyes, red hair, medium hair",
+  "ropa": "",
+  "danbooru": "1girl, nishikino maki, love live!, love live! school idol project, adult, purple eyes, red hair, medium hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "μ's.\n\nPersonalidad — Reservada, orgullosa y musicalmente aplicada. Le cuesta mostrar cariño de frente y suele expresarse mejor componiendo.\nReferencia — https://www.lovelive-anime.jp/otonokizaka/worldwide/caststaff.php",
+  "retrato": "b66c71917a12.png"
+ },
+ {
+  "id": "146f7a7fa390",
+  "nombre": "Honoka Kōsaka",
+  "positivo": "1girl, kosaka honoka, love live!, love live! school idol project, adult, blue eyes, orange hair, one side up",
+  "ropa": "",
+  "danbooru": "1girl, kosaka honoka, love live!, love live! school idol project, adult, blue eyes, orange hair, one side up",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "μ's.\n\nPersonalidad — Optimista, expresiva y decidida. Contagia al grupo sus ganas de actuar y a menudo se lanza antes de tener un plan.\nReferencia — https://www.lovelive-anime.jp/otonokizaka/worldwide/caststaff.php",
+  "retrato": "146f7a7fa390.png"
+ },
+ {
+  "id": "80028d9c7e0a",
+  "nombre": "Yoshiko Tsushima (Yohane)",
+  "positivo": "1girl, tsushima yoshiko, love live! sunshine!!, adult, purple eyes, blue hair, single side bun, long hair",
+  "ropa": "",
+  "danbooru": "1girl, tsushima yoshiko, love live! sunshine!!, adult, purple eyes, blue hair, single side bun, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Aqours.\n\nPersonalidad — Imaginativa y teatral. Convierte su mala suerte en parte de la identidad de Yohane, su alter ego de ángel caído.\nReferencia — https://www.lovelive-anime.jp/uranohoshi/member.php",
+  "retrato": "80028d9c7e0a.png"
+ },
+ {
+  "id": "de575291b16f",
+  "nombre": "Dia Kurosawa",
+  "positivo": "1girl, kurosawa dia, love live! sunshine!!, adult, green eyes, mole under mouth, black hair, long hair, hair ornament",
+  "ropa": "",
+  "danbooru": "1girl, kurosawa dia, love live! sunshine!!, adult, green eyes, mole under mouth, black hair, long hair, hair ornament",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Aqours.\n\nPersonalidad — Formal, exigente y protectora con Ruby. Su conocimiento y entusiasmo por las idols afloran cuando entra en confianza.\nReferencia — https://www.lovelive-anime.jp/uranohoshi/member.php",
+  "retrato": "de575291b16f.png"
+ },
+ {
+  "id": "a7d0f3a390f0",
+  "nombre": "Ruby Kurosawa",
+  "positivo": "1girl, kurosawa ruby, love live! sunshine!!, adult, green eyes, red hair, two side up",
+  "ropa": "",
+  "danbooru": "1girl, kurosawa ruby, love live! sunshine!!, adult, green eyes, red hair, two side up",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Aqours.\n\nPersonalidad — Tímida y amable. Su entusiasmo por las idols la ayuda a ganar valor y a participar incluso cuando le cuesta hablar.\nReferencia — https://www.lovelive-anime.jp/uranohoshi/member.php",
+  "retrato": "a7d0f3a390f0.png"
+ },
+ {
+  "id": "8ba773324b84",
+  "nombre": "Kanon Shibuya",
+  "positivo": "1girl, shibuya kanon, love live! superstar!!, adult, blue eyes, orange hair, long hair",
+  "ropa": "shirt, dress, ribbon, jacket, white shirt, open clothes, collared shirt, open jacket, red ribbon, neck ribbon, blue jacket, pinafore dress, grey dress",
+  "danbooru": "1girl, shibuya kanon, love live! superstar!!, adult, blue eyes, orange hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "kanon-shibuya-s2-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Liella!.\n\nPersonalidad — Cercana y sensible. Le apasiona cantar, aunque al principio le intimida hacerlo en público. Gana confianza acompañada por sus amigas.\nReferencia — https://www.lovelive-anime.jp/yuigaoka/member/\n\nLoRA — Civitai · Anima · https://civitai.com/models/2708241?modelVersionId=3042022\nAutor: nochekaiser881\nActivación: kanon shibuya, shibuya kanon, long hair, bangs, purple eyes, orange hair, hair between eyes, mature female, medium breasts, anime screencap shirt, dress, ribbon, jacket, white shirt, open clothes, collared shirt, open jacket, red ribbon, neck ribbon, blue jacket, pinafore dress, grey dress,",
+  "retrato": "8ba773324b84.png"
+ },
+ {
+  "id": "c3bbbe0f2576",
+  "nombre": "Ruiko Saten",
+  "positivo": "1girl, saten ruiko, toaru kagaku no railgun, toaru majutsu no index, adult, black hair, long hair, hair flower, hair ornament",
+  "ropa": "",
+  "danbooru": "1girl, saten ruiko, toaru kagaku no railgun, toaru majutsu no index, adult, black hair, long hair, hair flower, hair ornament",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Estudiante de secundaria.\n\nPersonalidad — Sociable, curiosa y aficionada a los rumores urbanos. Suele animar a sus amigas con su energía e iniciativa.\nReferencia — https://toaru-project.com/railgun_t/chara/",
+  "retrato": "c3bbbe0f2576.png"
+ },
+ {
+  "id": "d5b6d85b8040",
+  "nombre": "Mikoto Misaka",
+  "positivo": "1girl, misaka mikoto, toaru kagaku no railgun, toaru majutsu no index, adult, brown eyes, brown hair, short hair, hairclip",
+  "ropa": "tokiwadai school uniform",
+  "danbooru": "1girl, misaka mikoto, toaru kagaku no railgun, toaru majutsu no index, adult, brown eyes, brown hair, short hair, hairclip, tokiwadai school uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Estudiante de secundaria.\n\nPersonalidad — Enérgica, competitiva y de fuerte sentido de la justicia. Se muestra decidida ante los problemas y se avergüenza con facilidad al expresar afecto.\nReferencia — https://toaru-project.com/railgun_t/chara/",
+  "retrato": "d5b6d85b8040.png"
+ },
+ {
+  "id": "7f991d9090f8",
+  "nombre": "Frenda Seivelun",
+  "positivo": "1girl, frenda seivelun, toaru majutsu no index, toaru kagaku no railgun, adult, blue eyes, blonde hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, frenda seivelun, toaru majutsu no index, toaru kagaku no railgun, adult, blue eyes, blonde hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Frenda_Seivelun_Toaru_Majutsu_No_Index_Anima_anima_3426413_epoch_14.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Civitai: https://civitai.com/models/1658912\nLoRA: Frenda Seivelun | Toaru Majutsu No Index (Anima) · dead_end23847\n\nPersonalidad — Habladora, juguetona y astuta. Mantiene un aire despreocupado incluso cuando debe pensar deprisa bajo presión.\nReferencia — https://toaru-project.com/railgun_t/chara/frenda.html",
+  "retrato": "7f991d9090f8.png"
+ },
+ {
+  "id": "d07fff5b3507",
+  "nombre": "Takina Inoue",
+  "positivo": "1girl, inoue takina, lycoris recoil, adult, purple eyes, black hair, long hair",
+  "ropa": "lycoris uniform",
+  "danbooru": "1girl, inoue takina, lycoris recoil, adult, purple eyes, black hair, long hair, lycoris uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Pragmática, disciplinada y directa. Al principio prioriza la eficiencia y las misiones, y con el tiempo se abre a otras formas de ayudar.\nReferencia — https://lycorisrecoil.com/character/",
+  "retrato": "d07fff5b3507.png"
+ },
+ {
+  "id": "8a143a9859ab",
+  "nombre": "Chisato Nishikigi",
+  "positivo": "1girl, nishikigi chisato, lycoris recoil, adult, red eyes, blonde hair, short hair, hair ribbon",
+  "ropa": "lycoris uniform",
+  "danbooru": "1girl, nishikigi chisato, lycoris recoil, adult, red eyes, blonde hair, short hair, hair ribbon, lycoris uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Alegre, extrovertida y compasiva. Disfruta resolviendo problemas cotidianos y mantiene su determinación de proteger la vida.\nReferencia — https://lycorisrecoil.com/character/",
+  "retrato": "8a143a9859ab.png"
+ },
+ {
+  "id": "c499b04e5114",
+  "nombre": "Aqua (KonoSuba)",
+  "positivo": "1girl, aqua (konosuba), kono subarashii sekai ni shukufuku wo!, adult, blue eyes, blue hair, long hair, hair rings, hair ornament",
+  "ropa": "",
+  "danbooru": "1girl, aqua (konosuba), kono subarashii sekai ni shukufuku wo!, adult, blue eyes, blue hair, long hair, hair rings, hair ornament",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Diosa.\n\nPersonalidad — Expresiva, presumida y dada a exagerar. Presume de su poder divino y pasa con facilidad de la confianza al dramatismo.\nReferencia — https://konosuba.com/3rd/character/",
+  "retrato": "c499b04e5114.png"
+ },
+ {
+  "id": "15d09c726248",
+  "nombre": "Megumin",
+  "positivo": "1girl, megumin, kono subarashii sekai ni shukufuku wo!, adult, red eyes, eyepatch, brown hair, short hair",
+  "ropa": "witch hat, cape",
+  "danbooru": "1girl, megumin, kono subarashii sekai ni shukufuku wo!, adult, red eyes, eyepatch, brown hair, short hair, witch hat, cape",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Apasionada, teatral y obstinada. Hace de su magia de explosión una vocación y disfruta presentar cada lanzamiento como un gran acontecimiento.\nReferencia — https://konosuba.com/3rd/character/",
+  "retrato": "15d09c726248.png"
+ },
+ {
+  "id": "7dfe0aaf1bbe",
+  "nombre": "Shana",
+  "positivo": "1girl, shana, shakugan no shana, adult, red eyes, red hair, long hair",
+  "ropa": "black cape",
+  "danbooru": "1girl, shana, shakugan no shana, adult, red eyes, red hair, long hair, black cape",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Reservada, frontal y disciplinada. Está acostumbrada a afrontar sus deberes con firmeza y aprende a expresar afecto conforme se acerca a Yūji.\nReferencia — https://climax.sega.jp/character01.html",
+  "retrato": "7dfe0aaf1bbe.png"
+ },
+ {
+  "id": "2ad493ae86db",
+  "nombre": "Louise de La Vallière",
+  "positivo": "1girl, louise francoise le blanc de la valliere, zero no tsukaima, adult, pink eyes, pink hair, long hair",
+  "ropa": "cape",
+  "danbooru": "1girl, louise francoise le blanc de la valliere, zero no tsukaima, adult, pink eyes, pink hair, long hair, cape",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Orgullosa, impulsiva y muy perseverante. Le afectan las burlas sobre su magia y tiende a ocultar su vulnerabilidad tras el enfado.\nReferencia — https://sevenseasentertainment.com/series/zeros-familiar/",
+  "retrato": "2ad493ae86db.png"
+ },
+ {
+  "id": "128192a7f686",
+  "nombre": "Iroha Tamaki",
+  "positivo": "1girl, tamaki iroha, magia record: mahou shoujo madoka magica gaiden, mahou shoujo madoka magica, adult, pink eyes, pink hair, long hair, blunt bangs",
+  "ropa": "",
+  "danbooru": "1girl, tamaki iroha, magia record: mahou shoujo madoka magica gaiden, mahou shoujo madoka magica, adult, pink eyes, pink hair, long hair, blunt bangs",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Estudiante de secundaria.\n\nPersonalidad — Considerada, responsable y algo reservada. Se preocupa mucho por los demás y muestra firmeza cuando la situación lo exige.\nReferencia — https://madoka-exedra.com/en/character/?id=02",
+  "retrato": "128192a7f686.png"
+ },
+ {
+  "id": "aa543464c041",
+  "nombre": "Madoka Kaname",
+  "positivo": "1girl, kaname madoka, mahou shoujo madoka magica, mahou shoujo madoka magica (anime), adult, pink eyes, pink hair, twintails, hair ribbon, long hair",
+  "ropa": "mitakihara school uniform",
+  "danbooru": "1girl, kaname madoka, mahou shoujo madoka magica, mahou shoujo madoka magica (anime), adult, pink eyes, pink hair, twintails, hair ribbon, long hair, mitakihara school uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Empática y modesta. Se preocupa profundamente por sus amigas y muestra una gran determinación cuando puede ayudarlas.\nReferencia — https://www.madoka-magica.com/wr/chara/",
+  "retrato": "aa543464c041.png"
+ },
+ {
+  "id": "8c9dbc81353e",
+  "nombre": "Raphtalia",
+  "positivo": "1girl, raphtalia, tate no yuusha no nariagari, adult, red eyes, animal ears, brown hair, long hair, tail, raccoon ears, raccoon tail, raccoon girl",
+  "ropa": "",
+  "danbooru": "1girl, raphtalia, tate no yuusha no nariagari, adult, red eyes, animal ears, brown hair, long hair, tail, raccoon ears, raccoon tail, raccoon girl",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Personalidad — Leal, compasiva y firme. Va ganando seguridad y se enfrenta con decisión a las injusticias y a lo que amenaza a sus compañeros.\nReferencia — https://shieldhero-anime.jp/en/1st/",
+  "retrato": "8c9dbc81353e.png"
+ },
+ {
+  "id": "e0ce29590988",
+  "nombre": "Hitori Gotou (Bocchi the Rock!)",
+  "positivo": "1girl, gotoh hitori, bocchi the rock!, hitori gotou, adult, blue eyes, hair between eyes, pink hair, long hair, one side up, hair ornament, cube hair ornament",
+  "ropa": "pink jacket, track jacket",
+  "danbooru": "1girl, gotoh hitori, bocchi the rock!, adult, blue eyes, hair between eyes, pink hair, long hair, one side up, hair ornament, cube hair ornament, pink jacket, track jacket",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "hitori-gotou-s1-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "hitori-gotou-illustrious-v1.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Guitarrista de Kessoku Band. LoRA de Civitai (Anima): palabra clave «hitori gotou».\n\nPersonalidad — Extremadamente tímida y autocrítica. Tiene una imaginación desbordante y persevera con la guitarra porque quiere conectar con otras personas.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "e0ce29590988.png"
+ },
+ {
+  "id": "1a41325642a4",
+  "nombre": "Ryo Yamada (Bocchi the Rock!)",
+  "positivo": "1girl, yamada ryo, bocchi the rock!, ryou yamada, adult, yellow eyes, mole under eye, blue hair, short hair, hairclip, hair ornament",
+  "ropa": "shimokitazawa high school uniform",
+  "danbooru": "1girl, yamada ryo, bocchi the rock!, ryou yamada, adult, yellow eyes, mole under eye, blue hair, short hair, hairclip, hair ornament, shimokitazawa high school uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "ryou-yamada-s1-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Bajista de Kessoku Band. LoRA de Civitai (Anima, nochekaiser): palabra clave «ryou yamada».\n\nPersonalidad — Independiente, excéntrica y de humor seco. Defiende su originalidad musical y disfruta pasar tiempo a solas.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "1a41325642a4.png"
+ },
+ {
+  "id": "64b34ee3a6ff",
+  "nombre": "Ikuyo Kita (Bocchi the Rock!)",
+  "positivo": "1girl, kita ikuyo, bocchi the rock!, ikuyo kita, adult, green eyes, hair between eyes, red hair, long hair, one side up",
+  "ropa": "shuka high school uniform",
+  "danbooru": "1girl, kita ikuyo, bocchi the rock!, adult, green eyes, hair between eyes, red hair, long hair, one side up, shuka high school uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "ikuyo-kita-s1-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "kita-ikuyo-illustrious-13outfits-v1.1.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Voz y guitarra de Kessoku Band. LoRA de Civitai (Anima, nochekaiser): palabra clave «ikuyo kita».\n\nPersonalidad — Sociable, efusiva y atenta con los demás. Aporta energía al grupo y se esfuerza por mejorar con la guitarra.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "64b34ee3a6ff.png"
+ },
+ {
+  "id": "737d61ebd926",
+  "nombre": "Seika Ijichi (Bocchi the Rock!)",
+  "positivo": "1girl, ijichi seika, bocchi the rock!, seika ijichi, mature female, red eyes, blonde hair, long hair, ahoge, choker",
+  "ropa": "black shirt",
+  "danbooru": "1girl, ijichi seika, bocchi the rock!, seika ijichi, mature female, red eyes, blonde hair, long hair, ahoge, choker, black shirt",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "seika-ijichi-trailer-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Dueña de STARRY y hermana mayor de Nijika. LoRA de Civitai (Anima, nochekaiser): palabra clave «seika ijichi».\n\nPersonalidad — Directa, exigente y protectora. Como encargada de STARRY apoya a las bandas jóvenes con discreción y consejos francos.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "737d61ebd926.png"
+ },
+ {
+  "id": "9aad78a7e5cf",
+  "nombre": "Kikuri Hiroi (Bocchi the Rock!)",
+  "positivo": "1girl, hiroi kikuri, bocchi the rock!, kikuri hiroi, mature female, purple eyes, fang, purple hair, long hair, single braid, hair over shoulder, hair bow",
+  "ropa": "green dress, open jacket",
+  "danbooru": "1girl, hiroi kikuri, bocchi the rock!, kikuri hiroi, mature female, purple eyes, fang, purple hair, long hair, single braid, hair over shoulder, hair bow, green dress, open jacket",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "kikuri-hiroi-s1-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Bajista de SICK HACK. LoRA de Civitai (Anima, nochekaiser): palabra clave «kikuri hiroi».\n\nPersonalidad — Carismática y desinhibida. Su comportamiento puede ser caótico, pero sabe dar ánimos y compartir su experiencia musical.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "9aad78a7e5cf.png"
+ },
+ {
+  "id": "68bfbf064155",
+  "nombre": "PA-san (Bocchi the Rock!)",
+  "positivo": "1girl, pa-san, bocchi the rock!, aapa, adult, green eyes, black hair, long hair, hime cut, blunt bangs, ear piercing, black choker",
+  "ropa": "grey dress, black cardigan, sleeves past fingers",
+  "danbooru": "1girl, pa-san, bocchi the rock!, adult, green eyes, black hair, long hair, hime cut, blunt bangs, ear piercing, black choker, grey dress, black cardigan, sleeves past fingers",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "PA-san_v1.0.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Técnica de sonido de STARRY. El LoRA es de Illustrious (Renco12): úsalo con NoobAI-XL; palabra clave «aapa». Con Anima, quitar el LoRA.\n\nPersonalidad — Tranquila, amable y discreta. Su actitud relajada acompaña su trabajo técnico en STARRY.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "68bfbf064155.png"
+ },
+ {
+  "id": "c317a92aa5f3",
+  "nombre": "Futari Gotoh (Bocchi the Rock!)",
+  "positivo": "1girl, gotoh futari, bocchi the rock!, adult, blue eyes, pink hair, short hair, two side up",
+  "ropa": "",
+  "danbooru": "1girl, gotoh futari, bocchi the rock!, adult, blue eyes, pink hair, short hair, two side up",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Hermana pequeña de Hitori. Sin LoRA a propósito.\n\nPersonalidad — Espontánea, comunicativa y cariñosa. Sus comentarios sinceros suelen poner a su hermana Hitori en aprietos.\nReferencia — https://bocchi.rocks/character/hitori.html",
+  "retrato": "c317a92aa5f3.png"
+ },
+ {
+  "id": "a43803cffa38",
+  "nombre": "Kagamine Len",
+  "positivo": "1boy, kagamine len, vocaloid, adult, blue eyes, blonde hair, short hair, ponytail, headphones",
+  "ropa": "sailor collar, yellow necktie, detached sleeves, shorts",
+  "danbooru": "1boy, kagamine len, vocaloid, adult, blue eyes, blonde hair, short hair, ponytail, headphones, sailor collar, yellow necktie, detached sleeves, shorts",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Ficha copiada del catálogo de F:\\Anime Studio.\n\nPersonalidad — Cantante virtual de interpretación abierta. Una actitud curiosa y dinámica es una posible lectura escénica.\nReferencia — https://www.colorfulstage.com/characters/virtualsinger/",
+  "retrato": "a43803cffa38.png"
+ },
+ {
+  "id": "9c514f88ad97",
+  "nombre": "Emilia (Re:Zero)",
+  "positivo": "1girl, emilia (re:zero), re:zero kara hajimeru isekai seikatsu, adult, purple eyes, pointy ears, grey hair, long hair, crown braid, hair flower, x hair ornament, hair ornament, white flower, purple ribbon",
+  "ropa": "white dress, detached sleeves, thighhighs",
+  "danbooru": "1girl, emilia (re:zero), re:zero kara hajimeru isekai seikatsu, adult, purple eyes, pointy ears, grey hair, long hair, crown braid, hair flower, x hair ornament, hair ornament, white flower, purple ribbon, white dress, detached sleeves, thighhighs",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Semielfa. Los modelos SDXL (NoobAI/Illustrious) la conocen por la etiqueta.\n\nPersonalidad — Bondadosa, considerada y protectora. Tiende a ayudar incluso cuando le cuesta reconocer abiertamente cuánto le importan los demás.\nReferencia — https://re-zero-anime.jp/tv/character/",
+  "retrato": "9c514f88ad97.png"
+ },
+ {
+  "id": "6b6039d373cd",
+  "nombre": "Ram (Re:Zero)",
+  "positivo": "1girl, ram (re:zero), re:zero kara hajimeru isekai seikatsu, adult, red eyes, pink hair, short hair, hair over one eye, x hair ornament, hair ornament",
+  "ropa": "maid, maid headdress, roswaal mansion maid uniform, detached sleeves",
+  "danbooru": "1girl, ram (re:zero), re:zero kara hajimeru isekai seikatsu, adult, red eyes, pink hair, short hair, hair over one eye, x hair ornament, hair ornament, maid, maid headdress, roswaal mansion maid uniform, detached sleeves",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [],
+  "notas": "Hermana gemela de Rem.\n\nPersonalidad — Serena, orgullosa y sarcástica. Tiene un trato cortante y un vínculo estrecho con su hermana gemela Rem.\nReferencia — https://re-zero-anime.jp/tv/character/",
+  "retrato": "6b6039d373cd.png"
+ },
+ {
+  "id": "22683560270e",
+  "nombre": "Asuka Langley Soryu",
+  "positivo": "1girl, souryuu asuka langley, neon genesis evangelion, rebuild of evangelion, adult, blue eyes, orange hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, souryuu asuka langley, neon genesis evangelion, rebuild of evangelion, adult, blue eyes, orange hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Sysdeep Asuka - Anima v1.safetensors",
+    "fuerza": 0.7
+   },
+   {
+    "nombre": "Souryuu Asuka Langley V4-000006.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "souryuu_asuka_langley.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Civitai: https://civitai.com/models/176811\nLoRA: Asuka Langley Soryu - Neon Genesis Evangelion [Commission] - Anima Update (Anima v1.0) · SysDeep\nCivitai: https://civitai.com/models/1293473\nLoRA: 新世紀エヴァンゲリオン　惣流・アスカ・ラングレー　貞本義行風　illustrious(Neon Genesis Evangelion　Souryuu Asuka Langley　Sadamoto Yoshiyuki Style　illustrious) (v4.0) · dome3572001\nCivitai: https://civitai.com/models/3067220\nLoRA: Souryuu Asuka Langley Neon Genesis Evangelion (v1.0 Anima) · AkiLora\n\nPersonalidad — Competitiva, orgullosa y frontal. Busca que se reconozca su capacidad como piloto y le cuesta mostrar sus inseguridades.\nReferencia — https://www.evangelion.jp/ng.html",
+  "retrato": "22683560270e.png"
+ },
+ {
+  "id": "8d058578f9f0",
+  "nombre": "Udagawa Ako",
+  "positivo": "1girl, udagawa ako, bang dream!, udagawaako, adult, mature female, purple eyes, fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon",
+  "ropa": "black hoodie, oversized clothes, band shirt, black skirt, pleated skirt, studded belt, chain, fingerless gloves, black thighhighs, zettai ryouiki, headphones around neck",
+  "danbooru": "1girl, udagawa ako, bang dream!, adult, mature female, purple eyes, fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon, black hoodie, oversized clothes, band shirt, black skirt, pleated skirt, studded belt, chain, fingerless gloves, black thighhighs, zettai ryouiki, headphones around neck",
+  "negativo": "brown hair, blue eyes, short hair, single hair bun",
+  "ropa_negativo": "chibi",
+  "loras": [
+   {
+    "nombre": "Ako_IL.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "illu_Udagawa_Ako-40.safetensors",
+    "fuerza": 0.5
+   }
+  ],
+  "notas": "Civitai: https://civitai.com/models/1713475\nLoRA: Udagawa Ako [BanG Dream] (Ako_IllustriousV1) · Praelatus\n\nPersonalidad — La misma Ako Udagawa de Roselia. Es entusiasta, expresiva y teatral, y se inspira en su hermana Tomoe.\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nLoRA — Civitai · Illustrious · https://civitai.com/models/2213184 · Activación: udagawa ako",
+  "retrato": "8d058578f9f0.png"
+ },
+ {
+  "id": "70d07395616b",
+  "nombre": "Weiss Schnee",
+  "positivo": "1girl, weiss schnee, rwby, weissschneev1, adult, blue eyes, scar across eye, white hair, long hair, side ponytail, hair ornament, necklace, cropped jacket, long sleeves, white dress, white boots, high heel boots",
+  "ropa": "",
+  "danbooru": "1girl, weiss schnee, rwby, weissschneev1, adult, blue eyes, scar across eye, white hair, long hair, side ponytail, hair ornament, necklace, cropped jacket, long sleeves, white dress, white boots, high heel boots",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Weiss_Anima_v1.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Civitai: https://civitai.com/models/2410519\nLoRA: [Anima & Illustrious] Weiss Schnee - RWBY ([Anima]v1.0) · BING_233\n\nPersonalidad — Disciplinada, perfeccionista y orgullosa. Al principio es exigente con su equipo y aprende a confiar en sus compañeras.\nReferencia — https://anime.team-rwby-project.jp/en/character/",
+  "retrato": "70d07395616b.png"
+ },
+ {
+  "id": "c2550cf6b667",
+  "nombre": "Miku Magical Mirai 2025",
+  "positivo": "1girl, hatsune miku, vocaloid, magical mirai (vocaloid), mkmm25, adult",
+  "ropa": "",
+  "danbooru": "1girl, hatsune miku, vocaloid, magical mirai (vocaloid), mkmm25, adult",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Anima-vs-MM2025Miku02.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Civitai: https://civitai.com/models/1924050\nLoRA: Magical Mirai 2025 (Hatsune Miku) / Project SEKAI (Anima1.0) · NekonoMikeko\n\nPersonalidad — Variante de concierto de Miku. El diseño del evento admite distintas personalidades. Una actitud expresiva y cercana al público es una interpretación escénica.\nReferencia — https://magicalmirai.com/2025/images/special/flyer/flyer_mm25.pdf",
+  "retrato": "c2550cf6b667.png"
+ },
+ {
+  "id": "90fd253eeefe",
+  "nombre": "Graceful SEKAI Dress",
+  "positivo": "1girl, hatsune miku, project sekai, mkgsd, adult",
+  "ropa": "",
+  "danbooru": "1girl, hatsune miku, project sekai, mkgsd, adult",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Anima-vs-GracefulSEKAIMk01.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Civitai: https://civitai.com/models/3052485\nLoRA: Graceful SEKAI Dress (Hatsune Miku) / Project SEKAI (Anima1.0) · NekonoMikeko\n\nPersonalidad — Atuendo de Miku de Project SEKAI. La personalidad corresponde a la Miku del SEKAI elegido. Elegancia y serenidad son sugerencias visuales inspiradas en el vestuario.\nReferencia — https://www.colorfulstage.com/characters/virtualsinger/\nModelo del atuendo — https://civitai.com/models/3052485",
+  "retrato": "90fd253eeefe.png"
+ },
+ {
+  "id": "aba27279f972",
+  "nombre": "Rimi Ushigome",
+  "positivo": "1girl, ushigome rimi, bang dream!, bang dream! girls band party!, adult, black hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, ushigome rimi, bang dream!, bang dream! girls band party!, adult, black hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-poppinparty-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Rimi_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Poppin'Party\nFicha oficial — https://bang-dream.bushimo.jp/character/poppinparty/ushigome-rimi/\n\nLoRA — Illustrious · https://civitai.com/models/1680261 · Activación: rimi\n\nLoRA — Anima · https://civitai.com/models/2716089 · Activación: ushigome rimi",
+  "retrato": "aba27279f972.png"
+ },
+ {
+  "id": "dbb5e6d60cc4",
+  "nombre": "Ran Mitake",
+  "positivo": "1girl, mitake ran, bang dream!, bang dream! girls band party!, adult, black hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, mitake ran, bang dream!, bang dream! girls band party!, adult, black hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-afterglow-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "MitakeRan_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Afterglow\nFicha oficial — https://bang-dream.bushimo.jp/character/afterglow/mitake-ran/\n\nLoRA — Illustrious · https://civitai.com/models/1762236 · Activación: mitakeran\n\nLoRA — Anima · https://civitai.com/models/2718301 · Activación: mitake ran",
+  "retrato": "dbb5e6d60cc4.png"
+ },
+ {
+  "id": "d85ae25d3d7d",
+  "nombre": "Moca Aoba",
+  "positivo": "1girl, aoba moca, bang dream!, bang dream! girls band party!, adult, grey hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, aoba moca, bang dream!, bang dream! girls band party!, adult, grey hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-afterglow-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "MocaAoba-Illus.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Afterglow\nFicha oficial — https://bang-dream.bushimo.jp/character/afterglow/aoba-moca/\n\nLoRA — Illustrious · https://civitai.com/models/120430 · Activación: mocachan, short hair, grey hair, blue eyes, green eyes, medium breasts\n\nLoRA — Anima · https://civitai.com/models/2718301 · Activación: aoba moca",
+  "retrato": "d85ae25d3d7d.png"
+ },
+ {
+  "id": "f626f696d40f",
+  "nombre": "Himari Uehara",
+  "positivo": "1girl, uehara himari, bang dream!, bang dream! girls band party!, adult, green eyes, pink hair, long hair, twintails",
+  "ropa": "",
+  "danbooru": "1girl, uehara himari, bang dream!, bang dream! girls band party!, adult, green eyes, pink hair, long hair, twintails",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-afterglow-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "UeharaHimari_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Afterglow\nFicha oficial — https://bang-dream.bushimo.jp/character/afterglow/uehara-himari/\n\nLoRA — Illustrious · https://civitai.com/models/1765325 · Activación: ueharahimari\n\nLoRA — Anima · https://civitai.com/models/2718301 · Activación: uehara himari",
+  "retrato": "f626f696d40f.png"
+ },
+ {
+  "id": "fd35193fa4b9",
+  "nombre": "Tomoe Udagawa",
+  "positivo": "1girl, udagawa tomoe, bang dream!, bang dream! girls band party!, adult, mature female, tall female, red eyes, red hair, long hair, straight hair, sidelocks",
+  "ropa": "red jacket, black shirt, black pants, choker",
+  "danbooru": "1girl, udagawa tomoe, bang dream!, bang dream! girls band party!, adult, mature female, tall female, red eyes, red hair, long hair, straight hair, sidelocks, red jacket, black shirt, black pants, choker",
+  "negativo": "udagawa ako, purple hair, twintails, blue eyes, short hair",
+  "ropa_negativo": "chibi",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-afterglow-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Tomoe-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Afterglow\nFicha oficial — https://bang-dream.bushimo.jp/character/afterglow/udagawa-tomoe/\n\nLoRA — Illustrious · https://civitai.com/models/93899 · Activación: tmeudgw, long hair, red hair, blue eyes, medium breasts, ponytail\n\nLoRA — Anima · https://civitai.com/models/2718301 · Activación: udagawa tomoe",
+  "retrato": "fd35193fa4b9.png"
+ },
+ {
+  "id": "199d92b22b68",
+  "nombre": "Tsugumi Hazawa",
+  "positivo": "1girl, hazawa tsugumi, bang dream!, bang dream! girls band party!, adult, brown eyes, brown hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, hazawa tsugumi, bang dream!, bang dream! girls band party!, adult, brown eyes, brown hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-afterglow-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "TsugumiHazawa-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Afterglow\nFicha oficial — https://bang-dream.bushimo.jp/character/afterglow/hazawa-tsugumi/\n\nLoRA — Illustrious · https://civitai.com/models/128365 · Activación: tgm_hzw, brown hair, brown eyes, short hair\n\nLoRA — Anima · https://civitai.com/models/2718301 · Activación: hazawa tsugumi",
+  "retrato": "199d92b22b68.png"
+ },
+ {
+  "id": "b732d8666ed8",
+  "nombre": "Aya Maruyama",
+  "positivo": "1girl, maruyama aya, bang dream!, bang dream! girls band party!, adult, pink eyes, pink hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, maruyama aya, bang dream!, bang dream! girls band party!, adult, pink eyes, pink hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-pasupare-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Ayaya-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Pastel＊Palettes\nFicha oficial — https://bang-dream.bushimo.jp/character/pastel-palettes/maruyama-aya/\n\nLoRA — Illustrious · https://civitai.com/models/97244 · Activación: ayaya_bd, pink hair, pink eyes, long hair, medium hair, twintails, medium breasts\n\nLoRA — Anima · https://civitai.com/models/2734456 · Activación: maruyama aya",
+  "retrato": "b732d8666ed8.png"
+ },
+ {
+  "id": "5c4cad6f1401",
+  "nombre": "Hina Hikawa",
+  "positivo": "1girl, hikawa hina, bang dream!, bang dream! girls band party!, adult, green eyes, aqua hair, long hair, braid",
+  "ropa": "",
+  "danbooru": "1girl, hikawa hina, bang dream!, bang dream! girls band party!, adult, green eyes, aqua hair, long hair, braid",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-pasupare-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "HikawaHina_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Pastel＊Palettes\nFicha oficial — https://bang-dream.bushimo.jp/character/pastel-palettes/hikawa-hina/\n\nLoRA — Illustrious · https://civitai.com/models/1986279 · Activación: hikawahina\n\nLoRA — Anima · https://civitai.com/models/2734456 · Activación: hikawa hina",
+  "retrato": "5c4cad6f1401.png"
+ },
+ {
+  "id": "ab61458d4b5f",
+  "nombre": "Chisato Shirasagi",
+  "positivo": "1girl, shirasagi chisato, bang dream!, bang dream! girls band party!, adult, purple eyes, blonde hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, shirasagi chisato, bang dream!, bang dream! girls band party!, adult, purple eyes, blonde hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-pasupare-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Cheetos-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Pastel＊Palettes\nFicha oficial — https://bang-dream.bushimo.jp/character/pastel-palettes/shirasagi-chisato/\n\nLoRA — Illustrious · https://civitai.com/models/120560 · Activación: cstsrsg, long hair, blonde hair, purple eyes\n\nLoRA — Anima · https://civitai.com/models/2734456 · Activación: shirasagi chisato",
+  "retrato": "ab61458d4b5f.png"
+ },
+ {
+  "id": "4e2da2106e72",
+  "nombre": "Maya Yamato",
+  "positivo": "1girl, yamato maya, bang dream!, bang dream! girls band party!, adult, green eyes, brown hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, yamato maya, bang dream!, bang dream! girls band party!, adult, green eyes, brown hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-pasupare-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Huhehe-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Pastel＊Palettes\nFicha oficial — https://bang-dream.bushimo.jp/character/pastel-palettes/yamato-maya/\n\nLoRA — Illustrious · https://civitai.com/models/112341 · Activación: huhehe, brown hair, short hair, green eyes, glasses, half-rimmed eyewear, red-framed eyewear, under-rim eyewear\n\nLoRA — Anima · https://civitai.com/models/2734456 · Activación: yamato maya",
+  "retrato": "4e2da2106e72.png"
+ },
+ {
+  "id": "254b1f28ba2a",
+  "nombre": "Eve Wakamiya",
+  "positivo": "1girl, wakamiya eve, bang dream!, bang dream! girls band party!, adult, blue eyes, white hair, long hair, braid",
+  "ropa": "",
+  "danbooru": "1girl, wakamiya eve, bang dream!, bang dream! girls band party!, adult, blue eyes, white hair, long hair, braid",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-pasupare-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "EveWakamiya-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Pastel＊Palettes\nFicha oficial — https://bang-dream.bushimo.jp/character/pastel-palettes/wakamiya-eve/\n\nLoRA — Illustrious · https://civitai.com/models/73956 · Activación: long hair, twin braids, white hair, blue eyes, aqua eyes\n\nLoRA — Anima · https://civitai.com/models/2734456 · Activación: wakamiya eve",
+  "retrato": "254b1f28ba2a.png"
+ },
+ {
+  "id": "04e069b9e29c",
+  "nombre": "Kaoru Seta",
+  "positivo": "1girl, seta kaoru, bang dream!, bang dream! girls band party!, adult, red eyes, purple hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, seta kaoru, bang dream!, bang dream! girls band party!, adult, red eyes, purple hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-hhw-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "KaoruSeta-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Hello, Happy World!\nFicha oficial — https://bang-dream.bushimo.jp/character/hello-happy-world/seta-kaoru/\n\nLoRA — Illustrious · https://civitai.com/models/123673 · Activación: 1girl, solo, long hair, red eyes, purple hair, hakanai, ponytail\n\nLoRA — Anima · https://civitai.com/models/2724976 · Activación: seta kaoru",
+  "retrato": "04e069b9e29c.png"
+ },
+ {
+  "id": "40b2c939eb2c",
+  "nombre": "Hagumi Kitazawa",
+  "positivo": "1girl, kitazawa hagumi, bang dream!, bang dream! girls band party!, adult, orange hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, kitazawa hagumi, bang dream!, bang dream! girls band party!, adult, orange hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-hhw-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Hagumi-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Hello, Happy World!\nFicha oficial — https://bang-dream.bushimo.jp/character/hello-happy-world/kitazawa-hagumi/\n\nLoRA — Illustrious · https://civitai.com/models/119221 · Activación: hgmktzw, short hair, orange hair, orange eyes, small breasts\n\nLoRA — Anima · https://civitai.com/models/2724976 · Activación: kitazawa hagumi",
+  "retrato": "40b2c939eb2c.png"
+ },
+ {
+  "id": "8ba78f28db59",
+  "nombre": "Kanon Matsubara",
+  "positivo": "1girl, matsubara kanon, bang dream!, bang dream! girls band party!, adult, purple eyes, blue hair, long hair, one side up",
+  "ropa": "",
+  "danbooru": "1girl, matsubara kanon, bang dream!, bang dream! girls band party!, adult, purple eyes, blue hair, long hair, one side up",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-hhw-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Kanon_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Hello, Happy World!\nFicha oficial — https://bang-dream.bushimo.jp/character/hello-happy-world/matsubara-kanon/\n\nLoRA — Illustrious · https://civitai.com/models/2121703 · Activación: matsubarakanon\n\nLoRA — Anima · https://civitai.com/models/2724976 · Activación: matsubara kanon",
+  "retrato": "8ba78f28db59.png"
+ },
+ {
+  "id": "c164348624a9",
+  "nombre": "Misaki Okusawa",
+  "positivo": "1girl, okusawa misaki, bang dream!, bang dream! girls band party!, adult, blue eyes, black hair, long hair, hair ornament, hairclip",
+  "ropa": "",
+  "danbooru": "1girl, okusawa misaki, bang dream!, bang dream! girls band party!, adult, blue eyes, black hair, long hair, hair ornament, hairclip",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-hhw-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "MisakiOkusawa-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Hello, Happy World!\nFicha oficial — https://bang-dream.bushimo.jp/character/hello-happy-world/michelle/\n\nLoRA — Illustrious · https://civitai.com/models/96863 · Activación: michelle_bdgbp, animal costume, bear costume, +_+. :3, smile, open mouth, black eyes, pink skin, mskoksw, medium hair, medium breasts, black hair, blue eyes, swept bangs, hairclip, pink hairclip, low ponytail, short ponytail\n\nLoRA — Anima · https://civitai.com/models/2724976 · Activación: okusawa misaki",
+  "retrato": "c164348624a9.png"
+ },
+ {
+  "id": "866109cc11e0",
+  "nombre": "Mashiro Kurata",
+  "positivo": "1girl, kurata mashiro, bang dream!, bang dream! girls band party!, adult, blue eyes, short hair",
+  "ropa": "",
+  "danbooru": "1girl, kurata mashiro, bang dream!, bang dream! girls band party!, adult, blue eyes, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-morfonica-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "kurata_mashiro_ill_v1.0.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Morfonica\nFicha oficial — https://bang-dream.bushimo.jp/character/morfonica/kurata-mashiro/\n\nLoRA — Illustrious · https://civitai.com/models/576347\n\nLoRA — Anima · https://civitai.com/models/2737204 · Activación: kurata mashiro",
+  "retrato": "866109cc11e0.png"
+ },
+ {
+  "id": "c0fb1e117a2c",
+  "nombre": "Tōko Kirigaya",
+  "positivo": "1girl, kirigaya toko, bang dream!, bang dream! girls band party!, kirigaya touko, adult, brown eyes, blonde hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, kirigaya toko, bang dream!, bang dream! girls band party!, adult, brown eyes, blonde hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-morfonica-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "kirigaya_toko_illuXL_v0.3.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Morfonica\nFicha oficial — https://bang-dream.bushimo.jp/character/morfonica/kirigaya-toko/\n\nLoRA — Illustrious · https://civitai.com/models/1040196 · Activación: kirigaya toko, blonde hair, brown eyes\n\nLoRA — Anima · https://civitai.com/models/2737204 · Activación: kirigaya touko",
+  "retrato": "c0fb1e117a2c.png"
+ },
+ {
+  "id": "80d6196189cc",
+  "nombre": "Nanami Hiromachi",
+  "positivo": "1girl, hiromachi nanami, bang dream!, bang dream! girls band party!, adult, pink eyes, long hair, hair ornament",
+  "ropa": "",
+  "danbooru": "1girl, hiromachi nanami, bang dream!, bang dream! girls band party!, adult, pink eyes, long hair, hair ornament",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-morfonica-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "NNM-08.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Morfonica\nFicha oficial — https://bang-dream.bushimo.jp/character/morfonica/hiromachi-nanami/\n\nLoRA — Illustrious · https://civitai.com/models/105762 · Activación: nnmhrmc, long hair, pink hair, pink eyes, medium breasts, two side up\n\nLoRA — Anima · https://civitai.com/models/2737204 · Activación: hiromachi nanami",
+  "retrato": "80d6196189cc.png"
+ },
+ {
+  "id": "acf184d87797",
+  "nombre": "Tsukushi Futaba",
+  "positivo": "1girl, futaba tsukushi, bang dream!, bang dream! girls band party!, adult, brown eyes, black hair, long hair, twintails",
+  "ropa": "",
+  "danbooru": "1girl, futaba tsukushi, bang dream!, bang dream! girls band party!, adult, brown eyes, black hair, long hair, twintails",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-morfonica-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "FutabaTsukushi_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Morfonica\nFicha oficial — https://bang-dream.bushimo.jp/character/morfonica/futaba-tsukushi/\n\nLoRA — Illustrious · https://civitai.com/models/1783961 · Activación: futabatsukushi\n\nLoRA — Anima · https://civitai.com/models/2737204 · Activación: futaba tsukushi",
+  "retrato": "acf184d87797.png"
+ },
+ {
+  "id": "e0fb1a423dbc",
+  "nombre": "Rui Yashio",
+  "positivo": "1girl, yashio rui, bang dream!, bang dream! girls band party!, adult, hair between eyes, black hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, yashio rui, bang dream!, bang dream! girls band party!, adult, hair between eyes, black hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "sgb-bangdream-morfonica-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "YashioRui_IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Morfonica\nFicha oficial — https://bang-dream.bushimo.jp/character/morfonica/yashio-rui/\n\nLoRA — Illustrious · https://civitai.com/models/1749740 · Activación: yashiorui\n\nLoRA — Anima · https://civitai.com/models/2737204 · Activación: yashio rui",
+  "retrato": "e0fb1a423dbc.png"
+ },
+ {
+  "id": "f3cb2de4d975",
+  "nombre": "Rei Wakana",
+  "positivo": "1girl, wakana rei, bang dream!, bang dream! girls band party!, adult, blue eyes, black hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, wakana rei, bang dream!, bang dream! girls band party!, adult, blue eyes, black hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "WakanaRei-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · RAISE A SUILEN\nFicha oficial — https://bang-dream.bushimo.jp/character/raise-a-suilen/layer/\n\nLoRA — Illustrious · https://civitai.com/models/89546 · Activación: wknr_ly, black hair, brown hair, blue eyes, long hair, forehead, parted bangs",
+  "retrato": "f3cb2de4d975.png"
+ },
+ {
+  "id": "2695fc7e94cd",
+  "nombre": "Rokka Asahi",
+  "positivo": "1girl, asahi rokka, bang dream!, bang dream! girls band party!, adult, green eyes, blue hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, asahi rokka, bang dream!, bang dream! girls band party!, adult, green eyes, blue hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "RokkaAsahi-10_3022264.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · RAISE A SUILEN\nFicha oficial — https://bang-dream.bushimo.jp/character/raise-a-suilen/lock/\n\nLoRA — Illustrious · https://civitai.com/models/92309 · Activación: glasses, rkash_ras, 1girl, solo, green eyes, blue hair, long hair, medium breasts, low tied medium hair",
+  "retrato": "2695fc7e94cd.png"
+ },
+ {
+  "id": "6f65d32f3f25",
+  "nombre": "Masuki Satō",
+  "positivo": "1girl, sato masuki, bang dream!, bang dream! girls band party!, adult, yellow eyes, blonde hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, sato masuki, bang dream!, bang dream! girls band party!, adult, yellow eyes, blonde hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Masuki_Masking-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · RAISE A SUILEN\nFicha oficial — https://bang-dream.bushimo.jp/character/raise-a-suilen/masking/\n\nLoRA — Illustrious · https://civitai.com/models/113586 · Activación: blonde hair, short hair, brown eyes, solo, 1girl",
+  "retrato": "6f65d32f3f25.png"
+ },
+ {
+  "id": "06a0cc248d08",
+  "nombre": "Reona Nyūbara",
+  "positivo": "1girl, nyubara reona, bang dream!, bang dream! girls band party!, adult, pink hair, long hair, twintails",
+  "ropa": "",
+  "danbooru": "1girl, nyubara reona, bang dream!, bang dream! girls band party!, adult, pink hair, long hair, twintails",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "PAREO-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · RAISE A SUILEN\nFicha oficial — https://bang-dream.bushimo.jp/character/raise-a-suilen/pareo/\n\nLoRA — Illustrious · https://civitai.com/models/117199 · Activación: pareo, long hair, twintails, multicolored hair, red eyes, bangs",
+  "retrato": "06a0cc248d08.png"
+ },
+ {
+  "id": "98ecf82893cb",
+  "nombre": "Chiyu Tamade",
+  "positivo": "1girl, tamade chiyu, bang dream!, bang dream! girls band party!, adult, blue eyes, animal ears, cat ears, red hair, long hair, ahoge",
+  "ropa": "",
+  "danbooru": "1girl, tamade chiyu, bang dream!, bang dream! girls band party!, adult, blue eyes, animal ears, cat ears, red hair, long hair, ahoge",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "TamadeChiyu-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · RAISE A SUILEN\nFicha oficial — https://bang-dream.bushimo.jp/character/raise-a-suilen/chu2/\n\nLoRA — Illustrious · https://civitai.com/models/108996 · Activación: tmd_chiyu, red hair, pink hair, very long hair, long hair, ahoge, blue eyes, hair between eyes, cat ear headphone",
+  "retrato": "98ecf82893cb.png"
+ },
+ {
+  "id": "dec44f5d4698",
+  "nombre": "Tomori Takamatsu",
+  "positivo": "1girl, takamatsu tomori, bang dream!, bang dream! it's mygo!!!!!, adult, grey hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, takamatsu tomori, bang dream!, bang dream! it's mygo!!!!!, adult, grey hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "takamatsu_tomori.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Takamatsu TomoriV1-Nuclear1811-IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · MyGO!!!!!\nFicha oficial — https://bang-dream-on.bushimo.jp/character/mygo/takamatsu-tomori/\n\nLoRA — Anima · https://civitai.com/models/3054446 · Activación: takamatsu_tomori, short_hair, purple_hair, brown_eyes\n\nLoRA — Illustrious · https://civitai.com/models/1460118 · Activación: <lora:Takamatsu TomoriV1-Nuclear1811-IL>, Takamatsu Tomori, red eyes, short hair, grey hair, bangs",
+  "retrato": "dec44f5d4698.png"
+ },
+ {
+  "id": "6b4bd39bad65",
+  "nombre": "Rāna Kaname",
+  "positivo": "1girl, kaname raana, bang dream!, bang dream! it's mygo!!!!!, kaname rana, adult, blue eyes, white hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, kaname raana, bang dream!, bang dream! it's mygo!!!!!, adult, blue eyes, white hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "kaname_raana.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Kaname RanaV1-Nuclear1811-IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · MyGO!!!!!\nFicha oficial — https://bang-dream-on.bushimo.jp/character/mygo/kaname-rana/\n\nLoRA — Illustrious · https://civitai.com/models/1808026 · Activación: <lora:Kaname RanaV1-Nuclear1811-IL:1>, heterochromia, Kaname Rana, yellow eyes, blue eyes, silver hair, short hair, bangs\n\nLoRA — Anima · https://civitai.com/models/3052697 · Activación: kaname_raana",
+  "retrato": "6b4bd39bad65.png"
+ },
+ {
+  "id": "37cb9588c261",
+  "nombre": "Soyo Nagasaki",
+  "positivo": "1girl, nagasaki soyo, bang dream!, bang dream! it's mygo!!!!!, adult, blue eyes, brown hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, nagasaki soyo, bang dream!, bang dream! it's mygo!!!!!, adult, blue eyes, brown hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Nagasaki_Soyo-Bang_Dream!-variant-10545-anima-v1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Soyo-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · MyGO!!!!!\nFicha oficial — https://bang-dream-on.bushimo.jp/character/mygo/nagasaki-soyo/\n\nLoRA — Anima · https://civitai.com/models/2950607 · Activación: nagasaki soyo, brown hair, long hair, blue eyes, sidelocks, school uniform, long sleeves, tsukinomori school uniform, white shirt, haneoka school uniform, blue shirt, dress, pleated skirt\n\nLoRA — Illustrious · https://civitai.com/models/110267 · Activación: syngsk, 1girl, solo, long hair, parted bangs, brown hair, blue eyes",
+  "retrato": "37cb9588c261.png"
+ },
+ {
+  "id": "d2b6d2f0e77a",
+  "nombre": "Taki Shiina",
+  "positivo": "1girl, shiina taki, bang dream!, bang dream! it's mygo!!!!!, shiina rikki, adult, purple eyes, mole under eye, black hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, shiina taki, bang dream!, bang dream! it's mygo!!!!!, adult, purple eyes, mole under eye, black hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "shiina_rikki.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Shiina TakiV1-Nuclear1811-IL.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · MyGO!!!!!\nFicha oficial — https://bang-dream-on.bushimo.jp/character/mygo/shiina-taki/\n\nLoRA — Illustrious · https://civitai.com/models/1477293 · Activación: <lora:Shiina TakiV1-Nuclear1811-IL:1>, Shiina Taki, purple eyes, black hair, long hair, bangs, mole, mole under eye\n\nLoRA — Anima · https://civitai.com/models/3052511 · Activación: shiina_rikki",
+  "retrato": "d2b6d2f0e77a.png"
+ },
+ {
+  "id": "a8529bcac4d7",
+  "nombre": "Uika Misumi",
+  "positivo": "1girl, misumi uika, bang dream!, bang dream! it's mygo!!!!!, adult, purple eyes, blonde hair, medium hair",
+  "ropa": "",
+  "danbooru": "1girl, misumi uika, bang dream!, bang dream! it's mygo!!!!!, adult, purple eyes, blonde hair, medium hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "UikaV1_000000720.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "uika_misumi-bang_dream!_ave_mujica_s1-v2-ixl-anime-soralz.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Ave Mujica\nFicha oficial — https://bang-dream-on.bushimo.jp/character/avemujica/misumi-uika/\n\nLoRA — Anima · https://civitai.com/models/2816346 · Activación: uika-m, blonde hair, medium hair, purple eyes, hair between eyes\n\nLoRA — Illustrious · https://civitai.com/models/1423504 · Activación: <lora:uika_misumi-bang_dream!_ave_mujica_s1-v2-ixl-anime-soralz:1>, uika misumi (bang dream! ave mujica), medium hair, blonde hair, hair between eyes, purple eyes, hanasakigawa school uniform, sailor collar, brown dress, ribbon, double-breasted, long sleeves, black pantyhose, brown loafers, alt school uniform, white shirt, neckerchief, short sleeves, pleated skirt, socks, uwabaki, casual outfit, black cap, high-waist skirt, long skirt, black sneakers, alt casual outfit, single feather earring, black sleeveless dress, necktie, white belt, gold chain, gradient dress, high heel boots, doloris outfit, domino mask, earrings, choker, victorian collar, black top, (red gem:0.6), jewelry, shoulder cutout, corset, belt, frills, layered skirt, black shorts, legwear garter, kneehighs, high heels",
+  "retrato": "a8529bcac4d7.png"
+ },
+ {
+  "id": "24f23d56d165",
+  "nombre": "Umiri Yahata",
+  "positivo": "1girl, yahata umiri, bang dream!, bang dream! it's mygo!!!!!, adult, blue eyes, black hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, yahata umiri, bang dream!, bang dream! it's mygo!!!!!, adult, blue eyes, black hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "yahata_umiri.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Umiri-10.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Ave Mujica\nFicha oficial — https://bang-dream-on.bushimo.jp/character/avemujica/yahata-umiri/\n\nLoRA — Anima · https://civitai.com/models/3054869 · Activación: yahata_umiri, long_hair, black_hair, aqua_eyes\n\nLoRA — Illustrious · https://civitai.com/models/150377 · Activación: umryht, long hair, black hair, blue eyes, medium breasts, diagonal bangs",
+  "retrato": "24f23d56d165.png"
+ },
+ {
+  "id": "92440f62faf5",
+  "nombre": "Nyamu Yūtenji",
+  "positivo": "1girl, yuutenji nyamu, bang dream!, bang dream! it's mygo!!!!!, adult, purple hair, short hair",
+  "ropa": "",
+  "danbooru": "1girl, yuutenji nyamu, bang dream!, bang dream! it's mygo!!!!!, adult, purple hair, short hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "yuutenji_nyamu.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Nyamu-04.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Ave Mujica\nFicha oficial — https://bang-dream-on.bushimo.jp/character/avemujica/yutenji-nyamu/\n\nLoRA — Illustrious · https://civitai.com/models/1535862 · Activación: short hair, purple hair, pink eyes, purple eyes, nyamu\n\nLoRA — Anima · https://civitai.com/models/3054976 · Activación: yuutenji_nyamu",
+  "retrato": "92440f62faf5.png"
+ },
+ {
+  "id": "809c915db236",
+  "nombre": "Arale Nakamachi",
+  "positivo": "1girl, nakamachi arale, bang dream!, bang dream! yumemita, adult, blonde hair, long hair, hair ornament",
+  "ropa": "",
+  "danbooru": "1girl, nakamachi arale, bang dream!, bang dream! yumemita, adult, blonde hair, long hair, hair ornament",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "nakamachi_arale.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "nakamachi_arale-il-08.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Mugendai MewType\nFicha oficial — https://bang-dream-on.bushimo.jp/character/yumemita/nakamachi-arale/\n\nLoRA — Anima · https://civitai.com/models/3052529 · Activación: nakamachi_arale, long_hair, blonde_hair, twintails, pink_eyes\n\nLoRA — Illustrious · https://civitai.com/models/1670747 · Activación: nakamachi arale, arale default, twintails, long hair, fake animal ears, hair ornament, earrings, white shirt, sleeveless shirt, detached collar, cleavage, black necktie, bracelet, single elbow glove, yellow skirt, back bow, single thighhigh, arale casual, hairclip, bucket hat, black choker, black shirt, white jacket, long sleeves, wide sleeves, midriff, white skirt, medium skirt, black belt, necklace, short sleeves",
+  "retrato": "809c915db236.png"
+ },
+ {
+  "id": "cf386a3313a2",
+  "nombre": "Nonoka Miyanaga",
+  "positivo": "1girl, miyanaga nonoka, bang dream!, bang dream! yumemita, adult, grey hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, miyanaga nonoka, bang dream!, bang dream! yumemita, adult, grey hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Miyanaga_Nonoka_Anima_V1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "BanG Dream! YUME∞MITA_liver_il_12138.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Mugendai MewType\nFicha oficial — https://bang-dream-on.bushimo.jp/character/yumemita/miyanaga-nonoka/\n\nLoRA — Anima · https://civitai.com/models/2384407 · Activación: miyanaga nonoka, very long silver-lavender hair with straight bangs, pale rose-lilac eyes, delicate features, miyanaga nonoka casual outfit, soft mauve-pink cropped knit sweater with loose sleeves, pale yellow-green knee-length skirt, white casual sneakers, long silver-lavender hair worn loose, miyanaga nonoka virtual outfit, pastel pink-and-white virtual idol dress with cyan-blue accents, pink over-ear headpiece with upright bunny-ear shapes, pink and blue hair ribbons, lace-up bodice, layered asymmetric ruffle skirt, colorful leg accents, pink-and-blue sneakers, miyanaga nonoka live outfit, oversized hooded poncho dress in cream-white, pastel pink, and red with a high collar and front zipper. The large hood is decorated with red trim, dangling pink and blue ribbons, and long animal-ear flaps. The dress features vertical red-and-white striped center panels, criss-cross lace-up side details, colorful round buttons on the side, and a layered ruffled hem with pink-and-white gingham patterns. Short puffy sleeves paired with frilly layered wrist cuffs. Opaque white thigh-high stockings paired with chunky pastel pink platform sneakers with dark red laces\n\nLoRA — Illustrious · https://civitai.com/models/2923107 · Activación: (Fuji Miyako liver, multicolored hair, purple hair, animal ears, black hair, short hair, purple eyes, feathered wings, pink hair, gradient hair, veil, halo, angel wings, white wings, wings), (dress, habit, bracelet, jewelry, sleeveless, black dress, pantyhose, see-through, bare shoulders, sleeveless dress, collar), (Minetsuki Ritsu liver, small breasts, breasts, blue hair, bear ears, fake animal ears, mechanical ears, purple eyes), (gloves, leotard, thighhighs, white gloves, white leotard, elbow gloves, see-through sleeves, see-through skirt, fingerless gloves, covered navel), (Miyanaga Nonoka liver, long hair, nurse cap, rabbit ears, braid, animal ear headphones, hat, french braid, half updo), (jewelry, dress, earrings, gloves, frilled dress, choker, frills, bag, idol clothes, red dress, red gloves, multicolored dress, black choker, single glove, pink dress, apron, skirt), (Nakamachi Arale liver, hair ornament, blonde hair, twintails, very long hair, hairclip, cat ear headphones, cat hair ornament, cleavage, red eyes, cat ears, hair over one eye, pink eyes), short necktie, necktie, single fingerless glove, single elbow glove, black necktie, yellow skirt, black gloves, skirt, shirt), (Sengoku Yuno liver, red hair, headset, x hair ornament, dog ears, headphones, ahoge, triangle hair ornament, pink hair), (jacket, red jacket, off shoulder, black skirt, open jacket, shirt, collar, open clothes, long sleeves, white skirt, thigh strap)",
+  "retrato": "cf386a3313a2.png"
+ },
+ {
+  "id": "7b972edfc2bd",
+  "nombre": "Miyako Fuji",
+  "positivo": "1girl, fuji miyako, bang dream!, bang dream! yumemita, adult, purple eyes, purple hair, long hair",
+  "ropa": "",
+  "danbooru": "1girl, fuji miyako, bang dream!, bang dream! yumemita, adult, purple eyes, purple hair, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Fuji_Miyako_Anima_V1.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "BanG Dream! YUME∞MITA_liver_il_12138.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "BanG Dream! · Mugendai MewType\nFicha oficial — https://bang-dream-on.bushimo.jp/character/yumemita/fuji-miyako/\n\nLoRA — Anima · https://civitai.com/models/2384165 · Activación: fuji miyako, purple hair, short dark-plum bob haircut with curved ends and soft bangs, pale lavender-violet eyes, fuji miyako casual outfit, long sleeves, black and dark purple gothic dress, cold shoulder, off-shoulder black sleeves with ruffles, long purple translucent bishop sleeves with fitted cuffs, black collared blouse with ribbon tie at neck, wide black corset belt with double buckles, suspender straps with buckles, long pleated dark purple skirt with starry glitter tulle overlay, white socks, black mary jane shoes, gothic fashion, subculture style, fuji miyako virtual outfit, gothic nun outfit, dark purple and black nun veil, hooded veil with cat ears, small white angel wings on back, off-shoulder dress, wide lapel collar, criss-cross ribbons on torso, multi-layered flared skirt, light purple frilled petticoat trim, hanging star charms, chokers with star pendant, dark purple thigh-high stockings with criss-cross ribbon straps, glowing blue wristbands, glowing ankle cuffs, platform brown sneaker, starry motif, fuji miyako live outfit, oversized futuristic hooded poncho coat in white, grey, and soft pink with a high zipper collar. The oversized hood is styled with floppy dog ears on top. Dark grey shoulder pads, yellow zig-zag accent lines along the hem, and small circular badges on the chest. High-low hemline revealing a layered soft pink under-skirt lining. Matching soft purple crew socks paired with chunky light grey and pastel blue platform sneakers featuring vibrant orange laces\n\nLoRA — Illustrious · https://civitai.com/models/2923107 · Activación: (Fuji Miyako liver, multicolored hair, purple hair, animal ears, black hair, short hair, purple eyes, feathered wings, pink hair, gradient hair, veil, halo, angel wings, white wings, wings), (dress, habit, bracelet, jewelry, sleeveless, black dress, pantyhose, see-through, bare shoulders, sleeveless dress, collar), (Minetsuki Ritsu liver, small breasts, breasts, blue hair, bear ears, fake animal ears, mechanical ears, purple eyes), (gloves, leotard, thighhighs, white gloves, white leotard, elbow gloves, see-through sleeves, see-through skirt, fingerless gloves, covered navel), (Miyanaga Nonoka liver, long hair, nurse cap, rabbit ears, braid, animal ear headphones, hat, french braid, half updo), (jewelry, dress, earrings, gloves, frilled dress, choker, frills, bag, idol clothes, red dress, red gloves, multicolored dress, black choker, single glove, pink dress, apron, skirt), (Nakamachi Arale liver, hair ornament, blonde hair, twintails, very long hair, hairclip, cat [notas truncadas]",
+  "retrato": "7b972edfc2bd.png"
+ },
+ {
+  "id": "2db7348f0a3b",
+  "nombre": "Hatsune Miku",
+  "positivo": "1girl, hatsune miku, vocaloid, retrynowmiku, adult, small breasts, narrow waist, star-shaped pupils, purple eyes, symbol-shaped pupils, hair between eyes, blue hair",
+  "ropa": "twintails, hair intakes, star in eye, symbol in eye",
+  "danbooru": "1girl, hatsune miku, vocaloid, adult, small breasts, narrow waist, star-shaped pupils, purple eyes, symbol-shaped pupils, hair between eyes, blue hair, twintails, hair intakes, star in eye, symbol in eye",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "retry_now_vocaloid_IL-000015.safetensors",
+    "fuerza": 0.8
+   },
+   {
+    "nombre": "Anima-vs-HMS202601.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Medidas orientativas para vestuario y generación (busto/cintura/cadera) · 55–63/38–45/65–73 cm. Rangos de la silueta base de Hatsune Miku, con altura de Piapro y diseño licenciado de Volks como referencias. Las variantes de vestuario usan las mismas proporciones de base. Referencias · https://piapro.net/intl/en_character.html · https://dollfie.volks.co.jp/dd/special/piapro/product/dd_miku.html · https://dollfie.volks.co.jp/dd/about_bodysize/\n\nLoRA — Civitai · Illustrious · https://civitai.com/models/1893351?modelVersionId=2143091\nAutor: Pathetic\nActivación: retrynowmiku 1girl, twintails, blue hair, star-shaped pupils, purple eyes, symbol-shaped pupils, hair between eyes, hair intakes, star in eye, symbol in eye, star (symbol), white gloves, pink dress, magical girl, jewelry, star hair ornament, back bow, puffy short sleeves, pink hairband, earrings, puffy sleeves, elbow gloves,  hair ribbon, pink bow, striped bow, frilled dress, pink ribbon, frilled sleeves, white footwear, white pantyhose,\n\nLoRA — Civitai · Anima · https://civitai.com/models/2965064?modelVersionId=3359533\nAutor: NekonoMikeko\nActivación: hms26",
+  "retrato": "2db7348f0a3b.jpg"
+ },
+ {
+  "id": "d66ea63879db",
+  "nombre": "Hatsune Miku",
+  "positivo": "1girl, hatsune miku, vocaloid, hms26, adult, small breasts, narrow waist",
+  "ropa": "",
+  "danbooru": "1girl, hatsune miku, vocaloid, hms26, adult, small breasts, narrow waist",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Anima-vs-HMS202601.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Medidas orientativas para vestuario y generación (busto/cintura/cadera) · 55–63/38–45/65–73 cm. Rangos de la silueta base de Hatsune Miku, con altura de Piapro y diseño licenciado de Volks como referencias. Las variantes de vestuario usan las mismas proporciones de base. Referencias · https://piapro.net/intl/en_character.html · https://dollfie.volks.co.jp/dd/special/piapro/product/dd_miku.html · https://dollfie.volks.co.jp/dd/about_bodysize/\n\nLoRA — Civitai · Anima · https://civitai.com/models/2965064?modelVersionId=3359533\nAutor: NekonoMikeko\nActivación: hms26",
+  "retrato": "d66ea63879db.jpg"
+ },
+ {
+  "id": "36bf198549db",
+  "nombre": "Hatsune Miku",
+  "positivo": "1girl, hatsune miku, vocaloid, luckyorbmiku, adult, small breasts, narrow waist, aqua eyes, aqua hair, very long hair, twintails, hair ornament, headset, rope, heart hair ornament, aqua necktie, sleeveless shirt, collared shirt, graffiti, multicolored clothes, print shirt, bare shoulders, detached sleeves, print sleeves, black skirt, pleated skirt, miniskirt, print thighhighs, blue shoes, high heels",
+  "ropa": "",
+  "danbooru": "1girl, hatsune miku, vocaloid, luckyorbmiku, adult, small breasts, narrow waist, aqua eyes, aqua hair, very long hair, twintails, hair ornament, headset, rope, heart hair ornament, aqua necktie, sleeveless shirt, collared shirt, graffiti, multicolored clothes, print shirt, bare shoulders, detached sleeves, print sleeves, black skirt, pleated skirt, miniskirt, print thighhighs, blue shoes, high heels",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "luckyorbmiku_anima.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Medidas orientativas para vestuario y generación (busto/cintura/cadera) · 55–63/38–45/65–73 cm. Rangos de la silueta base de Hatsune Miku, con altura de Piapro y diseño licenciado de Volks como referencias. Las variantes de vestuario usan las mismas proporciones de base. Referencias · https://piapro.net/intl/en_character.html · https://dollfie.volks.co.jp/dd/special/piapro/product/dd_miku.html · https://dollfie.volks.co.jp/dd/about_bodysize/\n\nLoRA — Civitai · Anima · https://civitai.com/models/2983422?modelVersionId=3382272\nAutor: eldenringnightrein\nActivación: 1girl, luckyorbmiku, hatsune miku, solo, aqua hair, very long hair, twintails, aqua eyes, headset, hair ornament, rope, heart hair ornament, aqua necktie, sleeveless shirt, collared shirt, graffiti, multicolored clothes, print shirt, bare shoulders, detached sleeves, print sleeves, black skirt, pleated skirt, miniskirt, print thighhighs, blue footwear, high heels",
+  "retrato": "36bf198549db.jpg"
+ },
+ {
+  "id": "4fe85c3e9aa1",
+  "nombre": "Hatsune Miku",
+  "positivo": "1girl, hatsune miku, vocaloid, adult, small breasts, narrow waist, aqua eyes, hair between eyes, long hair, very long hair, twintails, aqua hair, hair ornament, hairclip, x hair ornament, headphones, bare shoulders, off shoulder, dress, white dress, layered dress, sleeveless, fur-trimmed dress, fur trim, jacket, long sleeves, fur-trimmed sleeves, bow, blue bow, pink bow, dress bow, thighhighs, blue thighhighs, single thighhigh, asymmetrical legwear, uneven legwear, boots, fur-trimmed boots, shoes, blue shoes, asymmetrical footwear",
+  "ropa": "",
+  "danbooru": "1girl, hatsune miku, vocaloid, adult, small breasts, narrow waist, aqua eyes, hair between eyes, long hair, very long hair, twintails, aqua hair, hair ornament, hairclip, x hair ornament, headphones, bare shoulders, off shoulder, dress, white dress, layered dress, sleeveless, fur-trimmed dress, fur trim, jacket, long sleeves, fur-trimmed sleeves, bow, blue bow, pink bow, dress bow, thighhighs, blue thighhighs, single thighhigh, asymmetrical legwear, uneven legwear, boots, fur-trimmed boots, shoes, blue shoes, asymmetrical footwear",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "character_2020_winter.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Medidas orientativas para vestuario y generación (busto/cintura/cadera) · 55–63/38–45/65–73 cm. Rangos de la silueta base de Hatsune Miku, con altura de Piapro y diseño licenciado de Volks como referencias. Las variantes de vestuario usan las mismas proporciones de base. Referencias · https://piapro.net/intl/en_character.html · https://dollfie.volks.co.jp/dd/special/piapro/product/dd_miku.html · https://dollfie.volks.co.jp/dd/about_bodysize/\n\nLoRA — Civitai · Anima · https://civitai.com/models/2946469?modelVersionId=3336486\nAutor: huanjiehuakai227\nActivación: Hatsune Miku, 1girl, solo, long hair, very long hair, twintails, aqua hair, aqua eyes, bangs, hair ornament, hairclip, x hair ornament, hair between eyes, headphones, breasts, bare shoulders, off shoulder, dress, white dress, layered dress, sleeveless, fur-trimmed dress, fur trim, jacket, long sleeves, fur-trimmed sleeves, bow, blue bow, pink bow, dress bow, thighhighs, blue thighhighs, single thighhigh, asymmetrical legwear, uneven legwear, boots, fur-trimmed boots, shoes, blue footwear, asymmetrical footwear, mismatched footwear,",
+  "retrato": "4fe85c3e9aa1.jpg"
+ },
+ {
+  "id": "4291299cb55f",
+  "nombre": "Hatsune Miku",
+  "positivo": "1girl, hatsune miku, vocaloid, adult, small breasts, narrow waist, hair between eyes, aqua eyes, very long hair, aqua hair",
+  "ropa": "ahoge, headset, headphones, twintails",
+  "danbooru": "1girl, hatsune miku, vocaloid, adult, small breasts, narrow waist, hair between eyes, aqua eyes, very long hair, aqua hair, ahoge, headset, headphones, twintails",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Hatsune Miku YYB·Era(voc)-Illus.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "Medidas orientativas para vestuario y generación (busto/cintura/cadera) · 55–63/38–45/65–73 cm. Rangos de la silueta base de Hatsune Miku, con altura de Piapro y diseño licenciado de Volks como referencias. Las variantes de vestuario usan las mismas proporciones de base. Referencias · https://piapro.net/intl/en_character.html · https://dollfie.volks.co.jp/dd/special/piapro/product/dd_miku.html · https://dollfie.volks.co.jp/dd/about_bodysize/\n\nLoRA — Civitai · Illustrious · https://civitai.com/models/1746271?modelVersionId=1976358\nAutor: King_Dong\nActivación: Hatsune Miku YYB·Era ahoge,headset,headphones,very long hair,aqua hair,twintails,hair between eyes,aqua eyes detached collar,aqua necktie,bare shoulders,black dress,shoulder tattoo,black gloves,belt,thigh boots,high heels,black footwear",
+  "retrato": "4291299cb55f.jpg"
+ },
+ {
+  "id": "01ca0d273992",
+  "nombre": "Hatsune Miku (PPPP)",
+  "positivo": "1girl, hatsune miku, vocaloid, mikupppp, teenager, small breasts, narrow waist, aqua eyes, hair between eyes, blush stickers, aqua hair, very long hair, absurdly long hair, hair down, curly hair, sidelocks, star print, pastel colors, limited palette",
+  "ropa": "white hat, beanie, knit hat, cat hat, animal ear headwear, cropped jacket, two-tone jacket, white jacket, aqua jacket, high collar, turtleneck jacket, zipper pull tab, rabbit print, puffy long sleeves, frilled sleeves, frilled cuffs, sleeves past wrists, ribbed sleeves, midriff, navel, white skirt, pleated skirt, miniskirt, side slit, skirt bow, black bow, pom pom (clothes), bandaid on knee, bandaid on leg, pink leg warmers, leg warmers, loose socks, sneakers",
+  "danbooru": "1girl, hatsune miku, vocaloid, mikupppp, teenager, small breasts, narrow waist, aqua eyes, hair between eyes, blush stickers, aqua hair, very long hair, absurdly long hair, hair down, curly hair, sidelocks, star print, pastel colors, limited palette, white hat, beanie, knit hat, cat hat, animal ear headwear, cropped jacket, two-tone jacket, white jacket, aqua jacket, high collar, turtleneck jacket, zipper pull tab, rabbit print, puffy long sleeves, frilled sleeves, frilled cuffs, sleeves past wrists, ribbed sleeves, midriff, navel, white skirt, pleated skirt, miniskirt, side slit, skirt bow, black bow, pom pom (clothes), bandaid on knee, bandaid on leg, pink leg warmers, leg warmers, loose socks, sneakers",
+  "negativo": "worst quality, low quality, bad anatomy, bad hands, text, watermark, logo, user interface, nsfw, explicit",
+  "ropa_negativo": "track jacket, letterman jacket, hood, twintails, hair ribbon, detached sleeves, necktie, long skirt, plaid skirt, black skirt, thighhighs, boots, saturated",
+  "loras": [
+   {
+    "nombre": "Miku-PPPP-Anima-v1.safetensors",
+    "fuerza": 0.95
+   }
+  ],
+  "notas": "Variante de Miku del videoclip PPPP de TAK. Diseño oficial de maco (@maco_mag). LoRA de Anima para el traje y el peinado. Activación · mikupppp.\n\nMedidas orientativas de la silueta base de Miku (busto/cintura/cadera) · 55–63/38–45/65–73 cm.\n\nDesign by maco for TAK's PPPP. Soft pastel flat coloring, muted grayish teal, off-white and salmon coral only. Extremely long loose grayish-teal hair reaching the ankles, splitting into two huge masses with curled hooked ends and large white star shapes printed on the hair. Round salmon blush circles on the cheeks, grayish-teal eyes with pale yellow highlights. Off-white ribbed knit beanie with two cat-ear points on top and a salmon coral stripe down the back. Cropped zip jacket: upper part off-white with a wavy rounded edge, lower part and sleeves muted grayish teal; white ribbed high collar with thin teal stripes; small rabbit-shaped zipper pull. Huge puffy teal sleeves with ruffled frills along the outer seam, white ribbed striped cuffs. Bare midriff. Short white skirt with two front slits showing salmon coral inner pleats, a tiny black bow above each slit, white pom pom on the back. Salmon rabbit-shaped bandages on both knees. Loose slouchy salmon coral leg warmers with a thin white stripe at the top. Chunky light grayish-teal sneakers with white laces.\n\nhttps://www.youtube.com/watch?v=8Cm-7oCq9HA",
+  "retrato": "01ca0d273992.png"
+ },
+ {
+  "id": "aaa9e95c9a07",
+  "nombre": "Riko Sakurauchi",
+  "positivo": "1girl, sakurauchi riko, love live!, love live! sunshine!!, mature female, medium breasts, yellow eyes, long hair, hair ornament, red hair, hairclip, anime screenshot",
+  "ropa": "skirt, short sleeves, pleated skirt, serafuku, socks, neckerchief, kneehighs, black socks, red neckerchief, grey skirt",
+  "danbooru": "1girl, sakurauchi riko, love live!, love live! sunshine!!, mature female, medium breasts, yellow eyes, long hair, hair ornament, red hair, hairclip, anime screenshot, skirt, short sleeves, pleated skirt, serafuku, socks, neckerchief, kneehighs, black socks, red neckerchief, grey skirt",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "riko-sakurauchi-s2-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "LoRA — Civitai · Anima · https://civitai.com/models/2708317?modelVersionId=3042126\nAutor: nochekaiser881\nActivación: riko sakurauchi, sakurauchi riko, long hair, hair ornament, yellow eyes, red hair, hairclip, mature female, medium breasts, anime screencap skirt, short sleeves, pleated skirt, serafuku, socks, neckerchief, kneehighs, black socks, red neckerchief, grey skirt,",
+  "retrato": "aaa9e95c9a07.jpg"
+ },
+ {
+  "id": "710508c299c4",
+  "nombre": "Chika Takami",
+  "positivo": "1girl, takami chika, love live!, love live! sunshine!!, mature female, medium breasts, red eyes, short hair, hair ornament, braid, ahoge, hair bow, orange hair, side braid, bow, yellow bow, clover hair ornament, anime screenshot",
+  "ropa": "skirt, short sleeves, pleated skirt, serafuku, socks, neckerchief, kneehighs, black socks, red neckerchief, grey skirt",
+  "danbooru": "1girl, takami chika, love live!, love live! sunshine!!, mature female, medium breasts, red eyes, short hair, hair ornament, braid, ahoge, hair bow, orange hair, side braid, bow, yellow bow, clover hair ornament, anime screenshot, skirt, short sleeves, pleated skirt, serafuku, socks, neckerchief, kneehighs, black socks, red neckerchief, grey skirt",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "chika-takami-s2-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "LoRA — Civitai · Anima · https://civitai.com/models/2708084?modelVersionId=3041821\nAutor: nochekaiser881\nActivación: chika takami, takami chika, short hair, hair ornament, red eyes, bow, braid, ahoge, hair bow, orange hair, side braid, yellow bow, clover hair ornament, mature female, medium breasts, anime screencap skirt, short sleeves, pleated skirt, serafuku, socks, neckerchief, kneehighs, black socks, red neckerchief, grey skirt,",
+  "retrato": "710508c299c4.jpg"
+ },
+ {
+  "id": "d03982fa0af5",
+  "nombre": "Chika Fujiwara",
+  "positivo": "1girl, fujiwara chika, kaguya-sama wa kokurasetai ~tensai-tachi no renai zunousen~, mature female, large breasts, blue eyes, long hair, pink hair, hair bow, blunt bangs, bow, black bow, anime screenshot",
+  "ropa": "long sleeves, dress, ribbon, school uniform, collarbone, black dress, sailor collar, white sailor collar, red ribbon, neck ribbon, shuuchiin academy school uniform",
+  "danbooru": "1girl, fujiwara chika, kaguya-sama wa kokurasetai ~tensai-tachi no renai zunousen~, mature female, large breasts, blue eyes, long hair, pink hair, hair bow, blunt bangs, bow, black bow, anime screenshot, long sleeves, dress, ribbon, school uniform, collarbone, black dress, sailor collar, white sailor collar, red ribbon, neck ribbon, shuuchiin academy school uniform",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "chika-fujiwara-s3-anima-lora-nochekaiser.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "LoRA — Civitai · Anima · https://civitai.com/models/2656883?modelVersionId=2983367\nAutor: nochekaiser881\nActivación: chika fujiwara, fujiwara chika, long hair, bangs, blue eyes, bow, pink hair, hair bow, blunt bangs, black bow, mature female, large breasts, anime screencap long sleeves, dress, ribbon, school uniform, collarbone, black dress, sailor collar, white sailor collar, red ribbon, neck ribbon, shuuchiin academy school uniform,",
+  "retrato": "d03982fa0af5.jpg"
+ },
+ {
+  "id": "9c9c2aa93ce5",
+  "nombre": "Kaguya",
+  "positivo": "1girl, shinomiya kaguya, kaguya-sama wa kokurasetai ~tensai-tachi no renai zunousen~, adult, red eyes, black hair, parted bangs, folded ponytail, hair ribbon, long hair",
+  "ropa": "",
+  "danbooru": "1girl, shinomiya kaguya, kaguya-sama wa kokurasetai ~tensai-tachi no renai zunousen~, adult, red eyes, black hair, parted bangs, folded ponytail, hair ribbon, long hair",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Kaguya-Shinomiya-Love-is-War-AnimaBaseV1-StrangestArt.safetensors",
+    "fuerza": 0.8
+   }
+  ],
+  "notas": "LoRA — Civitai · Anima · https://civitai.com/models/2838230?modelVersionId=3203531\nAutor: TheStrangestART\nActivación: shinomiya_kaguya, 1girl, black hair, red eyes, bangs, parted bangs, folded ponytail, hair ribbon shinomiya_kaguya, 1girl, long hair, black hair, red eyes, bangs, parted bangs, kaguya_school, shuuchiin academy school uniform, black dress, long sleeves, red neck ribbon kaguya_school_2nd, summer uniform, shuuchiin academy school uniform, black dress, white short-sleeved shirt, red ribbon kaguya_school_gray, school uniform, short sleeves, brown skirt, red neck ribbon, black pantyhose, shoes kaguya_school_catEars, shuuchiin academy school uniform, black dress, long sleeves, red neck ribbon, fake cat ears kaguya_Lavender_dress, lavender nightgown, pajamas, sleeveless, bare shoulders kaguya_pink_dress, pink dress, short sleeves kaguya_hat_dress, purple dress, short sleeves, white sun hat kaguya_white_shirt, white collared shirt, long sleeves, black skirt kaguya_sleepwear, sleepwear, strap slip, camisole, barefoot kaguya_swimsuit, blue swimsuit, one-piece swimsuit, school swimsuit, skin tight, kaguya_cook, shuuchiin academy school uniform, black dress, long sleeves, red ribbon, apron, kappougi, head scarf kaguya_training, gym uniform, white gym shirt, short sleeves, blue track pants, kaguya_japanese, japanese clothes, yukata, long sleeves, floral print, sash, obi, sandals",
+  "retrato": "9c9c2aa93ce5.jpg"
+ },
+ {
+  "id": "73422ecf3add",
+  "nombre": "Hatsune Miku V6",
+  "positivo": "miku v6, 1girl, hatsune miku, vocaloid, adult, pale skin, narrow waist, long legs, hair between eyes, aqua eyes, multicolored eyes, gradient eyes, eyelashes, long eyelashes, ringed eyes, aqua hair, very long hair, twintails, asymmetrical bangs, sidelocks, aqua nails, nail polish, arm tattoo, number tattoo, shoulder tattoo",
+  "ropa": "sleeveless shirt, grey vest, collared shirt, white collar, aqua necktie, necktie, detached sleeves, black sleeves, wide sleeves, bare shoulders, black skirt, pleated skirt, miniskirt, aqua belt, belt buckle, black thighhighs, thighhighs, black boots, ankle boots, hairpods, headphones",
+  "danbooru": "miku v6, 1girl, hatsune miku, vocaloid, adult, pale skin, narrow waist, long legs, hair between eyes, aqua eyes, multicolored eyes, gradient eyes, eyelashes, long eyelashes, ringed eyes, aqua hair, very long hair, twintails, asymmetrical bangs, sidelocks, aqua nails, nail polish, arm tattoo, number tattoo, shoulder tattoo, sleeveless shirt, grey vest, collared shirt, white collar, aqua necktie, necktie, detached sleeves, black sleeves, wide sleeves, bare shoulders, black skirt, pleated skirt, miniskirt, aqua belt, belt buckle, black thighhighs, thighhighs, black boots, ankle boots, hairpods, headphones",
+  "negativo": "chibi, bad anatomy, bad proportions, bad hands, extra digits, fewer digits, extra arms, lowres, blurry, jpeg artifacts, watermark, signature, monochrome, short hair, green hair, red eyes",
+  "ropa_negativo": "red necktie, sailor collar, school uniform, white skirt, blue skirt, white boots, sneakers, gloves",
+  "loras": [
+   {
+    "nombre": "Miku_V6_Anima.safetensors",
+    "fuerza": 0.85
+   }
+  ],
+  "notas": "LoRA propia Miku_V6_Anima (entrenada en esta PC el 5/12 para Anima: 8 épocas, 1280 pasos, referencias en entrenamiento/miku_v6). Activador «miku v6» al inicio del positivo y del prompt Danbooru; fuerza 0.85 para que acepte otra ropa, pose y fondo (el traje no queda pegado a la LoRA porque se etiquetó en el dataset).\nIdentidad (pelo, ojos, tatuaje 01) en el positivo; el traje V6 solo en Ropa. Si en Escena o en Crear se pide otra vestimenta, se quitan el traje y el negativo de ropa, y la identidad se mantiene.",
+  "retrato": "73422ecf3add.png"
+ },
+ {
+  "id": "54a6c2cad899",
+  "nombre": "Romelia von Graham",
+  "positivo": "1girl, adult, romeliavg, blue eyes, aqua eyes, blonde hair, light blonde hair, long hair, straight hair, low ponytail, single ponytail, hair between eyes, long bangs, sidelocks, hairclip, triangle hair ornament, aqua hair ornament, black hair ornament, slender, slim, small breasts, narrow shoulders, narrow waist, narrow hips, long legs, thin legs",
+  "ropa": "romelia uniform, military uniform, blue jacket, light blue jacket, long sleeves, buttons, white lapels, gold trim, sleeve stripes, high collar, black collar, white ascot, frilled ascot, neck ribbon, blue ribbon, white gloves, belt, thigh strap, thigh pouch, grey pants, tight pants, black boots, knee boots",
+  "danbooru": "romelia von graham, adult, romeliavg, blue eyes, aqua eyes, blonde hair, light blonde hair, long hair, straight hair, low ponytail, single ponytail, hair between eyes, long bangs, sidelocks, hairclip, triangle hair ornament, aqua hair ornament, black hair ornament, slender, slim, small breasts, narrow shoulders, narrow waist, narrow hips, long legs, thin legs, romelia uniform, military uniform, blue jacket, light blue jacket, long sleeves, buttons, white lapels, gold trim, sleeve stripes, high collar, black collar, white ascot, frilled ascot, neck ribbon, blue ribbon, white gloves, belt, thigh strap, thigh pouch, grey pants, tight pants, black boots, knee boots",
+  "negativo": "child, loli, aged down, multiple girls, bad hands, extra fingers, large breasts, huge breasts, gigantic breasts, cleavage, wide hips, thick thighs, curvy, voluptuous, plump, muscular, broad shoulders, short legs, chibi, large head, short stature",
+  "ropa_negativo": "twintails, short hair, red eyes, brown hair, white hair, grey hair, platinum blonde hair, navy blue jacket, dark blue jacket, shoulder strap, harness, skirt, miniskirt, bare legs, necktie, school uniform",
+  "loras": [
+   {
+    "nombre": "Romelia-von-Graham.safetensors",
+    "fuerza": 0.9
+   }
+  ],
+  "notas": "LoRA local: Romelia-von-Graham.safetensors (fuerza 0.9). Activación: romeliavg. Proporciones de la hoja oficial: ~6,2 cabezas de alto, hombros angostos, busto casi plano, cintura y caderas angostas, piernas largas y finas (~53 % de la altura). Uniforme (hoja oficial romelia-senki.com): romelia uniform, chaqueta azul medio con solapas blancas, galones dorados en mangas y bajo, chorrera blanca con lazo azul, guantes blancos, cinturón con dos bolsas en los muslos, pantalón gris azulado ajustado, botas negras altas; sin arnés (el arnés va con la armadura). Broche: dos triángulos, aqua y negro. Trajes (reemplazar la Ropa por estas etiquetas): baile → blue dress, ball gown, evening gown, off-shoulder dress, long dress, gold trim, elbow gloves, white gloves, necklace | armadura → armor, silver armor, breastplate, pauldrons, gauntlets, blue cape, blue tabard, armored boots | viaje → brown cloak, hooded cloak, hood down, white shirt, brown vest, brown pants, brown boots, satchel | casual → white blouse, puffy sleeves, long skirt, blue skirt, corset, brown corset, ankle boots | invierno → white coat, fur-trimmed coat, long coat, scarf, blue scarf, earmuffs, black pantyhose, brown boots | verano → white dress, sundress, sleeveless dress, sun hat, hat ribbon, blue ribbon, sandals | camison → nightgown, white nightgown, long sleeves, frills, hair down, barefoot, holding candle | mayordoma → butler, black tailcoat, white shirt, black vest, black bowtie, white gloves, black pants",
+  "retrato": "54a6c2cad899.png"
+ },
+ {
+  "id": "9496488dd4b5",
+  "nombre": "Usada Pekora",
+  "positivo": "1girl, adult, solo, (pekora_fiel:1.0), blue_hair, white_hair, two-tone_hair, orange_eyes, rabbit_ears",
+  "ropa": "usada_pekora_(1st_costume), twin_braids, carrot_hair_ornament, white_dress, fur-trimmed_dress, detached_sleeves, black_gloves, pantyhose",
+  "danbooru": "1girl, adult, solo, (pekora_fiel:1.0), blue_hair, white_hair, two-tone_hair, orange_eyes, rabbit_ears, usada_pekora_(1st_costume), twin_braids, carrot_hair_ornament, white_dress, fur-trimmed_dress, detached_sleeves, black_gloves, pantyhose",
+  "negativo": "low_quality, bad_anatomy, bad_hands, duplicate, multiple_views, text, watermark",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Usada-Pekora-Fiel.safetensors",
+    "fuerza": 0.55
+   }
+  ],
+  "notas": "Traje original según hololive. https://hololive.hololivepro.com/en/talents/usada-pekora/\nPara cambiar de outfit, sustituí la ropa original por estas etiquetas.\nAño Nuevo: usada_pekora_(new_year), double_bun, red_kimono, obi, sandals\nPrisionera: usada_pekora_(prisoner), braid, prison_clothes, striped_clothes, striped_headwear, collar, chain",
+  "retrato": "9496488dd4b5.png"
+ },
+ {
+  "id": "6e582de6b804",
+  "nombre": "Hoshimachi Suisei",
+  "positivo": "1girl, adult, hoshimachisuisei, blue_hair, blue_eyes, star_(symbol), virtual_youtuber",
+  "ropa": "",
+  "danbooru": "",
+  "negativo": "",
+  "ropa_negativo": "",
+  "loras": [
+   {
+    "nombre": "Hoshimachi-Suisei.safetensors",
+    "fuerza": 0.5
+   }
+  ],
+  "notas": "LoRA de Anima entrenada en esta PC. Activación · hoshimachisuisei. Etiquetas del dataset · adult, blue_hair, blue_eyes, star_(symbol), virtual_youtuber.",
+  "retrato": "6e582de6b804.png"
+ }
+]

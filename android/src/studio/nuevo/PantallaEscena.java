@@ -1,0 +1,251 @@
+package studio.nuevo;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Random;
+
+/** Pestaña Escena: una fila por categoría, selector con búsqueda y combinaciones guardadas. */
+final class PantallaEscena {
+    private final EstudioNativo e;
+    private final Context c;
+    private final ScrollView pagina;
+    private final LinearLayout opciones, guardadas;
+
+    PantallaEscena(EstudioNativo estudio) {
+        e = estudio;
+        c = estudio.getContext();
+        LinearLayout col = Estilo.columna(c);
+        col.addView(e.tituloPagina("Escena", null));
+        LinearLayout t1 = Estilo.tarjeta(c);
+        Capas.Flujo botones = new Capas.Flujo(c, dp(8));
+        TextView aleatorio = Estilo.botonChico(c, "🎲 Todo aleatorio"), sortear = Estilo.secundarioChico(c, "Sortear una vez"),
+                limpiar = Estilo.secundarioChico(c, "Limpiar"), guardar = Estilo.secundarioChico(c, "Guardar combinación");
+        aleatorio.setOnClickListener(v -> {
+            e.crear.escena = new JSONObject();
+            for (JSONObject g : e.escenaDef) EstudioNativo.poner(e.crear.escena, g.optString("id"), e.aleatorio);
+            e.crear.escenaCambiada();
+            e.tostada("Cada imagen sortea vestimenta, pose, fondo y el resto de la escena.");
+        });
+        sortear.setOnClickListener(v -> {
+            e.crear.escena = new JSONObject();
+            Random r = new Random();
+            for (JSONObject g : e.escenaDef) {
+                ArrayList<String> ops = new ArrayList<>();
+                JSONArray vals = g.optJSONArray("valores");
+                if (vals != null) for (int i = 0; i < vals.length(); i++) if (!"Vestimenta personalizada".equals(vals.optString(i))) ops.add(vals.optString(i));
+                if (!ops.isEmpty()) EstudioNativo.poner(e.crear.escena, g.optString("id"), ops.get(r.nextInt(ops.size())));
+            }
+            e.crear.escenaCambiada();
+        });
+        limpiar.setOnClickListener(v -> { e.crear.escena = new JSONObject(); e.crear.escenaCambiada(); });
+        guardar.setOnClickListener(v -> guardarCombinacion());
+        for (TextView b : new TextView[]{aleatorio, sortear, limpiar, guardar}) botones.addView(b);
+        t1.addView(botones);
+        opciones = Estilo.columna(c);
+        t1.addView(opciones, Estilo.arriba(c, 12));
+        col.addView(t1, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout t2 = Estilo.tarjeta(c);
+        t2.addView(Estilo.h3(c, "Combinaciones guardadas"));
+        guardadas = Estilo.columna(c);
+        t2.addView(guardadas, Estilo.arriba(c, 6));
+        col.addView(t2, Estilo.arriba(c, 12));
+        pagina = e.pagina(col, true);
+        pintarGuardadas();
+    }
+
+    View vista() { return pagina; }
+
+    private int dp(float v) { return Estilo.dp(c, v); }
+
+    static String normalizar(String t) {
+        return Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+    }
+
+    private static ArrayList<String> valores(JSONObject g, String clave) {
+        ArrayList<String> l = new ArrayList<>();
+        JSONArray a = g.optJSONArray(clave);
+        if (a != null) for (int i = 0; i < a.length(); i++) l.add(a.optString(i));
+        return l;
+    }
+
+    void pintar() {
+        opciones.removeAllViews();
+        JSONObject escena = e.crear.escena;
+        for (JSONObject g : e.escenaDef) {
+            String id = g.optString("id");
+            String actual = escena.optString(id, "");
+            boolean azar = actual.equals(e.aleatorio);
+            LinearLayout grupo = Estilo.columna(c);
+            LinearLayout fila = Estilo.fila(c);
+            fila.setPadding(dp(12), dp(8), dp(10), dp(8));
+            fila.setMinimumHeight(dp(58));
+            fila.setClickable(true);
+            fila.setBackground(Estilo.tocable(!actual.isEmpty()
+                    ? elegida(dp(14)) : Estilo.borde(Estilo.TARJETA, Estilo.BORDE, dp(1), dp(14)), dp(14)));
+            Estilo.presionable(fila, .985f);
+            TextView icono = Estilo.texto(c, g.optString("icono", "•"), 19, Estilo.TEXTO, Estilo.NORMAL);
+            icono.setGravity(Gravity.CENTER);
+            icono.setBackground(azar ? Estilo.grad(c, dp(12)) : Estilo.borde(Estilo.SUPERFICIE2, Estilo.BORDE, dp(1), dp(12)));
+            fila.addView(icono, new LinearLayout.LayoutParams(dp(38), dp(38)));
+            LinearLayout textos = Estilo.columna(c);
+            textos.addView(Estilo.texto(c, g.optString("nombre"), 15, Estilo.TEXTO, Estilo.SEMI));
+            TextView sub = Estilo.unaLinea(Estilo.texto(c, azar ? "🎲 Aleatorio en cada imagen" : actual.isEmpty() ? "Sin selección" : actual,
+                    12.5f, actual.isEmpty() ? Estilo.SUAVE : Estilo.VIOLETA_CLARO, Estilo.NORMAL));
+            textos.addView(sub, Estilo.arriba(c, 3));
+            fila.addView(textos, Estilo.peso(c, 12));
+            if (!actual.isEmpty()) {
+                TextView quitar = Estilo.texto(c, "✕", 12, Estilo.SUAVE, Estilo.NORMAL);
+                quitar.setGravity(Gravity.CENTER);
+                quitar.setClickable(true);
+                quitar.setContentDescription("Quitar " + g.optString("nombre"));
+                quitar.setBackground(Estilo.tocable(Estilo.redondo(Estilo.SUPERFICIE2, dp(15)), dp(15)));
+                quitar.setOnClickListener(v -> fijar(g, ""));
+                fila.addView(quitar, Estilo.margen(c, dp(30), dp(30), 0, 8));
+            } else fila.addView(Estilo.texto(c, "›", 22, Estilo.SUAVE, Estilo.NORMAL), Estilo.margen(c, -2, -2, 0, 8));
+            fila.setOnClickListener(v -> elegir(g));
+            grupo.addView(fila, new LinearLayout.LayoutParams(-1, -2));
+            if ("ropa".equals(id) && "Vestimenta personalizada".equals(actual)) {
+                EditText p = Estilo.campo(c, "Indumentaria en inglés, separada por comas", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                p.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});
+                p.setText(escena.optString("ropa_personalizada"));
+                p.addTextChangedListener(new PantallaCrear.Cambio(() -> {
+                    EstudioNativo.poner(e.crear.escena, "ropa_personalizada", p.getText().toString().trim());
+                    e.crear.guardarSesion();
+                }));
+                grupo.addView(p, Estilo.arriba(c, 6));
+            }
+            LinearLayout.LayoutParams pg = new LinearLayout.LayoutParams(-1, -2);
+            pg.bottomMargin = dp(8);
+            opciones.addView(grupo, pg);
+        }
+    }
+
+    /** Fondo de .escena-fila.elegida: degradado tenue sobre la tarjeta con borde violeta. */
+    private android.graphics.drawable.Drawable elegida(float radio) {
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                new Estilo.Degradado(120, radio, mezcla(Estilo.TARJETA, Estilo.VIOLETA, .12f), mezcla(Estilo.TARJETA, Estilo.ROSA, .05f)),
+                Estilo.borde(Color.TRANSPARENT, Estilo.alfa(Estilo.VIOLETA, .45f), dp(1), radio)});
+    }
+
+    static int mezcla(int a, int b, float f) {
+        return Color.rgb(Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * f), Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * f),
+                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f));
+    }
+
+    private void fijar(JSONObject g, String valor) {
+        String id = g.optString("id");
+        if (valor.isEmpty()) e.crear.escena.remove(id); else EstudioNativo.poner(e.crear.escena, id, valor);
+        if ("ropa".equals(id) && !"Vestimenta personalizada".equals(valor)) e.crear.escena.remove("ropa_personalizada");
+        e.crear.escenaCambiada();
+    }
+
+    private void elegir(JSONObject g) {
+        String actual = e.crear.escena.optString(g.optString("id"), "");
+        ArrayList<String> vals = valores(g, "valores");
+        LinearLayout cab = Estilo.fila(c);
+        cab.addView(Estilo.h3(c, g.optString("icono", "•") + "  " + g.optString("nombre")), Estilo.peso(c, 0));
+        TextView cont = Estilo.unaLinea(Estilo.texto(c, !actual.isEmpty() && !actual.equals(e.aleatorio) ? actual : "", 12, Estilo.SUAVE, Estilo.NORMAL));
+        cont.setMaxWidth(dp(160));
+        cab.addView(cont, Estilo.margen(c, -2, -2, 0, 10));
+        EditText buscar = Estilo.buscador(c, "Buscar en " + vals.size() + " opciones…");
+        Capas.Flujo fijas = new Capas.Flujo(c, dp(8));
+        TextView sin = chip("", "Sin selección", actual, g);
+        if (!actual.isEmpty()) sin.setTextColor(Estilo.SUAVE);
+        fijas.addView(sin);
+        TextView azar = chip(e.aleatorio, "🎲 Aleatorio", actual, g);
+        if (!actual.equals(e.aleatorio)) azar.setBackground(Estilo.tocable(Estilo.borde(Estilo.SUPERFICIE2, Estilo.alfa(Estilo.VIOLETA, .5f), dp(1), dp(999)), dp(999)));
+        fijas.addView(azar);
+        fijas.setPadding(0, 0, 0, dp(10));
+        fijas.setBackground(new Estilo.Linea(Estilo.BORDE, dp(1)));
+        Capas.Flujo lista = new Capas.Flujo(c, dp(8));
+        ArrayList<TextView> chips = new ArrayList<>();
+        ArrayList<String> claves = new ArrayList<>();
+        for (String v : vals) {
+            TextView ch = chip(v, v, actual, g);
+            chips.add(ch);
+            claves.add(normalizar(v));
+            lista.addView(ch);
+        }
+        TextView vacio = Estilo.nota(c, "Nada coincide.");
+        vacio.setVisibility(View.GONE);
+        buscar.addTextChangedListener(new PantallaCrear.Cambio(() -> {
+            String q = normalizar(buscar.getText().toString().trim());
+            int hay = 0;
+            for (int i = 0; i < chips.size(); i++) {
+                boolean ver = q.isEmpty() || claves.get(i).contains(q);
+                chips.get(i).setVisibility(ver ? View.VISIBLE : View.GONE);
+                if (ver) hay++;
+            }
+            vacio.setVisibility(hay > 0 ? View.GONE : View.VISIBLE);
+        }));
+        e.capas.hoja(cab, e.capas.espacio(10), buscar, e.capas.espacio(10), fijas, e.capas.espacio(10), lista, vacio);
+        int i = vals.indexOf(actual);
+        if (i >= 0) {
+            TextView activa = chips.get(i);
+            activa.post(() -> {
+                View hoja = (View) activa.getParent();
+                while (hoja != null && !(hoja instanceof ScrollView)) hoja = hoja.getParent() instanceof View ? (View) hoja.getParent() : null;
+                if (hoja != null) {
+                    int[] a = new int[2], h = new int[2];
+                    activa.getLocationInWindow(a);
+                    hoja.getLocationInWindow(h);
+                    ((ScrollView) hoja).scrollBy(0, a[1] - h[1] - hoja.getHeight() / 2);
+                }
+            });
+        }
+    }
+
+    private TextView chip(String valor, String texto, String actual, JSONObject g) {
+        TextView ch = Estilo.chip(c, texto, valor.equals(actual));
+        ch.setSingleLine(false);
+        ch.setMaxLines(3);
+        ch.setOnClickListener(v -> { fijar(g, valor); e.capas.cerrarHojas(); });
+        return ch;
+    }
+
+    private void guardarCombinacion() {
+        JSONObject escena = e.crear.escena;
+        if (escena.length() == 0) { e.tostada("Elegí al menos una opción."); return; }
+        ArrayList<String> valores = new ArrayList<>();
+        for (Iterator<String> k = escena.keys(); k.hasNext(); ) valores.add(escena.optString(k.next()));
+        e.capas.pedirTexto("Nombre de la combinación", PantallaCrear.join(" · ", valores), "Guardar", null, nombre -> {
+            e.api.post("/api/movil/escena", EstudioNativo.obj("nombre", nombre, "opciones", EstudioNativo.copia(escena)), (r, b, x) -> {
+                if (x != null) { e.error(x); return; }
+                e.cargarMovil(() -> e.tostada("Combinación guardada."));
+            });
+        });
+    }
+
+    void pintarGuardadas() {
+        guardadas.removeAllViews();
+        for (JSONObject s : e.escenas) {
+            JSONObject o = s.optJSONObject("opciones") == null ? new JSONObject() : s.optJSONObject("opciones");
+            ArrayList<String> v = new ArrayList<>();
+            for (Iterator<String> k = o.keys(); k.hasNext(); ) v.add(o.optString(k.next()));
+            guardadas.addView(e.crear.item(s.optString("nombre"), PantallaCrear.join(" · ", v), null, "Usar", () -> {
+                e.crear.escena = EstudioNativo.copia(o);
+                e.crear.escenaCambiada();
+                e.tostada("Escena aplicada.");
+            }, () -> e.api.post("/api/movil/escena/borrar", EstudioNativo.obj("id", s.opt("id")), (r, b, x) -> {
+                if (x != null) e.error(x);
+                e.cargarMovil(null);
+            })));
+        }
+        if (e.escenas.isEmpty()) guardadas.addView(Estilo.nota(c, "Sin combinaciones guardadas."), Estilo.arriba(c, 4));
+    }
+}

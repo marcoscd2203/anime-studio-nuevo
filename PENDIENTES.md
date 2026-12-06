@@ -1,0 +1,868 @@
+# Pendientes de desarrollo
+
+## Seguimiento
+
+- Usada Pekora: LoRA `Usada-Pekora-Fiel.safetensors` entrenada (18 referencias, 350 pasos, 512 px, rango 16, pérdida 0,26). Con Anima Turbo, una fuerza de 0.85 sobresatura la imagen y una de 0.7 deforma el fondo. 0.45–0.6 queda limpio, así que la fuerza fijada es 0.55. Se validaron los tres trajes (original, Año Nuevo, prisionera) con la misma semilla. La ficha `9496488dd4b5` fue reemplazada sin respaldo: ahora usa la LoRA nueva a 0.55, viste el traje original, lleva los otros dos trajes en las notas y tiene como retrato la validación original. La LoRA anterior `Usada-Pekora.safetensors` se conserva en `loras`.
+
+
+- Referencias web para LoRA: filtra variantes, comprueba identidad y serie por etiquetas, prioriza arte marcado como oficial, decodifica imágenes y descarta duplicados visuales. Enlaces a Pinterest y a la ficha oficial verificada de Romelia y Pekora. Para otras fichas abre una búsqueda de la fuente oficial. Dataset de prueba de Usada Pekora con traje original, Año Nuevo y prisionera, separados por sus etiquetas Danbooru verificadas y revisados visualmente. 
+
+
+- Entrenador de personajes (1.6.37 / APK 2.06, instalada y publicada el 5/12/2026; con Usada-Pekora-Fiel eligió 0.60): conserva el encuadre y la orientación de las referencias y avisa cuántas imágenes no tienen descripción. Al terminar, calibra la fuerza solo: prueba desde la fuerza máxima hacia abajo (de a 0.15, mínimo 0.4) en tres escenas sacadas de las opciones de escena (traje propio con fondo simple, uniforme escolar en un aula, ropa de invierno en la ciudad de noche). Se queda con la más alta que conserva el 90 % del trazo de la fuerza mínima en las tres. Los prompts de prueba llevan los rasgos del dataset, porque el disparador solo no reproduce al personaje. La ficha «nueva» se crea con los rasgos fijos en el positivo y la ropa en su campo, así las opciones de escena la reemplazan. La norma ΔW/W de la LoRA se descartó como medida: no predice la quemadura.
+
+
+- 2 de diciembre de 2026 · Instalador ejecutado en modo silencioso. La copia de uso diario quedó instalada en `%LOCALAPPDATA%\Programs\Anime Studio Nuevo`. Windows informa la versión 1.0.0. En curso la migración del puente 8870 a esa copia.
+- 2 de diciembre de 2026 · Migración completada. La copia instalada arrancó con `--bandeja` y responde en el puerto 8870 desde la PC. El puente anterior continúa en 8770. Las reglas de firewall encontradas para el nuevo puente apuntan a ejecutables de desarrollo. Queda verificar el acceso desde el teléfono a la ruta instalada.
+- 2 de diciembre de 2026 · Verificada la firma de la APK 0.3 y su requisito de Android 10 o posterior. La PC no detectó un teléfono conectado para automatizar las pruebas físicas.
+- 2 de diciembre de 2026 · Prueba aislada de la interfaz completada. **Iniciar motor** inició ComfyUI y cargó Anima Turbo. La imagen apareció en **Crear** y su archivo quedó disponible en **Galería**. **Detener** canceló el segundo trabajo y **Generar** volvió a habilitarse. El cierre de la sesión de prueba apagó el motor administrado y liberó el puerto.
+- 2 de diciembre de 2026 · Simplificado el catálogo. Las fichas se guardan con nombre y prompts. La prueba fuera de pantalla confirmó que las fichas anteriores se pueden abrir y reutilizar.
+- 2 de diciembre de 2026 · Windows actualizado a 1.0.1 y reiniciado en la bandeja. Se verificaron ambos puentes después de la actualización. Los paquetes y carpetas de las compilaciones anteriores de Windows pasaron a la papelera.
+- 2 de diciembre de 2026 · La regla **Anime Studio Nuevo - Puente móvil** (TCP 8870, red privada) ahora apunta a `%LOCALAPPDATA%\Programs\Anime Studio Nuevo\AnimeStudioNuevo.exe`. En la revisión, la app no estaba en ejecución y nada escuchaba en 8870 ni en 8770. Siguen las reglas de rutas anteriores (`dist\windows\1.0.0`, `dist\windows\AnimeStudioNuevo`, respaldos en `E:` y `D:`). La de 1.0.0 también permite redes públicas.
+- 2 de diciembre de 2026 · LEEME revisados. Se documentó la vinculación de la APK 0.3 en `android/LEEME.md` y la actualización con el instalador. El código de sesión cambia en cada inicio de la app de PC, así que la APK debe volver a vincularse después de reiniciar Windows.
+- 2 de diciembre de 2026 · Se borraron diez reglas de firewall de programas que ya no existen. Se conservaron las del respaldo `E:\Respaldo Studio\Anime Studio 22` porque sus ejecutables existen, incluida la del puente 8770.
+- 2 de diciembre de 2026 · Windows 1.1.0 instalado. La interfaz es nueva, con barra lateral, perfiles por modelo, Motor y modelos, Ajustes y un asistente de primer uso. El puente usa un código fijo de 6 dígitos, responde la búsqueda de la APK en UDP 8871 y sirve la APK en `http://<IP>:8870`. Además, ya no acepta una segunda copia en el mismo puerto. La APK 0.4 busca la PC, guarda el código y se reconecta sola.
+- 2 de diciembre de 2026 · Prueba fuera de pantalla con datos aislados en los puertos 18870 y 18871. ComfyUI arrancó solo y se detectaron tres modelos. Anima Turbo generó a 10 pasos con CFG 1 en 832 × 1216, y la Galería leyó el prompt y la semilla del PNG. La cancelación devolvió **Generar** y el motor se apagó al cerrar. El asistente encontró la instalación de ComfyUI.
+- 2 de diciembre de 2026 · Desde la IP local de la PC, la versión instalada responde en TCP 8870 y UDP 8871 y sirve la APK de 37 KB. Falta la regla UDP 8871 en el firewall: la crea el paso **Red y firewall** del asistente. La app quedó abierta con el asistente en pantalla, porque esta instalación todavía no tiene preferencias guardadas.
+- 3 de diciembre de 2026 · Windows 1.1.1 instalado. **Personajes** es una grilla de retratos con nombre, ◆ para fichas con LoRA, panel de detalle, editor completo e **Importar** (`characters.json` anterior y ZIP de retratos). Se cargaron en los datos reales las 95 fichas de `personajes.txt` con 94 retratos. A **Ako Udagawa** se le quitaron `nfsw, explicit` de la identidad.
+- 3 de diciembre de 2026 · **Crear** admite hasta cuatro LoRA y, al aplicar una ficha, usa identidad + ropa, suma sus negativos y elige solo las LoRA de la familia del modelo (cambian al cambiar de modelo). El puente formatea los prompts para Anima (espacios, orden calidad → clasificación → cantidad → personaje, paréntesis escapados) y agrega `safe`/`general` y `nsfw, explicit` al negativo si el prompt no trae clasificación. Prueba fuera de pantalla: Kasumi Toyama con Anima Turbo usó la LoRA de Poppin'Party y con NoobAI cambió a `Kasumi_IL`; la Galería lista las LoRA del PNG.
+- 3 de diciembre de 2026 · Se empezó ControlNet: solo se revisó el código y lo instalado. Hay un único modelo, `noob_sdxl_controlnet_canny.fp16.safetensors` (NoobAI/Illustrious, no Anima). No hay cambios de código todavía.
+- 3 de diciembre de 2026 · ControlNet escrito en el puente, Crear y Galería, sin compilar ni instalar todavía. La versión instalada sigue siendo la 1.1.1. Una prueba con ComfyUI real (NoobAI con y sin ControlNet, rechazo con Anima, puerto 18870) quedó corriendo al pausar el trabajo: falta leer su resultado. La ventana se construye bien fuera de pantalla.
+- 3 de diciembre de 2026 · Fichas: la de **Nijika** ya usa `nijika-ijichi-trailer-anima-lora-nochekaiser` (Anima), así que ese pendiente estaba resuelto. Para **Miyako Fuji** existe la LoRA `Fuji_Miyako_Anima_V1`, con la que se puede generar su retrato.
+- 3 de diciembre de 2026 · Empezada la APK 1.35 (paquete `studio.nuevo`, código 135). Ícono hecho con la imagen nueva en `android/arte/icono-origen.png`: íconos clásico, redondo y adaptativo en `android/res`, y logo circular en `android/assets/logo.png` y `puente/web/`. Escritos el manifiesto, `Conexion.java`, `Avisos.java` y `Seguimiento.java`. Sin compilar.
+- 3 de diciembre de 2026 · Windows 1.2.0 instalado con ControlNet Canny y fichas compartidas. La prueba con ComfyUI real terminó bien: NoobAI sin ControlNet y con ControlNet (el PNG guarda modelo, fuerza 0,75, rango 0–0,8 y umbrales), y Anima rechazado con 400. La prueba fuera de pantalla de la tarjeta y de **Galería → Usar como referencia** encontró un error: en una instalación nueva no quedaba elegido ningún modelo de ControlNet (con texto de marcador, Qt 6 no elige el primero) y ControlNet quedaba inactivo sin avisar. Quedó corregido en `windows/control.py`. `compilar.py` incluye `puente/web`. Se cerró la 1.1.1 antes de instalar: `personajes.json` migró 95 fichas con 94 retratos y el puente sirve `/movil/` en 8870.
+- 3 de diciembre de 2026 · Fichas corregidas por el puente. **Ako Udagawa** tiene sus rasgos de diseño en el positivo; el negativo quedó en `brown hair, blue eyes, short hair` y el negativo de la ropa en `chibi`. **Miyako Fuji** tiene retrato: generado con Anima Turbo y `Fuji_Miyako_Anima_V1` (`imagen_00012_.png`) y asignado a 512 px. La galería de la versión instalada todavía no apunta a la salida de ComfyUI: se corrige con el paso **Motor** del asistente.
+- 3 de diciembre de 2026 · Windows 1.3.0 instalado con **Personaje express** (`puente/express.py`, `windows/express.py`). Busca en Civitai, Hugging Face y LoRA AI; Tensor.Art responde 403 y no tiene API pública, así que se abre en el navegador. LoRA AI tiene 96 LoRA, casi todas Flux o Z-Image, y algunas con HTML/JS incrustado en el nombre: solo se usan las que enlazan a Civitai y todo se muestra como texto plano. En el editor de fichas, **Buscar LoRA…** completa identidad, ropa, LoRA, notas y retrato. **Motor y modelos → Buscar y descargar** baja checkpoints y LoRA. Probado fuera de pantalla con búsquedas reales. Descarga real con la clave de Civitai: `illu_Udagawa_Ako-40.safetensors` (109 MB) en 6 s, SHA-256 correcto y familia Illustrious / NoobAI detectada por su `.civitai.json`.
+- 3 de diciembre de 2026 · Windows 1.4.0 instalado. Cada ficha tiene **Prompt Danbooru** (`puente/danbooru.py`): con Anima, Crear usa ese prompt y las LoRA de Anima; con Illustrious / NoobAI, identidad + ropa y sus LoRA. Al cambiar de modelo, el prompt cambia solo si no se editó. Las 95 fichas se completaron consultando la API de Danbooru: quedan solo etiquetas existentes, personaje y serie primero, y el ancla `adult`. En las 9 fichas cuyas LoRA son todas de Anima se conservan los disparadores (p. ej. `mkmm25`). Miku Magical Mirai 2025, Graceful SEKAI Dress y Weiss (nombre con errata, «Weiss Schee») se completaron a mano con `hatsune miku` / `weiss schnee` y su serie. Personaje express muestra la miniatura del retrato al lado de cada LoRA (CDN de Civitai a 128 px; vistas previas a 640 px). Falta generar con Anima en la PC para comparar.
+- 3 de diciembre de 2026 · APK 1.35 compilada (`studio.nuevo`, código 135, 1,3 MB, Android 10+). Ya estaban escritos `Inicio.java`, `Arranque.java`, `Actualizador.java`, `Medios.java`, `Archivos.java`, `vincular.html`, `sin-conexion.html` y la interfaz web de `puente/web`. `compilar.py android` compila `android/res` con `aapt2`, suma `android/assets`, genera `R.java` y deja `dist/android/AnimeStudioNuevo.apk` con `AnimeStudioNuevo.json` (versión y código), que el paquete de Windows incluye para el actualizador. Interfaz web probada en el navegador del panel con un puente aislado (puerto 18870, copia de las fichas): entrada con código, Crear con el motor apagado, Personajes, Escena y Galería sin carpeta configurada.
+- 3 de diciembre de 2026 · **Personaje express en el celular.** Botón **⚡ Express** en Personajes y **🔎 Buscar LoRA…** en el editor de fichas. La PC busca (Civitai, Hugging Face, LoRA AI), descarga la LoRA con progreso y cancelación, arma la ficha y el prompt Danbooru (`puente/express_movil.py`, rutas `/api/express/*`). El teléfono elige resultado y retrato entre las vistas previas; nunca manda direcciones de descarga, solo el id de un resultado de la última búsqueda. El retrato se asigna al guardar la ficha. La clave de Civitai la lee el puente de los ajustes de la PC. Probado con búsqueda y descarga reales (Frieren, 55 MB, SHA-256 correcto) en una carpeta de prueba: la ficha quedó con identidad, ropa, LoRA, notas, prompt Danbooru con `adult` y retrato. Windows 1.5.0 recompilado con todo esto (instalador en `dist/windows`), **sin instalar**: la instalada es la 1.4.0 y hay una copia 1.4.1 de desarrollo abierta desde `dist`.
+- 3 de diciembre de 2026 · Windows 1.5.0 instalado en modo silencioso, después de cerrar la copia 1.4.1 de desarrollo, y abierto en la bandeja. El puente responde en 8870 (también desde 192.168.1.135), ofrece la descarga de la APK 1.35 (1,3 MB) y sirve `/movil/`. El paquete instalado incluye `express_movil` y la interfaz web con Personaje express.
+- 3 de diciembre de 2026 · **Conexión del teléfono:** del lado de la PC estaban bien el firewall, la red privada, la búsqueda por UDP 8871 y el código. El teléfono (192.168.1.133) se conectó y consulta `/api/estado` con 200. El puente ahora deja un registro corto en `%LOCALAPPDATA%\Anime Studio Nuevo\puente.log` (hora, IP, método, ruta y resultado, sin códigos; rota a 1 MB).
+- 3 de diciembre de 2026 · **Actualizaciones al celular:** `/api/estado` informa `apk_codigo`. La APK avisa una vez por cada versión nueva desde la interfaz abierta, desde el seguimiento en segundo plano y con una revisión periódica de Android (`Revision.java`, JobScheduler cada 30 minutos con red, también con la app cerrada; se programa al abrir, al encender el teléfono y al actualizar). Con **Instalación automática** activada la instala sola.
+- 3 de diciembre de 2026 · **Interfaz del celular con el estilo de la APK 1.27** (referencia: `Anime Studio 22/anime-studio/app/data/movil.html`): paleta, encabezado con logo animado (flota y respira), estado y botón de encendido del motor, barra inferior con íconos de línea, títulos por página, buscador redondeado y tarjeta de **Personaje express**. La vista previa de Crear va arriba con «Tu ilustración aparecerá aquí» y la proporción del tamaño elegido. **✦ Generar** es una barra flotante con ■ para detener, visible en Crear, Personajes y Escena. La imagen generada se abre en el visor de Galería con sus mismas opciones (botón **🔍 Ver** o tocándola). Login y pantalla sin conexión con el logo flotante y los anillos que laten mientras busca, como en la 1.27. APK 1.37 (código 137) compilada y Windows 1.5.0 reinstalado: la PC ofrece la 1.37.
+- 3 de diciembre de 2026 · **APK 1.39 (código 139)**: instalación silenciosa en segundo plano activada por defecto (pide una sola vez el permiso de instalar apps de esta fuente); revisión periódica cada 30 min que avisa por cada versión nueva. **Tono propio** `aviso_studio` de 3,5 s (Si5 → Mi6 → Si6, respuesta y acorde que se apaga), generado con `diseno/tono.py`, en canales `*_tono2`. **Cartel de actualización** al entrar a la app con el logo flotante, los anillos y el degradado: «Actualizar ahora» muestra el progreso dentro del cartel; «Más tarde» lo oculta hasta reabrir la app. La barra inferior vuelve a los íconos de la 1.35 (✨ 👤 🎬 🖼 ⚙️). Windows 1.5.0 reinstalado en silencio: la PC ofrece la 1.39.
+- 3 de diciembre de 2026 · **Windows 1.6.0.** El asistente instala solo ComfyUI 0.47 portable más Anima Turbo v1.2, Anima Aesthetic v1.1, `qwen_3_06b_base` y `qwen_image_vae` (`windows/instalacion.py`). Las descargas usan 6 segmentos en paralelo: Hugging Face daba unos 0,34 MB/s con una sola conexión y llega a unos 37 MB/s en paralelo. Se pueden reanudar (`.part` + `.part.json`), verifican el SHA-256 contra Hugging Face y copian los archivos idénticos que ya están en la PC. El motor quedó instalado en `F:\Anime Studio Nuevo\motor` con las LoRA, los checkpoints y ControlNet traídos de la instalación de E:. **Crear** (PC y celular) ya no tiene el negativo, las etiquetas de calidad, los pasos, el CFG, el sampler ni el scheduler: salen de **Ajustes → Motores y modelos**, con el perfil óptimo de cada modelo, y el celular los guarda en la PC (`POST /api/modelos/ajustes`). Hay 16 relaciones de aspecto. **Escena** tiene íconos por categoría y **Todo aleatorio** («🎲 Aleatorio» sortea en cada imagen con la semilla y deja afuera las opciones explícitas). En el celular, el visor de Galería y los botones de resultado de Crear son íconos compactos en una sola fila. El visor tiene zoom (pellizcar, doble toque al 250 %, rueda y arrastre, hasta 600 %) y transición al pasar de imagen. Las miniaturas de Galería aparecen escalonadas y con brillo de carga, como en la 1.27. La barra inferior vuelve a los íconos de la 1.35.
+- 3 de diciembre de 2026 · Windows 1.6.1 instalado en modo silencioso (código de salida 0) sobre la 1.5.0, que ya estaba cerrada. Abierto con `--bandeja`: el puente escucha en TCP 8870 (responde 401 sin código, como corresponde) y en UDP 8871.
+- 3 de diciembre de 2026 · Asistente en la PC (1.6.1): **Motor y modelos** ahora apunta a `F:\Anime Studio Nuevo\motor\ComfyUI_windows_portable` (antes a la copia de `E:\Respaldo Studio\Anime Studio 22`), y la carpeta de imágenes a su `output\AnimeStudioNuevo`. La regla UDP 8871 ya existía (red privada, ejecutable instalado). **No se pudo iniciar el motor de F:** el puerto 8188 lo ocupa un ComfyUI huérfano de `E:\Respaldo Studio\Shana2203\Anime Studio\engine` (PID 9596, abierto a las 02:17) que la app ve como «externo». Hay que cerrarlo a mano antes de **Iniciar**.
+- 3 de diciembre de 2026 · Cerrado el ComfyUI huérfano. Al abrir la 1.6.1, el motor de F: arrancó solo («Motor · Activo», ya no «externo»). **Crear** generó con Anima Turbo v1.1 + LoRA Morfonica (10 pasos, 1024 × 1024) y el PNG quedó en `motor\...\output\AnimeStudioNuevo\imagen_00001_.png`. Cerrar la ventana la dejó en la bandeja con el puente (8870) y el motor (8188) activos. **Problema encontrado:** con `kurata mashiro, bang dream!, 1girl` (sin clasificación) la imagen salió sexualizada. En el código actual el puente ya no agrega ninguna clasificación (`etiquetas.py` solo reordena las que trae el prompt), y aunque la pusiera en el negativo, Anima Turbo corre con CFG 1 y **con CFG 1 el negativo no influye**. Hay que poner la clasificación en el positivo (`safe` o `general`) cuando el prompt no trae una.
+- 3 de diciembre de 2026 · **Windows 1.6.2 compilada** (instalador en `dist/windows`), sin instalar. El puente agrega `general` al **positivo**, después de las etiquetas de calidad, si el prompt no trae clasificación ni etiquetas explícitas (`etiquetas.with_rating`; `EXPLICIT` pasó de `escena.py` a `etiquetas.py`). Nueva opción por modelo **«Agregar "general" si el prompt no trae clasificación»** (activada por defecto) en Ajustes → Motores y modelos, en la PC y en el celular (`clasificacion` en `modelos.py`, `crear.py`, `/api/modelos/ajustes` y `app.js`). Crear la muestra como «· sin clasificación» cuando está apagada. Al reutilizar los ajustes de una imagen de la Galería del celular no se agrega, porque el prompt guardado ya la trae.
+- 3 de diciembre de 2026 · **Salir** desde la bandeja (1.6.1) cerró la app, el puente (8870 y UDP 8871) y el ComfyUI de F: (8188). Windows 1.6.2 instalado en silencio (código de salida 0) y abierto con `--bandeja`: el puente responde en 8870 y el motor de F: arrancó solo en 8188. La interfaz web instalada incluye la opción nueva. Falta generar con Anima y el prompt sin clasificación para comparar con la imagen anterior.
+- 3 de diciembre de 2026 · **Actualización simulada de la APK.** Manifiesto subido a 1.41 (código 141) y compilado con el SDK y el JDK 17 de `E:\Respaldo Studio\movil\herramientas` (no hay `ANDROID_HOME` ni `JAVA_HOME`). La APK y su JSON se copiaron a `_internal\windows\movil` de la 1.6.2 instalada, sin reinstalar: `/api/estado` informa `apk_codigo` 141 y `/apk` entrega el mismo archivo (SHA-256 igual). El paquete de Windows 1.6.2 en `dist` todavía trae la 1.40.
+- 3 de diciembre de 2026 · **Conexión fuera de casa (Funnel).** Funnel en 443 apuntaba a 8767, donde no escucha nada (502). Ahora 443 y 10000 van al puente 8870, y la 8443 (solo tailnet) sigue en el puente anterior 8770. Puente: detrás de Tailscale toma la IP de `X-Forwarded-For`, de modo que por internet vuelven a contar los 8 intentos fallidos y las rutas solo para la PC (`/api/motor/*`, lista de clientes) ya no se abren desde Funnel. El 401 lleva `X-Studio-Codigo: rechazado` y `/api/info` entrega `remota` (URL de Funnel). Windows 1.6.4: el asistente y Ajustes revisan que Tailscale esté conectado, los permisos HTTPS y Funnel, y `AllowFunnel`; el botón corre en segundo plano y abre el enlace de Tailscale si falta un permiso. APK 1.42: borra el código solo con el 401 marcado por este puente (Cambiar conexión lo conserva y lo precarga). Si la IP del Wi‑Fi no responde, busca la PC por UDP 8871 antes de usar internet, y la interfaz web guarda sola la URL de Funnel. Probado con el Tailscale real y un puente aislado en 18870. Falta probar en el teléfono con datos móviles.
+- 3 de diciembre de 2026 · Windows 1.6.4 instalado (exit 0) y abierto en la bandeja. Puente en 8870, Funnel en 443 y 10000, y el 401 lleva la marca.
+- 3 de diciembre de 2026 · **Sesión de Crear compartida (1.6.5).** El puente guarda `crear.json` (modelo, prompt, negativo de ficha, personajes, prompt de ficha, LoRA, tamaño, semilla, escena con vestimenta personalizada y muestreo de imagen) con versión y autor, y lo sirve en `GET/POST /api/crear/sesion`. La PC escribe 600 ms después de cada cambio en Crear o Escena y aplica lo del celular al llegar. El celular hace lo mismo y lo trae al cambiar el contador `cambios`. Al abrir, la sesión compartida manda sobre la local. En la PC pueden ir varios personajes y el celular muestra el primero. ControlNet no se sincroniza. Probado con la ventana real fuera de pantalla y la interfaz web en el navegador (puerto 18870), en ambos sentidos y sin eco. Instalador `AnimeStudioNuevo-Setup-1.6.5.exe` compilado.
+- 4 de diciembre de 2026 · **LoRA Miku PPPP (Anima).** La v1 (`Miku-PPPP-Anima-v1`, entrenada por Codex con 12 imágenes generadas) está instalada en `models/loras` pero aprendió un diseño distinto (volados en las mangas, moños, pliegues coral). La ficha **Hatsune Miku (PPPP)** ya está en la app con el diseño del usuario (`entrenamiento/miku-pppp/referencia-diseno.png`, también como retrato): gorro de lana con orejas y parche naranja, chaqueta deportiva aqua corta con «M» naranja, minifalda blanca tableada con pliegues interiores aqua, calentadores naranjas y zapatillas blancas. v2 entrenada (`Miku-PPPP-Anima-v2`, 140 pasos con 20 imágenes de `dataset-v2`: 18 candidatos de Anima Turbo elegidos de 32 en `generar_v2.py`, más la referencia y un recorte), instalada en `models/loras` y asignada a la ficha. Comparación en `resultados/comparacion-v2/comparacion.png` (`comparar_v2.py`): con la ficha completa, la v2 da el traje entero. Con solo `mikupppp` + identidad casi no aparece (solo calentadores y chaqueta): el LoRA depende de los tags de ropa. Pendiente si se quiere que el disparador solo alcance: más pasos o rango mayor. La publicación en Hugging Face sigue pendiente porque falta iniciar sesión desde la PC.
+- 4 de diciembre de 2026 · **Miku PPPP v3 sobre el diseño oficial de maco** (diseñadora del MV de TAK). Láminas descargadas de su post en X a `entrenamiento/miku-pppp/diseno-tak/` (Miku y Teto); la lámina lleva el aviso 無断転載使用禁止, así que el LoRA entrenado con ella no debe publicarse en Hugging Face sin permiso. Diseño: pelo gris-aqua hasta los tobillos con estrellas blancas, gorro tejido blanco con orejas de gato y franja salmón, chaqueta corta blanca/aqua con cuello alto rayado y cierre de conejo, mangas abullonadas con volados, falda blanca con aberturas salmón y moñitos negros, curitas de conejo en las rodillas, calentadores salmón y zapatillas gruesas gris-aqua. `comfy_pppp.py` (identidad, ropa, DETAIL, negativos, retrato `diseno-tak/retrato.png`) y `generar_v3.py` actualizados; 32 candidatos en `candidatos-v3-tak/`. `dataset-v3`: 34 imágenes (14 recortes de la lámina y del MV, 4 duplicados, 16 candidatos). `entrenar_anima.py` acepta `--rank`. v3 entrenada (`Miku-PPPP-Anima-v3`, rango 16, 420 pasos, 8 min en la 3070 Ti), instalada y asignada a la ficha. Retrato nuevo generado con la v3 (`retrato-v3/retrato.png`, de 8 candidatos de `generar_retrato.py`). Comparación en `resultados/comparacion-v3/comparacion.png` (`comparar_v3.py`): con solo `mikupppp` + identidad ya sale gorro de gato, estrellas en el pelo, paleta apagada y calentadores salmón (la v2 no). Se quitó `orange leg warmers` de la ropa porque empujaba a naranja saturado. Desvíos que quedan: a veces dos coletas en vez de pelo suelto y rayas de chaqueta deportiva en las mangas.
+- 4 de diciembre de 2026 · A pedido del usuario, la ficha **Hatsune Miku (PPPP)** volvió a la LoRA `Miku-PPPP-Anima-v1` (fuerza 0.95), que prefiere a la v3. Se conservan el retrato y el diseño oficial. Prompt Danbooru ampliado con tags verificados en la API: hair down, curly hair, star print, pastel colors, limited palette, knit hat, rabbit print, frilled cuffs, side slit, skirt bow, black bow, bandaid on leg, pink leg warmers. v2 y v3 siguen instaladas en `models/loras` y en `resultados/`.
+
+## PC 1.6.34 / APK 2.02 — refinador de prompts, consultas web y datasets de internet — 5/12
+
+- [x] `puente/refinador.py`: idea escrita (español o inglés) → prompt válido para el motor. Léxico propio (~300 entradas) más las opciones de Escena; cantidades («dos chicas»), pelo y ojos con color, ropa y animales con color, objetos en la mano. Detecta fichas nombradas (alias del nombre) y personajes de Danbooru por la web (`web_character`: etiqueta, serie, pelo y ojos). Lo que no entiende lo traduce con el traductor web y lo pasa a etiquetas. Sin internet hace una pausa de 5 min y sigue solo con el léxico. Siempre lleva el ancla `adult`. El orden es estilo, sujeto, personaje, cara, pelo, ropa, pose, cámara, fondo y luz.
+- [x] Generar refina solo (`comfy.refine_prompt`, se desactiva con `refinar: false`): si lo escrito no son etiquetas, lo convierte. Las fichas nombradas y no elegidas se suman con su negativo y sus LoRA compatibles.
+- [x] Ruta `POST /api/prompt/refinar` {texto, personajes_prompt, modelo|familia, web}. Botón «Refinar» en Crear de la PC y de la APK: elige los personajes detectados y reescribe el positivo; avisa lo que no pudo traducir.
+- [x] `puente/imagenes_web.py` y la ruta `POST /api/entrenar/web` {consulta, cantidad, id?} arman un dataset desde cero:
+  - Buscan el personaje en Danbooru y toman solo imágenes `solo` con clasificación g/s y lado ≥ 640.
+  - Descartan cómics, bocetos, monocromo, chibi, cosplay, IA y fanservice. Ordenan por clasificación general primero y después por puntaje.
+  - Cada imagen se guarda con su .txt de etiquetas (sin las del personaje ni la serie) y no se repite.
+  - El límite es de 22 s por búsqueda; se puede volver a buscar para sumar más.
+  - Botones «De internet» en Entrenar de la PC y «🌐 De internet» en la APK. Probado: Frieren dio 6 de 6.
+- [x] APK 2.02 (código 202) compilada.
+- [x] El setup completo lleva las fichas nuevas y la LoRA de Romelia (`fichas/loras/Romelia-von-Graham.safetensors`, 123 MB, con su disparador `romeliavg`). Al abrir, el programa la copia a `models/loras` del motor (reintenta cada minuto hasta que el motor esté descargado; nunca pisa una existente).
+- [x] Fichas nuevas en PCs que ya tienen fichas: `Library.seed_characters` suma las del instalador que falten (por id) una sola vez, con su retrato; registro en `fichas_instalador.json` para no revivir las que el usuario borre. Probado: instalación nueva, actualización y ficha borrada.
+- [x] Sin clones (`puente/anticlon.py`, en el motor: vale para PC, celular y automatizaciones). Con Anima Turbo (CFG 1) el negativo no actúa y el prompt Danbooru de las fichas no trae 1girl: el motor reconoce las fichas elegidas, completa la cantidad desde su identidad (1 → `1girl, (solo:1.3)`; varias → `(2girls:1.2)`…), quita del positivo lo que repite al personaje (clone, multiple views, character sheet…) y suma anticlones al negativo. Crear (PC y APK 2.03) cuenta el género desde la identidad. Prueba con Romelia en formato ancho: antes 6/6 con 3–5 copias, después 6/6 sola.
+- [x] Anticlones con dos personajes (Romelia + Nijika, formato ancho): 12/12 con exactamente 2. Queda aparte: la LoRA de Romelia a 0,9 viste a la otra con su uniforme (la LoRA actúa en toda la imagen).
+- [x] PC 1.6.34 (setup completo) instalada en esta PC el 5/12 21:41 y relanzada en la bandeja; el puente ofrece la APK 2.03. Prueba por el puente instalado: Romelia formato ancho, 4/4 sola, prompt enviado con `1girl, (solo:1.3)`.
+- [ ] Probar desde el celular (APK 2.03) el refinador, «De internet» y el anticlones.
+- [x] PC 1.6.34, setup completo y APK 2.03 compilados (`dist/windows`, `dist/android`).
+- [ ] Publicar 1.6.34 / 2.03 solo con confirmación del usuario.
+
+## PC 1.6.36 / APK 2.05 — descripción base de Entrenar LoRA desde internet — 5/12
+
+- [x] **Descripción base** automática: al escribir el nombre de la LoRA, elegir/cargar un dataset o después de **De internet**, se completa con `1girl`/`1boy`, `solo`, rasgos fijos y ropa canónica según Danbooru (`imagenes_web.base_description`, `POST /api/entrenar/rasgos`). Sin el nombre del personaje (lo cubre el disparador); no pisa lo editado a mano. PC: línea de estado debajo de Ajustes. APK: nota debajo de «Descripción para fotos sin texto».
+- [x] Probado contra Danbooru: Frieren, Rem, Asuka, Teto, Gojo (`1boy`). En la versión instalada, `/api/entrenar/rasgos` con Rem responde 200.
+- [x] Compilados APK 2.05 y `AnimeStudioNuevo-Setup-1.6.36.exe`; instalado en silencio (exit 0) y relanzado con `--bandeja --motor`: 1.6.36, motor activo, puente 401 sin código, sirve la APK 2.05.
+- [ ] Probar en el celular real que la APK 2.05 completa la descripción.
+- [x] Publicada en GitHub: release v1.6.36 (Latest) en `marcoscd2203/anime-studio-nuevo-setup`, con el setup (177.728.240 bytes) y el instructivo. Tamaños verificados.
+
+## PC 1.6.35 / APK 2.04 — refinador corregido e instructivo con el refinador — 5/12
+
+- [x] Generar refinaba dos veces el prompt ya refinado: en el segundo pase, «dress» elegía la ficha «Graceful SEKAI Dress» (Miku y su LoRA), salían 2 chicas, se conservaba el uniforme y quedaba «white Eating an ice cream». Corregido en `puente/refinador.py`:
+  - las frases del catálogo de Escena (`escena_danbooru.TAGS`) y las frases en inglés con punto cuentan como etiquetas;
+  - las palabras comunes de las etiquetas del léxico (`TAG_WORDS`, solo minúsculas: «dress» sí, «miku» no) no sirven como alias de una ficha;
+  - «looking at viewer.» ya no repite «looking at viewer».
+- [x] Léxico: las formas escritas tal cual ganan a las variantes generadas. «chica» daba `1boy` (variante femenina de «chico»); ahora da `1girl`.
+- [x] Probado: «Romelia y Miku en un café» elige las 2 fichas; «Romelia en la playa, upper body, looking at viewer» sin duplicados; «white dress» no elige ninguna ficha; el ejemplo de Romelia del instructivo no vuelve a refinarse (`needs_refining` = False).
+- [x] El botón de la PC pasó a «Refinar idea» debajo del positivo, con una ayuda al lado (en la cabecera quedaba cortado). APK: chip «✨ Refinar idea». Los placeholders de ambos muestran un ejemplo en español.
+- [x] Instructivo: sección «Escribí la idea y el programa arma el prompt» (`#refinador`, en Crear) con 3 pasos, captura de antes y después con marcas 1–5 (`pc_refinar.jpg`), tabla de qué entendió cada parte, la imagen generada (`pc_refinar_resultado.jpg`, Romelia sola), un mockup del celular y consejos. La leyenda numerada es una lista que no se corta.
+- [ ] Refinador: los colores sueltos después de un objeto quedan sin traducir («paraguas rojo» → `umbrella, rojo.`).
+- [x] Un solo setup (`instalador/AnimeStudioNuevo.iss` → `AnimeStudioNuevo-Setup-X.exe`): programa, APK, 106 fichas con retrato, LoRA de Romelia e instructivo (con acceso directo). El setup «completo» se eliminó (`.iss` y exe viejos a la papelera); `compilar.py setup` (o «completo», sinónimo) lo arma y copia el instructivo de la versión a `dist/windows`.
+- [x] «Sin guardar» ya no se borra a las 12 h: borrado automático opcional, **apagado por defecto** (Nunca / 12 h / 24 h / 3 días / 7 días), guardado en `sin_guardar.json` de los datos. Ajuste en PC (Ajustes → General → Carpeta de imágenes) y celular (Ajustes → Imágenes sin guardar); ruta `/api/galeria/sin_guardar_borrado` y `sin_guardar_horas` en `/api/info`. Probado: apagado no borra; 24 h borra lo viejo.
+- [x] APK Crear: aviso «⏳ Sin guardar: tocá Guardar…» debajo de la imagen (nunca encima); dice cuándo se borra solo si el borrado está activo y desaparece al Guardar. Galería: texto vacío actualizado.
+- [x] Instructivo: sección «Imágenes sin guardar» (#sin-guardar). Si falta una captura, `ayuda.armar` pone un recuadro de texto en su lugar y `compilar.py` avisa «AVISO: falta la captura…».
+- [x] Compilados: APK 2.04 (con `assets/instructivo.html`) y `AnimeStudioNuevo-Setup-1.6.35.exe` (177 MB). `compilar.py android` dejó la APK en la carpeta `movil` de la PC.
+- [ ] Probar el aviso de Crear y el selector de Ajustes en un celular real.
+- [x] Publicada en GitHub a pedido del usuario: release v1.6.35 (Latest) en `marcoscd2203/anime-studio-nuevo-setup`, con `AnimeStudioNuevo-Setup-1.6.35.exe` y `AnimeStudioNuevo-1.6.35-Instructivo.html`. Tamaños verificados.
+- [x] Instalado en esta PC a pedido del usuario (exit 0) y relanzado en la bandeja con `--motor`: versión 1.6.35, APK 2.04 servida, puente local 401, URL pública 401, /apk 200 (2,40 MB) en ambas, borrado de «Sin guardar» en 0 (nunca).
+
+## PC 1.6.33 / APK 2.00 — instructivo dentro de las apps + LoRA de Romelia — 5/12
+
+- [x] PC: `windows/ayuda.py` abre el instructivo (empaquetado en `windows/ayuda/Instructivo.html`, o armado al vuelo desde `instalador/`). Botón «Instructivo» en Ajustes, «Cómo se usa» en Entrenar LoRA (salta a #entrenar con una página puente, Windows pierde el ancla) y entrada en el menú de la bandeja.
+- [x] `compilar.py build_guide()` arma `build/ayuda/Instructivo.html` una sola vez para PyInstaller, la APK (`assets/instructivo.html`) y el setup completo.
+- [x] APK 2.00: `Instructivo.java` (WebView a pantalla completa, sin red, atrás navega), «📖 Instructivo» en el menú del logo y «📖 ¿Cómo se usa?» en Entrenar LoRA. Compila.
+- [x] Entrenador automático: `entrenar_lora.py` saltea imágenes rotas, repetidas o < 192 px; activa «Ahorrar VRAM» solo con GPU < 7,5 GB; reintenta solo por falta de memoria (primero ahorrando VRAM, después bajando resolución hasta 384); al terminar genera `muestra.png` con la LoRA (Anima Turbo 12 pasos, o base 30) y anota las etiquetas comunes del dataset y los ajustes en `resultado.json`.
+- [x] Núcleo: nombre vacío → nombre de la carpeta; disparador vacío → desde el nombre (igual que el celular); pasos 0 → sugeridos. Ficha nueva usa la muestra como retrato y guarda las etiquetas en las notas. `estado.muestra` y ruta `/api/entrenar/muestra`.
+- [x] PC: disparador se completa al escribir el nombre, muestra en la tarjeta (doble clic la abre), notas de ajustes, «generando la imagen de muestra». Celular: campos «Automático», muestra en la tarjeta de estado. Instructivo: «Lo que hace solo». APK compila.
+- [x] APK: franja dorada en todas las pestañas mientras la PC entrena (nombre, %, paso/total, barra; «preparando» y «generando la muestra»), toca → Entrenar LoRA; al terminar «✅ Terminó… tocá para ver» hasta que se toca. APK 2.00 compila.
+- [x] Instructivo con imágenes: capturas de PC con marcadores numerados en `instalador/instructivo_img/*.jpg` (crear, personajes, entrenar, motor, ajustes; IP y URL genéricas), marcador `{{IMG:nombre}}` embebido en base64 por `windows/ayuda.armar()` (compilar.py lo reusa). Maquetas HTML del celular (menú → Entrenar LoRA, tarjeta de estado, franja entrenando/terminado). Secciones nuevas «Agregar una LoRA que ya tenés» (#agregar-lora) y «¿Cómo sé si la PC está entrenando?» (#aviso-entrenando); 2 filas nuevas en Problemas. Revisado renderizado con Edge sin ventana.
+- [ ] Probar la automatización con el entrenamiento real de Romelia.
+- [x] Romelia von Graham — fidelidad al anime (5/12): hoja oficial (romelia-senki.com/character, `web/oficial_visual.png`) como a9_cuerpo y 7 fotogramas oficiales Full HD de los ep. 2–10 (romelia-senki.com/story → `/news/episode_data`, en `web/stills/`) recortados en `recortes-hd/s1–s7`. Uniforme corregido según la hoja: sin arnés de hombros (solo con armadura), solapas blancas, galones dorados en mangas y bajo, cinturón con dos bolsas en los muslos, pantalón gris azulado; broche de dos triángulos aqua y negro. Ficha 54a6c2cad899 ya actualizada (ropa, negativo, notas, danbooru). Proporciones medidas en la hoja (~6,2 cabezas, hombros angostos, piernas ~53 %): BODY suma narrow shoulders y long legs; negativo suma broad shoulders, short legs, chibi, large head, short stature; la hoja va ×5. Dataset de 58 imágenes; los candidatos de uniforme llevan «brown harness» etiquetado aparte. Reentrenada (986 pasos, 58 imágenes, 640, loss 0,054, 19 min): `validar.py compare` muestra cuerpo esbelto, hombros angostos y uniforme oficial. Ficha con fuerza 0,9 y disparador `romeliavg`. Retrato nuevo con la LoRA (`retrato.py`, candidato 2b). Va incluida en el setup completo (pedido del usuario 5/12).
+- [ ] Etiquetas automáticas (`puente/danbooru.auto`): el prompt Danbooru (Anima) se rearma solo al guardar la ficha (PC y celular) cuando cambian nombre/identidad/ropa; respeta la edición a mano; sin internet usa las mismas etiquetas con ancla de edad. Illustrious sigue usando identidad + ropa. APK: campo rotulado «se arma solo». Falta compilar y publicar (PC 1.6.34 / APK 2.01).
+- [ ] Compilar setups, instalar, verificar y publicar v1.6.33.
+
+## PC 1.6.32 / APK 1.99 — entrenar LoRA desde el celular — 5/12
+- Puente: rutas `/api/entrenar/*` (estado, dataset, miniatura, subir, crear, descripcion, borrar, iniciar, detener) que usan el `Entrenador` del programa de PC. Sin programa abierto devuelve 409.
+- Datasets del celular en `data_dir/datasets/<nombre>`. La carpeta elegida en la PC aparece como dataset «pc».
+- APK: menú del logo → «🧠 Entrenar LoRA» (`PantallaEntrenar`): estado y progreso, Detener, lista de datasets, nuevo dataset, subir varias fotos (selector múltiple; se rotan por EXIF y se reducen a 1280 px en JPEG), descripción por foto, nombre, disparador, base, pasos sugeridos, rango, resolución, Ahorrar VRAM, ficha (solo guardar, nueva o existente), fuerza. Si la LoRA ya existe pregunta si se reemplaza.
+- Ficha nueva creada al terminar lleva `1girl, adult, <disparador>`.
+- Compilado: Python y Java sin errores, APK 1.99 (código 199) publicada en `movil`.
+- Instalado en esta PC (setup completo, exit 0), relanzado en la bandeja: puente local 401, URL pública 401, /apk 200, versión 1.6.32. Probado en vivo con la clave: estado, crear, subir, descripción, dataset, miniatura y borrar.
+- Release v1.6.32 en GitHub (setup completo, Latest), publicada después de que el usuario volvió a iniciar sesión en `gh`.
+- Instructivo: capítulo nuevo «7. Entrenar tu propia LoRA» en `instalador/instructivo.html` (imágenes, descripciones, PC, celular, tabla de ajustes, resultados y problemas); capítulos siguientes renumerados. Copia en `dist/windows/AnimeStudioNuevo-1.6.32-Instructivo.html`. El setup v1.6.32 ya publicado no lo incluye; entra en el próximo.
+- Pendiente: entrenar una LoRA real desde el celular con la GPU.
+
+## PC 1.6.31 — entrenador de LoRA integrado — 5/12
+- Página nueva «Entrenar LoRA» (después de Galería): carpeta de imágenes con miniaturas, editor de descripciones (.txt al lado de cada imagen), nombre, disparador, descripción base, pasos sugeridos, rango, tasa, resolución, «Ahorrar VRAM», ficha a asignar (ninguna, nueva o existente), progreso, registro y Detener.
+- `entrenador/entrenar_lora.py` corre con el python de ComfyUI (TrainLoraNode, solo bloques de Anima, base fp8). Deja `entrenando.json` para que el puente no mande a generar y libera ComfyUI con `/free`. La LoRA va directo a `models/loras`.
+- Al terminar: crea la ficha (disparador + LoRA + retrato con la primera imagen) o agrega la LoRA a la elegida.
+- Probado: script con 6 imágenes y 20 pasos (41 s, 1176 tensores, marca borrada); página fuera de pantalla (conteo, ficha creada, estado).
+- Instalado en esta PC (exit 0), relanzado en la bandeja: puente local 401, URL pública 401, /apk 200, versión 1.6.31. Release v1.6.31 en GitHub (setup completo, Latest). La APK sigue en 1.98.
+- Pendiente: entrenar una LoRA real desde la página (ventana visible) para probarla de punta a punta con la GPU.
+
+## PC 1.6.30 — ficha Kasane Teto SV2 con LoRA multi-traje — 5/12
+- Ficha «Kasane Teto SV2» (id 9bea1f53494c) con `Teto-SV2-Anima-v2.safetensors` a 0,9, ropa `sv2 uniform` + tags del traje, retrato nuevo hecho con la LoRA y lista de trajes en las notas.
+- Imagen de prueba desde el programa (puente `/api/generar` con la ficha): `imagen_00792_` e `imagen_00793_` en la galería, traje SV2 correcto.
+- Instalado en esta PC y verificado (puente local, URL pública, /apk). Release v1.6.30 en GitHub (setup completo, Latest). La APK sigue en 1.98.
+- La LoRA no va en el setup (arte oficial, solo uso local): en otra PC la ficha genera sin ella.
+- Pendiente: probar en el programa un traje alternativo eligiéndolo desde Escena → Vestimenta con Teto SV2.
+
+## LoRA Kasane Teto SV2 (Anima) — 5/12 (hecha)
+- Referencias del usuario (ilustración principal de Synthesizer V 2 y hoja de diseño de TwinDrill) en `entrenamiento/teto-sv2/referencias/`, con logos y textos tapados (`*_limpia.png`). Es arte oficial: la LoRA es solo para uso local, no publicarla.
+- `teto.py`: disparador `tetosv2`, identidad, ropa, negativos y descripción. 32 candidatos de Anima Turbo sin LoRA en `candidatos/`: la base ya conoce bastante el traje SV. `dataset/`: 37 imágenes cuadradas de 1024 (8 recortes, 6 duplicados, 23 candidatos).
+- Entrenando `Teto-SV2-Anima-v1` (rango 16, 450 pasos) con `entrenar_anima.py` (copia de la de miku-pppp con `--title`/`--trigger`). Después: `validar.py compare` (base contra LoRA) y `validar.py register` (asigna la LoRA a la ficha «Kasane Teto SV2», id 9bea1f53494c).
+- v1 terminada (`resultados/Teto-SV2-Anima-v1.safetensors`, solo traje original). El usuario pidió trajes alternativos: `generar_trajes.py` hizo 40 candidatos de 10 trajes (casual, verano, maid, kimono, invierno, escolar, idol, gótica, pijama, UTAU clásico) en `candidatos-trajes/`.
+- `armar_v2.py` → `dataset-v2/`: 57 imágenes (las 37 originales con el tag `sv2 uniform` + 20 de trajes con sus tags en la leyenda, así el traje no se pega al disparador). Entrenando `Teto-SV2-Anima-v2` (rango 16, 750 pasos).
+- v2 terminada (750 pasos, loss final ~0,03). Comparación en `resultados/comparacion-Teto-SV2-Anima-v2/`: con solo el disparador sale el uniforme SV2 (la base daba el traje UTAU); maid y kimono conservan pelo, rayas y cinta.
+
+## PC 1.6.29 / APK 1.98 — actualización de la APK a pedido — 5/12
+- El usuario pidió actualizar la APK aunque no cambiara su código. Ahora es la 1.98 (código 198), con el mismo contenido que la 1.97. Firmada con la misma clave, así que el celular actualiza encima sin desinstalar.
+- Instalado en esta PC y verificado: puente local, URL pública y /apk sirviendo la 1.98. Subido a GitHub como release v1.6.29 (setup completo, Latest).
+- Pendiente: instalar la APK 1.98 en el celular y probar ahí:
+  - en la papelera, elegir varias imágenes a la vez, restaurarlas y borrarlas;
+  - volver a Galería después de abrir una imagen desde Crear (debe quedar en la carpeta de antes);
+  - que «Todas las carpetas» muestre las sin guardar;
+  - que Miku V6 con Escena aleatoria cambie de escena en cada tanda.
+- Pendiente: probar el setup completo v1.6.29 en una PC limpia.
+
+## PC 1.6.28 — «Todas las carpetas» muestra las sin guardar — 5/12
+- «Todas las carpetas» ahora incluye las imágenes de `.sin_guardar`, mezcladas por fecha (`_listing` en `puente/biblioteca.py`). «Borrar todas» sin carpeta también las manda a la papelera. «Sin guardar» y las carpetas concretas no cambian.
+- El setup no incluye prompts guardados. Viven solo en `%LOCALAPPDATA%\Anime Studio Nuevo\movil.json` del usuario, que el instalador nunca empaqueta. Revisado en `build/completo` y `build/movil`: solo fichas, retratos, instructivo y APK.
+- Instalado en esta PC y verificado: puente local, URL pública y /apk (1,80 MB). Subido a GitHub como release v1.6.28 (setup completo, Latest). La APK sigue en 1.97.
+
+## PC 1.6.27 / APK 1.97 — papelera con selección múltiple y la galería no se queda en «Sin guardar» — 5/12
+
+- Papelera: se pueden elegir varias imágenes (botón Elegir o mantener apretado) y restaurarlas o borrarlas para siempre en bloque; «Todas» también funciona. La barra muestra solo esas dos acciones en la papelera.
+- Falla: abrir una imagen desde Crear dejaba la galería fija en la carpeta «Sin guardar». «Borrar todas» mandaba a la papelera solo esa carpeta (13 imágenes) y la galería parecía vacía; las 747 imágenes de la galería no se tocaron. Ahora la carpeta se cambia solo para el visor y al entrar a Galería vuelve la que estaba.
+- «Borrar todas» dice «Borrar esta carpeta» cuando hay una carpeta elegida, y la confirmación nombra la carpeta y aclara que las demás no se tocan.
+- La Escena aleatoria se vuelve a sortear aunque la semilla esté fija: con semilla fija, lo «Aleatorio» de Escena se sortea con `randbits(31)` (`puente/comfy.py`). Antes, cada tanda de Miku V6 desde el celular (semilla fija 0 tras «Usar ajustes») salía idéntica.
+- Las 13 imágenes de «Sin guardar» siguen en `_papelera/.sin_guardar/`; se pueden restaurar desde la papelera.
+- Instalado en esta PC y verificado: puente local, URL pública y /apk (1,80 MB). Subido a GitHub como release v1.6.27 (setup completo, Latest).
+- Las pruebas en el celular pasaron a la sección 1.6.29.
+
+## PC 1.6.26 / APK 1.96 — vuelve el visor completo en Crear — 5/12
+
+- Falla de la 1.95: ComfyUI en Windows devuelve la subcarpeta como `AnimeStudioNuevo\.sin_guardar`. Crear no la reconocía como «Sin guardar», no encontraba la imagen y abría el visor en modo «Última imagen», sin herramientas. Además, Guardar desde Crear daba «no está en la galería».
+- Arreglo: el puente pasa la subcarpeta a "/" (`slashed` en `comfy.py`, también en los lotes guardados, `gallery_path` y `relocate`), y Crear también la normaliza. Probado contra la galería real: «Sin guardar» lista y resuelve las 10 imágenes.
+- Setup completo 1.6.26 (con la APK 1.96) a GitHub.
+
+## PC 1.6.25 / APK 1.95 — «Sin guardar»: nada se conserva sin tocar Guardar — 5/12
+
+- Lo generado desde el celular va a `output/AnimeStudioNuevo/.sin_guardar` (carpeta oculta, fuera de la galería de la PC y del celular). En Galería › Carpeta aparece **⏳ Sin guardar (n)**.
+- **Guardar** en el visor, en la galería (selección) o en el resultado de Crear la pasa a la galería de la PC (`POST /api/galeria/guardar`, que también actualiza el trabajo para que siga visible) y la guarda en el celular (Pictures/Anime Studio).
+- Lo no guardado se borra a las 12 h (al arrancar el puente y al empezar cada generación desde el celular).
+- Lo generado desde la PC se guarda como siempre.
+- Probado en el backend con una biblioteca de prueba. Falta: verificar en vivo que ComfyUI guarda y sirve la subcarpeta oculta.
+- PC 1.6.25 instalada en silencio y relanzada en la bandeja: el puente responde en 8870 y por la dirección pública, y ofrece la APK 1.95 (1,8 MB).
+- Setup completo 1.6.25 mandado al chat en 3 partes de 22 MB más `UNIR-PARTES.bat` (`dist/windows/partes-1.6.25-completo`), porque el chat acepta hasta 30 MB. El usuario lo sube a Drive desde el celular.
+- Además, publicado en GitHub (repositorio público `marcoscd2203/anime-studio-nuevo-setup`, versión v1.6.25), entero en un solo archivo. `gh` quedó instalado y con sesión iniciada en la PC.
+
+## Setup completo 1.6.24 / APK 1.94 — para una PC nueva — 5/12
+
+- `python compilar.py completo` genera `dist/windows/AnimeStudioNuevo-Setup-<versión>-completo.exe` (script `instalador/AnimeStudioNuevoCompleto.iss`, arte nuevo en `instalador/arte_completo`). El setup normal y su arte no cambian.
+- Lleva el programa, la APK, las fichas de personajes de esta PC con sus retratos (`build/completo/fichas`) y `Instructivo.html` (`instalador/instructivo.html`, con el logo incrustado). **No** lleva motor, modelos, galería, escena, ajustes ni LoRA.
+- Primer arranque: `biblioteca.seed_characters()` copia `{programa}/fichas` a los datos del usuario solo si no existe `personajes.json` (no pisa las fichas de quien ya tiene el programa).
+- El asistente descarga e instala motor y modelos (~16 GB) en `%LOCALAPPDATA%\Anime Studio Nuevo\motor`; `deteccion.bundled_installs()` lo encuentra primero.
+- Fichas con LoRA que no están instaladas: el puente las omite (antes rechazaba la generación) y Crear avisa cuáles faltan y que se bajan con **Buscar LoRA…**.
+- Ropa que cambia: Crear y la APK mandan `ropa_negativo_original`; si Escena o el texto piden otra vestimenta, el puente quita también el negativo de ropa de la ficha (antes quedaba y peleaba con lo pedido, p. ej. `school uniform`).
+- Ficha **Hatsune Miku V6**: el prompt Danbooru ahora empieza con el activador `miku v6` (con Anima faltaba) y la LoRA va a 0.85. Probado el armado: con `school uniform, sitting, classroom, sunset` sale la identidad completa sin el traje V6 ni su negativo. Copia previa: `personajes.json.antes-mikuv6`.
+- Instalado 1.6.24 en esta PC en silencio, relanzado en la bandeja; el puente responde 200 en 8870.
+- Setup completo: `dist/windows/AnimeStudioNuevo-Setup-1.6.24-completo.exe` (63 MB, 105 fichas, 105 retratos). Falta subirlo a Google Drive con enlace público.
+- Pendiente: probar el setup completo en una PC limpia o una cuenta de Windows nueva, y generar a Miku V6 con otra ropa en la PC para comparar.
+
+## Miku V6 — LoRA terminada — 5/12
+- Hecho: entrenamiento terminado 09:25 (8 épocas, 1280 pasos). `models/loras/Miku_V6_Anima.safetensors` (46 MB).
+- Hecho: pruebas fuerza 1.0, semillas 601–602, con Anima Turbo (10 pasos) y base (30 pasos): traje, tatuaje 01, coletas y botas iguales a `ref_principal.jpg`.
+- Hecho: ficha «Hatsune Miku V6 (LAM)» con la LoRA a 1.0 y el activador `miku v6` al inicio del positivo (respaldo `personajes.antes-lora-miku-v6.*.json`).
+- Hecho: imágenes de prueba desde la app (puente `/api/generar`): traje oficial + 6 variantes de gesto y escenario, traje estable.
+- Hecho: LoRA disponible en programa y app: `/api/loras` la lista con familia `anima`; la ficha de familia Anima conserva `miku v6` (no se descarta como etiqueta desconocida) y Escena lo toma como nombre del personaje. Nada que registrar aparte.
+- Hecho: ficha propia «Hatsune Miku V6» (id 73422ecf3add) con `Miku_V6_Anima` a 1.0, activador `miku v6`, notas del entrenamiento y retrato `imagen_00765_.png`. La ficha «Hatsune Miku V6 (LAM)» vuelve a su estado previo (sin LoRA ni activador).
+- Hecho: ficha «Hatsune Miku V6 (LAM)» (id 6c5bcd4d85cc) eliminada a pedido; respaldo `personajes.antes-borrar-miku-v6-lam.*.json`.
+
+## APK 1.91–1.93 — aviso de entrenamiento en el celular — 5/12
+- Hecho: la barra de estado no mostraba «Entrenando…»: la 1.89 solo lo ponía si `/api/estado` no traía `trabajo`, y el puente lo manda siempre. Ahora solo lo tapa un lote activo (en cola, generando o cancelando).
+- Hecho: APK 1.91 compilada y publicada; el puente la entrega por `/apk` (sin reinstalar el programa de la PC).
+- [x] El teléfono ya muestra «Entrenando…» (se actualizó 09:18), pero al reanudar marcaba 196/1280 (15 %) en vez del avance real.
+- Hecho (código): `lanzar.py` anota en la marca `paso_inicial` (de `train_state.json` del `--resume`) y `procesos.progreso_entrenamiento` lo suma. Probado: 1165/1280.
+- Hecho (APK 1.92): el porcentaje no se veía porque la línea de estado es una sola y se cortaba al final. Ahora va primero («Entrenando 94 % · 1211/1280 · Miku_V6_Anima») y sin el nombre de la PC delante. Publicada 09:21.
+- Hecho (APK 1.93): texto de la barra de estado más legible: 14 sp (antes 12,5), peso medio, gris claro en vez de gris apagado, cifras de ancho fijo; los avisos (entrenando, motor apagado, error) van en su color.
+- [x] Programa de la PC 1.6.22 compilado, reinstalado en silencio y relanzado con motor (09:27): el puente ya suma `paso_inicial`.
+
+## APK 1.90 y programa de la PC — pulido — 4/12
+- Hecho (puente): si ComfyUI está reiniciando o apagado, `/api/imagen` lee el PNG directo de la carpeta output (antes daba 502 y el celular no veía una imagen que ya estaba guardada). Rechaza rutas que salgan de output.
+- Hecho (PC): la barra lateral muestra «Motor · Entrenando LoRA» con el avance, y Crear explica que se está entrenando en vez de ofrecer «Iniciar».
+- Hecho (APK): el texto de la animación «Generando» respeta la escala de letra de Android 14+ (antes crecía de más con letra grande).
+- Hecho: APK 1.90 publicada y programa de la PC reinstalado (solo puente).
+
+## APK 1.89 — avance del entrenamiento en el celular — 4/12
+- Hecho: el puente manda `entrenando` {nombre, paso, total} en `/api/estado` (lee el final de `entrenamiento.log`; la ruta del registro la guarda `lanzar.py` en la marca).
+- Hecho: la barra de estado del celular muestra «Entrenando «Miku_V6_Anima» · 389/1280 (30 %)» en dorado, Generar queda apagado y al tocarlo explica por qué.
+- Hecho: APK 1.89 publicada y programa de la PC reinstalado (solo puente, 20:20).
+- [x] Destrabado; llegó a 1012/1280 y el reinicio de la PC del 5/12 (07:55) lo cortó. Reanudado el 5/12 09:07 desde `salida/Miku_V6_Anima-000006-state` (paso 960) con `miku_v6/reanudar.bat`: entrena las épocas 7 y 8 (la barra cuenta 0→320 de «1280»). Registros previos: `entrenamiento.cortado.log` y `entrenamiento.cortado2.log`. El ComfyUI que abrió Windows quedó en reposo (no me dejaron cerrarlo).
+- [ ] Al terminar: imagen de Miku V6 con el traje oficial (`miku_v6_imagen.py` en el scratchpad), comparar con las referencias y sumar la LoRA a la ficha.
+
+## APK 1.88 y programa de la PC 1.6.21 — borrar todas y fallas del motor — 4/12
+- Hecho: Galería → botón «Borrar todas» al lado del total. Con una carpeta elegida borra solo esa carpeta. Pide confirmación con la cantidad y manda todo a la papelera (se puede restaurar). No aparece con búsqueda ni en favoritos.
+- Hecho: puente `/api/galeria/borrar_todo` (`Library.trash_all`), probado con una galería de prueba.
+- Hecho (motor): «Apagar» ahora también cierra un ComfyUI que no abrió el programa (antes respondía OK y no hacía nada). Solo cierra python/pythonw/animestudiomotor; si el puerto lo usa otro programa, avisa.
+- Hecho (motor): mientras se entrena una LoRA (`entrenando.json`, la escribe `entrenamiento/lanzar.py`), el puente no arranca ComfyUI y le explica al celular por qué. La marca se borra sola si el proceso ya no existe.
+- Hecho: programa de la PC 1.6.21 instalado y relanzado en modo solo puente (20:10).
+- [ ] Probar «Borrar todas» desde el celular.
+- [ ] Al terminar Miku V6: relanzar el programa con motor y probar `miku v6`.
+
+## APK 1.87 — pulido general — 4/12
+- [x] Sin conexión: cuenta regresiva visible y reintento automático (15 s, 30 s, 1 min, máx. 2 min; 5 min si es bloqueo), botón "Reintentar ahora", ruedita que se frena al salir.
+- [x] Barra de pestañas: pastilla violeta que se desliza a la pestaña activa, vibración leve, tocar la pestaña activa sube suave al principio, cada pestaña recuerda dónde quedaste.
+- [x] Barra Generar sube/baja con animación al cambiar de pestaña.
+- [x] Estado vacío nuevo (EstadoVacio.java) en Galería (vacía, favoritos, papelera, búsqueda, error con "Reintentar") y Personajes ("Crear la primera ficha").
+- [ ] Miku V6: el entrenamiento quedó trabado en el paso 389/1280 porque ComfyUI empezó una generación al mismo tiempo (8 GB de VRAM). Falta decidir: cancelar esa imagen o esperar.
+
+## APK 1.86 — avisos, vinculación y "Mirada seductora" — 4/12
+- Avisos: se quitó el aviso de progreso ("Generando N de M"); su canal se borra al abrir la app. El seguimiento queda oculto.
+  Solo avisa: PC desconectada (una vez por corte y solo si antes estuvo conectada; ahora también con el seguimiento permanente), imagen lista y creación fallida (nuevo, estado "error" del lote).
+- Vinculación: el logo entra con rebote y tiene un aro de color que gira (rápido al buscar o conectar), se dibuja un aro verde al vincular y destella en rojo si hay error.
+  Entrada en cascada, casillas del PIN que se iluminan y saltan, sacudida al fallar, conexión automática al completar el código, puntos animados y opciones avanzadas con despliegue animado.
+- Escena: nueva expresión "Mirada seductora" → half-closed eyes, seductive smile, looking at viewer, parted lips (verificadas en Danbooru).
+  **Falta reiniciar el programa de la PC** para que aparezca (se hace al terminar el entrenamiento de Miku V6).
+- Probar en el celular: cortar el Wi‑Fi con la app cerrada (debe llegar el aviso de desconexión una sola vez).
+
+## 1. ControlNet Canny y fichas compartidas
+
+Hecho y publicado en la 1.2.0.
+
+## Ajustes de fichas
+
+Hechos: Nijika, Ako Udagawa y retrato de Miyako Fuji.
+
+## 2. Completar el asistente en la PC
+
+- [x] Paso **Motor**: elegir la instalación de ComfyUI y tocar **Iniciar y probar**.
+- [ ] Paso **Modelos**: revisar las configuraciones recomendadas y seguir.
+- [x] Paso **Red y firewall**: tocar **Reparar ahora** y aceptar el permiso de Windows para crear la regla UDP 8871.
+- [x] Generar una imagen en **Crear** desde la versión instalada y verla en **Galería**.
+- [x] Cerrar la ventana y comprobar que quede en la bandeja. Después, elegir **Salir** y comprobar que se apague el ComfyUI iniciado por la app.
+
+## 3. APK con WebView (0.4 a 1.47) — reemplazada
+
+Desde la 1.48 la app es toda nativa: la vinculación y la interfaz web (`vincular.html`, `/movil/`) ya no se usan. Las validaciones que seguían vigentes pasaron a la lista «Validar en el teléfono» de la sección «Próximo: interfaz nativa idéntica a la anterior». Lo único que se validó de esta etapa: instalar desde `http://192.168.1.135:8870` y vincular.
+
+- 3 de diciembre de 2026 · **Lotes, animaciones y visor (Windows 1.6.6, APK 1.43).** `cantidad` 1–15 en `/api/generar`: cada imagen es un prompt propio en la cola de ComfyUI, con su semilla (fija: la elegida y las siguientes; al azar: una nueva) y su sorteo de Escena. `/api/estado` informa `lote` (total, listas, terminadas, índice), `imagenes` y `semillas`, y `/api/imagen?i=` entrega cada una (con `id`, en caché). **Detener** saca de la cola las pendientes, interrumpe la actual y conserva las listas. Crear (PC y celular) tiene un selector de cantidad que se guarda en la sesión compartida, muestra cada imagen apenas termina, tiene tira del lote y flechas. Animaciones elegibles en Ajustes (PC y celular por separado): Aurora, Órbita neón, Partículas, Minimalista y Sin animación. Cada una incluye la espera, la aparición de la imagen (de borrosa a nítida, crecimiento con halo, barrido diagonal o fundido) y la transición entre pestañas. Flechas a los costados en el visor de Galería (PC y celular) y en el lienzo de Crear. La APK 1.43 guarda o comparte la imagen elegida del lote. Probado con un ComfyUI simulado (puerto 18188): ventana real fuera de pantalla e interfaz web en el navegador. Falta probar con ComfyUI real y en el teléfono.
+
+## 2026-12-03 — Varios personajes (1.6.7 / APK 1.44)
+- Crear admite hasta 10 personajes (PC y celular): fichas compactas con ✕ y botón **+** al lado (también sin ninguno). Prompt combinado `Npeople` sin solo/1girl/1boy, negativos unidos, LoRA compatibles sin repetir (máx. 4), ropa de todos.
+- Personajes: marca ✓ con orden, «Agregar a Crear» / «Quitar de Crear» y «Usar solo este». Agregar lleva a la pestaña Crear.
+- Android: el indicador de seguimiento va a un canal mínimo (`seguimiento_oculto`), sin texto cambiante ni aviso de pérdida de conexión en modo permanente; solo suenan actualizaciones (e imágenes listas si están activadas).
+- Android: ícono de notificación nuevo `drawable-*/ic_notificacion.png` (silueta monocroma de la chica del logo) y logo a color como imagen grande.
+- Pendiente: probar en el celular real el canal oculto y el ícono.
+
+## 2026-12-03 — Procesos con marca y apagar segundo plano (1.6.8)
+- ComfyUI se lanza con `AnimeStudioMotor.exe` (copia de python.exe al lado, con icono y descripción «Anime Studio Nuevo · Motor», `puente/marca.py`). Se regenera si cambia python.exe o la versión; con venv o si falla usa python.exe.
+- Ajustes › Inicio y bandeja: interruptor «Servicios en segundo plano». Apagado: cerrar la ventana cierra puente y motor, quita el arranque con Windows y el inicio oculto.
+- Detectado: `pythonw -m app.main --puente-movil` (puerto 8770) es la app vieja de `E:\Respaldo Studio\Shana2203\Anime Studio`, arrancada por `Anime Studio.lnk` en la carpeta Inicio. No se tocó.
+- Crear (PC): el visor de la imagen lista suma Editar (editor de Windows), Mover a otra carpeta, Usar como referencia ControlNet y Papelera (`windows/archivos.py`, compartido con Galería, que también suma Editar y Mover).
+- Varios personajes: en vez de `Npeople`, cantidad Danbooru por género (`2girls, multiple girls, 1boy`) y negativo contra clones (`clone, twins, duplicate, multiple persona, multiple views`) en PC y celular.
+- Cantidad exacta: las etiquetas de cantidad van con peso 1.2 (con 2 elegidos, 2; con 3, 3). Negativo con varios: `solo, crowd`; con uno: `multiple girls, multiple boys, 2girls, 2boys`.
+- Firewall: reglas nuevas con `-Profile Any -RemoteAddress LocalSubnet,100.64.0.0/10` (solo red local y Tailscale, en cualquier perfil). Ya no se cambia la red a privada. Tailscale y adaptadores virtuales no cuentan como red pública. Las reglas viejas (solo privada) se marcan para actualizar una vez. Si la consulta falla, reintenta 3 veces y vuelve a revisar a los 30 s sin mostrar «Hay que reparar».
+- Animación de generación a todo el cuadro: en PC ocupa todo el lienzo (antes una caja con la proporción de la imagen) y la píldora escala con el tamaño; la órbita se centra sobre la píldora. En el celular la capa tapa todo el lienzo también cuando ya hay una imagen del lote (antes solo la píldora); órbita y partículas se miden con unidades del contenedor (cq) para entrar en cuadros verticales o apaisados.
+
+## 2026-12-03 — Editor de imágenes (1.6.8)
+- `windows/editor.py` (ventana) + `windows/edicion.py` (Pillow). Se abre con «Editar» en el visor de Crear y en Galería.
+- Ajustes: exposición, brillo, contraste, luces, sombras, saturación, vibrance, temperatura, tinte, nitidez, claridad, desenfoque, desvanecer, viñeta, grano.
+- 21 filtros con miniatura e intensidad. Recorte libre o por proporción (1:1, 4:5, 3:4, 2:3, 9:16, 16:9, 3:2, 4:3, original) arrastrando sobre la imagen, girar 90°, espejo, enderezar ±45°. Tamaño (px, %, tamaños comunes, Lanczos). Texto (tamaño, opacidad, color, 9 posiciones, sombra). Marco y esquinas redondeadas.
+- Deshacer/rehacer (Ctrl+Z / Ctrl+Y), comparar con el original, guardar copia (`_editada`) o reemplazar; conserva los metadatos PNG (prompt).
+- Arreglado: `Gallery.reload()` tenía el final después del `return` de `select_path` (no se ejecutaba).
+- Pillow agregado a requirements.
+
+## 1.6.9 / APK 1.45 (3 de diciembre de 2026)
+- **Personajes en el celular:** la grilla se arma una sola vez por lista. Elegir un personaje solo actualiza la marca ✓ y el número de orden, sin volver a crear las fichas (repintado de 95 fichas ≈ 1 ms). Se quitaron el `backdrop-filter` del encabezado y de los botones de las fichas, y el brillo animado del logo. Las fichas usan `content-visibility`.
+- **Selector «+»:** ahora es una lista de filas livianas con avatar de 40 px, nombre, número de orden y ✓. Abre 95 filas en unos 21 ms y cada toque tarda unos 4 ms. La búsqueda solo oculta filas.
+- **Animaciones (celular):** usan solo `transform` y `opacity`. El borde del cuadro de generación es una capa cónica que gira (ya no repinta una `@property` en cada cuadro). La aurora usa degradados radiales sin `filter: blur`, el brillo es una banda que se traslada y las barras de progreso usan `translateX`. La píldora ya no tiene `backdrop-filter`. La imagen aparece sin desenfoque animado: aurora con escala y fundido, órbita con escala, barrido con `clip-path`. Las hojas suben y bajan con una curva natural, y las pestañas tienen una transición de 0,28 s. Se respeta la opción de movimiento reducido.
+- **Scroll al generar:** la tira del lote centra la miniatura activa con `scrollTo` horizontal (antes `scrollIntoView` movía toda la página).
+- **Caché:**
+  - La lista de fichas se guarda en `localStorage` (`asn.fichas.v1`) y aparece al instante antes de pedirla a la PC.
+  - Retratos y miniaturas con versión en la URL salen con `Cache-Control: immutable` por un año.
+  - La clave de miniaturas de la PC ahora es SHA-1 (`hash()` cambiaba en cada inicio y regeneraba unas 600 miniaturas). Se limpiaron las viejas.
+- **Prompt:** el puente ordena cantidad y ancla de edad primero, después las opciones de **Escena** con peso 1.15, luego lo que escribió el usuario con peso 1.1 y al final las fichas (`escena.arrange`, campo `personajes_prompt` desde PC y celular). Cambiar de personaje ya no borra lo que el usuario escribió en Crear (PC: `swap_character_prompt`; celular: `cambiarTextoFichas`).
+- **PC:**
+  - Recorrido completo fuera de pantalla sin excepciones.
+  - Arreglado: en Galería el botón «Mover» se llamaba `self.move` y tapaba `QWidget.move`, lo que rompía la transición de página. En Modelos pasaba lo mismo con `self.size`, y en Crear con `self.actions`. Se renombraron.
+  - Se limpiaron imports sin uso.
+- **APK 1.45 (API 37 / Android 17):**
+  - `targetSdk` 37, edge-to-edge con insets, `OnBackInvokedCallback` y permiso `ACCESS_LOCAL_NETWORK`, que se pide al abrir.
+  - WebView acelerada y pausada en segundo plano.
+  - Seguimiento: cada 3 s mientras genera, cada 60 s con la pantalla encendida y cada 300 s apagada. El intervalo se duplica con ahorro de batería y aumenta tras cada error, hasta 10 min. El servicio en primer plano termina en `onTimeout`.
+  - La revisión periódica exige batería no baja.
+- **SDK** descargados de nuevo en `F:\Herramientas` (`E:\Respaldo Studio` ya no existe): build-tools 34 y 37, plataformas android-34 y android-37, JDK 17.0.21.
+
+## 1.6.11 (3 de diciembre de 2026) · Lienzo estable y recarga en la APK
+
+- **Lienzo sin saltos (APK):** el cuadro de Crear siempre tiene la proporción del trabajo. La capa de generación, la imagen y el recuadro vacío se apilan dentro, así que el alto ya no cambia al llegar cada imagen del lote. En una prueba con un lote de 3, el alto se mantuvo en 351 px en todo momento.
+- Mientras se genera, las imágenes nuevas del lote cambian sin animación debajo de la capa. La revelación y el destello ocurren una sola vez, al terminar.
+- El destello tiene una capa propia (`.lienzo-luz`) y ya no cambia el `overflow` del lienzo, que antes recortaba de golpe el brillo exterior.
+- **Recargar interfaz:** se recarga tirando hacia abajo desde arriba de la página, con un indicador que gira, o con el botón **⟳ Recargar interfaz** en Ajustes › Conexión. La sesión se mantiene porque vive en una cookie. No hace falta una APK nueva.
+
+## 1.6.10 (3 de diciembre de 2026) · Interfaz más moderna, liviana y animaciones fluidas
+- **Red del celular:**
+  - El puente comprime con gzip el texto y el JSON de más de 1,4 KB. La interfaz se revalida con ETag y responde 304 si no cambió.
+  - La primera carga bajó de unos 363 KB a unos 83 KB, y las aperturas siguientes casi no transfieren datos.
+  - El logo pasó a WebP (181 → 35 KB) y el ícono a 96 px (107 → 25 KB).
+- **Escena (celular):**
+  - Cada categoría es una fila compacta con ícono, nombre, elección actual y ✕ para quitarla.
+  - Tocar una fila abre un selector con búsqueda instantánea, «Sin selección», «🎲 Aleatorio» y las opciones como chips.
+  - La app pasó de 2651 a 1157 nodos en total; Escena sola bajó de 1564 a 70.
+- **Generar (celular):** el botón ■ solo aparece cuando hay algo que detener, y Generar ocupa todo el ancho.
+- **Visor del celular:** es un carrusel. La imagen sigue al dedo y la vecina, ya precargada y decodificada, entra desde el costado. Se tienen en cuenta la velocidad del gesto (un flick pasa de imagen), la resistencia en los bordes y la vuelta suave si no llega al umbral. Se precargan las imágenes vecinas y el visor se abre con un fundido.
+- **Lote en Crear (celular):** pasar de imagen es un deslizamiento corto en la dirección del paso, sin repetir la aparición larga. También se puede deslizar el lienzo con el dedo.
+- **Lienzo del celular:**
+  - Mientras genera: estrellas que titilan, halo de luz que gira y núcleo que respira (aurora).
+  - Al terminar, la capa se desvanece sobre la imagen (fundido cruzado).
+  - La imagen se abre en círculo desde el centro, con una onda de luz y una franja que la cruza.
+  - Todo usa solo `transform` y `opacity`, y se respeta el movimiento reducido.
+- **PC, arranque:** los retratos del catálogo se guardan en caché en disco (`cache/fichas`) y se cargan de a tandas. La ventana se arma en 0,29 s; antes tardaba 0,70 s.
+- **PC, Personajes:** la grilla reparte el ancho sobrante entre las columnas, y «Usar solo este» y «Agregar a Crear» ya no salen cortados.
+- **PC, Escena:** está en dos columnas, así que las diez categorías entran casi sin desplazarse.
+- **PC, animaciones:**
+  - El visor guarda la imagen ya escalada al tamaño de pantalla (antes la reescalaba en cada cuadro).
+  - Pasar entre imágenes es un carrusel deslizante.
+  - La aparición es un círculo que se abre, con onda de luz y franja diagonal.
+  - Capa de generación:
+    - temporizador preciso;
+    - aurora y resplandor dibujados a 1/4 de resolución (de 15,6 a 5,9 ms por cuadro en 900 × 1000);
+    - halo giratorio, núcleo que respira y estrellas de cuatro puntas;
+    - barra del lote que se desliza suave.
+- **Lote que salía de una sola imagen (PC y celular):**
+  - **Qué muestran los registros:** el historial de ComfyUI tiene lotes de 3 seguidos de una imagen suelta con semilla nueva. El registro del puente muestra que salió de un `POST /api/generar` del celular (12:00:48).
+  - **Qué se probó sin reproducir el problema:** la sincronización de la sesión PC ↔ celular, la recarga de la app y dos Generar seguidos; todo mantiene la cantidad.
+  - **Arreglos:**
+    - «Variación» enviaba siempre `cantidad: 1`; ahora respeta la cantidad elegida.
+    - El botón Generar muestra la cantidad («Generar · 3»), en PC y en el celular.
+    - El puente ya no corta el lote en silencio si ComfyUI tarda en aceptar un prompt: hasta 3 intentos con un tiempo límite de 20 s. Probado con un fallo simulado: el lote salió completo.
+  - **Pendiente:** confirmar con el uso real si vuelve a aparecer.
+
+## 1.6.12 / APK 1.46 - Interfaz nativa de Android - 3 de diciembre de 2026
+
+- La Galería de PC escanea carpetas en segundo plano; se obtiene la fecha de cada imagen una sola vez.
+- El puente ya no consulta la cola de ComfyUI cuando no hay un trabajo activo o el último lote ya terminó.
+- Android solicita gzip para respuestas de texto y evita copiar dos veces los bytes de imágenes cuando conoce su tamaño.
+- Se añadió `android/src/studio/nuevo/ApiNativa.java`, cliente asíncrono común para que las pantallas Android llamen las mismas API sin bloquear la interfaz.
+- Migracion nativa completada en el codigo: vinculacion y reconexion, navegacion inferior, Crear (modelos, prompts guardados e importacion, lotes, semilla, variacion, perfiles, escena, personajes, LoRA y ControlNet), Personajes (busqueda, edicion, retratos desde telefono/Galeria, seleccion multiple, duplicado y borrado), Personaje Express, Escena y combinaciones guardadas, Galeria con busqueda/carpeta/favoritos/papelera/seleccion multiple/visor/guardar/compartir/fondo/restaurar/borrar y Ajustes (conexion, ajustes de modelo, motor, avisos y actualizacion). La actividad usa vistas Android nativas; el codigo Java no depende de WebView. Las llamadas de red son asincronas.
+- APK lista para instalar: `dist/android/AnimeStudioNuevo.apk`, version 1.46, codigo 146, paquete `studio.nuevo`, Android 10 o posterior. Compilacion con SDK 37/JDK 17 y firma/verificacion `apksigner` correctas.
+- Validacion en dispositivo pendiente: `adb` no esta disponible en este entorno, por lo que falta instalar y recorrer los flujos en un telefono/emulador, incluida la conexion a una PC con ComfyUI.
+- **Generación:** medir tiempos de carga del modelo, primera imagen y siguientes imágenes del lote en ComfyUI real; optimizar el flujo sin cambiar los perfiles de calidad hasta contar con esa medición.
+
+## 1.6.13 - Actualizador del celular siempre al día - 3 de diciembre de 2026
+
+- Causa del fallo: la PC seguía con la 1.6.11 instalada (APK 1.45); la 1.46 solo venía en la 1.6.12, que no se instaló, así que el celular no veía nada nuevo.
+- El puente elige en cada pedido la APK de código más alto entre la incluida, `%LOCALAPPDATA%\Anime Studio Nuevo\movil` y `dist\android`.
+- `compilar.py android` copia la APK a `%LOCALAPPDATA%\Anime Studio Nuevo\movil`: la PC instalada la publica sin reinstalarse.
+- `compilar.py windows`/`setup` recompilan la APK si no coincide con el manifiesto; `todo` compila la APK primero. SDK/JDK por defecto en `F:\Herramientas`.
+- 1.6.13 instalada (el primer instalador quedó cortado por una interrupción y se regeneró). Verificado: el puente publica la APK más nueva sin reinstalar (1.46 y después 1.47). Pendiente: confirmar que el celular la recibe e instala.
+
+## APK 1.47 - Revisión de la interfaz nativa - 3 de diciembre de 2026
+
+- Revisión del código: las ~60 llamadas de la APK existen en el puente y usan el método correcto (GET/POST). Vinculación, reconexión, avisos, seguimiento en segundo plano y actualizador sin problemas.
+- Corregido: la pantalla Escena se reconstruía sin parar al abrirla (cada selector disparaba un cambio al dibujarse).
+- Corregido: Personaje Express quedaba trabado en «Armando la ficha…» porque dejaba de consultar a la PC.
+- Corregido: abrir Ajustes cambiaba una pausa de avisos de 8 o 24 h a 1 h. Ahora muestra hasta qué hora y tiene «Reanudar notificaciones».
+- Corregido: abrir la app con el motor apagado borraba el modelo elegido en la sesión de Crear de la PC.
+- Corregido: el botón Instalar de Ajustes mostraba textos crudos («descargando:45», «error:…:0»).
+- Compilada y publicada por la PC 1.6.13 sin reinstalar. Pendiente: probarla en el teléfono.
+
+## Próximo: interfaz nativa idéntica a la anterior
+
+Pedido del 3 de diciembre de 2026: la interfaz nativa tiene que verse y comportarse **igual** que la última versión antes del cambio (APK 1.45, interfaz web servida en `/movil/`). Hay que migrar toda esa interfaz, no reinterpretarla. La 1.47 actual usa controles Android genéricos (Spinner, AlertDialog, botones planos) y se aparta bastante.
+
+Referencia:
+
+- `puente/web/index.html` (346 líneas), `app.css` (613) y `app.js` (2460): pantallas, estilos, animaciones y comportamiento.
+- `android/assets/vincular.html`, `sin-conexion.html` y `base.css`: vinculación y pantalla sin conexión de la 1.45.
+- La 1.45 compilada está en `dist\windows\1.6.11\AnimeStudioNuevo\_internal\windows\movil` para comparar en el teléfono.
+
+Decisión: se rehízo todo en vistas nativas y se mantiene **solo la interfaz nativa**. La APK **1.48 (código 148)** compila, está firmada y la publica la PC (`%LOCALAPPDATA%\Anime Studio Nuevo\movil`). Falta validarla en el teléfono contra la 1.45.
+
+Hecho en la 1.48 (código en `android/src/studio/nuevo`):
+
+- [x] Encabezado: logo con onda que abre el menú, «Anime Studio», punto y texto de estado, botón de encendido (verde, rojo, oro que late). `EstudioNativo`.
+- [x] Barra inferior ✨ 👤 🎬 🖼 ⚙️ con íconos inactivos en gris, títulos por página, paso entre pestañas (±24 dp con fundido), tirar hacia abajo para recargar y Atrás (hoja → cartel → visor → elegir → selección → papelera → Crear).
+- [x] Crear: lienzo con la proporción del tamaño, animaciones de generación y aparición, tira y flechas del lote, deslizar entre imágenes, íconos de resultado, personajes combinados (hasta 10), prompts guardados e importados, escena, cantidad, semilla, muestreo, LoRA, ControlNet y sesión compartida con la PC. Barra **✦ Generar · N** con ■. `PantallaCrear`, `Lienzo`, `CapaGenerando`.
+- [x] Personajes: grilla con carga diferida, buscador, ✓ y orden, detalle, editor, retrato, Personaje express y el selector «+» de Crear. `PantallaPersonajes`.
+- [x] Escena: filas con ícono, selector con búsqueda y chips, Todo aleatorio, Sortear, Limpiar y combinaciones guardadas. `PantallaEscena`.
+- [x] Galería: miniaturas con brillo de carga y entrada escalonada, favoritos, carpetas, selección múltiple, papelera y elegir una imagen para retrato o ControlNet. `PantallaGaleria`.
+- [x] Visor: pellizcar, doble toque al 250 %, hasta 600 %, arrastre, pase con la vecina, datos, usar ajustes, guardar, compartir, fondo, reencuadrar, retrato, ControlNet, mover y papelera. `Visor`.
+- [x] Ajustes: conexión, animaciones con muestra, motores y modelos, motor de la PC, notificaciones, actualizaciones y versión. `PantallaAjustes`.
+- [x] Vinculación y sin conexión como `vincular.html` y `sin-conexion.html`. `VinculacionNativa`, `SinConexionNativa`.
+- [x] Cartel de actualización al entrar (una vez por versión) y permiso de instalar pedido una sola vez.
+- [x] Los errores del puente muestran su mensaje (`Conexion` lee `{"error": …}` en lugar de «HTTP 400»).
+
+Validar en el teléfono (no se pudo probar sin dispositivo):
+
+- [ ] Que abra sin cerrarse y que cada pantalla se vea como la 1.45 (paleta, radios, tipografía, espaciados).
+- [ ] Generar una imagen y un lote: capa de generación, aparición, tira, flechas, deslizar, Ver, Repetir, Variación, Nuevo, Guardar y Compartir.
+- [ ] Sesión compartida: cambiar algo en la PC y verlo en el teléfono, y al revés.
+- [ ] Personajes: grilla con muchas fichas (fluidez y memoria), selector «+», editor, retrato desde la galería y desde el teléfono, Personaje express completo.
+- [ ] Galería: cargar más, selección por toque largo, mover, papelera, elegir para retrato y ControlNet.
+- [ ] Visor: gestos de zoom y pase, y reencuadrar con imágenes grandes (memoria).
+- [ ] Teclado: campos dentro de las hojas (editor de fichas, nombre de prompt) no quedan tapados.
+- [ ] Vinculación: PIN (pegar 6 dígitos, borrar hacia atrás), búsqueda en el Wi‑Fi, opciones avanzadas y «¡Vinculada!».
+- [ ] Cartel de actualización: aparece una vez por versión e instala con progreso.
+- [ ] Tirar para recargar sin interferir con el scroll ni con las hojas.
+- [ ] Reconexión: generar, cancelar y comprobar que vuelva a conectar, también después de reiniciar la PC.
+- [ ] Avisos en segundo plano con el tono propio, guardar y compartir, fondo de inicio o bloqueo.
+- [ ] Fuera de casa: conectar por Tailscale/Funnel con datos móviles.
+- [ ] Personaje express con la PC real: búsqueda, descarga a `models/loras` de ComfyUI y retrato.
+
+Decidido y hecho (3 de diciembre de 2026): se borró la interfaz web `/movil/` (`puente/web`); ver «Limpieza de archivos».
+
+## APK 1.49 - Optimización a fondo de la APK nativa - 3 de diciembre de 2026
+
+Pedido: optimizar a fondo la APK nueva y mantener este archivo al día. La **1.49 (código 149)** compila, está firmada y la publica la PC. Pesa 1,73 MB (antes 1,9 MB).
+
+Hecho:
+
+- [x] Compilación: `d8 --release` en `compilar.py` (sin información de depuración, dex más chico).
+- [x] `logo.png` de 181 KB a 36 KB (paleta de 256 colores, sin diferencia visible). El original quedó en `build/logo-original.png`. Se decodifica una sola vez (`Logo.imagen`) en lugar de tres.
+- [x] Imágenes (`Imagenes`): cola LIFO (primero lo que está en pantalla); antes de descargar se confirma que alguna vista la sigue mostrando, y si no se descarta (scroll rápido en galería y personajes); decodificación al tamaño justo (`inDensity`/`inTargetDensity`, antes quedaba hasta el doble de lado); `soltar` al liberar celdas.
+- [x] Memoria: `onTrimMemory` vacía la caché en segundo plano y la recorta a la mitad con poca memoria.
+- [x] `Rejilla.revisar` se agrupa en una pasada por cuadro y no asigna nada al desplazarse.
+- [x] Selector «+» de personajes: miniaturas con carga diferida (antes pedía todas al abrir).
+- [x] Galería: el brillo de carga reutiliza un degradado y mueve su matriz (antes creaba uno por cuadro y por celda); se reanuda al liberar la celda; interpolador compartido.
+- [x] Lienzo: el destello de aparición ya no crea degradados por cuadro.
+- [x] Consulta de estado (cada 1,5 s generando): el botón de encendido solo se repinta si cambia el modo; textos de estado y resultado solo si cambian; la tira del lote no rehace fondos ni oyentes en cada consulta.
+- [x] Tirar para recargar: el fondo del indicador cambia solo al cruzar el umbral, no en cada movimiento.
+- [x] Revisado: el puente ya sirve miniaturas JPEG de 360 px (`/api/galeria/miniatura`) y vista de 1600 px; no hace falta tocarlo.
+
+Descartado: miniaturas en RGB_565 (la mitad de memoria, pero aparecen bandas en los degradados oscuros de las imágenes anime).
+
+Pendiente de optimizar:
+
+- [ ] Medir en el teléfono con muchas fichas e imágenes (memoria y cuadros perdidos) antes de seguir.
+- [x] Galería con miles de imágenes: celdas recicladas desde la 1.51 (ver abajo).
+- [x] «Usar como retrato de…» con carga diferida desde la 1.51.
+
+
+## Programa de la PC que "no arrancaba" - 3 de diciembre de 2026
+
+- [x] A las 15:30 el puente no respondía (puerto 8870 cerrado; solo seguía `AnimeStudioMotor` de las 06:10). El último registro de `puente.log` era de las 14:49 y la apertura que se intentó después no dejó rastro (ni log, ni volcado, ni evento de error).
+- [x] Desde el código fuente (oculto, `QT_QPA_PLATFORM=offscreen`) y desde la versión instalada 1.6.13 con `--bandeja` arranca bien. Quedó corriendo en la bandeja y `http://192.168.1.135:8870/` ofrece la APK 1.49.
+- [x] 1.6.14: **una sola copia**. Si ya está abierto (por ejemplo oculto en la bandeja), abrirlo otra vez muestra su ventana en lugar del error «El puerto 8870 está ocupado»; al arrancar con Windows (`--bandeja`) la segunda copia se cierra sin mostrar nada. Probado con dos copias ocultas: la segunda sale con 0 en 1 s.
+- [x] 1.6.14: los errores sin manejar quedan en `%LOCALAPPDATA%\Anime Studio Nuevo\errores.log`, y los cierres graves en `errores-graves.log`. Así, si vuelve a cerrarse sin aviso, queda rastro.
+- [x] 1.6.14: si la bandeja de Windows no está disponible, «Iniciar oculto» muestra la ventana en lugar de quedar invisible.
+
+## PC 1.6.15 - Salir deja solo el puente - 3 de diciembre de 2026
+
+Pedido: «al tocar apagar en la apk o al usar el botón salir, se tiene que cerrar la app de PC completamente y solo quedar el servicio de puente activo».
+- [x] **Salir** (icono de la bandeja) y **Apagar motor** desde el celular (`/api/movil/motor` con `apagar`) cierran el programa de PC y su ComfyUI. Al terminar, el programa lanza `AnimeStudioNuevo.exe --solo-puente`: sin ventana, sin icono y desacoplado (`DETACHED_PROCESS`). Lleva la URL de Funnel con `--funnel`.
+- [x] El puente suelto (`BridgeOnly` y `bridge_only` en `windows/__main__.py`) usa las mismas preferencias, código, biblioteca, galería y APK. Atiende ajustes de modelos, la clave de Civitai y la carpeta de LoRA, e **inicia o apaga ComfyUI** si se lo pide el celular.
+- [x] Al abrir el programa, `release_bridge_only` le pide al puente suelto que se cierre (`POST /api/puente/cerrar`, solo desde 127.0.0.1) y espera a que se libere el puerto 8870. Medido: 0,76 s.
+- [x] Con **Servicios en segundo plano** apagado, Salir cierra todo, también el puente.
+- [x] Corregido de paso: `/api/estado` decía `motor: true` sin lote activo aunque ComfyUI estuviera cerrado, porque `Comfy.state()` no consulta ComfyUI en ese caso. Ahora consulta `/queue` (1,5 s). Efectos: el celular mostraba el motor encendido después de apagarlo, y el programa no arrancaba ComfyUI solo al abrirse porque nunca lo veía «apagado».
+- [x] Probado con la versión instalada:
+  - abre oculto y ComfyUI queda `administrado` a los 9 s;
+  - después de «apagar» desde el celular queda un solo proceso, `--solo-puente`, con el motor `apagado`;
+  - «iniciar» desde el celular, con solo el puente, pasa a `iniciando`;
+  - al reabrir el programa, el puente suelto se cierra y ComfyUI vuelve a `administrado`;
+  - `errores.log` sigue vacío.
+- [ ] Probar **Salir** tocando el icono de la bandeja; la prueba automática fue por el camino del celular.
+- [ ] Opcional: un apagado desde el celular cierra también la ventana si estaba abierta en la PC. Es lo pedido; queda anotado por si se quiere distinto.
+
+
+## PC 1.6.16 - Visor y galería refinados, puente que reabre el programa - 3 de diciembre de 2026
+
+Pedidos: «que deje activo el puente móvil para poder iniciar la app de PC otra vez», «revisá la galería y el visor de las dos aplicaciones, que se sientan naturales las animaciones y agregá las herramientas que hagan falta», «mejorá los íconos del visor».
+- [x] **Reabrir desde el celular:** con solo el puente activo, `POST /api/movil/pc` con `{"accion":"abrir"}` lanza `AnimeStudioNuevo.exe --bandeja` (con `motor: true` también inicia ComfyUI). El puente suelto le cede el puerto 8870. `/api/estado` informa `solo_puente`.
+- [x] **Visor nuevo** (`windows/visor.py`):
+  - se abre y se cierra con un morph desde la miniatura;
+  - pasa de imagen deslizando, con fundido o con rebote en los extremos;
+  - zoom con la rueda y con botones, interpolado, más arrastre con inercia;
+  - atajos: ← → Inicio Fin, 0 para encajar, I para datos, Supr para la papelera, Espacio para la presentación y Esc;
+  - panel de datos del PNG y controles que se ocultan solos;
+  - abre al instante con la vista previa y cambia a la imagen completa (hasta 6000 px) cuando termina de cargar;
+  - la caché queda limitada por memoria (420 MB).
+- [x] **Íconos vectoriales** (`line_icon`) en el visor, la tarjeta lateral y el menú contextual. Reemplazan a los caracteres de texto.
+- [x] **Galería** (`windows/galeria.py`):
+  - las miniaturas se arman en un hilo, con prioridad para las visibles;
+  - vista previa asíncrona y desplazamiento suave;
+  - menú contextual con todas las acciones;
+  - atajos en la grilla: Enter/Espacio abre el visor, Supr borra y Ctrl+C copia la imagen;
+  - doble clic en la vista previa abre el visor;
+  - contador «X de N» al filtrar;
+  - borrar, mover y editar actualizan la grilla sin volver a escanear la carpeta.
+- [x] Prueba fuera de pantalla: miniaturas, vecinas, visor (siguiente, zoom 177 %, arrastre, encajar, extremos, datos, papelera, presentación), filtro y Enter en la grilla. Todo OK.
+- [x] Instalada la 1.6.16 en silencio. Ciclo probado con la versión instalada:
+  - `apagar` desde el celular deja un solo proceso, `--solo-puente`;
+  - `abrir` vuelve a levantar `--bandeja`;
+  - el puente suelto se cierra y `/api/estado` responde `solo_puente: false`, `apk_codigo: 162`.
+- [ ] Probar con el uso real: el visor con imágenes grandes y el menú contextual.
+## APK 1.50 - Actualización sin tocar nada - 3 de diciembre de 2026
+
+Pedido: «que la APK se instale sin interacción del usuario». La **1.50 (código 150)** compila, está firmada y la PC la publica (`http://192.168.1.135:8870/` ofrece la 1.50).
+
+- [x] **Causa principal**: faltaba el permiso `UPDATE_PACKAGES_WITHOUT_USER_ACTION` en el manifiesto. Sin él, Android ignora `setRequireUserAction(USER_ACTION_NOT_REQUIRED)` y siempre pide confirmar. Agregado, junto con `ENFORCE_UPDATE_OWNERSHIP`.
+- [x] Android 14+: `setRequestUpdateOwnership(true)`, así la app queda como dueña de sus actualizaciones.
+- [x] `Actualizador.silenciosa()` usa `getInstallSourceInfo` (instaladora registrada y dueño de actualizaciones) y devuelve activa / primer toque / Android 10-11 / otra app dueña.
+- [x] Ajustes → Actualizaciones muestra «Instalación sin confirmar: activa» o «La próxima actualización pide un toque; después se instalan solas». Si falta «Instalar apps desconocidas», también lo dice. Muestra además el motivo de la última confirmación o del último fallo.
+- [x] Con la app abierta: el aviso «revisar_actualizacion» corría en el hilo principal y la descarga fallaba en silencio (NetworkOnMainThread). Ahora corre en otro hilo (`revisarAparte`).
+- [x] Con «Instalar sola» (activada por defecto) y el permiso concedido, al entrar o cuando la PC publica otra versión no aparece el cartel. Se baja e instala sola, y arriba (debajo del encabezado) aparece una **barrita de progreso**: «Descargando la actualización… N %», después «Verificada. Instalando… la app se reinicia sola». Si falla, muestra el error 5 s. Si la instalación ya la había empezado el segundo plano, la barrita se engancha a esa descarga. El cartel queda para cuando la opción está apagada o falta el permiso.
+- [x] Segundo plano sin cambios: Revision (cada 30 min) y Seguimiento ya instalaban solos con la opción activa.
+- [x] Si Android devuelve STATUS_PENDING_USER_ACTION se mantiene la confirmación (pantalla si la app está visible, aviso si no) y el motivo queda anotado para Ajustes.
+
+Límite de Android (sin root, ADB ni modo propietario): si la versión instalada se bajó con el navegador, la primera actualización pide un toque. Desde ahí la app es su propia instaladora y las siguientes se instalan solas.
+
+- [ ] Validar en el teléfono: instalar la 1.50 (un toque si vino del navegador), publicar una 1.51 de prueba y confirmar que se instala sin tocar nada, con la app abierta y en segundo plano.
+
+## APK 1.51 - Galería reciclada y limpieza - 3 de diciembre de 2026
+
+La **1.51 (código 151)** compila, está firmada y la PC la publica. Sirve además como la versión de prueba para validar que la 1.50 se actualiza sola.
+
+- [x] `Rejilla` tiene un modo reciclado (`reciclar(Adaptador)`, `cantidad(n, reenlazar)`, `paraActivas`). Solo existen las celdas que van de una pantalla arriba a dos abajo. Al desplazarse, las que se alejan vuelven a una reserva y se reutilizan para otra imagen, con `measure`/`layout` directos y sin `requestLayout`. La altura se calcula por la cantidad, así la galería no crece en vistas aunque tenga miles de imágenes.
+- [x] La Galería usa ese modo. Cada `Miniatura` se reenlaza (`enlazar(i)`): suelta la imagen anterior y reinicia el brillo y las marcas. La entrada escalonada se hace una sola vez por índice (`BitSet`).
+- [x] «Usar como retrato de…»: filas `FilaRetrato` con carga diferida (`Rejilla.diferir`). Al filtrar, las filas viejas sueltan su pedido de imagen.
+- [x] PENDIENTES: la sección de la APK con WebView quedó resumida y sus validaciones vigentes se pasaron a la lista de la interfaz nativa.
+
+- [ ] Validar en el teléfono: desplazamiento rápido de la galería (sin celdas vacías ni imágenes cruzadas), «Cargar más», selección y favoritos después de desplazarse.
+
+## Limpieza de archivos - 3 de diciembre de 2026
+
+Todo fue a la papelera de Windows (se puede recuperar): 48 elementos, 3,15 GB.
+
+- [x] `puente/web` (interfaz web `/movil/` de la APK con WebView). Se quitaron la ruta `/movil/`, `serve_static` y `static_bytes` de `puente/__main__.py`, y el `--add-data` de `compilar.py`. El programa instalado (1.6.14) todavía la trae dentro; desaparece en la próxima compilación de Windows.
+- [x] `android/assets`: `base.css`, `nativo.js`, `sin-conexion.html` y `vincular.html`, que la APK nativa no usa (solo queda `logo.png`).
+- [x] `dist/windows`: compilaciones, ZIP e instaladores de la 1.0.1 a la 1.6.13. Queda la 1.6.14, que es la instalada.
+- [x] `dist/android/AnimeStudioNuevo-dev.apk` (APK 0.4), `build/setup-1.6.13.log`, carpetas `__pycache__` y `%LOCALAPPDATA%\Anime Studio Nuevo\puente-prueba.log`.
+- Se conservan: `personajes.txt`, `opciones-de-escena.txt`, `prompts-guardados-anime-studio-anterior.txt` y `retratos-personajes-Shana2203.zip` (datos importados del estudio anterior), `build/logo-original.png`, `build/android-dev.jks` (firma) y `diseno/`.
+
+## APK 1.52 - Despacho de actualizaciones verificado - 3 de diciembre de 2026
+
+- [x] Camino completo probado desde la PC, con la clave de la app y las mismas rutas que usa la APK: `/api/estado` (`apk_codigo`), `/api/info` (versión, código, tamaño y SHA-256) y `/apk`. Funciona por **Wi‑Fi** (`192.168.1.135:8870`) y por **internet** (Funnel de Tailscale). La APK llega completa y con la misma huella SHA-256 que anuncia la PC.
+- [x] La PC elige sola la APK de código más alto (incluida, `%LOCALAPPDATA%\Anime Studio Nuevo\movil` o `dist/android`) en cada pedido. `compilar.py` la publica ahí al compilar y el teléfono la ve en el siguiente sondeo, sin reiniciar el programa.
+- [x] La APK instalada se entera por tres caminos: con la app abierta (`apk_codigo` en el sondeo), con Seguimiento en segundo plano y con Revision cada 30 minutos (también con la app cerrada, por Wi‑Fi o por internet).
+- [x] 1.52: si la descarga se corta (cambio de Wi‑Fi a datos, o la PC cambió de IP), la APK vuelve a elegir la ruta que responde y reintenta una vez. Si igual falla, Revision lo vuelve a intentar a los 30 minutos.
+- [ ] Validar en el teléfono que la 1.50 o la 1.51 pasa sola a la 1.52, en casa y con datos móviles.
+
+## APK 1.53 - Vuelve el cartel de nueva versión - 3 de diciembre de 2026
+
+En la 1.50 el cartel se había reemplazado por la barrita cuando la instalación automática estaba activa, y así dejó de aparecer al entrar. Se restauró como en la 1.45, revisando `app.js` de la interfaz web anterior (copia que sigue dentro del programa instalado, `_internal/puente/web`).
+
+- [x] Al entrar (1,2 s después de cargar) y cuando la PC publica otra versión con la app abierta, aparece el cartel «✦ NUEVA VERSIÓN · Anime Studio X», una vez por versión en cada sesión, con «Actualizar ahora» y «Más tarde». Si no hay versión nueva, se pide el permiso de instalar (una sola vez), igual que antes.
+- [x] Como en la 1.45, al publicarse otra versión se dispara además la revisión automática (`revisar_actualizacion`).
+- [x] Agregado sobre la 1.45: con «Instalar sola» y el permiso, o si ya se estaba instalando en segundo plano, el cartel arranca o se engancha a esa instalación y su barra muestra «Descargando… N %» → «Instalando…». Con «Más tarde» y la descarga en marcha, el avance sigue en la barrita de arriba.
+- [ ] Validar en el teléfono: el cartel al entrar con la 1.52 instalada (la PC ya ofrece la 1.53).
+
+## APK 1.54 - Cartel y barrita juntos - 3 de diciembre de 2026
+
+- [x] La barrita de progreso (arriba, debajo del encabezado) aparece en toda instalación en curso: la que arranca el cartel, la automática en segundo plano a la que se engancha la app y la de Ajustes → Actualizaciones. Se ve por encima del cartel y queda sola si se toca «Más tarde», sin reiniciar el avance. Muestra «Descargando la actualización… N %» → «Verificada. Instalando… la app se reinicia sola», y si falla, el error durante 5 s.
+- [ ] Validar en el teléfono junto con el cartel (la PC ya ofrece la 1.54).
+
+## Actualización simulada 1.55 y APK 1.56 - 3 de diciembre de 2026
+
+- [x] Se publicó la 1.55 como actualización de prueba. El teléfono (192.168.1.133) la detectó y la bajó a los segundos de abrir la app (16:14:14), pero la bajó **dos veces**: la revisión al conectar la mandó a Android, y 5 s después el cartel no sabía que ya estaba enviada y la volvió a bajar e instalar (16:14:19). Después el teléfono dejó de consultar: Android estaba reemplazando la app o esperando confirmación.
+- [x] 1.56: `Actualizador` recuerda la versión ya entregada a Android (`codigoEnviado`, 5 min). Mientras tanto la informa como «instalando», sin volver a descargarla. El cartel y la barrita se enganchan a esa instalación. Si Android la cancela o falla, se puede reintentar enseguida.
+- [ ] Confirmar en el teléfono qué versión quedó (Ajustes → Actualizaciones) y que la 1.56 llegue con una sola descarga.
+
+## APK 1.57 - Error «INSTALL_FAILED_ABORTED: Permission denied» - 3 de diciembre de 2026
+
+A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABORTED: Permission denied» al instalar la 1.55. Android aborta así cuando la confirmación de la instalación se cierra antes de terminar. Causas probables: las dos instalaciones seguidas de la 1.55 (corregido en la 1.56), y que la pantalla de permiso o de confirmación se cerrara (la captura es de la pantalla bloqueada) o que faltara «Instalar apps desconocidas».
+
+- [x] Sin el permiso «Instalar apps desconocidas» ya no se descarga ni se manda a Android: el error es claro (`Actualizador.FALTA_PERMISO`) y el cartel ofrece «✦ Permitir y actualizar». Abre la pantalla de Android y, al volver con el permiso concedido, la actualización arranca sola.
+- [x] STATUS_FAILURE_ABORTED ya no muestra el código crudo. Avisa «Actualización pendiente — Tocá para abrir Anime Studio y terminarla», anota el motivo en Ajustes → Actualizaciones, y al abrir la app el cartel la retoma.
+- [x] Publicada la 1.57.
+- [ ] La versión que tiene hoy el teléfono es anterior a estos arreglos: esta única vez hay que instalar a mano, desde la app (Ajustes → Actualizaciones → permiso + Instalar, con la pantalla encendida) o desde `http://192.168.1.135:8870/apk`. Desde la 1.57 tendría que actualizarse sola.
+## APK 1.58 - Opciones del modelo siempre editables - 3 de diciembre de 2026
+
+- [x] Ajustes → Motores y modelos: «Etiquetas de calidad», «Agregar «general»…» y el resto de los campos ya no se deshabilitan cuando no hay modelo cargado. Solo el selector de modelo depende de que el motor esté iniciado; **Guardar** sin modelo avisa que hay que iniciar el motor.
+- [x] Publicada la 1.58.
+- [x] Publicada la 1.59 con el mismo cambio (versión nueva para que el actualizador remoto la ofrezca).
+
+## APK 1.60 - Borrar quita la imagen de Crear al momento - 3 de diciembre de 2026
+
+- [x] Al mandar una imagen a la papelera (desde el visor o con selección múltiple en Galería), Crear la quita al instante del lienzo y de la tira del lote. Si era la elegida, pasa a otra imagen del lote; si no queda ninguna, el lienzo se vacía. Crear recuerda los nombres borrados para que el sondeo del puente no las vuelva a mostrar (solo mientras la app está abierta).
+- [ ] Probar en el teléfono: borrar la imagen recién generada, una de un lote y varias desde Galería.
+- [ ] Al restaurar desde la papelera, la imagen no vuelve a aparecer en Crear hasta reiniciar la app.
+- [x] Publicada la 1.60.
+
+## APK 1.61 - Sin cuadro negro en el lote tras borrar - 3 de diciembre de 2026
+
+- [x] La miniatura de una imagen borrada se oculta en la tira del lote (ya no queda el cuadro oscuro vacío). La tira desaparece si quedan menos de dos imágenes. «Lote listo · N» descuenta las borradas. Si se borró todo, se limpian el estado y los datos de abajo y Crear queda como recién abierto.
+- [ ] Probar en el teléfono con un lote de 2 y de 4 imágenes.
+- [x] Publicada la 1.61.
+
+## APK 1.62 - Visor y galería refinados - 3 de diciembre de 2026
+
+- [x] **Visor reescrito** (`Visor.java`):
+  - pantalla completa; se abre y se cierra desde la miniatura;
+  - pellizco con goma, arrastre con inercia y doble toque para llenar la pantalla;
+  - deslizar hacia abajo para cerrar, y pase con la imagen vecina;
+  - un toque oculta los controles;
+  - presentación, favorito, copiar el prompt desde la hoja de datos;
+  - borrar con **Deshacer**.
+- [x] Íconos nuevos en `Iconos.java`: cerrar, estrella, flechas, copiar, presentación y papelera.
+- [x] **Galería:**
+  - la celda de origen se oculta mientras el visor está abierto;
+  - la tostada acepta duración (`Capas.tostada(texto, ms)`).
+- [x] **Solo puente:**
+  - el encabezado muestra «Programa de PC cerrado»;
+  - Encender abre el programa de PC y el motor (`/api/movil/pc`).
+- [x] Compilada y publicada (código 162).
+- [ ] Probar en el teléfono:
+  - gestos del visor (pellizco, inercia, cerrar deslizando, pase);
+  - presentación y deshacer al borrar;
+  - abrir el programa de PC desde el celular con solo el puente.
+
+## APK 1.63 y PC 1.6.17 - Bugs y animaciones pulidas - 3 de diciembre de 2026
+
+- [x] **Bugs del visor (APK):**
+  - pasar a la siguiente sin red ya no reintenta «cargar más» sin fin;
+  - borrar y moverse antes de que responda la PC ya no deja el índice corrido;
+  - la presentación no programa el avance dos veces;
+  - un toque durante el fundido de la presentación la detiene;
+  - un tercer dedo durante el pellizco ya no hace saltar la imagen.
+- [x] **Bugs de la galería (APK):**
+  - si falla «cargar más», la grilla se queda como estaba y sale una tostada (antes quedaba vacía);
+  - control de rango en el toque largo y en el toque;
+  - el resumen dice «1 imagen favorita».
+- [x] **Interfaz (APK):**
+  - las hojas se cierran arrastrando hacia abajo (más del 25 % o con un lanzamiento; si no, vuelven a su lugar);
+  - al apilar o volver entre hojas, el contenido se desliza de costado y el alto acompaña;
+  - una tostada que llega mientras la anterior se desvanece ya no queda invisible; entra con un leve escalado;
+  - el ícono de la pestaña elegida hace un rebote corto.
+- [x] **Visor de PC:** apertura con curva más suave y rebote leve al soltar la imagen o al llegar al borde.
+- [x] APK compilada y publicada (código 163). Instalador de PC 1.6.17.
+- [ ] Probar en el teléfono el arrastre para cerrar hojas con formularios largos (que no choque con el desplazamiento).
+
+## APK 1.64 - Visor en negro - 3 de diciembre de 2026
+
+- [x] Abrir el visor desde Crear (o pasar de imagen sin haber pasado por la galería) dejaba la imagen en `null`: la miniatura de la galería no estaba en caché. Ahora se pide la miniatura (320) y, si no, se conserva lo que ya se veía.
+- [x] La imagen actual se pide después de las vecinas: el grupo de descargas es LIFO y la atiende primero.
+- [x] Si la descarga grande falla, se reintenta 2 veces (antes quedaba negro para siempre). También en «Última imagen».
+- [x] Al abrir: se cancela un cierre en curso y se restablecen alfa y recorte de la imagen.
+- [x] APK compilada y publicada (código 164).
+- [x] Probado en el teléfono con la 1.68: el visor se ve bien.
+
+## APK 1.65 - Pase entre imágenes sin negro - 3 de diciembre de 2026
+
+- [x] El puente entrega todas las imágenes (200): el negro estaba en el teléfono.
+- [x] Al pasar de imagen, la vecina se deslizaba vacía si no tenía en memoria ni la imagen grande ni la miniatura. Ahora pide su miniatura (320) y la grande; y el visor precarga las miniaturas de la anterior y la siguiente.
+- [x] La miniatura de la actual se pide la última (el grupo LIFO la atiende primero) y no reemplaza a la imagen que ya se ve.
+- [x] Decodificar sin memoria (`OutOfMemoryError`) ya no deja la imagen sin llegar nunca: vacía la caché y reintenta.
+- [x] APK compilada y publicada (código 165).
+- [x] Probado: sigue igual (la imagen se ve muy apagada, la barra y los botones a pleno brillo).
+
+## APK 1.66 - Visor apagado: diagnóstico - 3 de diciembre de 2026
+
+- [x] Diagnóstico temporal: 1,5 s después de pintar cada imagen (y al llegar la grande y al terminar la apertura), la APK pide `/api/diag/<estado>` al puente; el estado (transparencias de visor, zona, imagen y fondo, recorte, escala, tamaño y brillo medio del bitmap) queda en `puente.log`.
+- [x] Reinicios defensivos: el fondo vuelve a opaco al terminar la apertura y cada pase; la zona y la imagen siempre visibles y opacas al pintar.
+- [x] APK compilada y publicada (código 166).
+- [x] Leídas las líneas `/api/diag/` de `puente.log`: causa corregida en la 1.68.
+- [x] Diagnóstico quitado en la 1.68.
+
+## APK 1.67 - Caché de imágenes que se limpia - 3 de diciembre de 2026
+
+- [x] La caché de imágenes (solo en memoria) suelta cada minuto lo que no se miró en los últimos 3 minutos.
+- [x] Al pasar la app a segundo plano o cerrarla, la caché se vacía entera: al volver, el visor pide las imágenes de nuevo al puente.
+- [x] Al abrir, se borran de la caché en disco las copias para compartir y la APK de actualización con más de 30 minutos.
+- [x] APK compilada y publicada (código 167); incluye el diagnóstico de la 1.66.
+- [ ] Probar en el teléfono: cerrar y abrir la app y entrar al visor.
+
+## APK 1.68 - Causa del visor apagado - 3 de diciembre de 2026
+
+- [x] El diagnóstico de la 1.66 mostró la imagen bien cargada (832x1216, brillo medio 112-130) pero dibujada con opacidad 1 de 255 (`d832x1216a1`).
+- [x] Causa: `img.setAlpha(1)` con entero llama a `ImageView.setAlpha(int)` (opacidad del dibujo, 0-255), no a la de la vista. Todas las llamadas con enteros sobre vistas pasan a `0f`/`1f` (Visor, EstudioNativo, Capas).
+- [x] Diagnóstico quitado (ítems de la 1.66 resueltos).
+- [x] APK compilada y publicada (código 168), con la limpieza de caché de la 1.67.
+- [x] Probado en el teléfono: el visor se ve bien.
+
+## APK 1.69 - Actualización de prueba - 4 de diciembre de 2026
+
+- [x] Sin cambios de código: solo sube la versión para probar el actualizador.
+- [x] APK compilada y publicada (código 169).
+- [x] Ver en el teléfono que avise de la 1.69: la descargó, pero falló con INSTALL_FAILED_ABORTED: Permission denied (se arregla en la 1.70).
+
+## APK 1.70 - Instalación silenciosa - 4 de diciembre de 2026
+
+- [x] La confirmación que pida Android se abre desde la pantalla de la app, no desde el receptor; si la app está en segundo plano, queda guardada y se abre al volver.
+- [x] Si Android cancela la instalación, se reintenta una vez por versión a los 40 s (pasado el límite de 30 s entre instalaciones silenciosas).
+- [x] Cada paso de la instalación queda en puente.log como /api/diag/act_... (estado, versión, SDK, permiso, instalador y dueño).
+- [x] APK compilada y publicada (código 170).
+- [x] No llegó a instalarse: el teléfono siguió en la 1.69 (sin líneas /api/diag/act_ en puente.log). Reemplazada por la 1.71.
+
+## APK 1.71 - Plan B del actualizador - 4 de diciembre de 2026
+
+- [x] Si Android cancela o rechaza la instalación silenciosa (después de un reintento), se abre el instalador clásico de Android con la APK ya verificada.
+- [x] La APK descargada queda en cacheDir/compartir (proveedor Archivos, tipo application/vnd.android.package-archive); limpiarDisco la borra a los 30 min.
+- [x] Se dejó de pedir la propiedad de las actualizaciones (setRequestUpdateOwnership): instalar a mano desde el navegador ya no pide confirmación extra.
+- [x] APK compilada y publicada (código 171).
+- [x] No llegó al teléfono: la 1.69 siguió quedándose en «instalando» (07:01). Reemplazada por la 1.72.
+
+## APK 1.72 - Control de instalación trabada - 4 de diciembre de 2026
+
+- [x] Si Android no contesta 45 s después de enviar la instalación, se abre el instalador clásico (registro /api/diag/act_sinrespuesta...).
+- [x] APK compilada y publicada (código 172); verificada también por la dirección pública.
+- [x] El instalador de Android también se quedó en «Instalando». Reemplazada por la 1.73.
+
+## APK 1.73 - Cola de instalación trabada - 4 de diciembre de 2026
+
+- [x] Diagnóstico (06:58 y 06:59, desde la 1.70): Android 16 (SDK 36, POCO/HyperOS) cancela la instalación silenciosa en el mismo segundo del commit con INSTALL_FAILED_ABORTED: Permission denied, con silenciosa activa, instalador studio.nuevo, permiso concedido y app visible.
+- [x] Antes de crear una instalación nueva, se abandonan las sesiones viejas de la app (getMySessions), que podían trabar la cola de Android.
+- [x] APK compilada y publicada (código 173).
+- [x] Reemplazada por la 1.74: se quitó la instalación silenciosa.
+
+## APK 1.74 - Sin instalación silenciosa - 4 de diciembre de 2026
+
+- [x] La app descarga y verifica la APK y abre el instalador de Android (un toque en «Actualizar»). Se quitó PackageInstaller con sesión, el receptor Resultado, los reintentos y el control de 45 s.
+- [x] Fuera del manifiesto: UPDATE_PACKAGES_WITHOUT_USER_ACTION, ENFORCE_UPDATE_OWNERSHIP y el receptor Actualizador$Resultado.
+- [x] Con la app en segundo plano: notificación que abre el instalador, y se abre solo al volver a la app.
+- [x] Ajustes: «Descargar sola y abrir el instalador»; ya no muestra el estado de la instalación silenciosa.
+- [x] Se siguen cerrando las sesiones viejas de PackageInstaller que dejaron versiones anteriores.
+- [x] APK compilada y publicada (código 174); verificada por la dirección local y la pública.
+- [ ] Instalar la 1.74 a mano (reiniciar el teléfono antes si el instalador sigue trabado).
+
+## APK 1.75 - Actualización de prueba - 4 de diciembre de 2026
+
+- [x] Sin cambios de código: solo sube la versión para probar el instalador de Android desde la 1.74.
+- [x] APK compilada y publicada (código 175); verificada por la dirección local y la pública.
+- [ ] Desde la 1.74: Ajustes → Instalar → se abre el instalador de Android → «Actualizar» → queda la 1.75 (línea /api/diag/act_instalador_v174 en puente.log).
+
+## APK 1.76 - Segunda actualización de prueba - 4 de diciembre de 2026
+
+- [x] Sin cambios de código: solo sube la versión para probar el instalador de Android «a la antigua».
+- [x] APK compilada y publicada (código 176); verificada por la dirección local y la pública (SHA-256 f9af5063…).
+- [ ] Desde la 1.74 o 1.75: Ajustes → Instalar → se abre el instalador de Android → «Actualizar» → queda la 1.76 (línea /api/diag/act_instalador_v17x en puente.log).
+
+## APK 1.77 - Efecto al tocar el botón de encendido - 4 de diciembre de 2026
+
+- [x] Botón ⏻ de la cabecera: vibración corta al tocar, rebote (se achica y vuelve con resorte) y dos anillos de luz del color del estado que se expanden y se desvanecen.
+- [x] Al mandar la orden a la PC: vibración de confirmación (Android 11+) y el botón late en dorado hasta que llega el estado nuevo.
+- [x] APK compilada y publicada (código 177); verificada por la dirección local y la pública.
+- [ ] Probar en el teléfono que el efecto se note y que el latido se corte al llegar el estado.
+
+## APK 1.78 - Animación al encender y al apagar el motor - 4 de diciembre de 2026
+
+- [x] Giro.java: anillo animado alrededor del botón ⏻. Encendiendo: arco dorado que gira a la derecha y se estira y encoge. Apagando: arco rojo que gira a la izquierda y se va vaciando.
+- [x] El botón respira mientras cambia: encendiendo crece y brilla; apagando se atenúa y se encoge.
+- [x] Estado local de transición (iniciando/apagando) desde que se manda la orden hasta que la PC la confirma (plazo 4 min / 90 s); la línea de estado dice «Motor iniciando…» o «Apagando el motor…». El sondeo baja a 1,5 s mientras dura.
+- [x] Al terminar bien: vibración de confirmación, rebote y tres anillos verdes (encendido) o rojos (apagado).
+- [x] APK compilada y publicada (código 178); verificada por la dirección local y la pública.
+- [ ] Probar en el teléfono encender y apagar el motor y ver que la animación arranca, se mantiene y termina con el festejo.
+
+## APK 1.79 - Generar nunca falla en silencio - 4 de diciembre de 2026
+
+- [x] Diagnóstico del 4/12 10:58–11:06: la PC y el motor anduvieron todo el tiempo (el programa de PC siguió consultando cada segundo), pero el teléfono no mandó ningún /api/generar después de las 10:57:58. Entre 11:00:46 y 11:04:58 el teléfono no llegó a la PC (cambió de red: de 186.157.x a IPv6). El usuario reinició el motor desde la app a las 11:06.
+- [x] Causa probable: cuando el pedido no se podía armar (sin modelo, prompt vacío, falta la imagen de ControlNet, sin tamaños) el aviso salía al final de la página, fuera de la vista; y con Generar desactivado el toque se ignoraba sin decir nada.
+- [x] Ahora todo rechazo de Generar vibra, sacude el botón, muestra un aviso arriba (4,5 s) y anota /api/diag/gen_<motivo> en puente.log. Motivos: ocupado, sinpc, iniciando, apagando, apagado, modelo, prompt, tamanos, control_imagen, control_modelo, red, http_<código>, excepcion_<clase>.
+- [x] Las excepciones inesperadas al armar el pedido ya no cierran la app: se avisan.
+- [x] APK compilada y publicada (código 179); verificada por la dirección local y la pública.
+- [ ] Si vuelve a pasar, buscar /api/diag/gen_ en puente.log para ver el motivo exacto.
+
+## APK 1.80 + PC 1.6.18 - Transferencia más rápida por WiFi y por internet - 4 de diciembre de 2026
+
+- [x] Puente en HTTP/1.1 con keep-alive: el teléfono reutiliza la misma conexión (sin otro saludo TCP/TLS por pedido, lo que más pesa por el Funnel).
+- [x] La app ya no corta la conexión después de cada pedido (Conexion.pedir sin disconnect salvo error).
+- [x] Caché HTTP en disco de 96 MB (HttpResponseCache en cache/http): miniaturas y vistas con id+índice no se vuelven a bajar nunca, ni al reabrir la app.
+- [x] ETag + 304 en las respuestas GET (menos /api/estado): si nada cambió, la PC contesta sin cuerpo.
+- [x] Vistas en JPEG en lugar del PNG completo: t=vista (lado 1600) y t=mini (lado 360) para la tira del lote. Prueba con un PNG de 2,45 MB: vista 456 KB, mini 65 KB. Guardar sigue bajando el PNG original.
+- [x] PC 1.6.18 instalada en silencio y relanzada (motor sin cortar); APK compilada (código 180) y verificada por la dirección local y la pública.
+- [ ] Probar en el teléfono que las imágenes cargan más rápido y que al reabrir la app la galería sale al instante.
+
+### 4 dic 2026 · Tags de todas las fichas adaptados a Danbooru
+- Se auditaron las 105 fichas y se adaptaron 37. Respaldo previo en el scratchpad `fichas-backup.json`.
+- Nombres pasados al orden de Danbooru (ijichi nijika, gotoh hitori, kaname raana, shiina taki…).
+- Alias corregidos: anime screencap→anime screenshot, gothic→goth fashion, tall→tall female, bangs→blunt bangs.
+- Tags inventados reemplazados por sus equivalentes reales, y los que no tienen equivalente, eliminados. Las frases descriptivas de Nonoka y Miyako se pasaron a tags.
+- Fuera de Danbooru solo quedan los disparadores de LoRA y los tags de calidad del negativo.
+- Retrato de Miku PPPP: el usuario mandó 2 cuadrículas, divididas en 12 candidatas en `entrenamiento/miku-pppp/retrato-candidatos/`. Falta que elija una.
+- 4 dic 2026 · A pedido del usuario se restauraron las 95 fichas originales a `personajes.antes-identidad.20261204-160156.json`, el estado previo a los cambios de Codex. Se repusieron positivo, ropa, danbooru, negativo, notas y loras. Esto deshace también la adaptación Danbooru de esas fichas. Las 10 fichas creadas después (5 Miku, Miku PPPP, Riko, Chika T., Chika F., Kaguya) quedaron como estaban. Respaldo del estado anterior a la restauración: `personajes-antes-de-restaurar.json` en el scratchpad.
+- 4 dic 2026 · Retrato de Miku PPPP: el usuario eligió la candidata 6 (`retrato-candidatos/06.png`). Ya está puesta en la ficha y copiada a `retrato-v3/retrato.png`.
+- 4 dic 2026 · Refinado Danbooru de las fichas: se simuló, pero el usuario lo canceló («dejá como estaban»). No se guardó nada; las fichas siguen como quedaron tras la restauración y el retrato 6 (personajes.json sin cambios desde las 18:05).
+
+## APK 1.81 + PC 1.6.19 - Fallas de imágenes y refinado Danbooru - 4 de diciembre de 2026
+- [x] Refinado Danbooru aplicado a las 105 fichas (pedido de nuevo por el usuario). Se agregaron copyrights que faltaban (girls band party, mygo, yumemita, love live, index/railgun, madoka) y colores de ojos/pelo según frecuencia de Danbooru. Se quitaron variantes duplicadas del nombre. No se agregaron tags de cuerpo ni medidas. Respaldo previo: personajes.antes-identidad.20261204-160156.json.
+- [x] Falla: miniaturas o vistas de un lote viejo mostraban imágenes del lote nuevo (el puente ignoraba `id` en /api/imagen y la 1.80 las guarda un año). Ahora el puente sirve cada lote por su id (recuerda los últimos 60) y devuelve 404 si el id no existe. La APK pide con `&c=2` para saltear lo mal guardado.
+- [x] Falla: imagen borrada o movida → el puente devolvía 502 y el celular reintentaba. Ahora es 404 con mensaje, y el visor deja de reintentar y avisa «La imagen ya no está en la PC».
+- [x] Registro de cierres: si la app se cierra sola, al reabrir manda /api/diag/crash_<Excepción>_<Archivo>_<línea> a puente.log.
+- [x] PC 1.6.19 instalada en silencio y relanzada (motor sin cortar). APK 1.81 (código 181) publicada y verificada en /api/info.
+
+## APK 1.82 + PC 1.6.20 (2026-12-04)
+- [x] Falla: al crear, el lienzo/visor quedaba vacío. `seleccionarLote` comparaba el trabajo por objeto y el sondeo lo reemplaza cada segundo; ahora compara por id.
+- [x] Escena y texto de Crear mandan al pie de la letra sobre la ficha (`condition_scene` en puente/escena.py): lo escrito nunca se quita y va reforzado (1.1); ropa escrita reemplaza la ropa de la ficha (accesorios como "red scarf" no); pose/expresión/fondo escritos reemplazan los de la ficha de esa categoría; el negativo de la ficha ya no anula nada pedido.
+- [x] Animaciones: la aparición anterior del lienzo seguía animando la imagen nueva (se cancela); `limpiar()` corta animaciones; CapaGenerando ya no crea Path/RectF por cuadro (tirones) y deja de redibujar oculta.
+- [x] Fichas: 105 revisadas sin duplicados, sin faltas de ancla de edad ni ropa en el negativo. "Weiss Schee" → "Weiss Schnee". Las 26 palabras sin tag Danbooru son disparadores de LoRA (se quedan). Fichas con `ropa` vacía se dejan así (no se inventa ropa).
+- [x] PC 1.6.20 instalada en silencio y relanzada; APK 1.82 (código 182) publicada y verificada en /api/info.
+
+## PC 1.6.21 (APK sigue en 1.82) — 4/12 18:50
+- Hecho: los lotes de Crear se guardan en `lotes.json` (datos del programa) y sobreviven a un reinicio de la PC; antes, tras reiniciar, las imágenes de la sesión daban "ya no está en la PC".
+- Hecho: un «pony tail» pedido ya no queda anulado por «ponytail» del negativo de la ficha (se compara sin _ ni espacios).
+- Hecho: catálogo de Escena (`puente/escena_catalogo.py`) limpio de traducciones rotas: Hanbok, Sari, Lehenga, Kebaya, Vyshyvanka, Huasa, Kimono, Paisana gaucha, Baiana y Ankara antes eran texto basura; ahora llevan tags Danbooru. También 34 trajes del mundo, poses y frases en mayúsculas, y la cámara de 90° (ahora `from below, directly below`).
+- Hallazgo: un ComfyUI externo arrancado a las 17:17 (PID 17524, sin programa padre) ocupa el puerto 8188, así que el programa no puede gestionar su motor (409) y no escribe comfyui.log. Hay que cerrarlo; el usuario decide.
+- Generación: en régimen, ~5 s por imagen con Anima turbo; los casos lentos (51–194 s) eran cargas de modelo y la superposición con el ComfyUI externo y el entrenamiento.
+- Pendiente: hay ~1300 frases en inglés natural en el catálogo que no son tags Danbooru exactos; Anima las entiende, se pulen de a poco.
+
+## APK 1.83 (PC sigue en 1.6.21) — 4/12 19:10
+- Visor: si se cerraba con los controles ocultos (toque simple), al reabrir quedaban invisibles (alfa 0 y corridos 18 dp). Ahora se restablecen al abrir.
+- Crear: al empezar un lote nuevo se limpia el lienzo; antes quedaba la imagen del lote anterior sin botones si el nuevo se cancelaba o fallaba.
+- Revisados sin fallas: Lienzo (aparición), CapaGenerando (bucle de dibujo), hojas/tostadas (Capas), insets de borde a borde (Inicio), manejador de cierres. Sin informes de cierre del celular en el registro.
+- Publicada en la carpeta movil; /api/info sirve 1.83.
+- Pendiente del usuario: cerrar el ComfyUI externo (PID 17524) que ocupa el puerto 8188.
+
+## LoRA Miku V6 (Anima) — 4/12
+- Hecho: sd-scripts + paquetes en `entrenamiento\`, dataset de 16 imágenes con etiquetas en `entrenamiento\miku_v6\dataset\10_miku v6` (sin marca de agua ni rótulos), `dataset.toml`, `entrenar.bat`.
+- Falta: ejecutar `entrenamiento\miku_v6\entrenar.bat` con ComfyUI cerrado (el sistema de permisos bloqueó que Claude lo lance). Sale a `models\loras\Miku_V6_Anima.safetensors`, trigger `miku v6`. Probar épocas intermedias en `miku_v6\salida` si la final sobreajusta.
+
+## APK 1.84 — 4/12
+- Corregido: borrar la imagen más nueva de un lote ocultaba la tira y otra imagen en Crear (el «imagen» del lote pisaba `_borradas` con el índice 0).
+- Vuelve la notificación de progreso: canal «Progreso de la generación» (silencioso), «Generando N de M…» con barra mientras la PC genera; se quita al terminar. El indicador del servicio sigue oculto.
+- Validar en el teléfono: borrar desde el visor una imagen de un lote de 2 y de 4; ver la notificación con la app minimizada.
+
+## APK 1.85 + motor de generación — 4/12
+- Personaje pegado: si cambiás de personaje (o usás «Usar ajustes» de una imagen vieja), las etiquetas de la ficha anterior que quedaron en el cuadro se quitan solas. Hecho en el puente (lo usan la PC y la APK), en la pestaña Crear de la PC y en la APK.
+- Nuevo orden del prompt: personaje (nombre, ojos, pelo) → órdenes de escena (peso 1.15) → lo que escribís vos (1.1) → ropa y accesorios de la ficha. Antes la ficha iba al final y perdía contra todo.
+- Corrector de etiquetas mal escritas (pony_tail → ponytail, gray_hair → grey_hair, etc.; todas verificadas en Danbooru).
+- Si escribís un peinado, largo o color de pelo/ojos, reemplaza al de la ficha en vez de mezclarse.
+- «Uniforme original» / «Diseño oficial» ya no agregan la etiqueta falsa «original character uniform»: dejan la ropa de la ficha.
+- Falta: reiniciar el programa de la PC para que el puente cargue el código nuevo; probar generaciones reales cuando termine el entrenamiento de Miku V6 (en curso).
+- Ojo: Ako Udagawa tiene dos fichas repetidas («Ako Udagawa» y «Udagawa Ako»). El modelo turbo (CFG 1) ignora el negativo.
+
+## Escena → etiquetas reales de Danbooru — 4/12
+- Causa de que Escena «no se obedeciera»: 1336 de las 1705 etiquetas del catálogo no existen en Danbooru (eran frases en inglés). Illustrious/NoobAI las ignoraban.
+- Nuevo `puente/escena_danbooru.py`: cada frase → etiquetas verificadas en Danbooru (1195 traducidas; el resto sin equivalente). Revisado a mano: cámara, poses, expresiones, ropa, fondos, luz, clima, paletas (`limited palette` + `X theme`), efectos.
+- Anima recibe frase + etiquetas; Illustrious/NoobAI solo etiquetas. `condition_scene(..., family)` lo recibe de `comfy.py`.
+- Una elección de Escena reemplaza las etiquetas de la ficha de esa misma categoría (p. ej. fondo de la ficha «night, city» sale si elegís un fondo). Pose/cámara no quitan prendas de la ficha.
+- No cambia la APK (todo pasa por el puente). Falta: reiniciar el programa de la PC y probar generaciones reales tras el entrenamiento.
+- Crear: cada frase escrita (4+ palabras, en inglés) suma sus etiquetas de Danbooru (`puente/frases.py`: reglas fijas + búsqueda en Danbooru, sin conexión no demora). Sirve a NoobAI (que no entiende frases) y a ambos para sacar lo de la ficha que contradice (p. ej. «standing» si pedís «sitting on a bench»).
+- Límite: frases en español no se traducen.

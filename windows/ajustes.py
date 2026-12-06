@@ -1,0 +1,629 @@
+import sys
+import json
+import os
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QGuiApplication
+from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMessageBox, QTabWidget, QVBoxLayout, QWidget
+
+from puente.perfiles import PROFILES
+
+from windows import ayuda, red
+from windows.deteccion import output_folder
+from windows.galeria import save_folder
+from windows.ui import (ANIMATION, ANIMATION_STYLES, Card, Dot, GeneratingOverlay, ImageView, Page, button, field, label,
+                        page_header, row, scroll, set_animation_style)
+from windows.version import VERSION
+
+RUN_KEY = r"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+class Connection(QObject):
+    """Estado de la conexión con el celular: red, firewall, código y teléfonos vinculados."""
+    diagnosed = Signal(dict)
+    fixed = Signal(bool, str)
+    code_changed = Signal(str)
+    phone_seen = Signal(str)
+    funnel_changed = Signal(dict)
+
+    def __init__(self, studio, preferences, server_ref):
+        super().__init__()
+        self.studio = studio
+        self.preferences = preferences
+        self.server_ref = server_ref
+        self.last = None
+        self.working = False
+        self.phones = {}
+        self.funnel_url = ""
+        self.funnel_on = False
+        self.funnel_changed.connect(self._remember_funnel)
+        studio.state_changed.connect(self.watch_clients)
+
+    def _remember_funnel(self, result):
+        """En el hilo de la ventana (la señal llega encolada desde los hilos de trabajo)."""
+        if not result.get("busy"):
+            self.funnel_on = bool(result.get("enabled"))
+        if result.get("open"):
+            QDesktopServices.openUrl(QUrl(result["open"]))
+
+    @property
+    def code(self):
+        return self.studio.key
+
+    def regenerate(self):
+        from secrets import randbelow
+        code = f"{randbelow(1_000_000):06d}"
+        self.preferences.setValue("movil/codigo", code)
+        self.preferences.sync()
+        self.studio.key = code
+        server = self.server_ref()
+        if server is not None:
+            server.pairing_key = code
+            with server.guard:
+                server.clients.clear()
+        self.phones.clear()
+        self.code_changed.emit(code)
+
+    def addresses(self):
+        return [item for item in red.local_addresses() if item[2] in ("wifi", "ethernet")] or red.local_addresses()
+
+    def best_address(self):
+        addresses = self.addresses()
+        return addresses[0][0] if addresses else ""
+
+    def diagnose(self):
+        if self.working:
+            return
+        self.working = True
+
+        def work():
+            result = red.diagnose()
+            self.working = False
+            self.last = result
+            self.diagnosed.emit(result)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def fix(self, private_aliases=()):
+        def work():
+            # Las reglas nuevas valen en cualquier perfil (solo red local y Tailscale): no hace falta cambiar la red.
+            ok, message = red.fix_firewall()
+            self.fixed.emit(ok, message)
+            self.diagnose()
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def watch_clients(self, state):
+        for client in state.get("clientes", []):
+            if client["hace"] < 15 and client["ip"] not in self.phones:
+                self.phones[client["ip"]] = True
+                self.phone_seen.emit(client["ip"])
+
+    def connected(self):
+        return [client for client in self.studio.state.get("clientes", []) if client["hace"] < 30]
+
+    @staticmethod
+    def tailscale_cli():
+        executable = shutil.which("tailscale")
+        if executable:
+            return executable
+        program_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        candidate = program_files / "Tailscale" / "tailscale.exe"
+        return str(candidate) if candidate.is_file() else None
+
+    FUNNEL_PORT = 10000
+    NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    def tailscale(self, *args, timeout=8):
+        return subprocess.run([self.tailscale_cli(), *args], capture_output=True, text=True,
+                              timeout=timeout, creationflags=self.NO_WINDOW, stdin=subprocess.DEVNULL)
+
+    def funnel_info(self):
+        """Estado de Funnel para el puente: Tailscale conectado, permiso de Funnel y ruta pública a 8870."""
+        result = self._funnel_info()
+        self.funnel_url = result.get("url", "") if result.get("enabled") else ""
+        return result
+
+    def _funnel_info(self):
+        if not self.tailscale_cli():
+            return {"available": False, "enabled": False, "url": "",
+                    "message": "No se encontró Tailscale en esta PC. Instalalo desde tailscale.com e iniciá sesión."}
+        target = f"http://127.0.0.1:{red.HTTP_PORT}"
+        try:
+            state = self.tailscale("status", "--json")
+            info = json.loads(state.stdout or "{}") if state.returncode == 0 else {}
+            backend = info.get("BackendState", "")
+            if backend != "Running":
+                return {"available": False, "enabled": False, "url": "",
+                        "message": "Tailscale no está conectado en esta PC. Abrilo e iniciá sesión."
+                        if backend in ("", "NeedsLogin", "Stopped", "NoState") else f"Tailscale: {backend}."}
+            me = info.get("Self") or {}
+            machine = str(me.get("DNSName", "")).rstrip(".")
+            caps = set((me.get("CapMap") or {}).keys()) | set(me.get("Capabilities") or [])
+            if "https" not in caps or "funnel" not in caps:
+                missing = "HTTPS y Funnel" if "https" not in caps and "funnel" not in caps else (
+                    "HTTPS" if "https" not in caps else "Funnel")
+                return {"available": True, "enabled": False, "url": "", "permission": False,
+                        "message": f"Falta habilitar {missing} en la consola de Tailscale "
+                                   "(login.tailscale.com/admin/dns y la política de acceso). Al activar se abre el enlace."}
+            status = self.tailscale("funnel", "status", "--json")
+            if status.returncode:
+                return {"available": True, "enabled": False, "url": "",
+                        "message": status.stderr.strip() or "Tailscale no pudo consultar Funnel."}
+            data = json.loads(status.stdout or "{}")
+            public = data.get("AllowFunnel") or {}
+            mine, tailnet_only, occupied = [], False, False
+            for hostport, config in (data.get("Web") or {}).items():
+                route = (config.get("Handlers") or {}).get("/") or {}
+                ours = route.get("Proxy", "").rstrip("/") in (target, f"http://localhost:{red.HTTP_PORT}",
+                                                              str(red.HTTP_PORT))
+                port = hostport.rsplit(":", 1)[-1]
+                if ours and public.get(hostport):
+                    mine.append(port)
+                elif ours:
+                    tailnet_only = True
+                elif port == str(self.FUNNEL_PORT):
+                    occupied = True
+            if mine:
+                port = "443" if "443" in mine else mine[0]
+                url = f"https://{machine}" + ("" if port == "443" else f":{port}")
+                return {"available": True, "enabled": True, "url": url, "ports": mine,
+                        "message": "Funnel está activo: el celular puede conectarse desde cualquier red."}
+            if occupied:
+                return {"available": True, "enabled": False, "conflict": True, "url": "",
+                        "message": f"El puerto Funnel {self.FUNNEL_PORT} ya está ocupado por otro servicio."}
+            return {"available": True, "enabled": False,
+                    "url": f"https://{machine}:{self.FUNNEL_PORT}" if machine else "",
+                    "message": "Anime Studio solo es visible dentro de Tailscale, no desde internet." if tailnet_only
+                    else "Funnel está apagado para Anime Studio."}
+        except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, AttributeError) as error:
+            return {"available": True, "enabled": False, "url": "", "message": f"No se pudo leer Funnel: {error}"}
+
+    def refresh_funnel(self):
+        threading.Thread(target=lambda: self.funnel_changed.emit(self.funnel_info()), daemon=True).start()
+
+    def toggle_funnel(self):
+        self.set_funnel(not getattr(self, "funnel_on", False))
+
+    def set_funnel(self, enabled):
+        """Corre en otro hilo: tailscale puede tardar o pedir permiso en el navegador."""
+        if getattr(self, "funnel_busy", False):
+            return
+        self.funnel_busy = True
+        self.funnel_changed.emit({"available": False, "enabled": enabled, "busy": True, "url": "",
+                                  "message": "Activando Funnel…" if enabled else "Desactivando Funnel…"})
+        threading.Thread(target=self._set_funnel, args=(enabled,), daemon=True).start()
+
+    def _set_funnel(self, enabled):
+        try:
+            current = self.funnel_info()
+            if enabled and (not current.get("available") or current.get("conflict") or current.get("enabled")):
+                if current.get("permission") is False:
+                    current["open"] = "https://login.tailscale.com/admin/dns"
+                return self.funnel_changed.emit(current)
+            ports = [str(self.FUNNEL_PORT)] if enabled else (current.get("ports") or [str(self.FUNNEL_PORT)])
+            detail = ""
+            for port in ports:
+                args = (["funnel", "--bg", f"--https={port}", f"http://127.0.0.1:{red.HTTP_PORT}"] if enabled
+                        else ["funnel", f"--https={port}", "off"])
+                try:
+                    command = self.tailscale(*args, timeout=30)
+                    if command.returncode:
+                        detail = (command.stderr or command.stdout).strip()
+                except subprocess.TimeoutExpired as error:
+                    detail = ((error.stdout or b"") if isinstance(error.stdout, bytes) else (error.stdout or "").encode())\
+                        .decode(errors="replace").strip() or "Tailscale no respondió."
+            result = self.funnel_info()
+            link = next((word for word in detail.split() if word.startswith("https://login.tailscale.com")), "")
+            if link:
+                result["open"] = link
+                result["message"] = "Tailscale pide habilitar Funnel: se abrió el enlace. Aprobalo y volvé a activar."
+            elif detail and result.get("enabled") != enabled:
+                result["message"] = detail
+            elif enabled and result.get("enabled"):
+                result["message"] = "Funnel HTTPS activo. El celular toma la dirección sola al conectarse por Wi‑Fi."
+            elif not enabled and not result.get("enabled"):
+                result["message"] = "Funnel HTTPS desactivado."
+            self.funnel_changed.emit(result)
+        except OSError as error:
+            self.funnel_changed.emit({"available": True, "enabled": False, "url": "",
+                                      "message": f"No se pudo cambiar Funnel: {error}"})
+        finally:
+            self.funnel_busy = False
+
+def start_with_windows(enabled=None):
+    settings = QSettings(RUN_KEY, QSettings.Format.NativeFormat)
+    command = f'"{Path(sys.executable)}" --bandeja'
+    if enabled is None:
+        return settings.value("AnimeStudioNuevo", "", type=str) == command
+    if enabled:
+        settings.setValue("AnimeStudioNuevo", command)
+    else:
+        settings.remove("AnimeStudioNuevo")
+    settings.sync()
+    return enabled
+
+
+class SettingsPage(Page):
+    open_wizard = Signal()
+    hide_to_tray = Signal()
+
+    def __init__(self, studio, engine, connection, gallery, config, data_dir):
+        super().__init__()
+        self.studio = studio
+        self.engine = engine
+        self.connection = connection
+        self.gallery = gallery
+        self.config = config
+        self.data_dir = data_dir
+        wizard = button("Asistente de configuración", "spark", "accent")
+        wizard.clicked.connect(self.open_wizard)
+        guide = button("Instructivo", "info", "ghost", "Abre el instructivo de uso del programa y de la app del celular")
+        guide.clicked.connect(lambda: ayuda.abrir())
+        self.layout_.addLayout(page_header("Ajustes", "Celular, galería, inicio y la configuración de cada modelo.",
+                                           guide, wizard))
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 8, 0)
+        layout.setSpacing(14)
+        layout.addWidget(self.build_phone())
+        layout.addWidget(self.build_gallery())
+        layout.addWidget(self.build_animation())
+        layout.addWidget(self.build_startup())
+        layout.addWidget(self.build_civitai())
+        layout.addWidget(self.build_about())
+        layout.addStretch()
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.addTab(scroll(content), "General")
+        models = QWidget()
+        self.models_layout = QVBoxLayout(models)
+        self.models_layout.setContentsMargins(0, 12, 8, 0)
+        self.models_layout.setSpacing(14)
+        self.models_layout.addWidget(self.build_profiles())
+        self.tabs.addTab(scroll(models), "Motores y modelos")
+        self.layout_.addWidget(self.tabs, 1)
+        connection.diagnosed.connect(self.show_diagnosis)
+        connection.fixed.connect(self.show_fixed)
+        connection.code_changed.connect(lambda code: self.code.setText(code))
+        connection.funnel_changed.connect(self.show_funnel)
+        studio.state_changed.connect(self.show_clients)
+        self.diagnosed_once = False
+
+    # Motores y modelos -------------------------------------------------------------
+    def build_profiles(self):
+        card = Card("Perfiles óptimos", "Cada modelo se reconoce por su motor y su nombre y arranca con la configuración "
+                    "óptima de su perfil. En Crear solo elegís modelo, prompt, relación de aspecto y semilla.", icon="spark")
+        families = {"anima": "Anima (Cosmos · Qwen)", "checkpoint": "SDXL · Illustrious / NoobAI"}
+        for family, title in families.items():
+            card.add(label(title, "h2"))
+            for profile in PROFILES.values():
+                if profile["familia"] == family:
+                    card.add(label(f"<b>{profile['nombre']}</b> · {profile['pasos']} pasos · CFG {profile['cfg']:g} · "
+                                   f"{profile['sampler']} / {profile['scheduler']}<br><span style='color:#8a8aa3'>"
+                                   f"{profile['nota']}</span>", None, True))
+        return card
+
+    def add_models(self, card):
+        """Recibe la tarjeta de modelos (lista + editor) de la página del motor."""
+        self.models_layout.insertWidget(0, card)
+        self.models_layout.addStretch()
+
+    def show_models_tab(self):
+        self.tabs.setCurrentIndex(1)
+
+    # Celular ----------------------------------------------------------------------
+    def build_phone(self):
+        card = Card("Celular", "La APK se conecta por Wi‑Fi a esta PC con la dirección y el código de abajo.", icon="phone")
+        self.code = label(self.connection.code, "code")
+        self.code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        copy = button("Copiar", "copy")
+        copy.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.connection.code))
+        regenerate = button("Nuevo código", "refresh", "ghost", "Desvincula los teléfonos actuales")
+        regenerate.clicked.connect(self.regenerate)
+        self.addresses = label("", "h2")
+        self.addresses.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.address_detail = label("", "faint", True)
+        card.add(row(field("Código", self.code), field("Dirección de esta PC", self.addresses), None))
+        card.add(self.address_detail)
+        card.add(row(copy, regenerate, None))
+        self.clients_dot = Dot(10)
+        self.clients = label("Ningún teléfono conectado todavía", "muted")
+        card.add(row(self.clients_dot, self.clients, None))
+        card.add(label("", "faint"))
+        self.firewall_dot = Dot(10)
+        self.firewall = label("Revisando la red y el firewall…", "muted", True)
+        self.fix_button = button("Reparar", "check", "accent", "Crea las reglas del firewall. Windows pide permiso.")
+        self.fix_button.hide()
+        self.fix_button.clicked.connect(self.fix)
+        check = button("Revisar", "refresh", "ghost")
+        check.clicked.connect(self.connection.diagnose)
+        card.add(row(self.firewall_dot, self.firewall, check, self.fix_button, grow=1))
+        self.apk_hint = label("", "hint", True)
+        self.apk_hint.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        card.add(self.apk_hint)
+        funnel = Card("Funnel HTTPS", "Acceso remoto a la PC desde cualquier red mediante Tailscale Funnel.", icon="open")
+        self.funnel_status = label("Consultando estado de Funnel…", "muted", True)
+        self.funnel_url = label("", "code")
+        self.funnel_url.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.funnel_toggle = button("Activar Funnel HTTPS", "open", "accent")
+        self.funnel_toggle.clicked.connect(self.connection.toggle_funnel)
+        self.funnel_copy = button("Copiar URL", "copy", "ghost")
+        self.funnel_copy.clicked.connect(lambda: self.funnel_url.text() and
+                                         QGuiApplication.clipboard().setText(self.funnel_url.text()))
+        self.funnel_refresh = button("Actualizar", "refresh", "ghost")
+        self.funnel_refresh.clicked.connect(self.connection.refresh_funnel)
+        funnel.add(self.funnel_status)
+        funnel.add(row(self.funnel_url, self.funnel_copy, None))
+        funnel.add(row(self.funnel_toggle, self.funnel_refresh, None))
+        funnel.add(label("Funnel publica esta URL en Internet; la app sigue solicitando el código de vinculación. "
+                         "El celular la guarda solo la próxima vez que se conecte por Wi‑Fi.",
+                         "hint", True))
+        card.add(funnel)
+        self.connection.refresh_funnel()
+        self.show_addresses()
+        return card
+
+    def show_funnel(self, result):
+        if not hasattr(self, "funnel_toggle"):
+            return
+        self.funnel_status.setText(result.get("message", "Estado de Funnel desconocido."))
+        self.funnel_url.setText(result.get("url", ""))
+        self.funnel_toggle.setText("Desactivar Funnel HTTPS" if result.get("enabled") else "Activar Funnel HTTPS")
+        self.funnel_toggle.setEnabled(bool(result.get("available")) and not result.get("conflict"))
+        self.funnel_copy.setEnabled(bool(result.get("url")))
+
+    def show_addresses(self):
+        addresses = self.connection.addresses()
+        best = self.connection.best_address()
+        self.addresses.setText(f"{best}:{red.HTTP_PORT}" if best else "Sin red local")
+        others = [f"{ip} ({name})" for ip, name, _ in addresses[1:]]
+        self.address_detail.setText("Otras direcciones: " + ", ".join(others) if others else "")
+        self.apk_hint.setText(f"Para instalar la app, abrí en el navegador del teléfono  http://{best}:{red.HTTP_PORT}  "
+                              "y tocá Descargar. Requiere Android 10 o posterior." if best else
+                              "Conectá la PC a la red Wi‑Fi o por cable para usar el celular.")
+
+    def regenerate(self):
+        answer = QMessageBox.question(self, "Nuevo código", "Los teléfonos vinculados van a tener que escribir el código "
+                                      "nuevo. ¿Continuar?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer == QMessageBox.Yes:
+            self.connection.regenerate()
+
+    def show_clients(self, state):
+        phones = self.connection.connected()
+        self.clients_dot.set_state("ok" if phones else "off")
+        self.clients.setText("Teléfono conectado: " + ", ".join(phone["ip"] for phone in phones) if phones else
+                             "Ningún teléfono conectado ahora")
+
+    def show_diagnosis(self, result):
+        if "error" in result:
+            self.firewall_dot.set_state("off")
+            self.firewall.setText(result["error"])
+            self.fix_button.hide()
+            QTimer.singleShot(30000, self.connection.diagnose)
+            return
+        public = result["publicas"]
+        ok = result["firewall_ok"] and not public
+        self.firewall_dot.set_state("ok" if ok else "warn")
+        problems = []
+        if not result["firewall_ok"]:
+            problems.append("el firewall de Windows bloquearía al teléfono")
+        if public:
+            problems.append("la red " + ", ".join(public) + " está marcada como pública")
+        self.firewall.setText("Red privada y firewall listos para el teléfono." if ok else
+                              "Hay que reparar: " + " y ".join(problems) + ".")
+        self.fix_button.setVisible(not ok)
+        self.fix_button.setEnabled(True)
+
+    def fix(self):
+        self.fix_button.setEnabled(False)
+        self.firewall.setText("Esperando el permiso de Windows…")
+        self.connection.fix((self.connection.last or {}).get("publicas", []))
+
+    def show_fixed(self, ok, message):
+        if not ok:
+            self.firewall.setText(message or "No se aplicaron los cambios.")
+            self.fix_button.setEnabled(True)
+
+    # Galería -----------------------------------------------------------------------
+    def build_gallery(self):
+        card = Card("Carpeta de imágenes", "ComfyUI guarda lo que generás en la subcarpeta AnimeStudioNuevo de su carpeta output.",
+                    icon="galeria")
+        self.folder = QLineEdit(str(self.gallery.folder))
+        pick = button("Elegir…")
+        pick.clicked.connect(self.pick_folder)
+        comfy = button("Usar la de ComfyUI", "motor", "ghost")
+        comfy.clicked.connect(self.use_comfy_folder)
+        save = button("Guardar", "save", "accent")
+        save.clicked.connect(self.save_folder)
+        self.folder_status = label("", "faint")
+        card.add(row(self.folder, pick))
+        card.add(row(comfy, self.folder_status, None, save))
+        # Lo generado desde el celular espera en «Sin guardar». Por defecto nunca se borra solo.
+        from PySide6.QtWidgets import QComboBox
+        from puente.biblioteca import LibraryError, set_unsaved_cleanup, unsaved_cleanup
+        self.unsaved_cleanup = QComboBox()
+        for hours, name in ((0, "Nunca (solo las borrás vos)"), (12, "A las 12 horas"), (24, "A las 24 horas"),
+                            (72, "A los 3 días"), (168, "A los 7 días")):
+            self.unsaved_cleanup.addItem(name, hours)
+        self.unsaved_cleanup.setCurrentIndex(max(0, self.unsaved_cleanup.findData(unsaved_cleanup(self.data_dir))))
+
+        def cleanup_changed():
+            try:
+                set_unsaved_cleanup(self.data_dir, self.unsaved_cleanup.currentData())
+            except (LibraryError, OSError) as error:
+                self.folder_status.setText(str(error))
+
+        self.unsaved_cleanup.currentIndexChanged.connect(cleanup_changed)
+        card.add(field("Borrar solas las imágenes sin guardar del celular", self.unsaved_cleanup))
+        card.add(label("Lo que generás desde el celular queda en «Sin guardar» hasta que tocás Guardar. Apagado "
+                       "(predeterminado), nunca se borra solo.", "hint", True))
+        return card
+
+    def pick_folder(self):
+        chosen = QFileDialog.getExistingDirectory(self, "Carpeta de imágenes", self.folder.text())
+        if chosen:
+            self.folder.setText(str(Path(chosen)))
+            self.save_folder()
+
+    def use_comfy_folder(self):
+        folder = output_folder(self.engine.paths()[1])
+        if folder is None:
+            self.folder_status.setText("Configurá primero el motor.")
+            return
+        folder.mkdir(parents=True, exist_ok=True)
+        self.folder.setText(str(folder))
+        self.save_folder()
+
+    def save_folder(self):
+        folder = Path(self.folder.text().strip().strip('"')).expanduser()
+        if not self.folder.text().strip() or not folder.is_dir():
+            self.folder_status.setText("Elegí una carpeta existente.")
+            return
+        try:
+            save_folder(self.config, folder.resolve())
+        except OSError as error:
+            self.folder_status.setText(str(error))
+            return
+        self.gallery.set_folder(folder.resolve())
+        self.folder_status.setText("Carpeta guardada")
+
+    # Inicio -------------------------------------------------------------------------
+    def build_animation(self):
+        card = Card("Animaciones", "Estilo de la animación mientras se genera, de la aparición de cada imagen y de "
+                                   "las transiciones entre pestañas. El celular tiene su propio ajuste.", icon="spark")
+        from PySide6.QtWidgets import QComboBox, QStackedLayout
+        from PySide6.QtGui import QPixmap
+        from windows.tema import ARTE
+        self.animation_style = QComboBox()
+        for key, name, description in ANIMATION_STYLES:
+            self.animation_style.addItem(name, key)
+            self.animation_style.setItemData(self.animation_style.count() - 1, description, Qt.ItemDataRole.ToolTipRole)
+        self.animation_style.setCurrentIndex(max(0, self.animation_style.findData(ANIMATION["estilo"])))
+        self.animation_note = label("", "hint", True)
+        preview = QWidget()
+        preview.setFixedHeight(240)
+        stack = QStackedLayout(preview)
+        stack.setStackingMode(QStackedLayout.StackingMode.StackAll)
+        self.animation_view = ImageView("")
+        self.animation_overlay = GeneratingOverlay()
+        self.animation_overlay.set_progress("Generando…", "", None, 0.75)
+        stack.addWidget(self.animation_view)
+        stack.addWidget(self.animation_overlay)
+        sample = QPixmap(str(ARTE / "setup_welcome.png"))
+        play = button("Ver generación", "play", "ghost")
+        reveal = button("Ver aparición", "image", "ghost")
+
+        def show_generation():
+            self.animation_view.set_pixmap(None)
+            self.animation_overlay.start()
+
+        def show_reveal():
+            self.animation_overlay.finish()
+            self.animation_view.set_pixmap(sample, animate=True)
+
+        def changed():
+            key = self.animation_style.currentData()
+            set_animation_style(key)
+            self.engine.preferences.setValue("apariencia/animacion", key)
+            self.animation_note.setText(next(text for name, _, text in ANIMATION_STYLES if name == key))
+            self.animation_overlay.update()
+
+        play.clicked.connect(show_generation)
+        reveal.clicked.connect(show_reveal)
+        self.animation_style.currentIndexChanged.connect(changed)
+        changed()
+        card.add(field("Estilo", self.animation_style))
+        card.add(self.animation_note)
+        card.add(preview)
+        card.add(row(play, reveal, None))
+        show_generation()
+        return card
+
+    def build_startup(self):
+        card = Card("Inicio y bandeja", "Al cerrar la ventana, Anime Studio sigue en el área de notificaciones para que "
+                                         "el celular pueda conectarse. Salir desde el icono (o apagar desde el celular) cierra el programa y el motor; el puente queda solo, sin ventana, atendiendo al celular.",
+                    icon="tray")
+        self.windows_start = QCheckBox("Iniciar con Windows, oculto en la bandeja")
+        frozen = getattr(sys, "frozen", False)
+        self.windows_start.setEnabled(frozen)
+        self.windows_start.setChecked(frozen and start_with_windows())
+        if not frozen:
+            self.windows_start.setToolTip("Disponible en la versión instalada.")
+        self.windows_start.toggled.connect(start_with_windows)
+        self.auto_motor = QCheckBox("Iniciar ComfyUI al abrir Anime Studio")
+        self.auto_motor.setChecked(self.engine.auto_start())
+        self.auto_motor.toggled.connect(lambda checked: self.engine.preferences.setValue("motor/auto", checked))
+        self.start_hidden = QCheckBox("Iniciar siempre oculto en el área de notificaciones")
+        self.start_hidden.setToolTip("Al abrir Anime Studio, queda solo el icono de la bandeja. "
+                                     "Hacé clic en el icono para mostrar la ventana.")
+        self.start_hidden.setChecked(self.engine.preferences.value("bandeja/iniciar_oculto", False, type=bool))
+        self.start_hidden.toggled.connect(
+            lambda checked: self.engine.preferences.setValue("bandeja/iniciar_oculto", checked))
+        tray = button("Ocultar en la bandeja", "tray")
+        tray.clicked.connect(self.hide_to_tray)
+        # Interruptor general: apagado, nada queda corriendo al cerrar la ventana (ni bandeja, ni puente, ni motor)
+        # y no arranca con Windows.
+        self.background = QCheckBox("Servicios en segundo plano")
+        self.background.setToolTip("Apagado: al cerrar la ventana se cierran el puente móvil y ComfyUI, "
+                                   "y Anime Studio no arranca con Windows.")
+        self.background.setChecked(self.engine.preferences.value("segundo_plano/activo", True, type=bool))
+        self.background.setStyleSheet("font-weight:600")
+        background_note = label("Apagado: al cerrar la ventana se cierran el puente móvil y ComfyUI, y no arranca "
+                                "con Windows. El celular solo se conecta mientras la ventana está abierta.", "muted")
+        background_note.setWordWrap(True)
+
+        def set_background(checked):
+            self.engine.preferences.setValue("segundo_plano/activo", checked)
+            if not checked:
+                if frozen and self.windows_start.isChecked():
+                    self.windows_start.setChecked(False)
+                self.start_hidden.setChecked(False)
+            self.windows_start.setEnabled(frozen and checked)
+            self.start_hidden.setEnabled(checked)
+            tray.setEnabled(checked)
+
+        self.background.toggled.connect(set_background)
+        card.add(self.background)
+        card.add(background_note)
+        card.add(self.windows_start)
+        card.add(self.start_hidden)
+        card.add(self.auto_motor)
+        card.add(row(tray, None))
+        set_background(self.background.isChecked())
+        return card
+
+    def build_civitai(self):
+        card = Card("Personaje express y descargas", "Usa tu clave de API de Civitai para los archivos que la piden. "
+                                                    "Se guarda solo en esta PC.", icon="download")
+        self.civitai_key = QLineEdit(self.engine.preferences.value("civitai/clave", "", type=str),
+                                     placeholderText="Pegá tu clave de API de Civitai")
+        self.civitai_key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.civitai_key.editingFinished.connect(
+            lambda: self.engine.preferences.setValue("civitai/clave", self.civitai_key.text().strip()))
+        show = QCheckBox("Mostrar")
+        show.toggled.connect(lambda checked: self.civitai_key.setEchoMode(
+            QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password))
+        get = button("Obtener clave", "open", "ghost")
+        get.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://civitai.com/user/account")))
+        card.add(field("Clave de API", row(self.civitai_key, show, get, grow=0)))
+        return card
+
+    def build_about(self):
+        card = Card("Acerca de", icon="info")
+        data = button("Carpeta de datos", "folder", "ghost")
+        data.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.data_dir))))
+        card.add(row(label(f"Anime Studio Nuevo {VERSION} · puente local en el puerto {red.HTTP_PORT}", "muted"), None, data))
+        return card
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.show_addresses()
+        self.auto_motor.setChecked(self.engine.auto_start())
+        if not self.diagnosed_once:
+            self.diagnosed_once = True
+            self.connection.diagnose()

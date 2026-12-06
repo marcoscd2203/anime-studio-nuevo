@@ -1,0 +1,255 @@
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from zipfile import ZipFile
+from windows.version import VERSION
+
+ROOT = Path(__file__).resolve().parent
+DIST = ROOT / "dist"
+# La app de PC instalada también lee esta carpeta: cada APK compilada se publica al celular sin reinstalar.
+PUBLICADA = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo" / "movil"
+HERRAMIENTAS = Path(r"F:\Herramientas")
+
+def manifest_code():
+    manifest = (ROOT / "android/AndroidManifest.xml").read_text(encoding="utf-8")
+    return int(re.search(r'android:versionCode="(\d+)"', manifest).group(1))
+
+def built_code():
+    try:
+        return int(json.loads((DIST / "android" / "AnimeStudioNuevo.json").read_text(encoding="utf-8"))["codigo"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+def default_sdk():
+    found = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
+    if not found and (HERRAMIENTAS / "android-sdk").is_dir():
+        found = HERRAMIENTAS / "android-sdk"
+    return found
+
+def default_jdk():
+    found = os.getenv("JAVA_HOME")
+    if not found:
+        found = next((p for p in sorted((HERRAMIENTAS / "jdk").glob("jdk-*"), reverse=True)
+                      if (p / "bin/javac.exe").is_file()), None)
+    return found
+
+def publish_apk():
+    """Copia la APK a la carpeta que lee la app de PC instalada (JSON antes que APK)."""
+    source = DIST / "android" / "AnimeStudioNuevo.apk"
+    PUBLICADA.mkdir(parents=True, exist_ok=True)
+    temporary = PUBLICADA / "AnimeStudioNuevo.apk.tmp"
+    shutil.copy2(source, temporary)
+    shutil.copy2(source.with_suffix(".json"), PUBLICADA / "AnimeStudioNuevo.json")
+    os.replace(temporary, PUBLICADA / "AnimeStudioNuevo.apk")
+    print(f"APK publicada para el celular en {PUBLICADA}")
+
+def ensure_apk(sdk, jdk):
+    """El paquete de Windows nunca lleva una APK más vieja que el manifiesto."""
+    if built_code() == manifest_code() and (DIST / "android" / "AnimeStudioNuevo.apk").is_file():
+        return
+    if not (sdk and jdk):
+        raise SystemExit("La APK compilada no coincide con el manifiesto y no encuentro --sdk/--jdk para recompilarla.")
+    android(sdk, jdk)
+
+def run(*args):
+    subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
+
+def windows(sdk=None, jdk=None):
+    ensure_apk(sdk, jdk)
+    output = DIST / "windows"
+    release = output / VERSION
+    build = ROOT / "build"
+    build.mkdir(exist_ok=True)
+    version_file = build / "windows-version.txt"
+    art = ROOT / "windows" / "arte"
+    mobile = build / "movil"
+    shutil.rmtree(mobile, ignore_errors=True)
+    mobile.mkdir()
+    apk = DIST / "android" / "AnimeStudioNuevo.apk"
+    if not apk.is_file() or not apk.with_suffix(".json").is_file():
+        raise SystemExit("Falta la APK. Compilá antes con: python compilar.py android")
+    shutil.copy2(apk, mobile / "AnimeStudioNuevo.apk")
+    shutil.copy2(apk.with_suffix(".json"), mobile / "AnimeStudioNuevo.json")
+    numeric_version = tuple(map(int, VERSION.split("."))) + (0,)
+    version_file.write_text(f"""VSVersionInfo(
+    ffi=FixedFileInfo(filevers={numeric_version}, prodvers={numeric_version},
+        mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
+    kids=[
+        StringFileInfo([StringTable('0C0A04B0', [
+            StringStruct('FileDescription', 'Anime Studio Nuevo'),
+            StringStruct('ProductName', 'Anime Studio Nuevo'),
+            StringStruct('FileVersion', '{VERSION}'),
+            StringStruct('ProductVersion', '{VERSION}')
+        ])]),
+        VarFileInfo([VarStruct('Translation', [0x0c0a, 1200])])
+    ]
+)
+""", encoding="utf-8")
+    run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onedir",
+        "--name", "AnimeStudioNuevo", "--paths", ROOT, "--distpath", release,
+        "--workpath", build / "windows", "--specpath", build, "--version-file", version_file,
+        "--icon", art / "icon.ico", "--add-data", f"{art};windows/arte",
+        "--add-data", f"{mobile};windows/movil",
+        "--add-data", f"{ROOT / 'entrenador'};entrenador",
+        "--add-data", f"{build_guide().parent};windows/ayuda",
+        ROOT / "windows" / "__main__.py")
+    package = release / "AnimeStudioNuevo"
+    shutil.copy2(ROOT / "LEEME.md", package / "LEEME.md")
+    shutil.make_archive(str(output / f"AnimeStudioNuevo-{VERSION}-Windows"), "zip",
+                        root_dir=release, base_dir=package.name)
+
+def build_guide():
+    """build/ayuda/Instructivo.html: el instructivo con el logo y la versión, para el programa, la APK y el setup."""
+    from windows.ayuda import armar
+    faltan = []
+    guide = armar(ROOT / "instalador" / "instructivo.html",
+                  ROOT / "instalador" / "arte_completo" / "icono_250.png", VERSION, faltan)
+    for name in faltan:
+        print(f"AVISO: falta la captura instalador/instructivo_img/{name}; el instructivo muestra un recuadro "
+              "de texto en su lugar.", flush=True)
+    target = ROOT / "build" / "ayuda" / "Instructivo.html"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(guide, encoding="utf-8")
+    return target
+
+def find_iscc(iscc=None):
+    if not iscc:
+        iscc = shutil.which("ISCC.exe")
+    if not iscc:
+        for base in (os.getenv("LOCALAPPDATA"), os.getenv("ProgramFiles(x86)"), os.getenv("ProgramFiles")):
+            if not base:
+                continue
+            root = Path(base)
+            for folder in (root / "Programs", root):
+                candidate = folder / "Inno Setup 6" / "ISCC.exe"
+                if candidate.is_file():
+                    iscc = candidate
+                    break
+            if iscc:
+                break
+    if not iscc:
+        raise SystemExit("Instalá Inno Setup o indicá --iscc con la ruta a ISCC.exe.")
+    return iscc
+
+def stage_setup(fichas=None):
+    """build/setup: las fichas de personajes (solo los retratos que usan), las LoRA propias y el instructivo de esta
+    versión con el logo adentro. Nada de la configuración, la escena, la galería ni el motor de esta PC."""
+    data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Anime Studio Nuevo"
+    source = Path(fichas) if fichas else data_dir / "personajes.json"
+    stage = ROOT / "build" / "setup"
+    shutil.rmtree(stage, ignore_errors=True)
+    portraits = stage / "fichas" / "retratos"
+    portraits.mkdir(parents=True)
+    # LoRAs propias que viajan con el setup (fichas/loras): el programa las copia a la carpeta de LoRAs del motor
+    # apenas se descarga. La ficha conserva la LoRA y su disparador.
+    incluidas = ["Romelia-von-Graham.safetensors"]
+    entries = [entry for entry in json.loads(source.read_text(encoding="utf-8")) if isinstance(entry, dict)]
+    loras_dir = ROOT / "motor" / "ComfyUI_windows_portable" / "ComfyUI" / "models" / "loras"
+    (stage / "fichas" / "loras").mkdir()
+    for name in incluidas:
+        if not (loras_dir / name).is_file():
+            raise SystemExit(f"Falta la LoRA {name} en {loras_dir}")
+        shutil.copy2(loras_dir / name, stage / "fichas" / "loras" / name)
+    for entry in entries:
+        image = source.parent / "retratos" / entry.get("retrato", "") if entry.get("retrato") else None
+        if image and image.is_file():
+            shutil.copy2(image, portraits / image.name)
+        else:
+            entry["retrato"] = ""
+    (stage / "fichas" / "personajes.json").write_text(json.dumps(entries, ensure_ascii=False, indent=1),
+                                                      encoding="utf-8")
+    shutil.copy2(build_guide(), stage / "Instructivo.html")
+    print(f"Setup: {len(entries)} fichas, {len(list(portraits.iterdir()))} retratos, "
+          f"LoRAs: {', '.join(incluidas)}")
+
+def setup(iscc, sdk=None, jdk=None, fichas=None):
+    """El único setup (usuarios nuevos y actualizaciones): programa, APK, fichas, LoRA propias e instructivo."""
+    iscc = find_iscc(iscc)
+    windows(sdk, jdk)
+    stage_setup(fichas)
+    run(iscc, f"/DAppVersion={VERSION}", ROOT / "instalador" / "AnimeStudioNuevo.iss")
+    shutil.copy2(ROOT / "build" / "setup" / "Instructivo.html",
+                 DIST / "windows" / f"AnimeStudioNuevo-{VERSION}-Instructivo.html")
+
+def android(sdk, jdk):
+    sdk, jdk = Path(sdk).resolve(), Path(jdk).resolve()
+    tools = max((p for p in (sdk / "build-tools").iterdir() if
+                 (p / "aapt2.exe").is_file() and (p / "lib/d8.jar").is_file()),
+                key=lambda p: tuple(int(n) for n in p.name.split(".") if n.isdigit()))
+    platform = max((p for p in (sdk / "platforms").glob("android-*") if
+                    p.name[8:].isdigit() and (p / "android.jar").is_file()),
+                   key=lambda p: int(p.name[8:]))
+    jar = platform / "android.jar"
+    java = jdk / "bin/java.exe"
+    output = DIST / "android"
+    output.mkdir(parents=True, exist_ok=True)
+    key = ROOT / "build/android-dev.jks"
+    key.parent.mkdir(exist_ok=True)
+    if not key.exists():
+        run(jdk / "bin/keytool.exe", "-genkeypair", "-keystore", key, "-storepass",
+            "android", "-keypass", "android", "-alias", "development", "-keyalg",
+            "RSA", "-validity", "10000", "-dname", "CN=Anime Studio Nuevo Development")
+    manifest = (ROOT / "android/AndroidManifest.xml").read_text(encoding="utf-8")
+    version = re.search(r'android:versionName="([^"]+)"', manifest).group(1)
+    code = int(re.search(r'android:versionCode="(\d+)"', manifest).group(1))
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = Path(directory)
+        compiled = tmp / "res.zip"
+        run(tools / "aapt2.exe", "compile", "--dir", ROOT / "android/res", "-o", compiled)
+        assets = tmp / "assets"
+        assets.mkdir()
+        shutil.copy2(ROOT / "android/assets/logo.png", assets / "logo.png")
+        shutil.copy2(build_guide(), assets / "instructivo.html")
+        generated = tmp / "gen"
+        generated.mkdir()
+        unsigned = tmp / "unsigned.apk"
+        run(tools / "aapt2.exe", "link", "-I", jar, "--manifest", ROOT / "android/AndroidManifest.xml",
+            "-A", assets, "--java", generated, "-o", unsigned, compiled)
+        classes = tmp / "classes"
+        classes.mkdir()
+        sources = sorted((ROOT / "android/src").rglob("*.java")) + sorted(generated.rglob("*.java"))
+        run(jdk / "bin/javac.exe", "--release", "8", "-encoding", "UTF-8", "-classpath", jar, "-d", classes,
+            *sources)
+        run(java, "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
+            "--release", "--lib", jar, "--min-api", "29", "--output", tmp, *classes.rglob("*.class"))
+        with ZipFile(unsigned, "a") as archive:
+            for dex in tmp.glob("classes*.dex"):
+                archive.write(dex, dex.name)
+        aligned = tmp / "aligned.apk"
+        run(tools / "zipalign.exe", "-f", "4", unsigned, aligned)
+        signed = tmp / "signed.apk"
+        signer = tools / "lib/apksigner.jar"
+        run(java, "-jar", signer, "sign", "--ks", key, "--ks-pass", "pass:android",
+            "--ks-key-alias", "development", "--out", signed, aligned)
+        run(java, "-jar", signer, "verify", signed)
+        shutil.copy2(signed, output / "AnimeStudioNuevo.apk")
+    (output / "AnimeStudioNuevo.json").write_text(
+        json.dumps({"version": version, "codigo": code, "paquete": "studio.nuevo"}, ensure_ascii=False),
+        encoding="utf-8")
+    print(f"APK {version} (código {code}): {output / 'AnimeStudioNuevo.apk'}")
+    publish_apk()
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Compilar Anime Studio Nuevo")
+    # «completo» queda como sinónimo de «setup»: hay un solo instalador.
+    parser.add_argument("destino", choices=("windows", "setup", "completo", "android", "todo"), default="todo", nargs="?")
+    parser.add_argument("--iscc", help="Ruta a ISCC.exe para compilar el instalador de Windows.")
+    parser.add_argument("--fichas", help="personajes.json que lleva el setup (por defecto, el de esta PC).")
+    parser.add_argument("--sdk", default=default_sdk())
+    parser.add_argument("--jdk", default=default_jdk())
+    args = parser.parse_args()
+    if args.destino in ("android", "todo") and not (args.sdk and args.jdk):
+        parser.error("Indica --sdk y --jdk o configura ANDROID_HOME y JAVA_HOME.")
+    # La APK va primero: el paquete de Windows incluye la que haya en dist/android.
+    if args.destino in ("android", "todo"):
+        android(args.sdk, args.jdk)
+    if args.destino in ("windows", "todo"):
+        windows(args.sdk, args.jdk)
+    if args.destino in ("setup", "completo"):
+        setup(args.iscc, args.sdk, args.jdk, args.fichas)

@@ -1,0 +1,564 @@
+package studio.nuevo;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.text.InputType;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Locale;
+
+/** Pestaña Ajustes: conexión, animaciones, motores y modelos, motor de la PC, notificaciones, actualizaciones y versión. */
+final class PantallaAjustes {
+    private static final String[][] ANIMACIONES = {
+            {"aurora", "Aurora", "Color difuminado que deriva; la imagen pasa de borrosa a nítida."},
+            {"orbita", "Órbita neón", "Anillos de neón que giran; la imagen crece con un halo."},
+            {"particulas", "Partículas", "Polvo de estrellas que converge; la imagen se revela en diagonal."},
+            {"minimal", "Minimalista", "Brillo gris suave; la imagen aparece con un fundido."},
+            {"ninguna", "Sin animación", "Sin movimiento: cambios inmediatos."}};
+    private static final String[][] AVISOS = {{"resultados", "Imagen lista o creación fallida"},
+            {"conexion", "Desconexión de la PC"}, {"actualizaciones", "Actualizaciones"}, {"segundo_plano", "Seguir la PC en segundo plano"}};
+
+    private final EstudioNativo e;
+    private final Context c;
+    private final ScrollView pagina;
+    private final TextView conexionPc, conexionRuta, conexionBase, motorEstado, versionPc;
+    private final EditText remota;
+    private final Selector animacion;
+    private final TextView animacionNota;
+    private final Lienzo muestra;
+    private final LinearLayout tarjetaModelos, motorBotones;
+    private final Selector amModelo, amSampler, amScheduler, amTamano, avisosPausar, borradoSinGuardar;
+    /** Horas tras las que «Sin guardar» se borra solo en la PC; 0 (predeterminado) = nunca. */
+    static int horasBorrado = 0;
+    private final TextView amPerfil, amEstado;
+    private final EditText amPasos, amCfg, amNegativo;
+    private final CheckBox amCalidad, amClasificacion;
+    private final LinearLayout avisosPermiso;
+    private final ArrayList<CheckBox> avisos = new ArrayList<>();
+    private final TextView avisosPausa;
+    private final TextView actActual, actPublicada, actMensaje, actPermiso, actSilenciosa, actMotivo;
+    private final FrameLayout actProgreso;
+    private final View actBarra;
+    private final TextView actInstalar, actPermisoBoton;
+    private final CheckBox actAutomatica;
+    private boolean pintandoAvisos;
+
+    PantallaAjustes(EstudioNativo estudio) {
+        e = estudio;
+        c = estudio.getContext();
+        LinearLayout col = Estilo.columna(c);
+        col.addView(e.tituloPagina("Ajustes", null));
+
+        // Conexión -----------------------------------------------------------------------------------------
+        LinearLayout t = tarjeta(col, "Conexión");
+        conexionPc = valor();
+        conexionRuta = valor();
+        conexionBase = valor();
+        t.addView(Estilo.dato(c, "PC", conexionPc));
+        t.addView(Estilo.dato(c, "Ruta activa", conexionRuta));
+        t.addView(Estilo.dato(c, "Dirección", conexionBase));
+        TextView recargar = Estilo.secundarioChico(c, "⟳ Recargar interfaz");
+        recargar.setOnClickListener(v -> e.recargarTodo());
+        t.addView(recargar, Estilo.margen(c, -2, -2, 10, 0));
+        t.addView(etiqueta("Dirección por internet (HTTPS)"));
+        remota = Estilo.campo(c, "https://mi-pc.tailnet.ts.net", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        t.addView(remota, Estilo.arriba(c, 4));
+        Capas.Flujo bc = new Capas.Flujo(c, dp(8));
+        TextView guardar = Estilo.secundarioChico(c, "Guardar dirección"), reconectar = Estilo.secundarioChico(c, "Reconectar"),
+                cambiar = Estilo.secundarioChico(c, "Cambiar conexión");
+        cambiar.setTextColor(Estilo.PELIGRO_TEXTO);
+        guardar.setOnClickListener(v -> {
+            JSONObject r = e.inicio.accionNativa("guardar_remota", EstudioNativo.obj("remota", remota.getText().toString()));
+            if (r.has("error")) e.tostada(r.optString("error"));
+            else { remota.setText(r.optString("remota")); e.tostada("Dirección guardada."); }
+        });
+        reconectar.setOnClickListener(v -> e.inicio.accionNativa("reintentar", null));
+        cambiar.setOnClickListener(v -> e.capas.confirmar("Cambiar conexión", "Vuelve a la vinculación. El código queda guardado hasta que lo cambies en la PC.",
+                "Cambiar", true, () -> e.inicio.accionNativa("cambiar_conexion", null)));
+        bc.addView(guardar);
+        bc.addView(reconectar);
+        bc.addView(cambiar);
+        t.addView(bc, Estilo.arriba(c, 10));
+
+        // Animaciones --------------------------------------------------------------------------------------
+        t = tarjeta(col, "Animaciones");
+        t.addView(Estilo.nota(c, "Cómo se ve la espera mientras se genera, cómo aparece cada imagen y el paso entre pestañas. Se guarda en este teléfono."), Estilo.arriba(c, 4));
+        animacion = new Selector(c, e.capas).titulo("Animaciones");
+        ArrayList<String[]> ops = new ArrayList<>();
+        for (String[] a : ANIMACIONES) ops.add(new String[]{a[0], a[1]});
+        animacion.opciones(ops);
+        animacion.poner(e.animacion);
+        t.addView(animacion, Estilo.arriba(c, 8));
+        animacionNota = Estilo.nota(c, "");
+        t.addView(animacionNota, Estilo.arriba(c, 6));
+        muestra = new Lienzo(c);
+        muestra.proporcion(.75f);
+        muestra.setClickable(false);
+        LinearLayout.LayoutParams pm = new LinearLayout.LayoutParams(-2, -2);
+        pm.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        pm.topMargin = dp(10);
+        FrameLayout marcoMuestra = new FrameLayout(c) {
+            @Override protected void onMeasure(int w, int h) {
+                int ancho = Math.min(MeasureSpec.getSize(w), dp(220));
+                super.onMeasure(MeasureSpec.makeMeasureSpec(ancho, MeasureSpec.EXACTLY), h);
+            }
+        };
+        marcoMuestra.addView(muestra, new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER_HORIZONTAL));
+        t.addView(marcoMuestra, pm);
+        Capas.Flujo ba = new Capas.Flujo(c, dp(8));
+        TextView verGen = Estilo.secundarioChico(c, "Ver generación"), verApa = Estilo.secundarioChico(c, "Ver aparición");
+        verGen.setOnClickListener(v -> muestraGeneracion());
+        verApa.setOnClickListener(v -> muestraAparicion());
+        ba.addView(verGen);
+        ba.addView(verApa);
+        t.addView(ba, Estilo.arriba(c, 10));
+        animacion.alCambiar(v -> { e.aplicarAnimacion(v); pintarAnimacion(); muestraGeneracion(); });
+
+        // Motores y modelos --------------------------------------------------------------------------------
+        tarjetaModelos = t = tarjeta(col, "Motores y modelos");
+        t.addView(Estilo.nota(c, "Cada modelo arranca con el perfil óptimo de su motor. Lo que guardes acá se usa en Crear, en la PC y en el celular."), Estilo.arriba(c, 4));
+        t.addView(Estilo.campoTitulo(c, "Modelo"), Estilo.arriba(c, 12));
+        amModelo = new Selector(c, e.capas).titulo("Modelo").vacio("Sin modelos");
+        amModelo.alCambiar(v -> cargarModelo());
+        t.addView(amModelo, Estilo.arriba(c, 6));
+        amPerfil = Estilo.texto(c, "", 12, Estilo.SUAVE, Estilo.NORMAL);
+        t.addView(amPerfil, Estilo.arriba(c, 6));
+        amPasos = Estilo.numero(c, "", false);
+        amCfg = Estilo.numero(c, "", true);
+        amSampler = new Selector(c, e.capas).titulo("Sampler");
+        amScheduler = new Selector(c, e.capas).titulo("Scheduler");
+        LinearLayout f1 = Estilo.fila(c), f2 = Estilo.fila(c);
+        f1.addView(celda("Pasos", amPasos), new LinearLayout.LayoutParams(0, -2, 1));
+        f1.addView(celda("CFG", amCfg), Estilo.peso(c, 8));
+        f2.addView(celda("Sampler", amSampler), new LinearLayout.LayoutParams(0, -2, 1));
+        f2.addView(celda("Scheduler", amScheduler), Estilo.peso(c, 8));
+        t.addView(f1, Estilo.arriba(c, 8));
+        t.addView(f2, Estilo.arriba(c, 8));
+        amTamano = new Selector(c, e.capas).titulo("Proporción inicial");
+        t.addView(celda("Proporción inicial", amTamano), Estilo.arriba(c, 8));
+        amCalidad = Estilo.interruptor(c, "Etiquetas de calidad", true);
+        amClasificacion = Estilo.interruptor(c, "Agregar «general» si el prompt no trae clasificación", true);
+        t.addView(amCalidad, Estilo.arriba(c, 6));
+        t.addView(amClasificacion);
+        t.addView(Estilo.campoTitulo(c, "Prompt negativo"), Estilo.arriba(c, 10));
+        amNegativo = Estilo.area(c, "", 3);
+        t.addView(amNegativo, Estilo.arriba(c, 6));
+        amEstado = Estilo.nota(c, "");
+        t.addView(amEstado, Estilo.arriba(c, 6));
+        Capas.Flujo bm = new Capas.Flujo(c, dp(8));
+        TextView recomendados = Estilo.secundarioChico(c, "Recomendados"), amGuardar = Estilo.botonChico(c, "Guardar");
+        recomendados.setOnClickListener(v -> recomendados());
+        amGuardar.setOnClickListener(v -> guardarModelo());
+        bm.addView(recomendados);
+        bm.addView(amGuardar);
+        t.addView(bm, Estilo.arriba(c, 10));
+
+        // Motor de la PC -----------------------------------------------------------------------------------
+        t = tarjeta(col, "Motor de la PC");
+        motorEstado = valor();
+        t.addView(Estilo.dato(c, "Estado", motorEstado));
+        motorBotones = Estilo.fila(c);
+        TextView iniciar = Estilo.secundarioChico(c, "Iniciar motor"), apagar = Estilo.secundarioChico(c, "Apagar motor");
+        apagar.setTextColor(Estilo.PELIGRO_TEXTO);
+        iniciar.setOnClickListener(v -> e.motor("iniciar"));
+        apagar.setOnClickListener(v -> e.capas.confirmar("Apagar motor", "Se cierran el programa de PC y ComfyUI, y se cancela lo que esté generando. El puente queda activo para volver a encenderlos desde acá.", "Apagar", true,
+                () -> e.motor("apagar")));
+        motorBotones.addView(iniciar);
+        motorBotones.addView(apagar, Estilo.margen(c, -2, -2, 0, 8));
+        motorBotones.setVisibility(View.GONE);
+        t.addView(motorBotones, Estilo.arriba(c, 10));
+
+        // Imágenes sin guardar -----------------------------------------------------------------------------
+        t = tarjeta(col, "Imágenes sin guardar");
+        t.addView(Estilo.nota(c, "Lo que generás desde el celular queda en «Sin guardar» hasta que tocás Guardar. Apagado (predeterminado), nunca se borra solo: solo lo borrás vos."));
+        borradoSinGuardar = new Selector(c, e.capas).titulo("Borrar solas");
+        ArrayList<String[]> borrados = new ArrayList<>();
+        borrados.add(new String[]{"0", "Nunca"});
+        borrados.add(new String[]{"12", "A las 12 horas"});
+        borrados.add(new String[]{"24", "A las 24 horas"});
+        borrados.add(new String[]{"72", "A los 3 días"});
+        borrados.add(new String[]{"168", "A los 7 días"});
+        borradoSinGuardar.opciones(borrados);
+        borradoSinGuardar.poner("0");
+        borradoSinGuardar.alCambiar(v -> {
+            if (v.isEmpty() || v.equals(String.valueOf(horasBorrado))) return;
+            e.api.post("/api/galeria/sin_guardar_borrado", EstudioNativo.obj("horas", Integer.parseInt(v)), (r, b, x) -> {
+                if (x != null) { e.error(x); borradoSinGuardar.poner(String.valueOf(horasBorrado)); return; }
+                horasBorrado = r.optInt("horas");
+                e.crear.avisoSinGuardar();
+                e.tostada(horasBorrado == 0 ? "Las imágenes sin guardar ya no se borran solas." : "Borrado automático activado.");
+            });
+        });
+        t.addView(celda("Borrar solas las imágenes sin guardar", borradoSinGuardar), Estilo.arriba(c, 6));
+
+        // Notificaciones -----------------------------------------------------------------------------------
+        t = tarjeta(col, "Notificaciones");
+        avisosPermiso = Estilo.fila(c);
+        avisosPermiso.addView(Estilo.nota(c, "Android no tiene permiso para mostrar avisos."), Estilo.peso(c, 0));
+        TextView pedir = Estilo.chico(c, "Permitir");
+        pedir.setOnClickListener(v -> e.inicio.accionNativa("permiso_avisos", null));
+        avisosPermiso.addView(pedir, Estilo.margen(c, -2, -2, 0, 8));
+        avisosPermiso.setVisibility(View.GONE);
+        t.addView(avisosPermiso, Estilo.arriba(c, 6));
+        for (String[] a : AVISOS) {
+            CheckBox b = Estilo.interruptor(c, a[1], false);
+            b.setTag(a[0]);
+            b.setOnCheckedChangeListener((x, si) -> guardarAviso(a[0], si));
+            avisos.add(b);
+            t.addView(b);
+        }
+        t.addView(Estilo.nota(c, "En segundo plano el seguimiento queda oculto: solo vas a recibir avisos si la PC se desconecta, si una imagen está lista o si la creación falla. También se retoma al encender el teléfono."), Estilo.arriba(c, 4));
+        LinearLayout fp = Estilo.fila(c);
+        avisosPausa = Estilo.texto(c, "Avisos activos", 14, Estilo.TEXTO, Estilo.NORMAL);
+        fp.addView(avisosPausa, Estilo.peso(c, 0));
+        avisosPausar = new Selector(c, e.capas).titulo("Pausar avisos");
+        ArrayList<String[]> pausas = new ArrayList<>();
+        pausas.add(new String[]{"", "Pausar…"});
+        pausas.add(new String[]{"60", "1 hora"});
+        pausas.add(new String[]{"480", "8 horas"});
+        pausas.add(new String[]{"1440", "24 horas"});
+        pausas.add(new String[]{"0", "Reanudar"});
+        avisosPausar.opciones(pausas);
+        avisosPausar.alCambiar(v -> {
+            avisosPausar.poner("");
+            if (v.isEmpty()) return;
+            e.inicio.accionNativa("pausar_avisos", EstudioNativo.obj("minutos", Integer.parseInt(v)));
+            cargarAvisos();
+        });
+        fp.addView(avisosPausar, Estilo.margen(c, dp(150), -2, 0, 8));
+        t.addView(fp, Estilo.arriba(c, 10));
+        TextView sistema = Estilo.chico(c, "Ajustes de Android");
+        sistema.setOnClickListener(v -> e.inicio.accionNativa("ajustes_sistema", null));
+        t.addView(sistema, Estilo.margen(c, -2, -2, 10, 0));
+
+        // Actualizaciones ----------------------------------------------------------------------------------
+        t = tarjeta(col, "Actualizaciones");
+        actActual = valor();
+        actPublicada = valor();
+        t.addView(Estilo.dato(c, "Instalada", actActual));
+        t.addView(Estilo.dato(c, "Publicada por la PC", actPublicada));
+        actProgreso = new FrameLayout(c);
+        actProgreso.setBackground(Estilo.redondo(Color.rgb(0x22, 0x22, 0x32), dp(3)));
+        actProgreso.setClipToOutline(true);
+        actBarra = new View(c);
+        actBarra.setBackground(Estilo.grad(c, dp(3)));
+        actProgreso.addView(actBarra, new FrameLayout.LayoutParams(0, -1));
+        actProgreso.setVisibility(View.GONE);
+        t.addView(actProgreso, Estilo.margen(c, -1, dp(6), 10, 0));
+        actMensaje = Estilo.texto(c, "", 14, Estilo.TEXTO, Estilo.NORMAL);
+        t.addView(actMensaje, Estilo.arriba(c, 10));
+        LinearLayout bu = Estilo.fila(c);
+        TextView buscar = Estilo.secundarioChico(c, "Buscar");
+        buscar.setOnClickListener(v -> buscarActualizacion(true));
+        actInstalar = Estilo.botonChico(c, "Instalar");
+        actInstalar.setVisibility(View.GONE);
+        actInstalar.setOnClickListener(v -> {
+            Estilo.habilitar(actInstalar, false);
+            actProgreso.setVisibility(View.VISIBLE);
+            e.inicio.actualizarNativa(e::progresoActualizacion);
+        });
+        bu.addView(buscar);
+        bu.addView(actInstalar, Estilo.margen(c, -2, -2, 0, 8));
+        t.addView(bu, Estilo.arriba(c, 10));
+        actAutomatica = Estilo.interruptor(c, "Descargar sola y abrir el instalador", false);
+        actAutomatica.setTag("instalacion_automatica");
+        actAutomatica.setOnCheckedChangeListener((x, si) -> guardarAviso("instalacion_automatica", si));
+        avisos.add(actAutomatica);
+        t.addView(actAutomatica, Estilo.arriba(c, 6));
+        actPermiso = valor();
+        t.addView(Estilo.dato(c, "Permiso para instalar", actPermiso));
+        actSilenciosa = Estilo.texto(c, "", 13, Estilo.SUAVE, Estilo.NORMAL);
+        t.addView(actSilenciosa, Estilo.arriba(c, 8));
+        actMotivo = Estilo.texto(c, "", 12, Estilo.ORO, Estilo.NORMAL);
+        actMotivo.setVisibility(View.GONE);
+        t.addView(actMotivo, Estilo.arriba(c, 4));
+        actPermisoBoton = Estilo.secundarioChico(c, "Permitir instalar actualizaciones");
+        actPermisoBoton.setVisibility(View.GONE);
+        actPermisoBoton.setOnClickListener(v -> {
+            e.inicio.accionNativa("permiso_instalar", null);
+            e.main.postDelayed(() -> buscarActualizacion(false), 1500);
+        });
+        t.addView(actPermisoBoton, Estilo.margen(c, -2, -2, 10, 0));
+        t.addView(Estilo.nota(c, "Con el permiso, cada versión nueva que publique la PC se descarga y se verifica; después se abre el instalador de Android para tocar «Actualizar»."), Estilo.arriba(c, 8));
+
+        // Acerca de ----------------------------------------------------------------------------------------
+        t = tarjeta(col, "Acerca de");
+        versionPc = valor();
+        t.addView(Estilo.dato(c, "Anime Studio Nuevo en la PC", versionPc));
+
+        pagina = e.pagina(col, false);
+        pintarAnimacion();
+        habilitarModelos(false);
+        amPerfil.setText("Iniciá el motor en la PC para ver los modelos.");
+        muestra.post(this::muestraGeneracion);
+    }
+
+    View vista() { return pagina; }
+
+    private int dp(float v) { return Estilo.dp(c, v); }
+
+    private LinearLayout tarjeta(LinearLayout col, String titulo) {
+        LinearLayout t = Estilo.tarjeta(c);
+        t.addView(Estilo.h3(c, titulo));
+        col.addView(t, col.getChildCount() <= 1 ? new LinearLayout.LayoutParams(-1, -2) : Estilo.arriba(c, 12));
+        return t;
+    }
+
+    private TextView valor() { return Estilo.texto(c, "—", 14, Estilo.TEXTO, Estilo.MEDIA); }
+
+    private TextView etiqueta(String t) {
+        TextView l = Estilo.texto(c, t, 13.5f, Estilo.SUAVE, Estilo.MEDIA);
+        l.setPadding(0, dp(12), 0, 0);
+        return l;
+    }
+
+    private LinearLayout celda(String titulo, View campo) {
+        LinearLayout l = Estilo.columna(c);
+        l.addView(Estilo.texto(c, titulo, 13, Estilo.SUAVE, Estilo.MEDIA));
+        l.addView(campo, Estilo.arriba(c, 4));
+        return l;
+    }
+
+    // Al mostrarse -------------------------------------------------------------------------------------
+
+    void mostrada() {
+        e.cargarInfo(null);
+        JSONObject co = e.inicio.accionNativa("conexion", null);
+        if (!co.has("error")) {
+            conexionPc.setText(co.optString("nombre").isEmpty() ? e.info.optString("pc", "—") : co.optString("nombre"));
+            conexionRuta.setText("wifi".equals(co.optString("ruta")) ? "Wi‑Fi de casa" : "Internet (HTTPS)");
+            conexionBase.setText(co.optString("base"));
+            if (!remota.hasFocus()) remota.setText(co.optString("remota"));
+        }
+        cargarAvisos();
+        buscarActualizacion(false);
+        muestraGeneracion();
+        cargarBorrado();
+    }
+
+    /** Lee de la PC el ajuste de borrado automático de «Sin guardar». */
+    void cargarBorrado() {
+        e.api.get("/api/galeria/sin_guardar_borrado", (r, b, x) -> {
+            if (x != null) return;
+            horasBorrado = r.optInt("horas");
+            borradoSinGuardar.poner(String.valueOf(horasBorrado));
+            e.crear.avisoSinGuardar();
+        });
+    }
+
+    void infoCargada() {
+        if (e.info.has("sin_guardar_horas")) {
+            horasBorrado = e.info.optInt("sin_guardar_horas");
+            borradoSinGuardar.poner(String.valueOf(horasBorrado));
+            e.crear.avisoSinGuardar();
+        }
+        versionPc.setText(e.info.optString("version_pc", "—"));
+        if (!e.info.optString("pc").isEmpty()) conexionPc.setText(e.info.optString("pc"));
+        motorBotones.setVisibility(e.info.optBoolean("motor_remoto") ? View.VISIBLE : View.GONE);
+    }
+
+    void estadoMotor(String texto, boolean conectado, boolean motor) { motorEstado.setText(texto); }
+
+    // Animaciones --------------------------------------------------------------------------------------
+
+    private void pintarAnimacion() {
+        for (String[] a : ANIMACIONES) if (a[0].equals(e.animacion)) animacionNota.setText(a[2]);
+        muestra.estilo(e.animacion);
+    }
+
+    private void muestraGeneracion() {
+        muestra.estilo(e.animacion);
+        muestra.limpiar();
+        muestra.generando(true, "Imagen 3 de 15", .2f);
+    }
+
+    private static Bitmap logo;
+
+    private void muestraAparicion() {
+        if (logo == null) {
+            Bitmap b = Logo.imagen(c);
+            if (b == null) return;
+            {
+                // Logo centrado en un cuadro 3:4 con el fondo de la muestra.
+                Bitmap marco = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888);
+                Canvas cv = new Canvas(marco);
+                cv.drawColor(Color.rgb(0x15, 0x15, 0x1f));
+                float lado = 600;
+                cv.drawBitmap(b, null, new android.graphics.RectF(0, (800 - lado) / 2, lado, (800 + lado) / 2), new Paint(Paint.FILTER_BITMAP_FLAG));
+                logo = marco;
+            }
+        }
+        muestra.generando(false, "", -1);
+        muestra.limpiar();
+        muestra.mostrar(logo, true, 0);
+    }
+
+    // Motores y modelos ----------------------------------------------------------------------------------
+
+    void datosBase() {
+        amSampler.opcionesSimples(e.samplers);
+        amScheduler.opcionesSimples(e.schedulers);
+        ArrayList<String[]> t = new ArrayList<>();
+        for (JSONObject x : e.tamanos) t.add(new String[]{x.optString("id"), x.optString("nombre")});
+        amTamano.opciones(t);
+    }
+
+    void modelosCargados() {
+        String antes = amModelo.valor();
+        ArrayList<String[]> ops = new ArrayList<>();
+        for (JSONObject m : e.modelos) ops.add(new String[]{m.optString("nombre"), PantallaCrear.nombreModelo(m)});
+        amModelo.opciones(ops);
+        if (!antes.isEmpty()) amModelo.poner(antes);
+        cargarModelo();
+    }
+
+    /** Crear → ⚙ Configurar: elige ese modelo y baja hasta la tarjeta. */
+    void irAModelo(String nombre) {
+        amModelo.poner(nombre);
+        cargarModelo();
+        pagina.postDelayed(() -> pagina.smoothScrollTo(0, tarjetaModelos.getTop() - dp(8)), 60);
+    }
+
+    private JSONObject modelo() {
+        for (JSONObject m : e.modelos) if (m.optString("nombre").equals(amModelo.valor())) return m;
+        return null;
+    }
+
+    private void habilitarModelos(boolean si) {
+        // Solo el selector depende de que haya modelos; los campos quedan siempre editables.
+        Estilo.habilitar(amModelo, si);
+    }
+
+    private void cargarModelo() {
+        JSONObject m = modelo();
+        habilitarModelos(m != null);
+        if (m == null) { amPerfil.setText("Iniciá el motor en la PC para ver los modelos."); amEstado.setText(""); return; }
+        JSONObject a = e.crear.ajustesModelo(m);
+        amPerfil.setText(PantallaCrear.textoPerfil(e.perfiles.optJSONObject(a.optString("perfil"))));
+        mostrarValores(a);
+        amEstado.setText("");
+    }
+
+    private void mostrarValores(JSONObject a) {
+        amPasos.setText(PantallaCrear.numero(a.opt("pasos")));
+        amCfg.setText(PantallaCrear.numero(a.opt("cfg")));
+        amSampler.poner(a.optString("sampler"));
+        amScheduler.poner(a.optString("scheduler"));
+        amTamano.poner(a.optString("tamano"));
+        amCalidad.setChecked(a.optBoolean("calidad", true));
+        amClasificacion.setChecked(a.optBoolean("clasificacion", true));
+        amNegativo.setText(a.optString("negativo"));
+    }
+
+    private void recomendados() {
+        JSONObject m = modelo();
+        if (m == null) return;
+        JSONObject p = e.perfiles.optJSONObject(m.optString("perfil"));
+        if (p == null) p = new JSONObject();
+        mostrarValores(EstudioNativo.obj("pasos", p.opt("pasos"), "cfg", p.opt("cfg"), "sampler", p.optString("sampler"), "scheduler", p.optString("scheduler"),
+                "tamano", "retrato", "calidad", true, "clasificacion", true, "negativo", p.optString("negativo")));
+        amEstado.setText("Valores óptimos del perfil sin guardar.");
+    }
+
+    private void guardarModelo() {
+        JSONObject m = modelo();
+        if (m == null) { e.tostada("Iniciá el motor en la PC para guardar la configuración del modelo."); return; }
+        int pasos;
+        double cfg;
+        try { pasos = Integer.parseInt(amPasos.getText().toString().trim()); } catch (Exception x) { e.tostada("Pasos inválidos."); return; }
+        try { cfg = Double.parseDouble(amCfg.getText().toString().trim().replace(',', '.')); } catch (Exception x) { e.tostada("CFG inválido."); return; }
+        JSONObject ajustes = EstudioNativo.obj("pasos", pasos, "cfg", cfg, "sampler", amSampler.valor(), "scheduler", amScheduler.valor(),
+                "tamano", amTamano.valor(), "calidad", amCalidad.isChecked(), "clasificacion", amClasificacion.isChecked(),
+                "negativo", amNegativo.getText().toString().trim());
+        e.api.post("/api/modelos/ajustes", EstudioNativo.obj("nombre", m.optString("nombre"), "ajustes", ajustes), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            EstudioNativo.poner(m, "ajustes", r.optJSONObject("ajustes"));
+            amEstado.setText("Guardado en la PC.");
+            if (m.optString("nombre").equals(e.crear.nombreModeloActual())) e.crear.pintarMuestreo();
+            e.tostada("Configuración del modelo guardada.");
+        });
+    }
+
+    // Notificaciones -----------------------------------------------------------------------------------
+
+    private void cargarAvisos() {
+        JSONObject a = e.inicio.accionNativa("avisos", null);
+        if (a.has("error")) return;
+        pintandoAvisos = true;
+        for (CheckBox b : avisos) b.setChecked(a.optBoolean(String.valueOf(b.getTag())));
+        pintandoAvisos = false;
+        avisosPermiso.setVisibility(a.has("permitidos") && !a.optBoolean("permitidos") ? View.VISIBLE : View.GONE);
+        long hasta = a.optLong("pausa_hasta");
+        avisosPausa.setText(hasta > System.currentTimeMillis()
+                ? "Pausados hasta las " + new SimpleDateFormat("HH:mm", new Locale("es")).format(new Date(hasta)) : "Avisos activos");
+    }
+
+    private void guardarAviso(String clave, boolean valor) {
+        if (pintandoAvisos) return;
+        JSONObject r = e.inicio.accionNativa("guardar_avisos", EstudioNativo.obj("clave", clave, "valor", valor));
+        if (r.has("error")) e.tostada(r.optString("error"));
+        cargarAvisos();
+    }
+
+    // Actualizaciones ----------------------------------------------------------------------------------
+
+    private void buscarActualizacion(boolean avisar) {
+        e.inicio.consultarActualizacionNativa(a -> {
+            if (a.has("error") && !a.has("actual")) { if (avisar) e.tostada(a.optString("error")); return; }
+            actActual.setText(a.optString("actual") + " (" + a.optLong("actual_codigo") + ")");
+            actPublicada.setText(a.optBoolean("publicada") ? a.optString("version", "?") + " (" + a.optLong("codigo") + ")" : "La PC no publica una APK");
+            actInstalar.setVisibility(a.optBoolean("disponible") ? View.VISIBLE : View.GONE);
+            boolean permiso = a.optBoolean("permiso");
+            actPermiso.setText(permiso ? "Concedido" : "Falta");
+            actPermiso.setTextColor(permiso ? Estilo.OK : Estilo.ORO);
+            actPermisoBoton.setVisibility(permiso ? View.GONE : View.VISIBLE);
+            String textoSil = "Se instala con el instalador de Android: un toque en «Actualizar»";
+            if (!permiso) textoSil += ". Falta el permiso «Instalar apps desconocidas».";
+            actSilenciosa.setText(textoSil);
+            actSilenciosa.setTextColor(Estilo.SUAVE);
+            String motivo = a.optString("motivo");
+            actMotivo.setText(motivo);
+            actMotivo.setVisibility(motivo.isEmpty() ? View.GONE : View.VISIBLE);
+            actMensaje.setTextColor(Estilo.TEXTO);
+            actMensaje.setText(a.optBoolean("disponible") ? "Hay una versión nueva." : a.optBoolean("publicada") ? "Tenés la última versión." : "");
+            if (avisar && !a.optBoolean("disponible")) e.tostada("Tenés la última versión.");
+        });
+    }
+
+    void progresoActualizacion(String etapa, int avance) {
+        if ("descargando".equals(etapa)) {
+            actProgreso.setVisibility(View.VISIBLE);
+            anchoBarra(avance);
+            actMensaje.setText("Descargando… " + avance + "%");
+        } else if ("instalando".equals(etapa)) {
+            anchoBarra(100);
+            actMensaje.setText("Verificada. Tocá «Actualizar» en el instalador de Android.");
+        } else if (etapa.startsWith("error:")) {
+            actProgreso.setVisibility(View.GONE);
+            actMensaje.setTextColor(Estilo.ERROR);
+            actMensaje.setText(etapa.substring(6));
+            Estilo.habilitar(actInstalar, true);
+        }
+    }
+
+    private void anchoBarra(int pct) {
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) actBarra.getLayoutParams();
+        p.width = Math.round(actProgreso.getWidth() * Math.max(0, Math.min(100, pct)) / 100f);
+        actBarra.setLayoutParams(p);
+    }
+}

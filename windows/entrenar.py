@@ -1,0 +1,505 @@
+"""Página «Entrenar LoRA»: dataset con descripciones, ajustes, progreso y asignación a una ficha.
+
+El entrenamiento corre en un proceso aparte con el Python de ComfyUI (entrenador/entrenar_lora.py),
+así sigue aunque se cierre esta ventana. La lógica vive en windows/entrenamiento.py, que también usa
+el puente para entrenar desde el celular.
+"""
+from pathlib import Path
+
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout, QInputDialog, QLabel, QLineEdit,
+                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
+                               QSpinBox, QVBoxLayout, QWidget)
+
+from windows.entrenamiento import (MINIMO, Existe, guardar_descripcion, imagenes, minutos_estimados,
+                                   pasos_sugeridos, sugerir_disparador)
+from windows import ayuda
+from windows.ui import Card, Dot, Page, button, field, label, page_header, row, scroll
+
+
+class TrainPage(Page):
+    def __init__(self, studio, library, preferences, trainer):
+        super().__init__()
+        self.studio = studio
+        self.library = library
+        self.preferences = preferences
+        self.trainer = trainer
+        trainer.adoptar(preferences.value("entrenar/trabajo", "", type=str))
+        self.images = []
+        self.current = None
+        self.dirty = False
+        self.steps_touched = False
+        self.trigger_touched = False
+        self.base_touched = False
+        self.base_query = ""
+        self.sample_key = None
+        self.layout_.addLayout(page_header(
+            "Entrenar LoRA",
+            "Entrená una LoRA de Anima con tus imágenes, en esta PC. Mientras entrena, la GPU no genera.",
+            self.guide_button()))
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 8, 0)
+        layout.setSpacing(14)
+        layout.addWidget(self.build_dataset())
+        layout.addWidget(self.build_settings())
+        layout.addWidget(self.build_progress())
+        layout.addStretch()
+        self.layout_.addWidget(scroll(content), 1)
+        self.timer = QTimer(self, interval=1500)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start()
+        self.fill_characters()
+        library.listeners.append(lambda kind: kind == "personajes" and QTimer.singleShot(0, self.fill_characters))
+        folder = preferences.value("entrenar/carpeta", "", type=str)
+        if folder and Path(folder).is_dir():
+            self.load_folder(folder)
+        self.refresh()
+
+    # Interfaz ----------------------------------------------------------------------------------
+    def guide_button(self):
+        guide = button("Cómo se usa", "info", "ghost", "Abre el capítulo «Entrenar tu propia LoRA» del instructivo")
+        guide.clicked.connect(lambda: ayuda.abrir("entrenar"))
+        return guide
+
+    def build_dataset(self):
+        card = Card("Imágenes", "Una carpeta con 15 a 60 imágenes del personaje o estilo. Cada imagen puede tener "
+                    "un .txt con su descripción en tags. Lo que describís queda como variable (ropa, fondo, pose); "
+                    "lo que no describís se ata al disparador.", icon="image")
+        self.folder = QLineEdit()
+        self.folder.setReadOnly(True)
+        self.folder.setPlaceholderText("Elegí la carpeta del dataset")
+        choose = button("Elegir carpeta", "folder")
+        choose.clicked.connect(self.choose_folder)
+        self.open_button = button("Abrir", "open", tip="Abrir la carpeta en el Explorador")
+        self.open_button.clicked.connect(lambda: self.folder.text() and QDesktopServices.openUrl(
+            QUrl.fromLocalFile(self.folder.text())))
+        phone = button("Del celular", "phone", tip="Datasets que subiste desde el celular")
+        phone.clicked.connect(lambda: self.phone_menu(phone))
+        self.web_button = button("De internet", "download", tip="Busca imágenes del personaje en internet (Danbooru) "
+                                 "y arma un dataset nuevo con su descripción, listo para entrenar desde cero")
+        self.web_button.clicked.connect(self.web_dataset)
+        reload_button = button("", "refresh", tip="Volver a leer la carpeta")
+        reload_button.clicked.connect(lambda: self.folder.text() and self.load_folder(self.folder.text()))
+        card.add(row(self.folder, choose, phone, self.web_button, self.open_button, reload_button, grow=0))
+        self.count = label("", "muted", True)
+        card.add(self.count)
+        self.list = QListWidget()
+        self.list.setViewMode(QListWidget.ViewMode.IconMode)
+        self.list.setIconSize(QSize(92, 92))
+        self.list.setGridSize(QSize(108, 112))
+        self.list.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.list.setMovement(QListWidget.Movement.Static)
+        self.list.setMinimumHeight(250)
+        self.list.currentRowChanged.connect(self.select_image)
+        self.caption = QPlainTextEdit()
+        self.caption.setPlaceholderText("Sin descripción: se usa la descripción base. Ej.: 1girl, solo, red dress, "
+                                        "smile, standing, white background")
+        self.caption.textChanged.connect(lambda: setattr(self, "dirty", True))
+        self.caption.setMinimumHeight(150)
+        self.caption_name = label("Elegí una imagen para ver o editar su descripción.", "faint", True)
+        save = button("Guardar descripción", "save")
+        save.clicked.connect(self.save_caption)
+        side = QVBoxLayout()
+        side.setSpacing(8)
+        side.addWidget(self.caption_name)
+        side.addWidget(self.caption, 1)
+        side.addLayout(row(save, None))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.addWidget(self.list, 0, 0)
+        grid.addLayout(side, 0, 1)
+        grid.setColumnStretch(0, 3)
+        grid.setColumnStretch(1, 2)
+        card.add(grid)
+        return card
+
+    def build_settings(self):
+        card = Card("Ajustes", "Valores probados en esta PC con 8 GB de VRAM (≈1 paso por segundo).", icon="ajustes")
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("Automático: el nombre de la carpeta")
+        self.trigger = QLineEdit()
+        self.trigger.setPlaceholderText("Automático desde el nombre, ej.: tetosv2")
+        self.name.textEdited.connect(self.suggest_trigger)
+        self.name.editingFinished.connect(lambda: self.fetch_base(self.name.text()))
+        self.trigger.textEdited.connect(lambda text: setattr(self, "trigger_touched", bool(text.strip())))
+        self.base_text = QLineEdit(self.preferences.value("entrenar/base", "1girl, solo", type=str))
+        self.base_text.setToolTip("Se completa sola desde internet (Danbooru) con los rasgos y la ropa del personaje "
+                                  "al escribir el nombre de la LoRA. Si la editás a mano, se respeta.")
+        self.base_text.textEdited.connect(lambda text: setattr(self, "base_touched", bool(text.strip())))
+        self.steps = QSpinBox()
+        self.steps.setRange(50, 5000)
+        self.steps.setSingleStep(50)
+        self.steps.setValue(600)
+        self.steps.valueChanged.connect(self.show_estimate)
+        self.steps.editingFinished.connect(lambda: setattr(self, "steps_touched", True))
+        self.rank = QComboBox()
+        for value in (4, 8, 16, 32):
+            self.rank.addItem(f"{value}" + ("  · recomendado" if value == 16 else ""), value)
+        self.rank.setCurrentIndex(2)
+        self.lr = QDoubleSpinBox()
+        self.lr.setDecimals(5)
+        self.lr.setRange(0.00001, 0.001)
+        self.lr.setSingleStep(0.00001)
+        self.lr.setValue(0.00012)
+        self.resolution = QComboBox()
+        for value in (384, 448, 512, 640):
+            self.resolution.addItem(f"{value} px" + ("  · recomendado" if value == 448 else ""), value)
+        self.resolution.setCurrentIndex(1)
+        self.resolution.currentIndexChanged.connect(self.show_estimate)
+        self.offload = QCheckBox("Ahorrar VRAM (más lento; para GPU de 6 GB o si se queda sin memoria)")
+        self.character = QComboBox()
+        self.strength = QDoubleSpinBox()
+        self.strength.setRange(0.1, 1.5)
+        self.strength.setSingleStep(0.05)
+        self.strength.setValue(0.9)
+        self.strength.setToolTip("Fuerza máxima. Al terminar se prueba bajando de a 0.15 y la ficha queda con la más "
+                                 "alta que no quema la imagen.")
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(12)
+        grid.addLayout(field("Nombre de la LoRA", self.name), 0, 0)
+        grid.addLayout(field("Disparador", self.trigger), 0, 1)
+        grid.addLayout(field("Descripción base", self.base_text), 0, 2)
+        grid.addLayout(field("Pasos", self.steps), 1, 0)
+        grid.addLayout(field("Rango", self.rank), 1, 1)
+        grid.addLayout(field("Tasa de aprendizaje", self.lr), 1, 2)
+        grid.addLayout(field("Resolución", self.resolution), 2, 0)
+        grid.addLayout(field("Al terminar, asignar a", self.character), 2, 1)
+        grid.addLayout(field("Fuerza máxima en la ficha", self.strength), 2, 2)
+        for column in range(3):
+            grid.setColumnStretch(column, 1)
+        card.add(grid)
+        card.add(label("El disparador se agrega solo al principio de cada descripción; la descripción base "
+                       "se usa en las imágenes sin .txt y se completa desde internet según el nombre del personaje.",
+                       "faint", True))
+        self.base_status = label("", "faint", True)
+        self.web_sources = label("", "hint", True)
+        self.web_sources.setOpenExternalLinks(True)
+        card.add(self.base_status)
+        card.add(self.web_sources)
+        card.add(self.offload)
+        self.estimate = label("", "faint", True)
+        card.add(self.estimate)
+        return card
+
+    def build_progress(self):
+        card = Card("Entrenamiento", icon="spark")
+        self.dot = Dot(12)
+        self.status = label("Listo para entrenar.", "h2")
+        self.detail = label("", "muted", True)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        text.addWidget(self.status)
+        text.addWidget(self.detail)
+        self.start_button = button("Entrenar", "play", "accent")
+        self.start_button.clicked.connect(self.start)
+        self.stop_button = button("Detener", "stop")
+        self.stop_button.clicked.connect(self.stop)
+        card.add(row(self.dot, text, None, self.start_button, self.stop_button, grow=1))
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        card.add(self.bar)
+        self.sample = QLabel()
+        self.sample.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.sample.setToolTip("Muestra generada con la LoRA recién entrenada. Doble clic para abrirla.")
+        self.sample.mouseDoubleClickEvent = lambda _event: self.open_sample()
+        self.sample.hide()
+        card.add(self.sample)
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumBlockCount(400)
+        self.log.setMinimumHeight(140)
+        self.log.setObjectName("log")
+        card.add(self.log)
+        return card
+
+    # Dataset -----------------------------------------------------------------------------------
+    def choose_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Carpeta del dataset", self.folder.text() or str(Path.home()))
+        if folder:
+            self.load_folder(folder)
+
+    def load_folder(self, folder):
+        self.save_caption(quiet=True)
+        folder = Path(folder)
+        self.folder.setText(str(folder))
+        self.preferences.setValue("entrenar/carpeta", str(folder))
+        try:
+            self.images = imagenes(folder)
+        except OSError:
+            self.images = []
+        self.current = None
+        self.list.clear()
+        reader_size = QSize(92, 92)
+        for path in self.images:
+            reader = QImageReader(str(path))
+            size = reader.size()
+            if size.isValid():
+                reader.setScaledSize(size.scaled(reader_size, Qt.AspectRatioMode.KeepAspectRatio))
+            item = QListWidgetItem(QIcon(QPixmap.fromImage(reader.read())), path.stem[:14])
+            item.setToolTip(path.name)
+            self.list.addItem(item)
+        self.caption.setPlainText("")
+        self.dirty = False
+        self.caption_name.setText("Elegí una imagen para ver o editar su descripción.")
+        if not self.name.text():
+            self.name.setText(folder.name)
+            self.suggest_trigger(folder.name)
+            self.fetch_base(folder.name)
+        if not self.steps_touched and self.images:
+            self.steps.setValue(pasos_sugeridos(len(self.images)))
+        self.show_count()
+
+    def suggest_trigger(self, name):
+        if not self.trigger_touched:
+            self.trigger.setText(sugerir_disparador(name))
+
+    def show_count(self):
+        total = len(self.images)
+        described = sum(1 for p in self.images if p.with_suffix(".txt").is_file())
+        if not self.folder.text():
+            text = "Sin carpeta elegida."
+        elif total == 0:
+            text = "La carpeta no tiene imágenes PNG, JPG o WebP."
+        else:
+            text = f"{total} imágenes · {described} con descripción"
+            if total < MINIMO:
+                text += f" · hacen falta al menos {MINIMO}"
+            elif total < 12:
+                text += " · con menos de 12 la LoRA copia mucho las poses"
+        self.count.setText(text)
+        self.show_estimate()
+
+    def select_image(self, index):
+        self.save_caption(quiet=True)
+        if not 0 <= index < len(self.images):
+            return
+        self.current = self.images[index]
+        txt = self.current.with_suffix(".txt")
+        try:
+            text = txt.read_text(encoding="utf-8-sig") if txt.is_file() else ""
+        except OSError:
+            text = ""
+        self.caption.blockSignals(True)
+        self.caption.setPlainText(text.strip())
+        self.caption.blockSignals(False)
+        self.dirty = False
+        self.caption_name.setText(f"{self.current.name}" + ("" if txt.is_file() else " · sin .txt"))
+
+    def save_caption(self, quiet=False):
+        if self.current is None or (quiet and not self.dirty):
+            return
+        try:
+            text = guardar_descripcion(self.current, self.caption.toPlainText())
+        except OSError as error:
+            QMessageBox.warning(self, "Entrenar LoRA", f"No se pudo guardar la descripción. {error}")
+            return
+        self.dirty = False
+        self.caption_name.setText(self.current.name + ("" if text else " · sin .txt"))
+        self.show_count()
+
+    def fill_characters(self):
+        selected = self.character.currentData()
+        self.character.blockSignals(True)
+        self.character.clear()
+        self.character.addItem("No asignar", "")
+        self.character.addItem("Crear ficha nueva", "nueva")
+        for entry in sorted(self.library.characters(), key=lambda e: e["nombre"].lower()):
+            self.character.addItem(entry["nombre"], entry["id"])
+        index = self.character.findData(selected if selected is not None else "nueva")
+        self.character.setCurrentIndex(max(0, index))
+        self.character.blockSignals(False)
+
+    def show_estimate(self, *_):
+        minutes = minutos_estimados(self.steps.value(), self.resolution.currentData() or 448)
+        self.estimate.setText(f"Tiempo estimado: unos {minutes} minutos (incluye cargar el modelo). "
+                              "Se guarda directo en la carpeta de LoRAs de ComfyUI.")
+
+    def phone_menu(self, anchor):
+        menu = QMenu(self)
+        sets = [d for d in self.trainer.lista_datasets() if d["origen"] == "celular"]
+        for entry in sets:
+            action = menu.addAction(f"{entry['nombre']} · {entry['imagenes']} imágenes")
+            action.triggered.connect(lambda _=False, name=entry["id"]: self.load_folder(self.trainer.datasets / name))
+        if not sets:
+            menu.addAction("Todavía no subiste datasets desde el celular").setEnabled(False)
+        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+
+    def web_dataset(self):
+        """Dataset desde cero con imágenes de internet (puente /api/entrenar/web)."""
+        name, ok = QInputDialog.getText(self, "Imágenes de internet",
+                                        "Nombre del personaje (ej.: Frieren, Rem, Asuka Langley):", text=self.name.text())
+        name = " ".join(name.split())
+        if not ok or not name:
+            return
+        count, ok = QInputDialog.getInt(self, "Imágenes de internet", "¿Cuántas imágenes? (de 10 a 80)", 30, 10, 80)
+        if not ok:
+            return
+        self.web_button.setEnabled(False)
+        self.web_button.setText("Buscando…")
+        self.count.setText(f"Buscando imágenes de «{name}» en internet…")
+
+        def done(ok, data):
+            self.web_button.setEnabled(True)
+            self.web_button.setText("De internet")
+            if not ok:
+                QMessageBox.warning(self, "Imágenes de internet", data.get("error", "No se pudo buscar en internet."))
+                self.show_count()
+                return
+            self.load_folder(self.trainer.datasets / data["id"])
+            self.show_web_sources(data)
+            self.fetch_base(name)
+            serie = f" ({data['serie'].replace('_', ' ')})" if data.get("serie") else ""
+            QMessageBox.information(self, "Imágenes de internet",
+                                    f"Personaje: {data['personaje'].replace('_', ' ')}{serie}. "
+                                    f"Se agregaron {data['agregadas']} imágenes con su descripción al dataset "
+                                    f"«{data['id']}». Revisalas y borrá las que no sirvan antes de entrenar; "
+                                    "podés volver a buscar para sumar más.")
+
+        self.studio.request("/api/entrenar/web", done, {"consulta": name, "cantidad": count}, timeout=60_000)
+
+    def show_web_sources(self, data):
+        from html import escape
+        official = data.get("ficha_oficial")
+        links = ((official or data.get("buscar_ficha"), "Ficha oficial" if official else "Buscar ficha oficial"),
+                 (data.get("pinterest"), "Buscar en Pinterest"))
+        self.web_sources.setText(" · ".join(f'<a href="{escape(url, quote=True)}">{title}</a>'
+                                             for url, title in links if url))
+
+    def fetch_base(self, name):
+        """Completa la descripción base con los rasgos del personaje en Danbooru (puente /api/entrenar/rasgos)."""
+        name = " ".join(str(name or "").replace("_", " ").split())
+        if self.base_touched or not name or name == self.base_query:
+            return
+        self.base_query = name
+        self.base_status.setText(f"Buscando en internet los rasgos de «{name}»…")
+
+        def done(ok, data):
+            if name != self.base_query or self.base_touched:
+                return
+            if ok:
+                self.show_web_sources(data)
+            if not ok or not data.get("descripcion"):
+                self.base_query = ""
+                self.base_status.setText(data.get("error") or f"No hay suficientes referencias de «{name}» para sugerir rasgos.")
+                return
+            self.base_text.setText(data["descripcion"])
+            serie = f" ({data['serie'].replace('_', ' ')})" if data.get("serie") else ""
+            self.base_status.setText(f"Rasgos sugeridos de {data['personaje'].replace('_', ' ')}{serie} "
+                                     f"a partir de {data.get('referencias', 0)} referencias de Danbooru.")
+
+        self.studio.request("/api/entrenar/rasgos", done, {"consulta": name}, timeout=20_000)
+
+    # Entrenamiento ------------------------------------------------------------------------------
+    def problems(self):
+        return self.trainer.problemas(self.folder.text(), self.name.text(), self.trigger.text())
+
+    def options(self):
+        return {"carpeta": self.folder.text(), "nombre": self.name.text(), "disparador": self.trigger.text(),
+                "base": self.base_text.text(), "pasos": self.steps.value(), "rango": self.rank.currentData(),
+                "lr": self.lr.value(), "resolucion": self.resolution.currentData(),
+                "descarga": self.offload.isChecked(), "ficha": self.character.currentData() or "",
+                "fuerza": self.strength.value(), "origen": "pc"}
+
+    def start(self):
+        self.save_caption(quiet=True)
+        options = self.options()
+        try:
+            try:
+                self.trainer.iniciar(options)
+            except Existe as question:
+                if QMessageBox.question(self, "Entrenar LoRA", str(question)) != QMessageBox.StandardButton.Yes:
+                    return
+                self.trainer.iniciar({**options, "reemplazar": True})
+        except ValueError as error:
+            QMessageBox.warning(self, "Entrenar LoRA", str(error))
+            return
+        self.preferences.setValue("entrenar/base", self.base_text.text().strip())
+        self.log.clear()
+        self.refresh()
+
+    def stop(self):
+        if QMessageBox.question(self, "Entrenar LoRA", "¿Detener el entrenamiento? Se pierde lo entrenado.") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.trainer.detener()
+        self.refresh()
+
+    def show_log(self, lines):
+        joined = "\n".join(lines)
+        if joined != self.log.toPlainText():
+            self.log.setPlainText(joined)
+            self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
+
+    def open_sample(self):
+        path = self.trainer.muestra()
+        if path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def show_sample(self, visible):
+        path = self.trainer.muestra() if visible else None
+        key = (str(path), path.stat().st_mtime) if path else None
+        if key != self.sample_key:
+            self.sample_key = key
+            if path:
+                reader = QImageReader(str(path))
+                size = reader.size()
+                if size.isValid():
+                    reader.setScaledSize(size.scaled(QSize(420, 300), Qt.AspectRatioMode.KeepAspectRatio))
+                self.sample.setPixmap(QPixmap.fromImage(reader.read()))
+        self.sample.setVisible(bool(path))
+
+    def refresh(self):
+        self.trainer.finalizar(self.library, self.studio.load_catalog)
+        state = self.trainer.estado()
+        info, result = state["trabajo"], state["resultado"]
+        running = state["corriendo"]
+        self.start_button.setEnabled(not running)
+        self.stop_button.setEnabled(running)
+        if state["registro"]:
+            self.show_log(state["registro"])
+        self.show_sample(not running and bool(state.get("muestra")))
+        if running:
+            name = state.get("nombre") or "LoRA"
+            origin = " (enviado desde el celular)" if (info or {}).get("origen") == "celular" else ""
+            self.dot.set_state("busy")
+            if state.get("total"):
+                step, total = state["paso"], state["total"]
+                self.bar.setRange(0, total)
+                self.bar.setValue(step)
+                self.status.setText(f"Entrenando «{name}» · {step}/{total} ({step * 100 // max(1, total)} %)")
+                remaining = f" · quedan unos {state['restante_min']} min" if state.get("restante_min") else ""
+                loss = f"Pérdida {state['perdida']}" if state.get("perdida") else "Entrenando"
+                self.detail.setText(loss + remaining + origin + ". La generación queda pausada hasta que termine.")
+                if step >= total:
+                    self.status.setText(f"«{name}» entrenada · calibrando la fuerza y generando la muestra…")
+            else:
+                self.bar.setRange(0, 0)
+                self.status.setText(f"Preparando «{name}»…")
+                self.detail.setText("Liberando la GPU, codificando imágenes y cargando Anima base." + origin)
+            return
+        self.bar.setRange(0, 100)
+        if not info or not result:
+            self.dot.set_state("off")
+            self.bar.setValue(0)
+            self.status.setText("Listo para entrenar.")
+            self.detail.setText(self.problems() or "Todo listo. Tocá Entrenar.")
+            return
+        if result.get("ok"):
+            self.dot.set_state("ok")
+            self.bar.setValue(100)
+            minutes = max(1, round((result.get("segundos") or 0) / 60))
+            self.status.setText(f"«{info['nombre']}» lista · {result.get('pasos')} pasos en {minutes} min")
+            extra = f" Pérdida media final {result['perdida']}." if result.get("perdida") is not None else ""
+            if result.get("fuerza") is not None:
+                extra += f" Fuerza calibrada {result['fuerza']:.2f}."
+            notes = " ".join(result.get("notas") or [])
+            self.detail.setText(f"Guardada como {info['archivo']}. Disparador: {info['disparador']}."
+                                f"{extra} {info.get('asignacion') or ''} {notes}".strip())
+        else:
+            self.dot.set_state("error")
+            self.bar.setValue(0)
+            self.status.setText(f"«{info['nombre']}» no se terminó")
+            self.detail.setText(result.get("error") or "Error desconocido.")

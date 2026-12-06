@@ -1,0 +1,1469 @@
+Opciones de escena de Shana2203
+
+Vestimenta (280)
+- Ropa casual
+- Outfit de moda (aleatorio)
+- Balletcore
+- Sastrería suave
+- Gabardina y pantalón ancho
+- Look de mercado con cuadrillé
+- Estilo preppy
+- Capas tranquilas
+- Hakama moderna
+- Fairy kei
+- Dolly kei
+- Mori girl
+- Decora
+- Gal otaku
+- Visual kei
+- Mezclilla desgastada
+- Capa y pompones
+- Estilo costero
+- Traje del mundo (aleatorio)
+- Del mundo · Hanbok (Corea)
+- Del mundo · Áo dài (Vietnam)
+- Del mundo · Sari (India)
+- Del mundo · Lehenga (India)
+- Del mundo · Kebaya (Indonesia)
+- Del mundo · Chut thai (Tailandia)
+- Del mundo · Deel (Mongolia)
+- Del mundo · Caftán (Marruecos)
+- Del mundo · Habesha kemis (Etiopía)
+- Del mundo · Ankara y gele (Nigeria)
+- Del mundo · Kente (Ghana)
+- Del mundo · Shuka masái (Kenia)
+- Del mundo · Dirndl (Alemania y Austria)
+- Del mundo · Falda escocesa (Escocia)
+- Del mundo · Vyshyvanka (Ucrania)
+- Del mundo · Sarafán y kokoshnik (Rusia)
+- Del mundo · Gákti (Pueblo sami)
+- Del mundo · Traje de Minho (Portugal)
+- Del mundo · Traje regional suizo
+- Del mundo · China poblana (México)
+- Del mundo · Huipil de Oaxaca (México)
+- Del mundo · Pollera andina (Perú y Bolivia)
+- Del mundo · Paisana gaucha (Argentina)
+- Del mundo · Huasa (Chile)
+- Del mundo · Baiana (Brasil)
+- Del mundo · Pollera panameña (Panamá)
+- Del mundo · Traje de flamenca (España)
+- Del mundo · Holokū y lei (Hawái)
+- Del mundo · Kimono de Ainu (Japón)
+- Del mundo · Qipao de Shanghái (China)
+- Del mundo · Hanfu de la dinastía Tang (China)
+- Uniforme original
+- Uniforme de porrista basado en el diseño oficial
+- Bikini de playa
+- Bragas clásicas con falda
+- Bragas de talle alto con falda
+- Bragas tipo short con falda
+- Bikini triangular
+- Bikini bandeau
+- Bikini de talle alto
+- Bikini deportivo
+- Bikini de diseño sensual
+- Ropa deportiva
+- Vestimenta personalizada
+- Diseño oficial
+- Fantasía medieval
+- Cyberpunk
+- Kimono
+- Ropa de invierno
+- Moda urbana
+- Uniforme futurista
+- Ropa de aventura
+- Princesa de cuento
+- Maga elegante
+- Caballera
+- Steampunk
+- Gótico lolita
+- Vestido de gala
+- Uniforme escolar
+- Uniforme de colegiala marinero
+- Uniforme de colegiala con blazer
+- Uniforme de colegiala con cárdigan
+- Uniforme de colegiala de verano
+- Uniforme de colegiala de invierno
+- Idol de concierto
+- BanG Dream · Poppin'Party
+- BanG Dream · Afterglow
+- BanG Dream · Pastel＊Palettes
+- BanG Dream · Roselia
+- BanG Dream · Hello, Happy World!
+- BanG Dream · Morfonica
+- BanG Dream · RAISE A SUILEN
+- BanG Dream · MyGO!!!!!
+- BanG Dream · Ave Mujica
+- BanG Dream · Mugendai MewType
+- BanG Dream · millsage
+- BanG Dream · Ikka Dumb Rock!
+- Vocaloid · Hatsune Miku · Clásico V2
+- Vocaloid · Hatsune Miku · V6 (LAM)
+- Vocaloid · Hatsune Miku · Magical Mirai 2025
+- Vocaloid · Hatsune Miku · Graceful SEKAI Dress
+- Vocaloid · Kagamine Rin · Marinero amarillo
+- Vocaloid · Kagamine Len · Marinero amarillo
+- Vocaloid · Megurine Luka · Negro y dorado
+- Vocaloid · MEIKO · Escenario rojo
+- Vocaloid · KAITO · Abrigo y bufanda azul
+- Vocaloid · GUMI · Megpoid clásico
+- Vocaloid · IA · ARIA on the Planetes
+- Vocaloid · MAYU · Gothic Lolita
+- Cantante virtual · Kasane Teto · Synthesizer V 2
+- Cantante virtual · Akita Neru · Clásico
+- Pirata
+- Hanfu
+- Ropa de verano
+- Suéter otoñal
+- Doncella
+- Samurái
+- Astronauta
+- Detective
+- Elfa del bosque
+- Deportiva
+- Yukata de verano
+- Qipao elegante
+- Hada con alas
+- Ángel celestial
+- Ninja
+- Sacerdotisa miko
+- Rockera
+- Pijama acogedor
+- Pastelera
+- Piloto de mecha
+- Bailarina de ballet
+- Vampiresa elegante
+- Traje navideño
+- Vaquera
+- Reina de hielo
+- Caperucita
+- Vestido victoriano
+- Pintora
+- Bruja del bosque
+- Guerrera valquiria
+- Vestido de novia
+- Emperatriz oriental
+- Bailarina flamenca
+- Bailarina árabe
+- Diosa griega
+- Faraona egipcia
+- Guerrera vikinga
+- Exploradora de mazmorras
+- Arquera élfica
+- Alquimista
+- Nigromante
+- Paladina sagrada
+- Ladrona sigilosa
+- Domadora de dragones
+- Princesa sirena
+- Espíritu del zorro
+- Chica gato
+- Muñeca de porcelana
+- Androide
+- Hacker cyberpunk
+- Soldado espacial
+- Piloto de carreras
+- Aviadora clásica
+- Directora de orquesta
+- Violinista de gala
+- DJ de club
+- Estrella de rock glam
+- Kimono de invierno
+- Furisode floral
+- Uniforme de marinera
+- Uniforme de tenis
+- Traje de esgrima
+- Patinadora artística
+- Surfista
+- Esquiadora
+- Impermeable y botas
+- Ropa de jardín
+- Bibliotecaria
+- Barista
+- Científica
+- Traje de oficina
+- Traje masculino elegante
+- Moda retro de los 50
+- Moda disco de los 70
+- Moda Harajuku
+- Estilo punk
+- Payasa de circo
+- Domadora de circo
+- Traje de calabaza
+- Esqueleto elegante
+- Porrista
+- Vestido veraniego con sombrero de paja
+- Camisa hawaiana con bermudas
+- Traje de surf de neopreno
+- Ropa de playa con camisa
+- Bikini sexy
+- Marinera de crucero
+- Abrigo largo y bufanda
+- Plumón de nieve
+- Suéter nórdico
+- Capa invernal con piel
+- Trenca universitaria
+- Conjunto de lana
+- Exploradora polar
+- Abrigo imperial ruso
+- Gabardina otoñal
+- Chaqueta a cuadros
+- Poncho de lana
+- Boina y cárdigan
+- Detective otoñal
+- Vestido de pana
+- Ropa de cosecha
+- Chaqueta de cuero y bufanda
+- Vestido floral primaveral
+- Conjunto pastel
+- Picnic de primavera
+- Kimono de cerezos
+- Jardinera de primavera
+- Impermeable transparente
+- Hada de las flores
+- Chaqueta vaquera con flores
+- Abrigo camel y suéter rosa
+- Remera amarilla con rosa y shorts de jean
+- Vestido de gala negro y bordó con rosas
+- Blusa azul con lazos y falda marfil
+- Suéter terracota y falda de mezclilla
+- Blusa de encaje marfil y falda verde oliva
+- Bikini negro y rojo con rosa
+- Abrigo lavanda con cuello de pelo
+- Suéter marfil y bufanda bordó
+- Ropa interior (aleatoria)
+- Ropa interior
+- Lencería sensual
+- Totalmente desnuda
+- Desnuda totalmente (full nude)
+- Desnuda con lencería sexy
+- Ropa interior característica de Miku
+- Parcialmente desnuda
+- Chaqueta bomber y pantalón cargo
+- Cárdigan corto y falda midi
+- Saco de lino y pantalón recto
+- Sobrecamisa de franela y jeans
+- Chaleco acolchado y buzo con capucha
+- Campera de mezclilla con parches
+- Tapado de lana azul marino
+- Jardinero de jean y camiseta a rayas
+- Conjunto monocromático de punto
+- Traje sastre con chaleco
+- Vestido camisero con cinturón
+- Blusa de seda y pantalón palazzo
+- Chaqueta de ensayo y zapatillas
+- Delantal de ceramista
+- Chaqueta universitaria bicolor
+- Traje de senderismo por capas
+- Uniforme escolar marinero
+- Uniforme escolar con blazer
+- Idol de escenario
+- Vestido de verano
+- Traje de baño
+- Maid
+- Maga de fantasía
+- Pijama
+- Vestido de idol (aleatorio)
+- Idol · vestido de debut con volados
+- Idol · uniforme marinero de escenario
+- Idol · vestido de princesa estrellada
+- Idol · estilo militar de gala
+- Idol · vestido de gala azul hielo
+- Idol · conjunto rockero de escenario
+- Idol · vestido de verano tropical
+- Idol · conjunto deportivo de concierto
+- Idol · vestido de flores de cerezo
+- Idol · traje de magia y estrellas
+- Idol · vestido gótico de escenario
+- Idol · conjunto de pop futurista
+- Idol · vestido de navidad
+- Idol · vestido de fiesta del té
+- Idol · traje de cantante de jazz
+- Idol · uniforme escolar de escenario
+- Idol · vestido de boda de escenario
+
+Expresión (130)
+- Asombro
+- Tímida y sonrojada
+- Entusiasmo
+- Concentración
+- Serenidad
+- Sonrisa cálida
+- Determinación
+- Curiosidad
+- Risa alegre
+- Guiño juguetón
+- Melancolía
+- Emoción hasta las lágrimas
+- Orgullo
+- Puchero
+- Ensoñación
+- Sorpresa feliz
+- Enojo tierno
+- Valentía
+- Somnolencia
+- Misteriosa
+- Cantando
+- Preocupación
+- Maravillada
+- Ternura
+- Sonrisa pícara
+- Llanto suave
+- Nostalgia
+- Ojos en forma de estrella
+- Mirada fría
+- Desafiante
+- Avergonzada
+- Mordiéndose el labio
+- Boquiabierta
+- Relajada con ojos cerrados
+- Soplando un beso
+- Confundida
+- Sonrisa angelical
+- Risa contenida
+- Carcajada
+- Sonrisa con colmillo
+- Sonrisa nerviosa
+- Mirada enamorada
+- Mirada seductora suave
+- Mirada perdida
+- Mirada penetrante
+- Mirada hacia el cielo
+- Ojos llorosos
+- Tristeza contenida
+- Enfado
+- Furia de combate
+- Desprecio
+- Aburrimiento
+- Cansancio
+- Susto
+- Terror
+- Alivio
+- Esperanza
+- Inocencia
+- Inflando las mejillas
+- Lengua afuera
+- Comiendo feliz
+- Silbando
+- Susurrando un secreto
+- Pensativa
+- Sospecha
+- Triunfo
+- Media sonrisa cómplice
+- Sonrisa de alivio con ojos cerrados
+- Concentrada con el ceño leve
+- Ceja levantada con escepticismo
+- Pícara y desafiante
+- Sonrisa orgullosa y discreta
+- Sobresalto repentino
+- Calma con mirada lateral
+- Risa nerviosa
+- Admiración silenciosa
+- Mirada curiosa y cejas alzadas
+- Sonrisa cansada
+- Neutral con labios cerrados
+- Sonrisa leve de labios cerrados
+- Sonrisa ladeada
+- Sonrisa contenida con mejillas elevadas
+- Sonrisa franca mostrando los dientes
+- Sonrisa nostálgica con mirada baja
+- Sonrisa agradecida
+- Sonrisa de bienvenida
+- Sonrisa al intercambiar una mirada
+- Sonrisa incrédula
+- Risa suave tapándose la boca
+- Carcajada con la cabeza hacia atrás
+- Intentando no reírse
+- Mirada serena con párpados bajos
+- Mirada de reojo con labios cerrados
+- Mirada alerta hacia un sonido
+- Mirada firme con cejas relajadas
+- Mirada decidida con labios apretados
+- Mirada distante con cejas suaves
+- Mirada atenta mientras escucha
+- Mirada hacia abajo con una leve sonrisa
+- Preocupación con el entrecejo tenso
+- Duda con una ceja apenas alzada
+- Fastidio con labios apretados
+- Frustración con el ceño fruncido
+- Seriedad serena
+- Concentración al leer
+- Confusión con cabeza ladeada
+- Sorpresa contenida
+- Sorpresa al escuchar su nombre
+- Admiración con una sonrisa leve
+- Asombro con labios apenas abiertos
+- Vergüenza con mirada apartada
+- Timidez con una sonrisa pequeña
+- Tristeza con labios temblorosos
+- Decepción con la mirada baja
+- Al borde de las lágrimas
+- Alivio exhalando
+- Suspiro de resignación
+- Somnolencia bostezando
+- Satisfacción con los ojos cerrados
+- Cantando con intensidad
+- Cantando con los ojos cerrados
+- Tarareando con labios cerrados
+- Serena
+- Determinada
+- Sorprendida
+- Melancólica
+- Llorando de emoción
+- Somnolienta
+- Enfadada
+- Ojos de estrella
+
+Pose (236)
+- Corriendo
+- Arrodillada sobre la cama
+- Acostada sobre la cama
+- Acostada sobre la cama boca arriba
+- Boca arriba · Brazos a los lados
+- Boca arriba · Manos sobre el abdomen
+- Boca arriba · Una mano en la almohada
+- Boca arriba · Brazos sobre la cabeza
+- Boca arriba · Una rodilla flexionada
+- Sentada de perfil
+- Mirando sobre el hombro
+- Contemplando el horizonte
+- Bailando
+- Caminando
+- Saltando
+- De pie en contrapposto
+- Girando
+- Sentada en el suelo
+- Arrodillada
+- Extendiendo la mano
+- Flotando
+- Apoyada en una baranda
+- Acostada
+- Pose de combate
+- Leyendo
+- Tocando un instrumento
+- Sosteniendo un paraguas
+- Brazos abiertos
+- Haciendo el signo de la paz
+- Manos formando un corazón
+- Saludando
+- Estirándose
+- Abrazando un peluche
+- De puntillas
+- Sentada en un columpio
+- Cabalgando
+- Tocando el piano
+- Tocando el violín
+- Cantando con micrófono
+- Con espada en alto
+- Tendida en el césped
+- Agachada
+- Con la mano en el sombrero
+- Atrapando pétalos
+- Sentada en la ventana
+- Tomando una foto
+- Patinando
+- Volando con alas
+- Reverencia
+- Saludo militar
+- Brazos cruzados
+- Manos en la cintura
+- Mano en el pecho
+- Manos juntas rezando
+- Manos tras la espalda
+- Señalando al frente
+- Brazo al cielo
+- Recogiéndose el cabello
+- Cabello al viento de perfil
+- Piernas cruzadas sentada
+- Sentada al borde
+- Sentada en las escaleras
+- Sentada en un trono
+- Sentada en la luna
+- Sentada en una rama
+- Sentada abrazando las rodillas
+- Acostada boca abajo
+- Flotando en el agua
+- Buceando
+- Salto de alegría
+- Salto de ballet
+- Pirueta
+- Vals en pareja
+- Paso de breakdance
+- Baile idol
+- Patada voladora
+- Desenvainando la katana
+- Apuntando con arco
+- Invocando magia
+- Aterrizaje de heroína
+- Corriendo hacia la cámara
+- Trepando
+- Balanceándose de una cuerda
+- Cayendo del cielo
+- Empujando una bicicleta
+- Cargando flores
+- Sosteniendo un farol
+- Sosteniendo una paloma
+- Con un libro mágico
+- Bebiendo té
+- Escribiendo en un cuaderno
+- Pintando un lienzo
+- Tocando la batería
+- Tocando el teclado
+- Tocando el arpa
+- Tocando la flauta
+- Espalda con espalda
+- Mirando por un telescopio
+- Agachada de espaldas a cámara
+- Acostada en la cama con las piernas separadas
+- En cuatro apoyos sobre la cama
+- En 4 sobre la cama
+- Sentada de frente en la cama
+- Sentada en la cama con las piernas cruzadas
+- Recostada contra la cabecera
+- Acostada de lado en la cama
+- Arrodillada junto a la cama
+- Apoyada en un escritorio
+- Sentada sobre un pupitre
+- Apoyada en el marco de la puerta
+- Mirando hacia atrás al caminar
+- En cuclillas mirando al frente
+- Arrodillada sobre una rodilla
+- Sentada en un banco con tobillos cruzados
+- De pie con una mano en el bolsillo
+- Estiramiento lateral con un brazo arriba
+- Conversando con las manos abiertas
+- Aplaudiendo
+- Subiendo escaleras
+- En puntas mirando por la ventana
+- Sentada escribiendo con una mano
+- Sex apasionado lesbianas
+- Besándose
+- Abrazadas
+- Caminando de la mano con su pareja
+- Parada quieta
+- Parada quieta con las piernas juntas
+- Parada quieta con las piernas separadas
+- Ajustándose una manga
+- Abrochándose el abrigo
+- Atándose una bufanda
+- Ajustándose las gafas
+- Colocándose los auriculares
+- Colocando un mechón tras la oreja
+- Protegiéndose del sol con una mano
+- Sujetando la correa del bolso al hombro
+- Sujetando una bandeja con ambas manos
+- Enrollando un mapa
+- Abriendo un libro de pie
+- Escondiendo un ramo tras la espalda
+- Con ambas manos en los bolsillos del abrigo
+- Pasando una página con la mano libre en el mentón
+- Sentada de lado en una silla
+- Sentada al revés en una silla
+- Sentada con las palmas sobre las rodillas
+- Sentada en el suelo con las piernas a un lado
+- Sentada con la barbilla en ambas manos
+- Sentada atándose un cordón
+- Sentada dibujando con el cuaderno en el regazo
+- Sentada poniéndose una bota
+- Sentada sosteniendo una taza con ambas manos
+- Sentada tocando la guitarra acústica
+- Sentada recogiendo pétalos
+- Caminando con un paraguas cerrado al hombro
+- Caminando con un ramo
+- Caminando con una maleta de ruedas
+- Caminando mientras consulta un mapa
+- Caminando de puntillas
+- Caminando con las manos entrelazadas tras la espalda
+- Bajando la escalera con una mano en la baranda
+- Apoyada de espaldas contra una pared
+- Inclinada sobre una mesa
+- En cuclillas acariciando un gato
+- En cuclillas fotografiando una flor
+- Arrodillada plantando una flor
+- Arrodillada recogiendo hojas
+- Ofreciendo un regalo con ambas manos
+- Alcanzando un libro en un estante alto
+- Iluminando el camino con un farol
+- Abriendo una puerta con una mano
+- Apartando una cortina
+- Sacudiéndose la nieve del abrigo
+- Bailando con una cinta
+- Saltando de lado sobre un charco
+- Frenando con patines en línea
+- Remando de rodillas sobre una tabla
+- Regando plantas con una regadera
+- Estirando masa con un rodillo
+- Tocando el bajo eléctrico de pie
+- Afinando una guitarra
+- Pasando una partitura en el atril
+- Dirigiendo con la batuta en alto
+- Estirando ambos brazos por encima de la cabeza
+- Estirando una pierna y sosteniendo el tobillo
+- En equilibrio sobre un pie con brazos abiertos
+- Lanzando pétalos al aire
+- Agachándose para pasar bajo una rama
+- Despidiéndose de espaldas con una mano levantada
+- De pie
+- Signo de la paz
+- Corazón con las manos
+- Mirando por encima del hombro
+- Sentada
+- Acostada en el césped
+- Tocando la guitarra
+- Leyendo un libro
+- Bloqueando con un escudo
+- Lanzando un hechizo con ambas manos
+- Blandiendo una espada en giro
+- Corriendo con la espada desenvainada
+- Disparando una flecha
+- Saltando entre tejados
+- Pose de guardia con lanza
+- Esquivando con una voltereta
+- Apuntando con una varita
+- Sosteniendo un orbe mágico
+- Pose final de concierto
+- Saltando con el micrófono
+- Guitarrista inclinada hacia atrás
+- Saludando al público con reverencia
+- Guiño con signo de la paz junto al ojo
+- Lanzando un beso al público
+- Cantando con la mano en el pecho
+- Girando con la falda al vuelo
+- Chocando los cinco
+- Selfie en grupo
+- Brindando con vasos
+- Susurrándose al oído
+- Tomadas del brazo caminando
+- Apoyadas hombro con hombro
+- Formación de equipo heroica
+- Secándose el pelo con una toalla
+- Comiendo un helado
+- Bebiendo de una pajita
+- Estirándose al despertar
+- Atándose el pelo
+- Mirando el celular
+- Escribiendo en una laptop
+- Sosteniendo una taza humeante
+- Haciendo una foto con cámara
+- Recostada leyendo en un sillón
+- Sentada en el borde de un muelle
+- Sosteniendo un gato en brazos
+- Saludando desde una ventana
+- Atrapando una hoja que cae
+- Sentada en la hierba con un picnic
+
+Escenario (216)
+- Cascada
+- Escuela
+- Patio de escuela
+- Gimnasio de escuela
+- Hotel
+- Habitación de hotel
+- Sex hotel
+- Tren panorámico
+- Bosque encantado
+- Puerto mediterráneo
+- Calle de Tokio
+- Biblioteca antigua
+- Jardín nocturno
+- Mirador alpino
+- Castillo bajo la luna
+- Ruinas antiguas
+- Playa tropical
+- Montaña nevada
+- Campo de flores
+- Templo japonés
+- Bosque de bambú
+- Calle con cerezos
+- Ciudad futurista
+- Cafetería acogedora
+- Islas flotantes
+- Cueva de cristales
+- Desierto con oasis
+- Fondo del mar
+- Lago espejado
+- Invernadero
+- Escenario de concierto
+- Festival de verano
+- Azotea urbana
+- Aldea medieval
+- Estación espacial
+- Parque de diversiones
+- Pradera con molinos
+- Cielo con auroras
+- Canales de Venecia
+- París nocturno
+- Campo de lavanda
+- Campo de girasoles
+- Salón de baile
+- Laboratorio futurista
+- Nave espacial
+- Planeta alienígena
+- Barco pirata
+- Faro en el acantilado
+- Cabaña en la nieve
+- Mercado oriental
+- Estación de tren
+- Aula al atardecer
+- Tienda de discos
+- Sala de juegos
+- Acuario
+- Casa del árbol
+- Volcán con lava
+- Reino de dulces
+- Dormitorio acogedor
+- Pueblo navideño
+- Lago con nenúfares
+- Viñedo toscano
+- Terraza con piscina
+- Reloj gigante
+- Palacio de cristal
+- Castillo en el cielo
+- Ciudad submarina
+- Ciudad steampunk
+- Ciudad abandonada
+- Ciudad bajo la lluvia
+- Barrio chino
+- Callejón de Kioto
+- Monte Fuji
+- Jardín zen
+- Aguas termales
+- Templo en la montaña
+- Gran Muralla
+- Templo tailandés
+- Palacio indio
+- Pirámides al atardecer
+- Templo maya
+- Coliseo romano
+- Acrópolis griega
+- Pueblo de Santorini
+- Castillo alpino
+- Molinos y tulipanes
+- Aurora en el fiordo
+- Glaciar azul
+- Cañón rojo
+- Salar espejado
+- Selva tropical
+- Manglar luminoso
+- Bosque otoñal
+- Bosque nevado
+- Bosque de hongos gigantes
+- Campo de trigo
+- Campo de amapolas
+- Campo de hortensias
+- Túnel de glicinas
+- Laberinto de setos
+- Puente colgante
+- Puente de piedra
+- Cascada oculta
+- Acantilado marino
+- Playa de noche
+- Muelle de madera
+- Isla con palmeras
+- Arrecife con medusas
+- Barco hundido
+- Dirigible
+- Vagón de lujo
+- Autobús nocturno
+- Metro futurista
+- Aeropuerto
+- Teatro de ópera
+- Museo de arte
+- Catedral gótica
+- Biblioteca infinita
+- Observatorio astronómico
+- Taller de relojero
+- Taller de pintura
+- Laboratorio de alquimia
+- Estudio de grabación
+- Camerino
+- Club nocturno
+- Panadería
+- Floristería
+- Juguetería
+- Librería de viejo
+- Supermercado nocturno
+- Restaurante de ramen
+- Cocina rústica
+- Sala con chimenea
+- Balcón con plantas
+- Ático con claraboya
+- Piscina cubierta
+- Estadio
+- Carpa de circo
+- Carrusel
+- Mercado navideño
+- Desfile de carnaval
+- Puesta de faroles en el río
+- Cementerio gótico
+- Mansión embrujada
+- Reino de las nubes
+- Puerta dimensional
+- Jardín de cristal
+- Cementerio de robots
+- Hangar de mechas
+- Base lunar
+- Anillos de Saturno
+- Nebulosa
+- Mundo digital
+- Escenario holográfico
+- Mundo de origami
+- Mundo de acuarela
+- Mundo de juguete
+- Tablero de ajedrez gigante
+- Mar de estrellas
+- Escuela · lugar aleatorio
+- Clase extracurricular · actividad aleatoria
+- Club escolar · actividad aleatoria
+- Pasillo de escuela
+- Biblioteca de escuela
+- Comedor escolar
+- Azotea de escuela
+- Laboratorio de ciencias escolar
+- Entrada con casilleros escolares
+- Aula de dibujo extracurricular
+- Clase extracurricular de cocina
+- Clase extracurricular de idiomas
+- Clase extracurricular de fotografía
+- Clase extracurricular de robótica
+- Club escolar de música
+- Club escolar de teatro
+- Club escolar de literatura
+- Club escolar de astronomía
+- Club escolar de jardinería
+- Club escolar de deportes
+- Club escolar de juegos de mesa
+- Club escolar de caligrafía
+- Cabaña con dormitorio en el bosque
+- Departamento con ventanales
+- Terraza de una biblioteca
+- Taller de cerámica
+- Andén de tranvía al atardecer
+- Mercado de flores cubierto
+- Observatorio en una azotea
+- Feria de clubes escolares
+- Aula escolar
+- Aula universitaria
+- Habitación de una casa
+- Habitación de hotel sensual
+- Base militar
+- Sala de ensayo con paneles acústicos
+- Tras bambalinas entre telones
+- Tienda de instrumentos musicales
+- Estudio de cerámica
+- Sala de proyección
+- Cafetería junto a una estación
+- Jardín botánico tropical
+- Sala de lectura con ventanales
+- Plaza con fuente al amanecer
+- Paseo costero con farolas
+- Azotea con huerto comunitario
+- Tienda de telas
+- Puente peatonal cubierto
+- Pasaje comercial art déco
+- Estación de teleférico en la montaña
+- Aula
+- Azotea de la escuela
+- Cafetería
+- Habitación acogedora
+- Estudio de ensayo
+- Castillo
+- Fondo simple
+
+Contexto (156)
+- Descubriendo el entorno
+- Escuchando música
+- Vida cotidiana
+- Momento divertido
+- Antes de un concierto
+- Noche de bodas
+- Sobre la cama del hotel
+- Explorando un secreto
+- Encuentro casual
+- Paseo de fin de semana
+- Persiguiendo luciérnagas
+- Viendo fuegos artificiales
+- Bajo la lluvia
+- Viento intenso
+- Lanzando magia
+- Celebración
+- Merienda tranquila
+- Aventura épica
+- Regreso a casa
+- Momento de calma
+- Compartiendo un helado
+- Jugando con un gato
+- Con un dragón amistoso
+- Soltando un farol de papel
+- Bajo la nieve
+- Pescando
+- Escribiendo una carta
+- Ensayando una canción
+- Paseo en bicicleta
+- Esperando el tren
+- Baile de máscaras
+- Haciendo burbujas
+- Cocinando
+- Persecución en los tejados
+- Reencuentro emotivo
+- Volando cometas
+- Cumpleaños
+- Nochevieja
+- San Valentín
+- Noche de brujas
+- Navidad en casa
+- Festival de las estrellas
+- Contemplando cerezos
+- Picnic en el campo
+- Fiesta en el jardín
+- Concierto multitudinario
+- Concierto acústico
+- Grabando un video musical
+- Entrenamiento de baile
+- Firma de autógrafos
+- Viaje por carretera
+- Vuelo sobre la ciudad
+- Viaje en globo
+- Paseo en góndola
+- Paseo en bote
+- Camping bajo las estrellas
+- Buscando tesoros
+- Descifrando un mapa
+- Enfrentando a un dragón
+- Duelo de espadas
+- Ritual mágico
+- Invocando un espíritu
+- Despertar de un poder
+- Coronación
+- Escape en la tormenta
+- Último tren de la noche
+- Despedida en la estación
+- Encuentro bajo el paraguas
+- Mensaje en una botella
+- Cuidando un jardín
+- Alimentando pájaros
+- Con un búho mensajero
+- Con un lobo guardián
+- Con conejos
+- Con delfines
+- Con ballenas celestes
+- Con un robot amigable
+- Estudiando de noche
+- Leyendo bajo un árbol
+- Día de lluvia en casa
+- Maratón de videojuegos
+- Guerra de nieve
+- Construyendo un muñeco de nieve
+- Jugando en el agua
+- Sin Bra en la Playa
+- Problemas en la playa
+- Castillo de arena
+- Noche de cine
+- Reparando una máquina
+- Cosiendo un vestido
+- Anime Girl Masturbating
+- Pareja Lesbica
+- Trio Lesbico
+- Momento romántico
+- Momento apasionado
+- Teniendo una noche apasionada con su pareja
+- Noche de sexo apasionado
+- Escena yuri apasionada
+- Pareja yuri
+- Trío yuri
+- Escena subida de tono
+- Sexo en la escuela
+- Sexo en el aula
+- Afinando instrumentos antes del ensayo
+- Revisando la lista de canciones
+- Armando un escenario
+- Esperando la señal para salir a escena
+- Volviendo del ensayo
+- Eligiendo vinilos
+- Preparando café filtrado
+- Envolviendo un regalo
+- Intercambiando libros
+- Ordenando fotos impresas
+- Cuidando plantas de interior
+- Atrapados por un chaparrón
+- Esperando que abra la feria
+- Practicando un discurso
+- Armando un ramo
+- Aprendiendo una coreografía
+- Festival de verano
+- Fuegos artificiales
+- Concierto en vivo
+- Merienda
+- Picnic
+- Estudiando
+- Navidad
+- Semana de exámenes
+- Día de lluvia en el café
+- Viaje en tren
+- Entrenamiento mágico
+- Festival cultural escolar
+- Ensayo de la banda
+- Día de mudanza
+- Noche de estudio con lámpara
+- Primer día de clases
+- Ceremonia de graduación
+- Excursión a la montaña
+- Día en el acuario
+- Tarde en la sala de juegos
+- Preparando bentos
+- Compras en el mercado
+- Visita al santuario en Año Nuevo
+- Noche de karaoke
+- Sesión de fotos
+- Grabando un podcast
+- Persiguiendo un tren que se va
+- Tarde de jardinería
+- Viaje en el tiempo
+- Misión de rescate
+- Explorando una mazmorra
+- Taberna de aventureros
+- Reunión del consejo estudiantil
+- Ensayo general antes del estreno
+- Mañana tranquila con desayuno
+- Observando estrellas fugaces
+- Carrera de relevos en el festival deportivo
+
+Cámara (146)
+- Frontal
+- Ángulo para foto de ropa interior
+- Perfil lateral
+- Picado
+- Contrapicado
+- Cenital
+- Nadir
+- Nadir extremo
+- Cámara a ras del suelo
+- Cuerpo completo
+- Primer plano
+- Contrapicado moderado
+- Vista posterior sobre el hombro
+- Plano medio lateral
+- Picado suave
+- Tres cuartos
+- Plano general
+- Perspectiva dinámica
+- Contrapicado extremo
+- Ángulo holandés
+- Vista aérea
+- Gran angular
+- Medio cuerpo
+- Primer plano con flores
+- Retrato de perfil
+- Plano americano
+- Ojo de pez
+- Vista desde el suelo
+- Reflejo en el agua
+- Enmarcada por una ventana
+- Composición centrada
+- Regla de los tercios
+- Silueta lejana
+- Fondo desenfocado
+- Punto de vista subjetivo
+- Plano detalle de ojos
+- Primer plano extremo
+- Plano busto
+- Plano hasta las rodillas
+- Plano entero bajo
+- Ángulo bajo a la altura de la cintura
+- Ángulo bajo a la altura de las rodillas
+- Toma bajo la falda
+- Vista cenital
+- Vista a ras del agua
+- Vista a través de flores
+- Vista a través de hojas
+- Vista por el espejo
+- Vista por el cristal mojado
+- Vista por una cerradura
+- Enmarcada por un arco
+- Enmarcada por cortinas
+- Desde atrás a lo lejos
+- De espaldas mirando el cielo
+- De lado a contraluz
+- Mirada directa frontal
+- Mano hacia la cámara
+- Pies en primer término
+- Arma en primer término
+- Perspectiva de un punto
+- Perspectiva de dos puntos
+- Líneas diagonales
+- Composición en espiral
+- Composición triangular
+- Composición circular
+- Espacio negativo
+- Simetría perfecta
+- Panorámica épica
+- Barrido de movimiento
+- Cámara lenta
+- Doble exposición
+- Estilo póster
+- Estilo carta de tarot
+- Estilo portada de disco
+- Teleobjetivo
+- Macro con rocío
+- 0° · Frontal
+- 45° · Tres cuartos frontal
+- 90° · Perfil derecho
+- 135° · Tres cuartos posterior derecho
+- 180° · Vista posterior
+- 225° · Tres cuartos posterior izquierdo
+- 270° · Perfil izquierdo
+- 315° · Tres cuartos frontal izquierdo
+- 15° · Picado suave
+- 30° · Picado
+- 45° · Picado pronunciado
+- 60° · Picado extremo
+- 90° · Cenital
+- 15° · Contrapicado suave
+- 30° · Contrapicado
+- 45° · Contrapicado pronunciado
+- 60° · Contrapicado extremo
+- 90° · Nadir
+- 90° · Contrapicado extremo
+- Contrapicado 2 90°
+- Toma de ropa interior por debajo de la falda
+- Toma bajo la falda adelante
+- Toma bajo la falda atras
+- Toma bajo la falda 2
+- Toma bajo la falda sin panties
+- Toma debajo de la falda entre las piernas
+- Cámara bajo la falda desde atrás
+- Primer plano de tres cuartos
+- Retrato grupal de hombros hacia arriba
+- Plano conjunto a la altura de los ojos
+- Perfil doble en el mismo plano
+- Plano medio desde el pasillo
+- Detalle de manos
+- Detalle de un accesorio
+- Encuadre detrás de un instrumento
+- Plano general con sujeto descentrado
+- Tres cuartos desde atrás
+- Plano corto por una puerta entreabierta
+- Encuadre con primer término desenfocado
+- Plano amplio con línea de fuga baja
+- Cuerpo entero a la altura de los ojos
+- Plano de reacción sobre el hombro
+- Vista desde el interior de un vehículo
+- Retrato
+- Desde arriba
+- Desde abajo
+- De perfil
+- Desde atrás
+- Paisaje amplio
+- Primer plano de ojos
+- Plano medio
+- Plano medio corto
+- Plano entero
+- Gran plano general
+- Plano general a la altura de los ojos
+- Cuerpo completo desde arriba
+- Cuerpo completo desde abajo
+- Cuerpo completo de espaldas
+- Cuerpo completo de perfil
+- Cuerpo completo en tres cuartos
+- Cuerpo completo en movimiento
+- Plano americano en tres cuartos
+- Plano americano desde abajo
+- Plano hasta las rodillas de perfil
+- Escorzo dinámico de cuerpo entero
+- Plano de seguimiento
+- Figura pequeña en el paisaje
+- Plano lejano
+- Plano cinematográfico panorámico
+- Plano medio en tres cuartos
+
+Iluminación (91)
+- Luz lunar
+- Amanecer
+- Atardecer dorado
+- Luz natural difusa
+- Neón suave
+- Luz de ventana
+- Contraluz cálido
+- Hora azul
+- Rayos entre los árboles
+- Luz volumétrica
+- Velas cálidas
+- Luz de farolillos
+- Bioluminiscencia
+- Tormenta dramática
+- Luz de escenario
+- Mediodía radiante
+- Luz lateral dramática
+- Luz cenital
+- Contorno luminoso
+- Luz de fogata
+- Luces de ciudad
+- Reflejos acuáticos
+- Niebla matinal
+- Vitral de colores
+- Luz de holograma
+- Arcoíris tras la lluvia
+- Luz de estrellas
+- Luz invernal fría
+- Primera luz del alba
+- Atardecer violeta
+- Atardecer rojo intenso
+- Crepúsculo
+- Luna roja
+- Luna creciente
+- Noche cerrada
+- Noche de neón rosa
+- Neón azul y rojo
+- Luz ultravioleta
+- Luz de acuario
+- Luz entre persianas
+- Sombra de hojas
+- Sombra de encaje
+- Luz desde abajo
+- Luz dividida
+- Luz Rembrandt
+- Luz de mariposa
+- Luz de estudio suave
+- Luz clave alta
+- Luz clave baja
+- Silueta contra el sol
+- Halo solar
+- Rayos de luz divina
+- Luz entre nubes
+- Relámpagos
+- Luz de aurora
+- Luz de cristales
+- Prisma y arcoíris
+- Luz de pantalla
+- Luz de luciérnagas
+- Luz de velas flotantes
+- Luz de lava
+- Luz de fuegos artificiales
+- Guirnaldas de luces
+- Luz bajo el agua
+- Luz de nieve nocturna
+- Brillo mágico en las manos
+- Luces láser
+- Luz ambiental de día nublado
+- Luz cálida de lámpara de mesa
+- Luz fría de fluorescentes
+- Reflejo cálido del pavimento
+- Luz lateral de una puerta abierta
+- Focos blanco y violeta de concierto
+- Luz de cartel reflejada en vidrio
+- Contraluz frío y relleno cálido
+- Luz tenue de sala de cine
+- Luz moteada de un emparrado
+- Guirnaldas reflejadas en un escaparate
+- Luz de faros en la niebla
+- Luz del alba reflejada en nieve
+- Sombra abierta al mediodía
+- Foco de seguimiento teatral
+- Reflejos de lluvia bajo farolas
+- Luz natural
+- Luz de luna
+- Contraluz
+- Rayos de sol entre árboles
+- Neón
+- Luces de escenario
+- Velas
+- Dramática
+
+Paleta de color (64)
+- Tonos pastel
+- Turquesa y magenta
+- Dorado y carmesí
+- Azules profundos
+- Blanco y celeste
+- Violeta y rosa
+- Verdes naturales
+- Ocres otoñales
+- Colores intensos
+- Colores apagados
+- Blanco y negro con acento
+- Naranja y azul
+- Rosa y dorado
+- Plata y azul
+- Negro y rojo
+- Negro y dorado
+- Negro y turquesa neón
+- Blanco y dorado
+- Blanco y rojo
+- Menta y crema
+- Durazno y coral
+- Lavanda y plata
+- Esmeralda y oro
+- Cobre y marrón
+- Sepia antiguo
+- Azul monocromo
+- Verde azulado
+- Rojo fuego
+- Arcoíris vibrante
+- Neón sintético
+- Vaporwave
+- Colores de caramelo
+- Colores de tierra
+- Colores de invierno
+- Colores de primavera
+- Colores de verano
+- Colores de medianoche
+- Holográfico
+- Perlado
+- Cine negro
+- Azul petróleo y cobre
+- Granate y crema
+- Verde bosque y marfil
+- Azul tinta y lavanda
+- Terracota y salvia
+- Mostaza y gris carbón
+- Ciruela y rosa empolvado
+- Marfil y gris cálido
+- Coral y ultramar
+- Verde botella y dorado viejo
+- Negro y azul eléctrico
+- Arena y celeste grisáceo
+- Rojo ladrillo y beige
+- Azul medianoche y plata
+- Rosa rubor y cacao
+- Violeta berenjena y cobre
+- Pastel
+- Colores vivos
+- Tonos cálidos
+- Tonos fríos
+- Rosa y violeta
+- Verde natural
+- Dorado y blanco
+- Sepia
+
+Efectos (78)
+- Pétalos al viento
+- Plumas flotando
+- Partículas brillantes
+- Burbujas flotantes
+- Mariposas luminosas
+- Hojas de otoño
+- Copos de nieve
+- Gotas de agua
+- Notas musicales flotantes
+- Humo de colores
+- Destellos de lente
+- Cintas al viento
+- Cristales flotantes
+- Estrellas fugaces
+- Chispas mágicas
+- Pétalos de cerezo
+- Pétalos de rosa
+- Dientes de león
+- Luciérnagas alrededor
+- Polvo de estrellas
+- Lluvia de meteoros
+- Fuegos artificiales de fondo
+- Confeti y serpentinas
+- Globos de colores
+- Faroles flotantes
+- Palomas volando
+- Mariposas de colores
+- Peces flotantes
+- Medusas flotantes
+- Libros voladores
+- Cartas en el aire
+- Plumas negras
+- Llamas
+- Llamas azules
+- Brasas flotantes
+- Electricidad
+- Remolino de agua
+- Salpicaduras de pintura
+- Tinta en el agua
+- Fragmentos de vidrio
+- Espejos flotantes
+- Cubos digitales
+- Interfaz holográfica
+- Ondas de sonido
+- Teclas de piano flotantes
+- Estela luminosa
+- Líneas de velocidad
+- Aura de energía
+- Runas brillantes
+- Alas de luz
+- Engranajes flotantes
+- Vapor suave
+- Vidriera de fondo
+- Corazones flotantes
+- Destellos de diamantes
+- Vaho de respiración
+- Ondas suaves en un charco
+- Papel picado al viento
+- Polen iluminado
+- Vapor de una taza caliente
+- Huellas recientes en la nieve
+- Sombras de ramas en el suelo
+- Reflejos superpuestos en vidrio
+- Brillos de agua en movimiento
+- Ceniza suave flotando
+- Nubes bajas cruzando el paisaje
+- Estelas de luces de tránsito
+- Gotas suspendidas de una fuente
+- Bokeh de farolas distantes
+- Granulado analógico sutil
+- Vaho en el borde del vidrio
+- Burbujas
+- Mariposas
+- Notas musicales
+- Luciérnagas
+- Confeti
+- Plumas
+- Viento en el pelo
+
+Clima y estación (51)
+- Primavera florida
+- Verano despejado
+- Otoño dorado
+- Invierno nevado
+- Cielo despejado
+- Nubes esponjosas
+- Cielo nublado
+- Nubes de tormenta
+- Llovizna
+- Lluvia intensa
+- Tormenta eléctrica
+- Nevada suave
+- Ventisca
+- Granizo brillante
+- Escarcha
+- Niebla densa
+- Bruma mágica
+- Viento de otoño
+- Brisa marina
+- Tormenta de arena
+- Calima de verano
+- Arcoíris doble
+- Eclipse solar
+- Noche estrellada
+- Cielo con cometa
+- Lluvia con sol
+- Mañana fresca de primavera
+- Lluvia suave de primavera
+- Verano húmedo
+- Ola de calor veraniega
+- Chaparrón de verano
+- Final del verano con brisa
+- Otoño templado y seco
+- Otoño ventoso con hojas secas
+- Otoño lluvioso con neblina
+- Primeras heladas
+- Invierno despejado y seco
+- Nieve recién caída
+- Deshielo de fin de invierno
+- Niebla costera matinal
+- Tormenta alejándose
+- Viento fuerte de montaña
+- Primavera
+- Verano
+- Otoño
+- Invierno
+- Nublado
+- Lluvia
+- Tormenta
+- Niebla
+- Arcoíris

@@ -1,0 +1,477 @@
+"""Entrenador de LoRA para Anima que usa el ComfyUI instalado (corre con su python_embeded).
+
+Lo lanza la página «Entrenar LoRA» del programa de PC. No importa nada del programa: solo ComfyUI.
+Mientras corre deja la marca entrenando.json, que el puente usa para no mandar a generar a la GPU.
+"""
+
+import argparse
+from collections import Counter
+import gc
+import hashlib
+import json
+import logging
+import os
+import re
+from pathlib import Path
+import sys
+import time
+import urllib.request
+from unittest.mock import patch
+
+EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
+MINIMO = 4
+LADO_MINIMO = 192
+RESOLUCIONES = (384, 448, 512, 640)
+VRAM_JUSTA = 7.5  # GiB: por debajo, «Ahorrar VRAM» se activa solo
+FUERZA_MINIMA = 0.4  # la calibración no baja de acá
+TRAZO_MINIMO = 0.9  # nitidez mínima respecto de la fuerza más baja para aceptar una fuerza
+QUEMADA = 0.6  # por debajo de esto, ya un escalón sobre la mínima, la LoRA está sobreentrenada
+FONDO_CLARO = 0.97  # gris por encima de esto se toma como fondo y no cuenta para la nitidez
+TURBO = "anima-turbo-v1.2.safetensors"
+NEGATIVO = "worst quality, low quality, bad anatomy, bad hands, text, watermark, logo, signature, nsfw, explicit"
+# Encuadre, pose y fondo: no describen al personaje, no van al retrato ni a la ficha.
+CIRCUNSTANCIALES = {
+    "1girl", "1boy", "solo", "full body", "upper body", "cowboy shot", "portrait", "close-up", "standing", "sitting",
+    "front view", "from side", "from behind", "three-quarter view", "looking at viewer", "looking back", "smile",
+    "light smile", "open mouth", "closed mouth", "white background", "simple background", "outdoors", "indoors",
+    "blurry background", "dark background", "arms at sides", "walking", "serious", "smirk", "blue sky", "sky",
+}
+
+
+def imagenes(carpeta):
+    return sorted(p for p in Path(carpeta).iterdir() if p.suffix.lower() in EXTENSIONES and p.is_file())
+
+
+def descripcion(imagen, disparador, base):
+    archivo = imagen.with_suffix(".txt")
+    texto = archivo.read_text(encoding="utf-8-sig").strip() if archivo.is_file() else ""
+    texto = " ".join(texto.replace("\n", ", ").split()) or base
+    etiquetas = [t.strip() for t in texto.split(",") if t.strip()]
+    if disparador and disparador.lower() not in (t.lower() for t in etiquetas):
+        etiquetas.insert(0, disparador)
+    return ", ".join(etiquetas)
+
+
+def depurar(muestras):
+    """Saca las imágenes rotas, repetidas o demasiado chicas, avisando cuáles."""
+    from PIL import Image
+    vistas, buenas = set(), []
+    for imagen in muestras:
+        try:
+            datos = imagen.read_bytes()
+            huella = hashlib.sha1(datos).hexdigest()
+            with Image.open(imagen) as archivo:
+                archivo.verify()
+            with Image.open(imagen) as archivo:
+                lado = min(archivo.size)
+        except Exception:  # noqa: BLE001 — cualquier archivo ilegible se salta
+            print(f"Salteada {imagen.name}: no se puede leer.", flush=True)
+            continue
+        if huella in vistas:
+            print(f"Salteada {imagen.name}: repetida.", flush=True)
+            continue
+        if lado < LADO_MINIMO:
+            print(f"Salteada {imagen.name}: muy chica ({lado} px).", flush=True)
+            continue
+        vistas.add(huella)
+        buenas.append(imagen)
+    return buenas
+
+
+def etiquetas_comunes(textos, disparador):
+    """Etiquetas que aparecen en al menos la mitad de las descripciones: lo que define al personaje o su ropa."""
+    cuenta = Counter(t for texto in textos for t in dict.fromkeys(x.strip().lower() for x in texto.split(",")) if t)
+    fuera = CIRCUNSTANCIALES | {disparador.lower()}
+    return [t for t, n in cuenta.most_common()
+            if n * 2 >= len(textos) and t not in fuera and t.replace("_", " ") not in fuera][:24]
+
+
+def sin_memoria(error):
+    texto = f"{type(error).__name__} {error}".lower()
+    return "out of memory" in texto or "outofmemory" in texto
+
+
+def preparar_imagen(imagen, lado):
+    """Conserva el encuadre con un presupuesto aproximado de lado² píxeles."""
+    from PIL import Image, ImageOps
+    with Image.open(imagen) as archivo:
+        img = ImageOps.exif_transpose(archivo).convert("RGBA")
+    ancho, alto = img.size
+    escala = min(1.0, lado / (ancho * alto) ** 0.5, lado * 1.5 / max(ancho, alto))
+    img = img.resize((max(1, round(ancho * escala)), max(1, round(alto * escala))),
+                     Image.Resampling.LANCZOS)
+    ancho, alto = img.size
+    # Anima necesita dimensiones compatibles con el VAE y el tamaño de parche.
+    dimensiones = tuple(max(16, ((n + 15) // 16) * 16) for n in img.size)
+    fondo = img.getpixel((0, 0))[:3] if img.getpixel((0, 0))[3] == 255 else (255, 255, 255)
+    lienzo = Image.new("RGB", dimensiones, fondo)
+    lienzo.paste(img, ((dimensiones[0] - ancho) // 2, (dimensiones[1] - alto) // 2), img.getchannel("A"))
+    return lienzo
+
+
+def liberar_comfy(puerto):
+    try:
+        cuerpo = json.dumps({"unload_models": True, "free_memory": True}).encode()
+        pedido = urllib.request.Request(f"http://127.0.0.1:{puerto}/free", cuerpo,
+                                        {"Content-Type": "application/json"})
+        urllib.request.urlopen(pedido, timeout=10).read()
+        time.sleep(3)
+    except OSError:
+        pass  # ComfyUI apagado: la GPU ya está libre
+
+
+def modelo(carpetas, tipo, nombre):
+    import folder_paths
+    ruta = folder_paths.get_full_path(tipo, nombre)
+    if not ruta:
+        raise RuntimeError(f"Falta {nombre} en models/{carpetas}. Descargalo desde Motor y modelos.")
+    return ruta
+
+
+def entrenar(o):
+    carpeta = Path(o.comfy).resolve()
+    sys.path.insert(0, str(carpeta))
+    os.chdir(carpeta)
+    muestras = depurar(imagenes(o.dataset))
+    if len(muestras) < MINIMO:
+        raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
+    textos = [descripcion(m, o.disparador, o.base_texto) for m in muestras]
+    o.etiquetas = etiquetas_comunes(textos, o.disparador)
+    sin_descripcion = sum(not m.with_suffix(".txt").is_file() for m in muestras)
+    if sin_descripcion:
+        print(f"{sin_descripcion} imágenes sin archivo de descripción. Revisá que todas muestren el diseño original: "
+              "la descripción base se usa para esas imágenes.", flush=True)
+    print(f"Dataset: {len(muestras)} imágenes, resolución de referencia {o.resolucion}px, encuadres conservados.",
+          flush=True)
+
+    import torch
+    from safetensors.torch import save_file
+    import folder_paths  # noqa: F401  (registra las carpetas de modelos)
+    extra = carpeta / "extra_model_paths.yaml"
+    if extra.is_file():
+        from utils.extra_config import load_extra_path_config
+        load_extra_path_config(str(extra))
+    import comfy.model_management as memoria
+    import comfy.quant_ops
+    from comfy_extras import nodes_dataset, nodes_train
+    import nodes
+
+    if not o.descarga and torch.cuda.is_available():
+        vram = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
+        if vram < VRAM_JUSTA:
+            o.descarga = True
+            o.notas.append(f"«Ahorrar VRAM» activado solo (la GPU tiene {vram:.1f} GB).")
+            print(o.notas[-1], flush=True)
+
+    modelo("diffusion_models", "diffusion_models", o.modelo_base)
+    modelo("text_encoders", "text_encoders", "qwen_3_06b_base.safetensors")
+    modelo("vae", "vae", "qwen_image_vae.safetensors")
+    liberar_comfy(o.puerto)
+
+    fotos = []
+    for muestra in muestras:
+        img = preparar_imagen(muestra, o.resolucion)
+        pixeles = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
+        fotos.append(pixeles.reshape(1, img.height, img.width, 3).float() / 255.0)
+    print("Codificando imágenes y descripciones…", flush=True)
+    with torch.inference_mode():
+        clip = nodes.CLIPLoader().load_clip("qwen_3_06b_base.safetensors", device="cpu")[0]
+        vae = nodes.VAELoader().load_vae("qwen_image_vae.safetensors")[0]
+        latentes, condicion = nodes_dataset.MakeTrainingDataset.execute(fotos, [vae], [clip], textos).result
+    del fotos, vae, clip
+    memoria.unload_all_models()
+    gc.collect()
+    memoria.soft_empty_cache()
+
+    print("Cargando Anima base…", flush=True)
+    unet = nodes.UNETLoader().load_unet(o.modelo_base, "default" if o.bf16 else "fp8_e4m3fn")[0]
+    original = nodes_train._setup_lora_adapters_bypass
+
+    def solo_bloques(patcher, existente, algoritmo, dtype, rango):
+        raiz = patcher.model
+        modulos = raiz.named_modules
+
+        def bloques(*args, **kwargs):
+            for nombre, modulo in modulos(*args, **kwargs):
+                peso = getattr(modulo, "weight", None)
+                if (nombre.startswith("diffusion_model.blocks.") and peso is not None
+                        and peso.ndim == 2 and ("_attn." in nombre or ".mlp." in nombre)):
+                    yield nombre, modulo
+
+        if not any(True for _ in bloques()):
+            raise RuntimeError("El modelo base no es Anima: no tiene los bloques que entrena esta LoRA.")
+        with patch.object(raiz, "named_modules", bloques):
+            return original(patcher, existente, algoritmo, dtype, rango)
+
+    parches = [patch.object(nodes_train, "_setup_lora_adapters_bypass", solo_bloques)]
+    try:
+        from comfy_kitchen.backends.eager.rope import rms_rope_split_half
+        if hasattr(comfy.quant_ops, "ck"):
+            parches.append(patch.object(comfy.quant_ops.ck, "rms_rope_split_half", rms_rope_split_half))
+    except ImportError:
+        pass
+    for p in parches:
+        p.start()
+    try:
+        pesos, perdidas, pasos = nodes_train.TrainLoraNode.execute(
+            model=[unet], latents=latentes, positive=condicion, batch_size=[1], steps=[o.pasos],
+            grad_accumulation_steps=[1], learning_rate=[o.lr], rank=[o.rango], optimizer=["AdamW"],
+            loss_function=["MSE"], seed=[o.semilla], training_dtype=["bf16"], lora_dtype=["fp32"],
+            quantized_backward=[False], algorithm=["LoRA"], gradient_checkpointing=[True],
+            checkpoint_depth=[2], offloading=[o.descarga], existing_lora=["[None]"],
+            bucket_mode=[False], bypass_mode=[True],
+        ).result
+    finally:
+        for p in parches:
+            p.stop()
+    pesos = {k: v.to("cpu").contiguous() for k, v in pesos.items()
+             if k.startswith("diffusion_model.blocks.") and (".lora_" in k or k.endswith(".alpha"))}
+    if len(pesos) < 100 or not all(torch.isfinite(v).all() for v in pesos.values()):
+        raise RuntimeError("El entrenamiento no produjo pesos válidos (pérdida infinita). Probá una tasa más baja.")
+    salida = Path(o.salida)
+    salida.parent.mkdir(parents=True, exist_ok=True)
+    temporal = salida.with_suffix(".tmp")
+    save_file(pesos, str(temporal), metadata={
+        "modelspec.title": o.nombre,
+        "modelspec.architecture": "anima/lora",
+        "ss_base_model_version": o.modelo_base.rsplit(".", 1)[0],
+        "ss_network_dim": str(o.rango),
+        "ss_steps": str(pasos),
+        "ss_learning_rate": str(o.lr),
+        "trigger_word": o.disparador,
+        "training_images": str(len(muestras)),
+        "training_resolution": f"presupuesto {o.resolucion}px, formato variable",
+    })
+    os.replace(temporal, salida)
+    if isinstance(perdidas, dict):
+        perdidas = perdidas.get("loss") or next(iter(perdidas.values()), [])
+    perdida = [float(x) for x in perdidas[-50:]] if isinstance(perdidas, (list, tuple)) else []
+    print(f"Guardada {salida.name}: {len(pesos)} tensores, {pasos} pasos.", flush=True)
+    return {"pasos": int(pasos), "imagenes": len(muestras), "resolucion": o.resolucion,
+            "perdida": round(sum(perdida) / len(perdida), 4) if perdida else None}
+
+
+def entrenar_con_reintentos(o):
+    """Si la GPU se queda sin memoria, reintenta solo: primero ahorrando VRAM, después bajando la resolución."""
+    while True:
+        ajuste = ""
+        try:
+            return entrenar(o)
+        except Exception as error:  # noqa: BLE001
+            if not sin_memoria(error):
+                raise
+            if not o.descarga:
+                o.descarga = True
+                ajuste = "Sin memoria en la GPU: reintento con «Ahorrar VRAM»."
+            elif o.resolucion > RESOLUCIONES[0]:
+                o.resolucion = max(r for r in RESOLUCIONES if r < o.resolucion)
+                ajuste = f"Sin memoria en la GPU: reintento a {o.resolucion} px."
+            else:
+                raise
+        o.notas.append(ajuste)
+        print(ajuste, flush=True)
+        import comfy.model_management as memoria
+        memoria.unload_all_models()
+        gc.collect()
+        memoria.soft_empty_cache()
+
+
+ROPA = re.compile(r"(^|[_ ])(dress|shirt|skirt|shorts|pants|jacket|coat|cape|cloak|uniform|kimono|hoodie|sweater|vest|"
+                  r"apron|armor|gloves|sleeves?|thighhighs|pantyhose|socks|kneehighs|boots|shoes|hat|cap|beret|hood|"
+                  r"ribbon|bow|bowtie|necktie|tie|choker|earrings|necklace|scarf|collar|belt|leotard|bodysuit|serafuku|"
+                  r"hakama|tiara|crown|veil|costume|clothes|outfit|bikini|swimsuit|sandals|footwear|legwear|"
+                  r"underwear|bra|panties|frills|fur-trimmed|buttons|zipper|pocket|bag|jewelry|bracelet|"
+                  r"wristband|garter|harness|epaulettes|sash|obi|shawl|stole|corset|lace|trim)($|[_ ])")
+SUJETOS = {"1girl", "1boy", "1other", "girl", "boy", "woman", "man", "adult", "solo"}
+# Escenas de calibración tomadas de las opciones de escena: la LoRA tiene que aguantar el traje propio, otro traje
+# y otro fondo/luz. Si quema en cualquiera, no sirve para las opciones de escena ni para un prompt nuevo.
+ESCENAS = (
+    "{ropa}, solo, full body, standing, front view, simple background",
+    "school_uniform, serafuku, pleated_skirt, solo, cowboy_shot, sitting, classroom, indoors, desk, window, daylight",
+    "winter_clothes, coat, scarf, solo, upper_body, walking, from_side, city, street, night, neon_lights",
+)
+
+
+def rasgos_y_ropa(etiquetas):
+    """Separa las etiquetas comunes en rasgos fijos del personaje y ropa (lo que cambian las opciones de escena)."""
+    rasgos, ropa = [], []
+    for t in etiquetas:
+        if t.lower() in SUJETOS:
+            continue
+        (ropa if ROPA.search(t.lower()) or "costume)" in t.lower() else rasgos).append(t)
+    return rasgos, ropa
+
+
+def prompt_muestra(o, escena=ESCENAS[0]):
+    base = [t.strip() for t in o.base_texto.split(",") if t.strip()]
+    sujeto = [t for t in base if t.lower() in SUJETOS - {"solo"}]
+    # el disparador solo no alcanza: la LoRA aprende al personaje junto con sus etiquetas Danbooru
+    rasgos, ropa = rasgos_y_ropa(o.etiquetas)
+    partes = ["masterpiece, best quality, score_7, safe", *sujeto, "adult", o.disparador, *rasgos,
+              escena.replace("{ropa}", ", ".join(ropa))]
+    return ", ".join(dict.fromkeys(t.strip() for p in partes for t in p.split(",") if t.strip()))
+
+
+def nitidez(pixeles):
+    """Energía de trazo (laplaciano) de la figura. Una LoRA pasada de fuerza borra el lineart y la baja."""
+    import numpy as np
+    gris = pixeles.astype(np.float32).mean(2) / 255
+    borde = np.abs(4 * gris[1:-1, 1:-1] - gris[:-2, 1:-1] - gris[2:, 1:-1] - gris[1:-1, :-2] - gris[1:-1, 2:])
+    figura = gris[1:-1, 1:-1] < FONDO_CLARO
+    return float(borde[figura].mean()) if figura.any() else 0.0
+
+
+def candidatas(maxima):
+    """De la fuerza máxima pedida hacia abajo, en escalones de 0.15, sin bajar de FUERZA_MINIMA."""
+    serie, fuerza = [], round(maxima, 2)
+    while fuerza >= FUERZA_MINIMA - 1e-6:
+        serie.append(fuerza)
+        fuerza = round(fuerza - 0.15, 2)
+    return serie or [round(maxima, 2)]
+
+
+def generar_muestra(o, destino):
+    """Calibra la fuerza y deja la muestra con la elegida (Anima Turbo si está, si no Anima base).
+
+    Para cada escena de ESCENAS genera la imagen con la fuerza más baja (referencia) y prueba fuerzas decrecientes
+    desde --fuerza. Se queda con la más alta cuyo trazo conserva al menos TRAZO_MINIMO de la referencia en TODAS las
+    escenas: por encima, la LoRA sobresatura, borra el lineart o impone el fondo y la ropa del dataset. La referencia
+    no es el modelo sin LoRA porque sin ella sale otra chica. Devuelve la fuerza elegida y la tabla (peor escena).
+    """
+    import torch
+    from PIL import Image
+    import comfy.model_management as memoria
+    import comfy.sd
+    import comfy.utils
+    import folder_paths
+    import nodes
+    memoria.unload_all_models()
+    gc.collect()
+    memoria.soft_empty_cache()
+    turbo = bool(folder_paths.get_full_path("diffusion_models", TURBO))
+    pasos, cfg = (12, 1.0) if turbo else (30, 4.0)
+    print(f"Calibrando la fuerza de la LoRA en {len(ESCENAS)} escenas (traje propio, otro traje, otro fondo)…",
+          flush=True)
+    with torch.inference_mode():
+        base = nodes.UNETLoader().load_unet(TURBO if turbo else o.modelo_base, "default")[0]
+        lora = comfy.utils.load_torch_file(str(o.salida), safe_load=True)
+        clip = nodes.CLIPLoader().load_clip("qwen_3_06b_base.safetensors")[0]
+        positivos = [nodes.CLIPTextEncode().encode(clip, prompt_muestra(o, e))[0] for e in ESCENAS]
+        negativo = nodes.CLIPTextEncode().encode(clip, NEGATIVO)[0]
+        vae = nodes.VAELoader().load_vae("qwen_image_vae.safetensors")[0]
+        del clip
+        cache = {}
+
+        def imagen(fuerza, escena):
+            if fuerza not in cache:
+                cache.clear()
+                cache[fuerza] = comfy.sd.load_lora_for_models(base, None, lora, fuerza, 0)[0]
+            latente = {"samples": torch.zeros([1, 16, 1216 // 8, 832 // 8], device=memoria.intermediate_device())}
+            latente = nodes.common_ksampler(cache[fuerza], o.semilla + escena, pasos, cfg, "er_sde", "simple",
+                                            positivos[escena], negativo, latente, denoise=1.0)[0]
+            salida = vae.decode(latente["samples"])
+            while salida.ndim > 4:
+                salida = salida.reshape(-1, *salida.shape[-3:])
+            return (salida[0].clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
+
+        serie = candidatas(o.fuerza)
+        minimas = [imagen(serie[-1], e) for e in range(len(ESCENAS))]
+        referencias = [max(nitidez(m), 1e-6) for m in minimas]
+        tabla, elegida, pixeles = {}, serie[-1], minimas[0]
+        for fuerza in serie[:-1]:
+            peor, primera = 9.0, None
+            for e in range(len(ESCENAS)):
+                actual = imagen(fuerza, e)
+                primera = actual if e == 0 else primera
+                peor = min(peor, nitidez(actual) / referencias[e])
+                if peor < TRAZO_MINIMO:
+                    break
+            tabla[f"{fuerza:.2f}"] = round(peor, 2)
+            print(f"Fuerza {fuerza:.2f}: peor escena con el trazo al {peor:.0%} de la fuerza {serie[-1]:.2f}.",
+                  flush=True)
+            if peor >= TRAZO_MINIMO:
+                elegida, pixeles = fuerza, primera
+                break
+        tabla[f"{serie[-1]:.2f}"] = 1.0
+        cache.clear()
+    Image.fromarray(pixeles).save(destino)
+    memoria.unload_all_models()
+    arriba = [f for f in serie if f > elegida]
+    if arriba and elegida == serie[-1] and tabla[f"{arriba[-1]:.2f}"] < QUEMADA:
+        o.notas.append(f"La LoRA quema la imagen ya a {arriba[-1]:.2f}: quedó sobreentrenada. "
+                       "Reentrená con menos pasos o una tasa más baja.")
+    elif elegida < o.fuerza:
+        o.notas.append(f"A {o.fuerza:.2f} la LoRA quemaba alguna escena: la ficha usa {elegida:.2f}, "
+                       "que aguanta cambio de traje y de fondo.")
+    print(f"Muestra guardada a fuerza {elegida:.2f} ({'Anima Turbo' if turbo else 'Anima base'}).", flush=True)
+    return elegida, tabla
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--comfy", required=True)
+    a.add_argument("--dataset", required=True)
+    a.add_argument("--salida", required=True)
+    a.add_argument("--trabajo", required=True, help="carpeta donde se escribe resultado.json")
+    a.add_argument("--nombre", default="LoRA")
+    a.add_argument("--disparador", default="")
+    a.add_argument("--base-texto", default="1girl, solo")
+    a.add_argument("--pasos", type=int, default=600)
+    a.add_argument("--rango", type=int, default=16)
+    a.add_argument("--lr", type=float, default=0.00012)
+    a.add_argument("--resolucion", type=int, default=448)
+    a.add_argument("--semilla", type=int, default=41222)
+    a.add_argument("--modelo-base", default="anima-base-v1.0.safetensors")
+    a.add_argument("--bf16", action="store_true")
+    a.add_argument("--descarga", action="store_true", help="descarga bloques a RAM (menos VRAM, más lento)")
+    a.add_argument("--fuerza", type=float, default=0.9, help="fuerza máxima: la calibración baja desde acá hasta que la LoRA no queme la imagen")
+    a.add_argument("--sin-muestra", action="store_true", help="no generar la imagen de muestra al terminar")
+    a.add_argument("--puerto", type=int, default=8188)
+    a.add_argument("--marca", default="")
+    a.add_argument("--log", default="")
+    o = a.parse_args()
+    o.notas, o.etiquetas = [], []
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    trabajo = Path(o.trabajo)
+    trabajo.mkdir(parents=True, exist_ok=True)
+    marca = Path(o.marca) if o.marca else None
+    inicio = time.time()
+    if marca:
+        marca.parent.mkdir(parents=True, exist_ok=True)
+        marca.write_text(json.dumps({"pid": os.getpid(), "nombre": o.nombre, "inicio": inicio,
+                                     "log": o.log, "origen": "programa"}), encoding="utf-8")
+    resultado = {"ok": False}
+    try:
+        resultado = {"ok": True, "archivo": Path(o.salida).name, **entrenar_con_reintentos(o)}
+        resultado["etiquetas"] = o.etiquetas
+        resultado["rasgos"], resultado["ropa"] = rasgos_y_ropa(o.etiquetas)
+        if not o.sin_muestra:
+            try:
+                resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")
+                resultado["muestra"] = "muestra.png"
+                resultado["prompt_muestra"] = prompt_muestra(o)
+            except Exception:  # noqa: BLE001 — la LoRA ya está guardada; la muestra es un extra
+                logging.exception("No se pudo generar la muestra")
+                o.notas.append("No se pudo generar la imagen de muestra.")
+    except BaseException as error:  # noqa: BLE001 — también KeyboardInterrupt: queda registrado
+        logging.exception("Falló el entrenamiento")
+        mensaje = str(error) or type(error).__name__
+        if "out of memory" in mensaje.lower():
+            mensaje = "La GPU se quedó sin memoria. Bajá la resolución o el rango, o activá «Ahorrar VRAM»."
+        resultado = {"ok": False, "error": mensaje[:400]}
+    finally:
+        resultado["segundos"] = round(time.time() - inicio)
+        if o.notas:
+            resultado["notas"] = o.notas
+        (trabajo / "resultado.json").write_text(json.dumps(resultado, ensure_ascii=False, indent=1), encoding="utf-8")
+        if marca:
+            try:
+                if json.loads(marca.read_text(encoding="utf-8")).get("pid") == os.getpid():
+                    marca.unlink()
+            except (OSError, ValueError):
+                pass
+    sys.exit(0 if resultado.get("ok") else 1)
+
+
+if __name__ == "__main__":
+    main()

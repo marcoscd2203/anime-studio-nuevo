@@ -1,0 +1,164 @@
+"""Procesos de Windows sin dependencias externas: quién usa un puerto, si un PID sigue vivo, cerrarlo.
+
+Lo usa el motor para apagar un ComfyUI que no abrió este programa, y el puente para saber
+si la PC está entrenando una LoRA (la GPU no alcanza para entrenar y generar a la vez).
+"""
+import json
+import os
+import re
+import subprocess
+import time
+from pathlib import Path
+
+ES_WINDOWS = os.name == "nt"
+STILL_ACTIVE = 259
+QUERY_LIMITED = 0x1000
+TERMINATE = 0x0001
+SYNCHRONIZE = 0x00100000
+
+
+def _kernel():
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    k.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    k.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                             ctypes.POINTER(wintypes.DWORD))
+    k.TerminateProcess.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    k.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    return ctypes, wintypes, k
+
+
+def vivo(pid):
+    if not pid or pid <= 0:
+        return False
+    if not ES_WINDOWS:
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    ctypes, wintypes, k = _kernel()
+    h = k.OpenProcess(QUERY_LIMITED, False, pid)
+    if not h:
+        return False
+    try:
+        code = wintypes.DWORD()
+        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == STILL_ACTIVE
+    finally:
+        k.CloseHandle(h)
+
+
+def ruta(pid):
+    """Ruta completa del ejecutable del proceso, o "" si no se puede leer."""
+    if not ES_WINDOWS or not pid:
+        return ""
+    ctypes, wintypes, k = _kernel()
+    h = k.OpenProcess(QUERY_LIMITED, False, pid)
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(buf))
+        return buf.value if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)) else ""
+    finally:
+        k.CloseHandle(h)
+
+
+def terminar(pid, espera=5.0):
+    """Cierra el proceso y espera a que termine. True si ya no está vivo."""
+    if not ES_WINDOWS:
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+    else:
+        ctypes, wintypes, k = _kernel()
+        h = k.OpenProcess(TERMINATE | SYNCHRONIZE | QUERY_LIMITED, False, pid)
+        if not h:
+            return not vivo(pid)
+        try:
+            k.TerminateProcess(h, 1)
+            k.WaitForSingleObject(h, int(espera * 1000))
+        finally:
+            k.CloseHandle(h)
+    fin = time.monotonic() + espera
+    while vivo(pid) and time.monotonic() < fin:
+        time.sleep(0.1)
+    return not vivo(pid)
+
+
+def pid_en_puerto(puerto):
+    """PID que escucha en 127.0.0.1/0.0.0.0:puerto (TCP), o 0."""
+    if not ES_WINDOWS:
+        return 0
+    try:
+        salida = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
+                                creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    for linea in salida.splitlines():
+        partes = linea.split()
+        if len(partes) >= 5 and partes[0] == "TCP" and partes[3].upper() in ("LISTENING", "ESCUCHANDO") \
+                and partes[1].rsplit(":", 1)[-1] == str(puerto):
+            try:
+                return int(partes[4])
+            except ValueError:
+                pass
+    return 0
+
+
+# Entrenamiento de LoRA --------------------------------------------------------------------------
+
+def marca_entrenamiento():
+    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo" / "entrenando.json"
+
+
+def entrenamiento_activo():
+    """Datos del entrenamiento en curso ({"pid", "nombre", "inicio"}) o None.
+
+    Una marca de un proceso que ya no existe (se cortó la luz, se cerró a la fuerza) se borra sola.
+    """
+    marca = marca_entrenamiento()
+    try:
+        datos = json.loads(marca.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(datos, dict) or not vivo(int(datos.get("pid") or 0)):
+        try:
+            marca.unlink()
+        except OSError:
+            pass
+        return None
+    return datos
+
+
+PASO = re.compile(rb"(\d+)/(\d+) \[")
+
+
+def progreso_entrenamiento(datos):
+    """(paso, total) leído del final del registro del entrenamiento, o None si no se puede saber."""
+    registro = (datos or {}).get("log")
+    if not registro:
+        return None
+    try:
+        with open(registro, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 2048))
+            cola = f.read()
+    except OSError:
+        return None
+    pasos = PASO.findall(cola)
+    if not pasos:
+        return None
+    paso, total = (int(n) for n in pasos[-1])
+    # Al reanudar (--resume) la barra de sd-scripts vuelve a contar desde 0 con el mismo total:
+    # se suma el paso del estado guardado, que lanzar.py anota en la marca.
+    try:
+        previo = max(0, int(datos.get("paso_inicial") or 0))
+    except (TypeError, ValueError):
+        previo = 0
+    return (min(paso + previo, total), total) if 0 < total else None

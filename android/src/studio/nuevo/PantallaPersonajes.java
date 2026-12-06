@@ -1,0 +1,914 @@
+package studio.nuevo;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.BiConsumer;
+
+/** Pestaña Personajes: grilla de fichas, detalle, editor, Personaje express y el selector «+» de Crear. */
+final class PantallaPersonajes {
+    private final EstudioNativo e;
+    private final Context c;
+    private final ScrollView pagina;
+    private final EditText buscar;
+    private final Rejilla rejilla;
+    private final EstadoVacio vacio;
+    private final ArrayList<Celda> celdas = new ArrayList<>();
+    private String firma = "";
+
+    // Selector abierto («+» de Crear)
+    private final ArrayList<Celda> filasSelector = new ArrayList<>();
+    private TextView contadorSelector;
+
+    // Express
+    private Runnable sondeoExpress;
+
+    PantallaPersonajes(EstudioNativo estudio) {
+        e = estudio;
+        c = estudio.getContext();
+        LinearLayout col = Estilo.columna(c);
+        TextView nueva = Estilo.botonChico(c, "+ Nueva");
+        nueva.setOnClickListener(v -> editar(null, null, null));
+        col.addView(e.tituloPagina("Personajes", nueva));
+        buscar = Estilo.buscador(c, "Buscar personaje…");
+        buscar.addTextChangedListener(new PantallaCrear.Cambio(this::filtrar));
+        col.addView(buscar, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout express = Estilo.fila(c);
+        express.setPadding(dp(14), dp(12), dp(14), dp(12));
+        express.setClickable(true);
+        express.setBackground(Estilo.tocable(new Estilo.Degradado(120, dp(16), Estilo.alfa(Estilo.VIOLETA, .16f), Estilo.alfa(Estilo.ROSA, .08f)), dp(16)));
+        TextView icono = Estilo.texto(c, "⚡", 18, Color.WHITE, Estilo.NORMAL);
+        icono.setGravity(Gravity.CENTER);
+        icono.setBackground(Estilo.grad(c, dp(12)));
+        express.addView(icono, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout textos = Estilo.columna(c);
+        textos.addView(Estilo.texto(c, "Personaje express", 15, Estilo.TEXTO, Estilo.NEGRITA));
+        TextView sub = Estilo.texto(c, "Busca un LoRA por nombre, con retrato y etiquetas si están disponibles", 12.5f, Estilo.SUAVE, Estilo.NORMAL);
+        sub.setLineSpacing(0, 1.3f);
+        textos.addView(sub, Estilo.arriba(c, 2));
+        express.addView(textos, Estilo.peso(c, 12));
+        express.addView(Estilo.texto(c, "›", 22, Estilo.SUAVE, Estilo.NORMAL), Estilo.margen(c, -2, -2, 0, 8));
+        express.setOnClickListener(v -> abrirExpress(buscar.getText().toString().trim(), (ficha, retrato) -> editar(null, ficha, retrato), false));
+        Estilo.presionable(express, .98f);
+        LinearLayout.LayoutParams pe = Estilo.arriba(c, 12);
+        pe.bottomMargin = dp(14);
+        col.addView(express, pe);
+
+        rejilla = new Rejilla(c, 104, 10, 0);
+        col.addView(rejilla, new LinearLayout.LayoutParams(-1, -2));
+        vacio = new EstadoVacio(c);
+        col.addView(vacio, new LinearLayout.LayoutParams(-1, -2));
+        pagina = e.pagina(col, true);
+        pagina.setOnScrollChangeListener((v, x, y, ox, oy) -> rejilla.revisar());
+    }
+
+    View vista() { return pagina; }
+
+    private int dp(float v) { return Estilo.dp(c, v); }
+
+    void mostrada() { rejilla.post(rejilla::revisar); }
+
+    // Grilla ---------------------------------------------------------------------------------------------
+
+    void pintar() {
+        StringBuilder f = new StringBuilder();
+        for (JSONObject x : e.fichas) f.append(x.optString("id")).append(':').append(x.optInt("retrato_v")).append(':').append(x.optString("nombre")).append('|');
+        if (!f.toString().equals(firma)) {
+            firma = f.toString();
+            rejilla.removeAllViews();
+            celdas.clear();
+            for (JSONObject x : e.fichas) {
+                Celda celda = new Celda(x, false);
+                celda.setOnClickListener(v -> detalle(x));
+                celdas.add(celda);
+                rejilla.addView(celda);
+            }
+        }
+        marcar();
+        filtrar();
+    }
+
+    private void filtrar() {
+        String q = buscar.getText().toString().trim().toLowerCase(Locale.ROOT);
+        int visibles = 0;
+        for (Celda x : celdas) {
+            boolean ver = q.isEmpty() || x.ficha.optString("nombre").toLowerCase(Locale.ROOT).contains(q);
+            x.setVisibility(ver ? View.VISIBLE : View.GONE);
+            if (ver) visibles++;
+        }
+        if (visibles > 0) vacio.ocultar();
+        else if (e.fichas.isEmpty()) vacio.mostrar("👤", "Todavía no hay personajes",
+                "Una ficha guarda cómo es un personaje para que salga igual en cada imagen.", "Crear la primera ficha", () -> editar(null, null, null));
+        else vacio.mostrar("🔍", "Sin resultados", "Ningún personaje se llama así.", null, null);
+        rejilla.post(rejilla::revisar);
+    }
+
+    /** Marca ✓ y orden en la grilla y en el selector abierto. */
+    void marcar() {
+        for (Celda x : celdas) x.marcar();
+        for (Celda x : filasSelector) x.marcar();
+        if (contadorSelector != null) contadorSelector.setText(e.crear.elegidos.size() + "/" + PantallaCrear.MAX_PERSONAJES + " elegidos");
+    }
+
+    /** ImageView con alto = ancho × proporción. */
+    static final class Proporcional extends ImageView {
+        private final float p;
+        Proporcional(Context c, float altoSobreAncho) { super(c); p = altoSobreAncho; }
+        @Override protected void onMeasure(int w, int h) {
+            int ancho = MeasureSpec.getSize(w);
+            setMeasuredDimension(ancho, Math.round(ancho * p));
+        }
+    }
+
+    /** Ficha de la grilla (o fila del selector): retrato, nombre, orden y botón rápido para sumar o quitar. */
+    private final class Celda extends FrameLayout implements Rejilla.Diferida {
+        final JSONObject ficha;
+        private final boolean fila;
+        private final ImageView foto;
+        private final TextView orden, sumar;
+        private boolean cargada;
+
+        Celda(JSONObject f, boolean fila) {
+            super(c);
+            ficha = f;
+            this.fila = fila;
+            setClickable(true);
+            setClipToOutline(true);
+            LinearLayout cuerpo = fila ? Estilo.fila(c) : Estilo.columna(c);
+            boolean con = f.optInt("retrato_v") > 0;
+            if (con) {
+                foto = fila ? new ImageView(c) : new Proporcional(c, 4f / 3f);
+                foto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                foto.setBackgroundColor(Color.rgb(0x1d, 0x1d, 0x2a));
+            } else foto = null;
+            View retrato = con ? foto : letra(f, fila);
+            if (fila) {
+                setPadding(dp(6), dp(5), dp(74), dp(5));
+                setMinimumHeight(dp(52));
+                retrato.setClipToOutline(true);
+                retrato.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(10)));
+                cuerpo.addView(retrato, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 14, Estilo.TEXTO, Estilo.NORMAL));
+                cuerpo.addView(n, Estilo.peso(c, 10));
+            } else {
+                cuerpo.addView(retrato, new LinearLayout.LayoutParams(-1, -2));
+                TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 12, Estilo.TEXTO, Estilo.NORMAL));
+                n.setPadding(dp(8), dp(6), dp(8), dp(7));
+                cuerpo.addView(n, new LinearLayout.LayoutParams(-1, -2));
+            }
+            addView(cuerpo, new LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+            orden = Estilo.texto(c, "", 11, Color.WHITE, Estilo.SEMI);
+            orden.setGravity(Gravity.CENTER);
+            orden.setMinWidth(dp(20));
+            orden.setPadding(dp(5), 0, dp(5), 0);
+            orden.setBackground(Estilo.redondo(Estilo.VIOLETA, dp(10)));
+            LayoutParams po = fila ? new LayoutParams(-2, dp(20), Gravity.END | Gravity.CENTER_VERTICAL)
+                    : new LayoutParams(-2, dp(20), Gravity.START | Gravity.TOP);
+            if (fila) po.rightMargin = dp(44 - 74); else { po.leftMargin = dp(6); po.topMargin = dp(6); }
+            addView(orden, po);
+            sumar = Estilo.texto(c, "+", 17, Color.WHITE, Estilo.NORMAL);
+            sumar.setGravity(Gravity.CENTER);
+            sumar.setClickable(true);
+            sumar.setOnClickListener(v -> e.crear.alternar(ficha));
+            Estilo.presionable(sumar, .88f);
+            LayoutParams ps = fila ? new LayoutParams(dp(28), dp(28), Gravity.END | Gravity.CENTER_VERTICAL)
+                    : new LayoutParams(dp(28), dp(28), Gravity.END | Gravity.TOP);
+            if (fila) ps.rightMargin = dp(8 - 74); else { ps.rightMargin = dp(6); ps.topMargin = dp(6); }
+            addView(sumar, ps);
+            if (fila) setClipToPadding(false);
+            marcar();
+        }
+
+        private View letra(JSONObject f, boolean fila) {
+            String n = f.optString("nombre");
+            TextView t = Estilo.texto(c, n.isEmpty() ? "?" : n.substring(0, 1).toUpperCase(Locale.ROOT), fila ? 16 : 32, Color.rgb(0x55, 0x55, 0x55), Estilo.NORMAL);
+            t.setGravity(Gravity.CENTER);
+            t.setBackgroundColor(Color.rgb(0x1d, 0x1d, 0x2a));
+            if (!fila) {
+                FrameLayout marco = new FrameLayout(c) {
+                    @Override protected void onMeasure(int w, int h) {
+                        int a = MeasureSpec.getSize(w);
+                        super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(a * 4f / 3f), MeasureSpec.EXACTLY));
+                    }
+                };
+                marco.addView(t, new LayoutParams(-1, -1));
+                return marco;
+            }
+            return t;
+        }
+
+        void marcar() {
+            int i = e.crear.orden(ficha);
+            boolean dentro = i >= 0;
+            orden.setText(dentro ? String.valueOf(i + 1) : "");
+            orden.setVisibility(dentro ? VISIBLE : GONE);
+            sumar.setText(dentro ? "✓" : "+");
+            sumar.setTextSize(dentro ? 14 : 17);
+            sumar.setBackground(Estilo.redondo(dentro ? Estilo.VIOLETA : fila ? Color.rgb(0x26, 0x26, 0x36) : Color.argb(191, 15, 15, 25), dp(14)));
+            String n = ficha.optString("nombre");
+            sumar.setContentDescription(dentro ? "Quitar a " + n + " de Crear" : "Agregar a " + n + " a Crear");
+            if (fila) setBackground(Estilo.tocable(dentro ? Estilo.borde(Estilo.alfa(Estilo.VIOLETA, .14f), Estilo.VIOLETA, dp(1), dp(12))
+                    : Estilo.borde(Estilo.ITEM, Color.TRANSPARENT, dp(1), dp(12)), dp(12)));
+            else setBackground(Estilo.tocable(dentro ? Estilo.borde(Estilo.TARJETA, Estilo.VIOLETA, dp(2), dp(14))
+                    : Estilo.borde(Estilo.TARJETA, Estilo.BORDE, dp(1), dp(14)), dp(14)));
+            setForeground(null);
+        }
+
+        @Override public void cargar() {
+            if (cargada || foto == null) return;
+            cargada = true;
+            e.img.en(foto, e.retratoUrl(ficha, true), fila ? dp(80) : 360, null);
+        }
+
+        @Override public void liberar() {
+            if (!cargada || foto == null) return;
+            cargada = false;
+            Imagenes.soltar(foto);
+        }
+    }
+
+    /** Fila con miniatura que se pide solo al acercarse a la pantalla (Rejilla.diferir). */
+    private final class FilaRetrato extends LinearLayout implements Rejilla.Diferida {
+        private final JSONObject ficha;
+        private final ImageView foto;
+        private boolean cargada;
+
+        FilaRetrato(JSONObject f) {
+            super(c);
+            ficha = f;
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(dp(8), dp(8), dp(8), dp(8));
+            setClickable(true);
+            setBackground(Estilo.tocable(Estilo.redondo(Estilo.ITEM, dp(12)), dp(12)));
+            if (f.optInt("retrato_v") > 0) {
+                foto = new ImageView(c);
+                foto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                foto.setClipToOutline(true);
+                foto.setBackground(Estilo.redondo(Color.rgb(0x22, 0x22, 0x22), dp(8)));
+                addView(foto, new LinearLayout.LayoutParams(dp(36), dp(36)));
+            } else foto = null;
+        }
+
+        @Override public void cargar() {
+            if (cargada || foto == null) return;
+            cargada = true;
+            e.img.en(foto, e.retratoUrl(ficha, true), dp(72), null);
+        }
+
+        @Override public void liberar() {
+            if (!cargada || foto == null) return;
+            cargada = false;
+            Imagenes.soltar(foto);
+        }
+    }
+
+    // Selector «+» de Crear ------------------------------------------------------------------------------
+
+    void abrirSelector() {
+        if (e.fichas.isEmpty()) { e.tostada("Todavía no hay fichas: creálas en Personajes."); e.mostrarVista("personajes"); return; }
+        filasSelector.clear();
+        LinearLayout cab = Estilo.fila(c);
+        cab.addView(Estilo.h3(c, "Personajes en Crear"), Estilo.peso(c, 0));
+        contadorSelector = Estilo.texto(c, "", 12, Estilo.SUAVE, Estilo.NORMAL);
+        cab.addView(contadorSelector);
+        EditText b = Estilo.buscador(c, "Buscar personaje…");
+        LinearLayout lista = Estilo.columna(c);
+        for (JSONObject f : e.fichas) {
+            Celda fila = new Celda(f, true);
+            fila.setOnClickListener(v -> e.crear.alternar(f));
+            filasSelector.add(fila);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            p.topMargin = dp(4);
+            lista.addView(fila, p);
+        }
+        b.addTextChangedListener(new PantallaCrear.Cambio(() -> {
+            String q = b.getText().toString().trim().toLowerCase(Locale.ROOT);
+            for (Celda x : filasSelector) x.setVisibility(q.isEmpty() || x.ficha.optString("nombre").toLowerCase(Locale.ROOT).contains(q) ? View.VISIBLE : View.GONE);
+            lista.post(() -> Rejilla.revisarLista(lista));
+        }));
+        // Las miniaturas de la lista se piden al acercarse a la pantalla, no todas al abrir.
+        Rejilla.diferir(lista);
+        LinearLayout botones = Estilo.fila(c);
+        TextView listo = Estilo.boton(c, "Listo"), quitar = Estilo.secundarioChico(c, "Quitar todos");
+        listo.setOnClickListener(v -> e.capas.cerrarHojas());
+        quitar.setOnClickListener(v -> e.crear.quitarTodos());
+        botones.addView(listo, new LinearLayout.LayoutParams(-2, -2));
+        botones.addView(quitar, Estilo.margen(c, -2, -2, 0, 8));
+        marcar();
+        e.capas.alCerrarHojas(() -> { filasSelector.clear(); contadorSelector = null; });
+        e.capas.hoja(cab, e.capas.espacio(10), b, e.capas.espacio(6), lista, e.capas.espacio(12), botones);
+    }
+
+    // Detalle --------------------------------------------------------------------------------------------
+
+    private void detalle(JSONObject f) {
+        ArrayList<View> v = new ArrayList<>();
+        if (f.optInt("retrato_v") > 0) {
+            ImageView r = new ImageView(c);
+            r.setAdjustViewBounds(true);
+            r.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            r.setClipToOutline(true);
+            r.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(14)));
+            r.setMinimumHeight(dp(200));
+            r.setMaxHeight(Math.round(c.getResources().getDisplayMetrics().heightPixels * .5f));
+            e.img.en(r, e.retratoUrl(f, false), 1024, () -> r.setMinimumHeight(0));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+            r.setLayoutParams(p);
+            v.add(r);
+            v.add(e.capas.espacio(10));
+        }
+        v.add(Estilo.texto(c, f.optString("nombre"), 22, Estilo.TEXTO, Estilo.NEGRITA));
+        String[][] bloques = {{"Identidad", f.optString("positivo")}, {"Ropa", f.optString("ropa")}, {"Prompt Danbooru (Anima)", f.optString("danbooru")},
+                {"Negativo", f.optString("negativo")}, {"Negativo de ropa", f.optString("ropa_negativo")}, {"LoRA", lorasTexto(f)}, {"Notas", f.optString("notas")}};
+        for (String[] b : bloques) {
+            if (b[1].trim().isEmpty()) continue;
+            v.add(e.capas.espacio(8));
+            v.add(Estilo.bloque(c, b[0], b[1]));
+        }
+        Capas.Flujo botones = new Capas.Flujo(c, dp(8));
+        boolean dentro = e.crear.enCrear(f);
+        TextView alternar = Estilo.boton(c, dentro ? "Quitar de Crear" : "Agregar a Crear");
+        alternar.setOnClickListener(x -> { boolean agregar = !e.crear.enCrear(f); if (e.crear.alternar(f)) { e.capas.cerrarHojas(); if (agregar) e.mostrarVista("crear"); } });
+        TextView solo = Estilo.secundarioChico(c, "Usar solo este");
+        solo.setOnClickListener(x -> e.crear.usarSolo(f));
+        TextView editar = Estilo.secundarioChico(c, "Editar");
+        editar.setOnClickListener(x -> editar(f, null, null));
+        TextView retrato = Estilo.secundarioChico(c, "Retrato…");
+        retrato.setOnClickListener(x -> menuRetrato(f));
+        TextView duplicar = Estilo.secundarioChico(c, "Duplicar");
+        duplicar.setOnClickListener(x -> e.api.post("/api/personajes/duplicar", EstudioNativo.obj("id", f.optString("id")), (r, b, err) -> {
+            if (err != null) { e.error(err); return; }
+            e.capas.cerrarHojas();
+            e.cargarPersonajes(() -> e.tostada("Ficha duplicada."));
+        }));
+        TextView borrar = Estilo.secundarioChico(c, "Borrar");
+        borrar.setTextColor(Estilo.PELIGRO_TEXTO);
+        borrar.setOnClickListener(x -> e.capas.confirmar("Borrar ficha", "Se borra «" + f.optString("nombre") + "» y su retrato.", "Borrar", true,
+                () -> e.api.post("/api/personajes/borrar", EstudioNativo.obj("id", f.optString("id")), (r, b, err) -> {
+                    if (err != null) { e.error(err); return; }
+                    e.capas.cerrarHojas();
+                    e.cargarPersonajes(() -> e.tostada("Ficha borrada."));
+                })));
+        for (TextView t : new TextView[]{alternar, solo, editar, retrato, duplicar, borrar}) botones.addView(t);
+        v.add(e.capas.espacio(14));
+        v.add(botones);
+        e.capas.hoja(v.toArray(new View[0]));
+    }
+
+    private static String lorasTexto(JSONObject f) {
+        JSONArray l = f.optJSONArray("loras");
+        ArrayList<String> s = new ArrayList<>();
+        if (l != null) for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.optJSONObject(i);
+            if (x == null) continue;
+            String n = x.optString("nombre");
+            s.add(n.substring(n.lastIndexOf('/') + 1) + " · " + PantallaCrear.numero(x.opt("fuerza")));
+        }
+        return PantallaCrear.join("\n", s);
+    }
+
+    private void menuRetrato(JSONObject f) {
+        e.capas.menu("Retrato de " + f.optString("nombre"), new String[]{"📷 Foto del teléfono", "🖼 Desde la galería de la PC"}, null, i -> {
+            if (i == 0) {
+                e.inicio.elegirImagenNativa(datos -> {
+                    if (datos == null) return;
+                    byte[] jpeg = PantallaCrear.reducir(datos, 1024);
+                    if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
+                    e.api.postBytes("/api/personajes/retrato?id=" + EstudioNativo.enc(f.optString("id")), jpeg, "image/jpeg", (r, b, err) -> {
+                        if (err != null) { e.error(err); return; }
+                        e.capas.cerrarHojas();
+                        e.cargarPersonajes(() -> e.tostada("Retrato actualizado."));
+                    });
+                });
+            } else {
+                e.capas.cerrarHojas();
+                e.galeria.elegir("Elegí el retrato de " + f.optString("nombre"), item -> retratoDeGaleria(f, item.optString("ruta"), true));
+            }
+        });
+    }
+
+    private void retratoDeGaleria(JSONObject f, String ruta, boolean volver) {
+        e.api.post("/api/personajes/retrato-galeria", EstudioNativo.obj("id", f.optString("id"), "ruta", ruta), (r, b, err) -> {
+            if (err != null) { e.error(err); return; }
+            e.cargarPersonajes(() -> {
+                e.tostada(volver ? "Retrato actualizado." : "Retrato de " + f.optString("nombre") + " actualizado.");
+                if (volver) e.mostrarVista("personajes");
+            });
+        });
+    }
+
+    /** Visor → Más → Usar como retrato de… */
+    void elegirFichaPara(JSONObject item) {
+        EditText b = Estilo.buscador(c, "Buscar personaje");
+        LinearLayout lista = Estilo.columna(c);
+        Runnable pintar = () -> {
+            for (int k = 0; k < lista.getChildCount(); k++)
+                if (lista.getChildAt(k) instanceof Rejilla.Diferida) ((Rejilla.Diferida) lista.getChildAt(k)).liberar();
+            lista.removeAllViews();
+            String q = b.getText().toString().trim().toLowerCase(Locale.ROOT);
+            int n = 0;
+            for (JSONObject f : e.fichas) {
+                if (!q.isEmpty() && !f.optString("nombre").toLowerCase(Locale.ROOT).contains(q)) continue;
+                if (++n > 80) break;
+                FilaRetrato fila = new FilaRetrato(f);
+                fila.addView(Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 14, Estilo.TEXTO, Estilo.NORMAL)), Estilo.peso(c, 10));
+                fila.setOnClickListener(v -> { e.capas.cerrarHojas(); retratoDeGaleria(f, item.optString("ruta"), false); });
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+                p.topMargin = dp(6);
+                lista.addView(fila, p);
+            }
+        };
+        b.addTextChangedListener(new PantallaCrear.Cambio(() -> { pintar.run(); lista.post(() -> Rejilla.revisarLista(lista)); }));
+        pintar.run();
+        Rejilla.diferir(lista);
+        e.capas.hoja(Estilo.h3(c, "Usar como retrato de…"), e.capas.espacio(10), b, e.capas.espacio(8), lista);
+    }
+
+    // Editor ---------------------------------------------------------------------------------------------
+
+    private static final String[][] CAMPOS = {{"nombre", "Nombre", "0"}, {"positivo", "Identidad (rasgos)", "3"}, {"ropa", "Ropa", "2"},
+            {"danbooru", "Prompt Danbooru (Anima · se arma solo)", "2"}, {"negativo", "Negativo", "2"}, {"ropa_negativo", "Negativo de ropa", "2"}};
+
+    private void editar(JSONObject f, JSONObject fichaExpress, String retratoInicial) {
+        JSONObject ficha;
+        if (f != null) ficha = EstudioNativo.copia(f);
+        else {
+            ficha = EstudioNativo.obj("nombre", "", "positivo", "", "ropa", "", "danbooru", "", "negativo", "", "ropa_negativo", "",
+                    "loras", new JSONArray(), "notas", "");
+            if (fichaExpress != null) for (Iterator<String> k = fichaExpress.keys(); k.hasNext(); ) { String n = k.next(); EstudioNativo.poner(ficha, n, fichaExpress.opt(n)); }
+        }
+        final ArrayList<JSONObject> loras = new ArrayList<>(EstudioNativo.lista(ficha.optJSONArray("loras")));
+        final String[] retrato = {retratoInicial == null ? "" : retratoInicial};
+        LinearLayout vistaRetrato = Estilo.columna(c);
+        Runnable[] pintarRetrato = new Runnable[1];
+        pintarRetrato[0] = () -> {
+            vistaRetrato.removeAllViews();
+            if (retrato[0].isEmpty()) return;
+            LinearLayout r = Estilo.fila(c);
+            ImageView iv = new ImageView(c);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setClipToOutline(true);
+            iv.setBackground(Estilo.redondo(Estilo.ITEM, dp(8)));
+            e.img.en(iv, imagenExpress(retrato[0], 160), dp(84), null);
+            r.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(84)));
+            r.addView(Estilo.nota(c, f != null && f.optInt("retrato_v") > 0 ? "Reemplaza el retrato actual al guardar." : "Retrato elegido en Personaje express."), Estilo.peso(c, 10));
+            TextView quitar = Estilo.chico(c, "✕");
+            quitar.setContentDescription("Quitar retrato");
+            quitar.setOnClickListener(v -> { retrato[0] = ""; pintarRetrato[0].run(); });
+            r.addView(quitar, Estilo.margen(c, -2, -2, 0, 10));
+            LinearLayout.LayoutParams p = Estilo.arriba(c, 4);
+            p.bottomMargin = dp(8);
+            vistaRetrato.addView(r, p);
+        };
+        pintarRetrato[0].run();
+
+        final java.util.HashMap<String, EditText> campos = new java.util.HashMap<>();
+        ArrayList<View> v = new ArrayList<>();
+        v.add(Estilo.h3(c, f != null ? "Editar ficha" : "Nueva ficha"));
+        v.add(e.capas.espacio(8));
+        v.add(vistaRetrato);
+        TextView buscarLora = Estilo.secundarioChico(c, "🔎 Buscar LoRA…");
+        LinearLayout.LayoutParams pb = new LinearLayout.LayoutParams(-2, -2);
+        pb.topMargin = dp(4);
+        buscarLora.setLayoutParams(pb);
+        v.add(buscarLora);
+        for (String[] k : CAMPOS) {
+            int filas = Integer.parseInt(k[2]);
+            EditText campo = filas == 0 ? Estilo.campo(c, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS) : Estilo.area(c, "", filas);
+            campo.setText(ficha.optString(k[0]));
+            campos.put(k[0], campo);
+            v.add(etiqueta(k[1]));
+            v.add(campo);
+        }
+        v.add(etiqueta("LoRA"));
+        LinearLayout lorasCaja = Estilo.columna(c);
+        v.add(lorasCaja);
+        Runnable[] pintarLoras = new Runnable[1];
+        pintarLoras[0] = () -> {
+            lorasCaja.removeAllViews();
+            for (JSONObject l : new ArrayList<>(loras)) {
+                LinearLayout fila = Estilo.fila(c);
+                Selector s = new Selector(c, e.capas).titulo("LoRA");
+                ArrayList<String[]> ops = new ArrayList<>();
+                ArrayList<String> nombres = new ArrayList<>(e.loras);
+                String actual = l.optString("nombre");
+                if (!actual.isEmpty() && !nombres.contains(actual)) nombres.add(actual);
+                for (String n : nombres) {
+                    String fam = e.familias.optString(n, "");
+                    ops.add(new String[]{n, PantallaCrear.nombreLora(n) + (fam.isEmpty() ? "" : " · " + fam)});
+                }
+                s.opciones(ops);
+                s.poner(actual);
+                s.alCambiar(x -> EstudioNativo.poner(l, "nombre", x));
+                fila.addView(s, new LinearLayout.LayoutParams(0, -2, 1));
+                EditText fuerza = Estilo.numero(c, "", true);
+                fuerza.setText(PantallaCrear.numero(l.opt("fuerza")));
+                fuerza.setGravity(Gravity.CENTER);
+                fuerza.addTextChangedListener(new PantallaCrear.Cambio(() -> {
+                    double d;
+                    try { d = Double.parseDouble(fuerza.getText().toString()); } catch (Exception x) { d = 0; }
+                    EstudioNativo.poner(l, "fuerza", d);
+                }));
+                fila.addView(fuerza, Estilo.margen(c, dp(76), -2, 0, 6));
+                TextView quitar = Estilo.chico(c, "✕");
+                quitar.setOnClickListener(x -> { loras.remove(l); pintarLoras[0].run(); });
+                fila.addView(quitar, Estilo.margen(c, dp(38), dp(46), 0, 6));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+                p.bottomMargin = dp(6);
+                lorasCaja.addView(fila, p);
+            }
+        };
+        pintarLoras[0].run();
+        TextView agregar = Estilo.chico(c, "+ Agregar LoRA");
+        agregar.setOnClickListener(x -> { if (!e.loras.isEmpty()) { loras.add(EstudioNativo.obj("nombre", e.loras.get(0), "fuerza", 0.8)); pintarLoras[0].run(); } });
+        agregar.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+        v.add(agregar);
+        EditText notas = Estilo.area(c, "", 2);
+        notas.setText(ficha.optString("notas"));
+        campos.put("notas", notas);
+        v.add(etiqueta("Notas"));
+        v.add(notas);
+        TextView mensaje = Estilo.texto(c, "", 14, Estilo.ERROR, Estilo.NORMAL);
+        v.add(e.capas.espacio(8));
+        v.add(mensaje);
+        LinearLayout botones = Estilo.fila(c);
+        TextView guardar = Estilo.boton(c, "Guardar"), cancelar = Estilo.secundario(c, "Cancelar");
+        botones.addView(guardar, new LinearLayout.LayoutParams(-2, -2));
+        botones.addView(cancelar, Estilo.margen(c, -2, -2, 0, 8));
+        v.add(e.capas.espacio(12));
+        v.add(botones);
+
+        buscarLora.setOnClickListener(x -> abrirExpress(campos.get("nombre").getText().toString().trim(), (encontrada, url) -> {
+            for (String k : new String[]{"nombre", "positivo", "ropa", "danbooru"}) {
+                EditText campo = campos.get(k);
+                if (campo.getText().toString().trim().isEmpty() && !encontrada.optString(k).isEmpty()) campo.setText(encontrada.optString(k));
+            }
+            ArrayList<String> presentes = new ArrayList<>();
+            for (JSONObject l : loras) presentes.add(l.optString("nombre"));
+            for (JSONObject l : EstudioNativo.lista(encontrada.optJSONArray("loras")))
+                if (!presentes.contains(l.optString("nombre"))) loras.add(EstudioNativo.obj("nombre", l.optString("nombre"), "fuerza", l.opt("fuerza")));
+            ArrayList<String> n = new ArrayList<>();
+            if (!notas.getText().toString().trim().isEmpty()) n.add(notas.getText().toString().trim());
+            if (!encontrada.optString("notas").isEmpty()) n.add(encontrada.optString("notas"));
+            notas.setText(PantallaCrear.join("\n\n", n));
+            if (url != null && !url.isEmpty() && !(f != null && f.optInt("retrato_v") > 0) && retrato[0].isEmpty()) retrato[0] = url;
+            pintarLoras[0].run();
+            pintarRetrato[0].run();
+        }, true));
+        cancelar.setOnClickListener(x -> e.capas.cerrarHoja());
+        guardar.setOnClickListener(x -> {
+            for (java.util.Map.Entry<String, EditText> k : campos.entrySet()) EstudioNativo.poner(ficha, k.getKey(), k.getValue().getText().toString());
+            JSONArray l = new JSONArray();
+            for (JSONObject y : loras) if (!y.optString("nombre").isEmpty()) l.put(y);
+            EstudioNativo.poner(ficha, "loras", l);
+            Estilo.habilitar(guardar, false);
+            e.api.post("/api/personajes/guardar", EstudioNativo.obj("ficha", ficha), (r, b, err) -> {
+                if (err != null) { Estilo.habilitar(guardar, true); mensaje.setText(err.getMessage()); return; }
+                Runnable fin = () -> { e.capas.cerrarHojas(); e.cargarPersonajes(null); };
+                if (retrato[0].isEmpty()) { fin.run(); e.tostada("Ficha guardada."); return; }
+                JSONObject guardada = r.optJSONObject("ficha");
+                e.api.post("/api/express/retrato", EstudioNativo.obj("id", guardada == null ? "" : guardada.optString("id"), "url", retrato[0]), (r2, b2, err2) -> {
+                    fin.run();
+                    e.capas.tostada(err2 == null ? "Ficha guardada." : "Ficha guardada sin retrato: " + err2.getMessage(), 4000);
+                });
+            });
+        });
+        e.capas.hoja(v.toArray(new View[0]));
+    }
+
+    private TextView etiqueta(String t) {
+        TextView l = Estilo.texto(c, t, 13.5f, Estilo.SUAVE, Estilo.MEDIA);
+        l.setPadding(0, dp(10), 0, dp(4));
+        return l;
+    }
+
+    // Personaje express ----------------------------------------------------------------------------------
+
+    static String imagenExpress(String url, int ancho) { return "/api/express/imagen?url=" + EstudioNativo.enc(url) + "&w=" + ancho; }
+
+    static String tamanoTexto(long b) {
+        if (b <= 0) return "";
+        if (b >= 1073741824L) return String.format(Locale.ROOT, "%.1f GB", b / 1073741824.0);
+        if (b >= 1048576L) return Math.round(b / 1048576.0) + " MB";
+        return Math.max(1, Math.round(b / 1024.0)) + " KB";
+    }
+
+    private static String unirNoVacios(String sep, String... p) {
+        ArrayList<String> l = new ArrayList<>();
+        for (String s : p) if (s != null && !s.isEmpty()) l.add(s);
+        return PantallaCrear.join(sep, l);
+    }
+
+    /** Abre Personaje express. listo(ficha, urlRetrato) recibe la ficha armada por la PC. */
+    private void abrirExpress(String consultaInicial, BiConsumer<JSONObject, String> listo, boolean completando) {
+        SharedPreferences prefs = e.prefs;
+        JSONObject guardadas;
+        try { guardadas = new JSONObject(prefs.getString("express", "{}")); } catch (Exception x) { guardadas = new JSONObject(); }
+        LinearLayout caja = Estilo.columna(c);
+        EditText consulta = Estilo.buscador(c, "Nombre del personaje");
+        consulta.setText(consultaInicial == null ? "" : consultaInicial);
+        Selector familia = new Selector(c, e.capas).titulo("Familia");
+        ArrayList<String[]> fo = new ArrayList<>();
+        fo.add(new String[]{"", "Anima e Illustrious / NoobAI"});
+        fo.add(new String[]{"anima", "Solo Anima"});
+        fo.add(new String[]{"checkpoint", "Solo Illustrious / NoobAI"});
+        familia.opciones(fo);
+        familia.poner(guardadas.optString("familia", ""));
+        String[][] fuentes = {{"civitai", "Civitai"}, {"huggingface", "Hugging Face"}, {"loraai", "LoRA AI"}};
+        JSONArray elegidasAntes = guardadas.optJSONArray("fuentes");
+        ArrayList<CheckBox> marcas = new ArrayList<>();
+        for (String[] f : fuentes) {
+            boolean si = elegidasAntes == null;
+            if (elegidasAntes != null) for (int i = 0; i < elegidasAntes.length(); i++) si |= f[0].equals(elegidasAntes.optString(i));
+            CheckBox m = Estilo.interruptor(c, f[1], si);
+            m.setTag(f[0]);
+            marcas.add(m);
+        }
+        TextView estado = Estilo.nota(c, "");
+        estado.setTextSize(13);
+        LinearLayout lista = Estilo.columna(c);
+        final int[] turno = {0};
+        final ArrayList<JSONObject> resultados = new ArrayList<>();
+        Runnable[] busqueda = new Runnable[1];
+        java.util.function.Consumer<JSONObject>[] detalle = new java.util.function.Consumer[1];
+
+        Runnable buscarAhora = () -> {
+            String texto = consulta.getText().toString().trim();
+            if (texto.isEmpty()) { consulta.requestFocus(); return; }
+            JSONArray elegidas = new JSONArray();
+            for (CheckBox m : marcas) if (m.isChecked()) elegidas.put(m.getTag());
+            prefs.edit().putString("express", EstudioNativo.obj("familia", familia.valor(), "fuentes", elegidas).toString()).apply();
+            int t = ++turno[0];
+            estado.setTextColor(Estilo.SUAVE);
+            estado.setText("Buscando en la PC…");
+            lista.removeAllViews();
+            lista.addView(barra(-1), Estilo.arriba(c, 8));
+            e.capas.ocultarTeclado();
+            e.api.post("/api/express/buscar", EstudioNativo.obj("consulta", texto, "familia", familia.valor(), "fuentes", elegidas), (r, b, err) -> {
+                if (t != turno[0]) return;
+                lista.removeAllViews();
+                if (err != null) { estado.setTextColor(Estilo.ERROR); estado.setText(err.getMessage()); return; }
+                resultados.clear();
+                resultados.addAll(EstudioNativo.lista(r.optJSONArray("resultados")));
+                ArrayList<String> partes = new ArrayList<>();
+                partes.add(resultados.isEmpty() ? "Sin LoRA compatibles." : resultados.size() + " LoRA compatibles.");
+                if (!r.optBoolean("clave")) partes.add("Sin clave de Civitai en la PC: algunas descargas la piden.");
+                JSONObject errores = r.optJSONObject("errores");
+                if (errores != null) for (Iterator<String> k = errores.keys(); k.hasNext(); ) { String n = k.next(); partes.add(n + ": " + errores.optString(n)); }
+                estado.setText(PantallaCrear.join(" ", partes));
+                for (JSONObject x : resultados) lista.addView(itemExpress(x, () -> detalle[0].accept(x)), Estilo.arriba(c, 6));
+                JSONObject paginas = r.optJSONObject("paginas");
+                String tensor = paginas == null ? "" : paginas.optString("Tensor.Art", "");
+                if (!tensor.isEmpty()) {
+                    TextView o = Estilo.opcion(c, "Buscar en Tensor.Art (abre el navegador)", false);
+                    o.setOnClickListener(x -> e.inicio.abrirUrlNativa(tensor));
+                    lista.addView(o);
+                }
+            });
+        };
+
+        busqueda[0] = () -> {
+            caja.removeAllViews();
+            caja.addView(Estilo.h3(c, completando ? "Buscar LoRA" : "Personaje express"));
+            TextView n = Estilo.nota(c, "La PC busca la LoRA, la descarga a ComfyUI y arma la ficha. Después podés revisarla antes de guardar.");
+            n.setTextSize(13);
+            caja.addView(n, Estilo.arriba(c, 6));
+            LinearLayout f = Estilo.fila(c);
+            quitarPadre(consulta);
+            f.addView(consulta, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView buscar = Estilo.botonChico(c, "Buscar");
+            buscar.setOnClickListener(x -> buscarAhora.run());
+            f.addView(buscar, Estilo.margen(c, -2, -2, 0, 8));
+            caja.addView(f, Estilo.arriba(c, 10));
+            quitarPadre(familia);
+            caja.addView(familia, Estilo.arriba(c, 8));
+            Capas.Flujo m = new Capas.Flujo(c, dp(10));
+            for (CheckBox x : marcas) { quitarPadre(x); m.addView(x); }
+            caja.addView(m, Estilo.arriba(c, 6));
+            quitarPadre(estado);
+            caja.addView(estado, Estilo.arriba(c, 6));
+            quitarPadre(lista);
+            caja.addView(lista, Estilo.arriba(c, 4));
+        };
+        consulta.setOnEditorActionListener((x, a, ev) -> { buscarAhora.run(); return true; });
+
+        detalle[0] = r -> {
+            caja.removeAllViews();
+            final String[] retrato = {r.optJSONArray("imagenes") != null && r.optJSONArray("imagenes").length() > 0 ? r.optJSONArray("imagenes").optString(0) : ""};
+            TextView volver = Estilo.chico(c, "‹ Resultados");
+            volver.setOnClickListener(x -> busqueda[0].run());
+            caja.addView(volver, new LinearLayout.LayoutParams(-2, -2));
+            caja.addView(Estilo.h3(c, r.optString("nombre")), Estilo.arriba(c, 10));
+            TextView nota = Estilo.nota(c, unirNoVacios(" · ", r.optString("fuente_nombre"), r.optString("base"),
+                    r.optString("version").isEmpty() ? "" : "versión " + r.optString("version"),
+                    r.optString("autor").isEmpty() ? "" : "por " + r.optString("autor"), tamanoTexto(r.optLong("tamano"))));
+            nota.setTextSize(13);
+            caja.addView(nota, Estilo.arriba(c, 6));
+            if (r.optBoolean("instalada")) {
+                TextView ok = Estilo.nota(c, "✓ Ya está instalada en la PC: no se descarga de nuevo.");
+                ok.setTextColor(Estilo.OK);
+                caja.addView(ok, Estilo.arriba(c, 6));
+            }
+            if (!r.optString("archivo").isEmpty()) caja.addView(Estilo.bloque(c, "Archivo", r.optString("archivo")), Estilo.arriba(c, 8));
+            if (!r.optString("activacion").isEmpty()) caja.addView(Estilo.bloque(c, "Activación", r.optString("activacion")), Estilo.arriba(c, 8));
+            JSONArray imgs = r.optJSONArray("imagenes");
+            if (imgs != null && imgs.length() > 0) {
+                caja.addView(etiqueta("Retrato (tocá para elegir o quitar)"));
+                Rejilla g = new Rejilla(c, 90, 6, 4f / 3f);
+                ArrayList<FrameLayout> botones = new ArrayList<>();
+                for (int i = 0; i < imgs.length(); i++) {
+                    String url = imgs.optString(i);
+                    FrameLayout b = new FrameLayout(c);
+                    b.setClipToOutline(true);
+                    b.setBackground(Estilo.redondo(Color.rgb(0x1a, 0x1a, 0x26), dp(6)));
+                    ImageView iv = new ImageView(c);
+                    iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    e.img.en(iv, imagenExpress(url, 320), 320, null);
+                    b.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+                    TextView marca = Estilo.texto(c, "✓", 13, Color.WHITE, Estilo.NORMAL);
+                    marca.setGravity(Gravity.CENTER);
+                    marca.setBackground(Estilo.redondo(Estilo.VIOLETA, dp(10)));
+                    FrameLayout.LayoutParams pm = new FrameLayout.LayoutParams(dp(20), dp(20));
+                    pm.leftMargin = dp(6);
+                    pm.topMargin = dp(4);
+                    b.addView(marca, pm);
+                    b.setTag(url);
+                    b.setClickable(true);
+                    b.setOnClickListener(x -> {
+                        retrato[0] = retrato[0].equals(url) ? "" : url;
+                        for (FrameLayout o : botones) marcarRetrato(o, retrato[0]);
+                    });
+                    botones.add(b);
+                    g.addView(b);
+                    marcarRetrato(b, retrato[0]);
+                }
+                caja.addView(g, Estilo.arriba(c, 2));
+            }
+            LinearLayout bot = Estilo.fila(c);
+            TextView crear = Estilo.boton(c, completando ? "Completar ficha" : "Crear ficha");
+            TextView pagina = Estilo.secundarioChico(c, "Página");
+            pagina.setOnClickListener(x -> e.inicio.abrirUrlNativa(r.optString("pagina")));
+            bot.addView(crear, new LinearLayout.LayoutParams(-2, -2));
+            if (!r.optString("pagina").isEmpty()) bot.addView(pagina, Estilo.margen(c, -2, -2, 0, 8));
+            caja.addView(bot, Estilo.arriba(c, 14));
+            crear.setOnClickListener(x -> crearExpress(caja, r, retrato[0], consulta.getText().toString().trim(), listo, () -> detalle[0].accept(r)));
+        };
+
+        busqueda[0].run();
+        e.capas.alCerrarHojas(this::pararExpress);
+        e.capas.hoja(caja);
+        if (!consulta.getText().toString().trim().isEmpty()) buscarAhora.run();
+    }
+
+    private void marcarRetrato(FrameLayout b, String elegido) {
+        boolean si = elegido.equals(b.getTag());
+        b.getChildAt(1).setVisibility(si ? View.VISIBLE : View.GONE);
+        b.setForeground(si ? Estilo.borde(Color.TRANSPARENT, Estilo.VIOLETA, dp(3), dp(6)) : null);
+    }
+
+    private static void quitarPadre(View v) {
+        if (v.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) v.getParent()).removeView(v);
+    }
+
+    private LinearLayout itemExpress(JSONObject r, Runnable tocar) {
+        LinearLayout f = Estilo.fila(c);
+        f.setPadding(dp(8), dp(8), dp(8), dp(8));
+        f.setClickable(true);
+        f.setBackground(Estilo.tocable(Estilo.borde(Color.rgb(0x1a, 0x1a, 0x26), Estilo.BORDE, dp(1), dp(12)), dp(12)));
+        JSONArray imgs = r.optJSONArray("imagenes");
+        if (imgs != null && imgs.length() > 0) {
+            ImageView iv = new ImageView(c);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setClipToOutline(true);
+            iv.setBackground(Estilo.redondo(Estilo.ITEM, dp(8)));
+            e.img.en(iv, imagenExpress(imgs.optString(0), 128), 144, null);
+            f.addView(iv, new LinearLayout.LayoutParams(dp(56), dp(72)));
+        } else {
+            TextView t = Estilo.texto(c, "?", 20, Color.rgb(0x55, 0x55, 0x55), Estilo.NORMAL);
+            t.setGravity(Gravity.CENTER);
+            t.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(8)));
+            f.addView(t, new LinearLayout.LayoutParams(dp(56), dp(72)));
+        }
+        LinearLayout t = Estilo.columna(c);
+        t.addView(Estilo.unaLinea(Estilo.texto(c, r.optString("nombre"), 14, Estilo.TEXTO, Estilo.SEMI)));
+        t.addView(Estilo.texto(c, unirNoVacios(" · ", "anima".equals(r.optString("familia")) ? "Anima" : "Illustrious / NoobAI",
+                r.optString("base"), r.optString("fuente_nombre"), tamanoTexto(r.optLong("tamano"))), 12, Estilo.SUAVE, Estilo.NORMAL), Estilo.arriba(c, 2));
+        if (r.optBoolean("instalada")) t.addView(Estilo.texto(c, "✓ Instalada en la PC", 12, Estilo.OK, Estilo.NORMAL), Estilo.arriba(c, 2));
+        f.addView(t, Estilo.peso(c, 10));
+        f.setOnClickListener(v -> tocar.run());
+        return f;
+    }
+
+    /** Barra de progreso: avance < 0 = indeterminada (brillo que corre). */
+    private FrameLayout barra(int avance) {
+        FrameLayout b = new FrameLayout(c);
+        b.setBackground(Estilo.redondo(Color.rgb(0x22, 0x22, 0x32), dp(3)));
+        b.setClipToOutline(true);
+        View relleno = new View(c);
+        relleno.setBackground(Estilo.grad(c, dp(3)));
+        b.addView(relleno, new FrameLayout.LayoutParams(avance < 0 ? dp(90) : 0, -1));
+        b.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(6)));
+        if (avance < 0) b.post(() -> {
+            android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofFloat(relleno, "translationX", -dp(90), b.getWidth());
+            a.setDuration(1200);
+            a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            a.start();
+        });
+        return b;
+    }
+
+    private void anchoBarra(FrameLayout b, int pct) {
+        View r = b.getChildAt(0);
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) r.getLayoutParams();
+        p.width = Math.round(b.getWidth() * Math.max(0, Math.min(100, pct)) / 100f);
+        r.setLayoutParams(p);
+    }
+
+    private void crearExpress(LinearLayout caja, JSONObject r, String retrato, String consulta, BiConsumer<JSONObject, String> listo, Runnable volver) {
+        caja.removeAllViews();
+        caja.addView(Estilo.h3(c, r.optString("nombre")));
+        TextView texto = Estilo.nota(c, "Preparando…");
+        texto.setTextSize(13);
+        caja.addView(texto, Estilo.arriba(c, 8));
+        FrameLayout barra = barra(0);
+        caja.addView(barra, barra.getLayoutParams());
+        ((LinearLayout.LayoutParams) barra.getLayoutParams()).topMargin = dp(8);
+        TextView error = Estilo.texto(c, "", 14, Estilo.ERROR, Estilo.NORMAL);
+        caja.addView(error, Estilo.arriba(c, 8));
+        TextView cancelar = Estilo.secundario(c, "Cancelar");
+        caja.addView(cancelar, Estilo.margen(c, -2, -2, 12, 0));
+        cancelar.setOnClickListener(x -> {
+            pararExpress();
+            e.api.post("/api/express/cancelar", new JSONObject(), (a, b, err) -> { });
+            volver.run();
+        });
+        e.api.post("/api/express/crear", EstudioNativo.obj("id", r.opt("id"), "consulta", consulta, "retrato", retrato), (res, b, err) -> {
+            if (err != null) { error.setText(err.getMessage()); return; }
+            sondeoExpress = new Runnable() {
+                @Override public void run() {
+                    if (sondeoExpress != this) return;
+                    e.api.get("/api/express/estado", (d, b2, err2) -> {
+                        if (sondeoExpress != this) return;
+                        if (err2 != null) { texto.setText(err2.getMessage()); e.main.postDelayed(this, 800); return; }
+                        String fase = d.optString("fase");
+                        if ("descargando".equals(fase)) {
+                            long total = d.optLong("total"), avance = d.optLong("avance");
+                            anchoBarra(barra, total > 0 ? (int) Math.min(100, avance * 100 / total) : 0);
+                            texto.setText("Descargando la LoRA en la PC… " + tamanoTexto(avance) + (total > 0 ? " de " + tamanoTexto(total) : ""));
+                        } else if ("armando".equals(fase)) {
+                            anchoBarra(barra, 100);
+                            texto.setText("Armando la ficha y el prompt Danbooru…");
+                        } else if ("listo".equals(fase)) {
+                            sondeoExpress = null;
+                            e.api.get("/api/loras", (l, b3, err3) -> {
+                                if (err3 == null) {
+                                    EstudioNativo.llenar(e.loras, l.optJSONArray("loras"));
+                                    if (l.optJSONObject("familias") != null) e.familias = l.optJSONObject("familias");
+                                }
+                                e.capas.alCerrarHojas(null);
+                                e.capas.cerrarHoja();
+                                JSONObject ficha = d.optJSONObject("ficha") == null ? new JSONObject() : d.optJSONObject("ficha");
+                                e.main.postDelayed(() -> listo.accept(ficha, d.optString("retrato", "")), 220);
+                            });
+                            return;
+                        } else if ("error".equals(fase)) {
+                            sondeoExpress = null;
+                            error.setText(d.optString("error"));
+                            texto.setText("");
+                            return;
+                        } else { sondeoExpress = null; return; }
+                        e.main.postDelayed(this, 800);
+                    });
+                }
+            };
+            sondeoExpress.run();
+        });
+    }
+
+    private void pararExpress() { sondeoExpress = null; }
+
+    void cerrar() { pararExpress(); }
+
+    @SuppressWarnings("unused")
+    private static List<String> nada() { return null; }
+}

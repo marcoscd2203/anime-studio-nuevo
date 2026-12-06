@@ -1,0 +1,546 @@
+import hashlib
+import json
+import time
+from secrets import randbits, token_hex
+from threading import RLock
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from puente.biblioteca import UNSAVED
+from puente.danbooru import to_tag
+from puente.anticlon import chosen, gender, no_clones
+from puente.escena import FORMATS, condition_scene, valid_scene
+from puente.etiquetas import split
+from puente.loras import compatible, family_of
+from puente.refinador import character_prompt, needs_refining, refine
+from puente.etiquetas import for_model
+from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, profile_key
+from puente.procesos import entrenamiento_activo
+
+MAX_SEED = 2**48 - 1
+MAX_BATCH = 15
+
+
+class EngineError(Exception):
+    def __init__(self, message, status=503):
+        super().__init__(message)
+        self.status = status
+
+
+GALLERY = "AnimeStudioNuevo"
+
+
+def slashed(image):
+    """ComfyUI en Windows devuelve la subcarpeta con barras invertidas; el puente y la APK usan "/"."""
+    if isinstance(image, dict) and image.get("subfolder"):
+        image = dict(image, subfolder=str(image["subfolder"]).replace("\\", "/"))
+    return image
+
+
+class Comfy:
+    def __init__(self, port=8188):
+        self.port = port
+        self.base = f"http://127.0.0.1:{port}"
+        self.lock = RLock()
+        self.job = None
+        self.recent = {}  # id -> lote anterior: el celular sigue pidiendo sus imágenes por id
+        self.fichas = None  # función que da las fichas de la biblioteca (la pone el puente)
+        self.loras_folder = None  # función que da la carpeta de LoRA (la pone el puente)
+        self.salida = None  # función que da la carpeta output de ComfyUI (la pone el puente)
+        self.store = None  # archivo donde sobreviven los lotes a un reinicio de la PC
+
+    def keep(self, path):
+        """Carga y desde ahora guarda los lotes en «path»: sin esto, al reiniciar el programa
+        las imágenes de la sesión de Crear daban «ya no está en la PC» aunque siguieran ahí."""
+        self.store = path
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            for job in saved.get("lotes", []):
+                if isinstance(job, dict) and isinstance(job.get("id"), str) and isinstance(job.get("ids"), list):
+                    job["imagenes"] = [slashed(image) for image in job.get("imagenes") or []]
+                    self.recent[job["id"]] = job
+        except (OSError, ValueError):
+            pass
+
+    def gallery_path(self, job_id=None, index=None):
+        """Ruta en la galería (relativa a output/AnimeStudioNuevo) de una imagen de un lote."""
+        with self.lock:
+            job = self.job if not job_id or (self.job and self.job["id"] == job_id) else self.recent.get(job_id)
+            if not job:
+                raise EngineError("Esa imagen ya no está en la PC.", 404)
+            images = job.get("imagenes") or []
+            if index is None:
+                index = job.get("indice")
+            image = images[index] if index is not None and 0 <= index < len(images) else None
+            if not image:
+                raise EngineError("Todavía no hay una imagen disponible.", 404)
+            folder = str(image.get("subfolder") or "").replace("\\", "/")
+            if folder != GALLERY and not folder.startswith(GALLERY + "/"):
+                raise EngineError("Esa imagen no está en la galería.", 404)
+            return "/".join(part for part in (folder[len(GALLERY) + 1:], str(image["filename"])) if part)
+
+    def relocate(self, moved):
+        """Después de Guardar: los lotes siguen encontrando las imágenes que pasaron a la galería."""
+        changed = False
+        with self.lock:
+            for job in list(self.recent.values()) + ([self.job] if self.job else []):
+                for image in job.get("imagenes") or []:
+                    if not isinstance(image, dict):
+                        continue
+                    folder = str(image.get("subfolder") or "").replace("\\", "/")
+                    if not folder.startswith(GALLERY + "/" + UNSAVED):
+                        continue
+                    old = folder[len(GALLERY) + 1:] + "/" + str(image.get("filename"))
+                    new = moved.get(old)
+                    if new and new != old:
+                        parent, _, name = new.rpartition("/")
+                        image["subfolder"] = GALLERY + ("/" + parent if parent else "")
+                        image["filename"] = name
+                        changed = True
+            if changed:
+                self.save()
+
+    def save(self):
+        if not self.store:
+            return
+        jobs = list(self.recent.values()) + ([self.job] if self.job else [])
+        try:
+            temporary = self.store.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"lotes": jobs[-60:]}), encoding="utf-8")
+            temporary.replace(self.store)
+        except (OSError, TypeError, ValueError):
+            pass
+
+    def request(self, route, body=None, image=False, timeout=5):
+        data = None if body is None else json.dumps(body).encode()
+        request = Request(self.base + route, data, {"Content-Type": "application/json"})
+        try:
+            with urlopen(request, timeout=timeout) as response:
+                limit = 20_000_000 if image else 4_000_000
+                payload = response.read(limit + 1)
+                if len(payload) > limit:
+                    raise EngineError("La respuesta de ComfyUI supera el tamaño admitido.")
+                return payload if image else json.loads(payload or b"{}")
+        except HTTPError as error:
+            if image and error.code == 404:
+                raise EngineError("La imagen ya no está en la PC: se borró o se movió.", 404) from error
+            raise EngineError(f"ComfyUI devolvió HTTP {error.code}.", 502) from error
+        except (URLError, OSError, ValueError) as error:
+            raise EngineError("ComfyUI no responde en la PC.") from error
+
+    def from_disk(self, image):
+        """PNG de la carpeta output de ComfyUI sin pasar por ComfyUI, o None. Nunca sale de esa carpeta."""
+        try:
+            if not callable(self.salida) or image.get("type") != "output":
+                return None
+            base = Path(self.salida()).resolve()
+            path = (base / str(image.get("subfolder") or "") / str(image["filename"])).resolve()
+            if not path.is_relative_to(base) or path.suffix.lower() != ".png" or path.stat().st_size > 20_000_000:
+                return None
+            return path.read_bytes()
+        except Exception:  # sin galería configurada (LibraryError), ruta rara, archivo borrado
+            return None
+
+    def controlnets(self):
+        return self.request("/models/controlnet")
+
+    def upload(self, data, kind=".png"):
+        """Sube una imagen de referencia a la carpeta input de ComfyUI y devuelve su nombre."""
+        name = f"asn_control_{hashlib.sha256(data).hexdigest()[:20]}{kind}"
+        boundary = "----AnimeStudioNuevo" + token_hex(12)
+        crlf = "\r\n"
+        parts = []
+        for field, value in (("type", "input"), ("overwrite", "true")):
+            parts.append(f'--{boundary}{crlf}Content-Disposition: form-data; name="{field}"{crlf}{crlf}{value}{crlf}'.encode())
+        content = {".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}.get(kind, "application/octet-stream")
+        parts.append((f'--{boundary}{crlf}Content-Disposition: form-data; name="image"; filename="{name}"{crlf}'
+                      f"Content-Type: {content}{crlf}{crlf}").encode() + data + crlf.encode())
+        parts.append(f"--{boundary}--{crlf}".encode())
+        request = Request(self.base + "/upload/image", b"".join(parts),
+                          {"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        try:
+            with urlopen(request, timeout=30) as response:
+                answer = json.loads(response.read(100_000) or b"{}")
+        except HTTPError as error:
+            raise EngineError(f"ComfyUI rechazó la imagen (HTTP {error.code}).", 502) from error
+        except (URLError, OSError, ValueError) as error:
+            raise EngineError("ComfyUI no responde en la PC.") from error
+        uploaded = answer.get("name") or name
+        if answer.get("subfolder"):
+            uploaded = f'{answer["subfolder"]}/{uploaded}'
+        return uploaded
+
+    def models(self):
+        diffusion = self.request("/models/diffusion_models")
+        checkpoints = self.request("/models/checkpoints")
+        encoders = self.request("/models/text_encoders")
+        vaes = self.request("/models/vae")
+        anima = []
+        if "qwen_3_06b_base.safetensors" in encoders and "qwen_image_vae.safetensors" in vaes:
+            anima = sorted((name for name in diffusion if name.rsplit("/", 1)[-1].lower().startswith("anima")),
+                           key=lambda name: ("turbo" not in name.lower(), name.lower()))
+        models = [dict(nombre=name, familia="anima") for name in anima] + [
+            dict(nombre=name, familia="checkpoint") for name in checkpoints]
+        for model in models:
+            model["perfil"] = profile_key(model["familia"], model["nombre"])
+        return models
+
+    def state(self):
+        """Estado del lote: cada imagen es un prompt propio en la cola de ComfyUI y se informa apenas termina."""
+        with self.lock:
+            if not self.job:
+                return {"estado": "libre"}
+            job = self.job
+            if job["estado"] in ("completada", "cancelada", "error"):
+                return self.public(job)
+            queue = self.request("/queue")
+            running = {item[1] for item in queue.get("queue_running", [])}
+            pending = {item[1] for item in queue.get("queue_pending", [])}
+            for index, identifier in enumerate(job["ids"]):
+                if job["fin"][index] or identifier in running or identifier in pending:
+                    continue
+                record = self.request("/history/" + identifier).get(identifier)
+                if record:
+                    images = [image for output in record.get("outputs", {}).values()
+                              for image in output.get("images", []) if image.get("type") == "output"]
+                    messages = record.get("status", {}).get("messages", [])
+                    interrupted = any(message[0] == "execution_interrupted" for message in messages)
+                    job["imagenes"][index] = slashed(images[0]) if images and not interrupted else None
+                    job["fin"][index] = "cancelada" if interrupted else "completada" if images else "error"
+                    if images and not interrupted:
+                        job["indice"] = index
+                elif identifier in job["quitados"]:
+                    job["fin"][index] = "cancelada"
+            if all(job["fin"]):
+                self.save()
+                done = any(item == "completada" for item in job["fin"])
+                job["estado"] = ("cancelada" if job["cancelado"] else "completada") if done else (
+                    "cancelada" if job["cancelado"] or "cancelada" in job["fin"] else "error")
+            elif job["estado"] != "cancelando":
+                job["estado"] = "generando" if running & set(job["ids"]) else "en_cola"
+            return self.public(job)
+
+    @staticmethod
+    def public(job):
+        """Lo que ven los clientes: el lote completo y, arriba, los datos de la última imagen lista."""
+        data = {key: value for key, value in job.items() if key not in ("fin", "quitados", "cancelado")}
+        index = job.get("indice")
+        data["imagen"] = job["imagenes"][index] if index is not None else None
+        data["semilla"] = job["semillas"][index if index is not None else 0]
+        data["lote"] = {"total": len(job["ids"]), "listas": sum(item == "completada" for item in job["fin"]),
+                        "terminadas": sum(bool(item) for item in job["fin"]), "indice": index}
+        data["imagenes"] = list(job["imagenes"])
+        data["semillas"] = list(job["semillas"])
+        return json.loads(json.dumps(data))
+
+    def start(self, parameters):
+        training = entrenamiento_activo()
+        if training:
+            raise EngineError(f"La PC está entrenando la LoRA «{training.get('nombre', '')}». "
+                              "Esperá a que termine para crear imágenes: la placa de video no alcanza para las dos cosas.", 409)
+        positive = parameters.get("positivo")
+        negative = parameters.get("negativo", "")
+        name = parameters.get("modelo")
+        lora = parameters.get("lora", "")
+        loras = parameters.get("loras", [])
+        count = parameters.get("cantidad", 1)
+        if (not isinstance(positive, str) or not positive.strip() or len(positive) > 4000
+                or not isinstance(negative, str) or len(negative) > 4000
+                or not isinstance(name, str) or not isinstance(lora, str) or not isinstance(loras, list)
+                or type(count) is not int or not 1 <= count <= MAX_BATCH
+                or len(loras) > 6 or any(not isinstance(item, dict) or not isinstance(item.get("nombre"), str)
+                                         or type(item.get("fuerza", 1.0)) not in (int, float)
+                                         or not -3 <= item.get("fuerza", 1.0) <= 3 for item in loras)):
+            raise EngineError(f"Revisá el prompt, el modelo, el tamaño y la cantidad (1 a {MAX_BATCH}).", 400)
+        width, height = dimensions(parameters)
+        scene = parameters.get("escena", {})
+        original_outfit = parameters.get("ropa_original", "")
+        character_text = parameters.get("personajes_prompt", "")
+        outfit_negative = parameters.get("ropa_negativo_original", "")
+        if (not valid_scene(scene) or not isinstance(original_outfit, str) or len(original_outfit) > 4000
+                or not isinstance(outfit_negative, str) or len(outfit_negative) > 4000
+                or not isinstance(character_text, str) or len(character_text) > 4000):
+            raise EngineError("Opción de escena inválida.", 400)
+        try:
+            fichas = self.fichas() if callable(self.fichas) else None
+        except Exception:
+            fichas = None
+        with self.lock:
+            if self.state()["estado"] in ("en_cola", "generando", "cancelando"):
+                raise EngineError("Ya hay una generación de Anime Studio en curso.", 409)
+            model = next((model for model in self.models() if model["nombre"] == name), None)
+            if not model:
+                raise EngineError("El modelo seleccionado no está disponible.", 400)
+            chain = [(item["nombre"], float(item.get("fuerza", 1.0))) for item in loras if item["nombre"]]
+            if lora and lora not in (name for name, _ in chain):
+                chain.insert(0, (lora, float(parameters.get("lora_fuerza", 1.0))))
+            available = self.request("/models/loras")
+            # Las fichas compartidas traen LoRA que en otra PC todavía no se descargaron: se genera sin ellas
+            # (el prompt de la ficha ya describe al personaje) en lugar de cortar la generación.
+            chain = [(lora_name, strength) for lora_name, strength in chain if lora_name in available]
+            options = sampling(parameters, PROFILES[model["perfil"]])
+            control = self.control(parameters.get("control"), model)
+            family = PROFILES[model["perfil"]]["familia"]
+            # Refinador automático: lo escrito en lenguaje natural («Romelia comiendo un helado en la playa») pasa
+            # a etiquetas para este motor; un personaje nombrado que no estaba elegido entra con su ficha y sus LoRA.
+            if parameters.get("refinar", True) is not False:
+                positive, character_text, negative, chain = self.refine_prompt(
+                    positive, character_text, negative, chain, family, fichas, available)
+            genders = [gender(entry) for entry in chosen(character_text, fichas, lambda e: character_prompt(e, family))]
+            fixed = parameters.get("semilla") is not None
+            # Desde el celular: queda en «Sin guardar» hasta que se toca Guardar (visor, galería o Crear).
+            prefix = (f"{GALLERY}/{UNSAVED}/imagen_{time.strftime('%Y%m%d-%H%M%S')}"
+                      if parameters.get("temporal") is True else f"{GALLERY}/imagen")
+            ids, seeds = [], []
+            client = str(uuid4())
+            for index in range(count):
+                # Semilla fija: la elegida y las siguientes. Al azar: una nueva por imagen (y un sorteo de escena nuevo).
+                seed = (options["semilla"] + index) % (MAX_SEED + 1) if fixed else (
+                    options["semilla"] if index == 0 else randbits(31))
+                each = dict(options, semilla=seed)
+                # Lo «Aleatorio» de Escena se sortea siempre de nuevo: con semilla fija (p. ej. tras «Usar ajustes»)
+                # cada tanda repetía la misma escena. Para repetir una imagen exacta, su prompt ya trae la escena.
+                pos, neg = condition_scene(positive, negative, scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
+                                           family, outfit_negative)
+                pos, neg = no_clones(pos, neg, genders)   # nunca el mismo personaje dos veces en la imagen
+                if parameters.get("calidad", False) is True:
+                    pos = with_quality(pos, PROFILES[model["perfil"]])
+                pos = for_model(pos, family, rating=parameters.get("clasificacion", True) is not False)
+                neg = for_model(neg, family, order=False)
+                graph = workflow(model, pos, neg, width, height, chain, each, control, prefix)
+                # ComfyUI a veces tarda en aceptar el siguiente prompt (terminando o cargando el modelo): se reintenta
+                # antes de dar el lote por cortado, para no quedarse en silencio con una sola imagen.
+                identifier = None
+                for attempt in range(3):
+                    try:
+                        identifier = self.request("/prompt", {"prompt": graph, "client_id": client}, timeout=20)["prompt_id"]
+                        break
+                    except EngineError:
+                        if attempt == 2 and not ids:
+                            raise
+                        time.sleep(0.8)
+                if identifier is None:
+                    break
+                ids.append(str(UUID(identifier)))
+                seeds.append(seed)
+            if self.job:
+                self.recent[self.job["id"]] = self.job
+                while len(self.recent) > 60:
+                    self.recent.pop(next(iter(self.recent)))
+            self.job = {"id": ids[0], "ids": ids, "estado": "en_cola", "imagenes": [None] * len(ids),
+                        "fin": [None] * len(ids), "quitados": [], "cancelado": False, "indice": None,
+                        "semillas": seeds, "modelo": name, "ancho": width, "alto": height,
+                        "pasos": options["pasos"], "cfg": options["cfg"], "loras": [
+                            {"nombre": name, "fuerza": strength} for name, strength in chain],
+                        "control": control}
+            self.save()
+            return self.public(self.job)
+
+    def refine_prompt(self, positive, character_text, negative, chain, family, fichas, available):
+        selected = {to_tag(part) for part in split(character_text)}
+        extras = ", ".join(part for part in split(positive) if to_tag(part) not in selected)
+        if not extras or not needs_refining(extras):
+            return positive, character_text, negative, chain
+        try:
+            result = refine(extras, family, fichas or [], character_text)
+        except Exception:
+            return positive, character_text, negative, chain
+        added = [entry for entry in fichas or [] if str(entry.get("id", "")) in result["personajes"]]
+        if added:
+            texts = [character_text] if character_text.strip() else []
+            texts += [character_prompt(entry, family) for entry in added]
+            character_text = ", ".join(text for text in texts if text.strip())
+            extra_negative = [tag for entry in added for tag in split(entry.get("negativo", ""))]
+            negative = ", ".join(dict.fromkeys(split(negative) + extra_negative))
+            folder = self.loras_folder() if callable(getattr(self, "loras_folder", None)) else None
+            names = {name for name, _ in chain}
+            for entry in added:
+                for item in entry.get("loras") or []:
+                    name = str(item.get("nombre", "")) if isinstance(item, dict) else ""
+                    if (name and name not in names and name in available and len(chain) < 6
+                            and compatible(family_of(folder, name), family)):
+                        chain.append((name, float(item.get("fuerza", 1.0))))
+                        names.add(name)
+        return result["positivo"], character_text, negative, chain
+
+    def control(self, value, model):
+        """Valida el ControlNet Canny pedido; solo existe para checkpoints Illustrious/NoobAI."""
+        if value in (None, False, {}):
+            return None
+        if not isinstance(value, dict):
+            raise EngineError("Revisá los datos de ControlNet.", 400)
+        if model["familia"] == "anima":
+            raise EngineError("ControlNet Canny no funciona con modelos Anima. Elegí un modelo Illustrious o NoobAI.", 400)
+        image, name = value.get("imagen"), value.get("modelo")
+        numbers = {key: value.get(key, default) for key, default in
+                   (("fuerza", 0.7), ("inicio", 0.0), ("fin", 0.8), ("bajo", 0.4), ("alto", 0.8))}
+        if (not isinstance(image, str) or not image.startswith(("asn_control_", "AnimeStudioNuevo/"))
+                or len(image) > 200 or ".." in image or "\\" in image or not isinstance(name, str)
+                or any(type(number) not in (int, float) for number in numbers.values())
+                or not 0 <= numbers["fuerza"] <= 2 or not 0 <= numbers["inicio"] < numbers["fin"] <= 1
+                or not 0.01 <= numbers["bajo"] <= 0.99 or not 0.01 <= numbers["alto"] <= 0.99
+                or numbers["bajo"] > numbers["alto"]):
+            raise EngineError("Revisá la imagen, la fuerza, el rango y los umbrales de ControlNet.", 400)
+        if name not in self.controlnets():
+            raise EngineError("El modelo de ControlNet elegido no está instalado.", 400)
+        return dict(imagen=image, modelo=name, **{key: float(number) for key, number in numbers.items()})
+
+    def stop(self):
+        """Saca de la cola las imágenes que faltan e interrumpe la que se está generando."""
+        with self.lock:
+            job = self.state()
+            if job["estado"] not in ("en_cola", "generando"):
+                return job
+            queue = self.request("/queue")
+            running = {item[1] for item in queue.get("queue_running", [])}
+            waiting = [identifier for index, identifier in enumerate(self.job["ids"])
+                       if not self.job["fin"][index] and identifier not in running]
+            if waiting:
+                self.request("/queue", {"delete": waiting})
+                self.job["quitados"].extend(waiting)
+            current = [identifier for identifier in self.job["ids"] if identifier in running]
+            for identifier in current:
+                self.request("/interrupt", {"prompt_id": identifier})
+            self.job["cancelado"] = True
+            self.job["estado"] = "cancelando"
+            return self.state()
+
+    def image(self, index=None, job_id=None):
+        with self.lock:
+            if job_id and not (self.job and self.job["id"] == job_id):
+                # Lote anterior: nunca devolver la imagen del lote actual con el id de otro (el celular la guarda un año).
+                old = self.recent.get(job_id)
+                if not old:
+                    raise EngineError("Esa imagen ya no está en la PC.", 404)
+                if index is None:
+                    index = old.get("indice")
+                image = None
+                if index is not None and 0 <= index < len(old["ids"]):
+                    image = old["imagenes"][index]
+                    if not image:
+                        record = self.request("/history/" + old["ids"][index]).get(old["ids"][index]) or {}
+                        found = [item for output in record.get("outputs", {}).values()
+                                 for item in output.get("images", []) if item.get("type") == "output"]
+                        image = old["imagenes"][index] = slashed(found[0]) if found else None
+            else:
+                job = self.state()
+                images = job.get("imagenes") or []
+                image = job.get("imagen") if index is None else (images[index] if 0 <= index < len(images) else None)
+            if not image:
+                raise EngineError("Todavía no hay una imagen disponible.", 404)
+            try:
+                payload = self.request("/view?" + urlencode(image), image=True)
+            except EngineError as error:
+                # ComfyUI reiniciando o apagado: la imagen ya está guardada en disco, se lee de ahí.
+                payload = self.from_disk(image)
+                if payload is None:
+                    raise error
+            if not payload.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise EngineError("ComfyUI no devolvió una imagen PNG.", 502)
+            return payload
+
+def dimensions(parameters):
+    if "ancho" in parameters or "alto" in parameters:
+        width, height = parameters.get("ancho"), parameters.get("alto")
+        if (type(width) is not int or type(height) is not int or not 256 <= width <= 2048
+                or not 256 <= height <= 2048 or width % 8 or height % 8):
+            raise EngineError("El ancho y el alto deben ser múltiplos de 8 entre 256 y 2048.", 400)
+        return width, height
+    size = parameters.get("tamano", 768)
+    orientation = parameters.get("formato", "cuadrado")
+    if (type(size) is not int or size not in (512, 768, 1024)
+            or not isinstance(orientation, str) or orientation not in FORMATS):
+        raise EngineError("Revisá el prompt, el modelo y el tamaño.", 400)
+    short_side = size * 3 // 4
+    width = short_side if orientation == "vertical" else size
+    height = short_side if orientation == "horizontal" else size
+    return width, height
+
+
+def sampling(parameters, profile):
+    steps = parameters.get("pasos", profile["pasos"])
+    cfg = parameters.get("cfg", profile["cfg"])
+    sampler = parameters.get("sampler", profile["sampler"])
+    scheduler = parameters.get("scheduler", profile["scheduler"])
+    seed = parameters.get("semilla")
+    strength = parameters.get("lora_fuerza", 1.0)
+    if (type(steps) is not int or not 1 <= steps <= 150
+            or type(cfg) not in (int, float) or not 0 <= cfg <= 30
+            or sampler not in SAMPLERS or scheduler not in SCHEDULERS
+            or type(strength) not in (int, float) or not -3 <= strength <= 3
+            or (seed is not None and (type(seed) is not int or not 0 <= seed <= MAX_SEED))):
+        raise EngineError("Revisá pasos, CFG, sampler, scheduler, semilla y fuerza de LoRA.", 400)
+    return dict(pasos=steps, cfg=float(cfg), sampler=sampler, scheduler=scheduler,
+                semilla=randbits(31) if seed is None else seed, lora_fuerza=float(strength),
+                vpred=profile["vpred"])
+
+
+def with_quality(positive, profile):
+    tags = profile["calidad"]
+    if tags.split(",")[0].strip() in positive:
+        return positive
+    return f"{tags}, {positive}" if profile["calidad_primero"] else f"{positive}, {tags}"
+
+
+def workflow(model, positive, negative, width, height, loras=(), options=None, control=None,
+             prefix="AnimeStudioNuevo/imagen"):
+    def node(kind, **inputs):
+        return {"class_type": kind, "inputs": inputs}
+
+    options = options or sampling({}, PROFILES[model.get("perfil") or profile_key(model["familia"], model["nombre"])])
+    name = model["nombre"]
+    if model["familia"] == "anima":
+        nodes = {
+            "1": node("UNETLoader", unet_name=name, weight_dtype="default"),
+            "8": node("CLIPLoader", clip_name="qwen_3_06b_base.safetensors", type="stable_diffusion"),
+            "9": node("VAELoader", vae_name="qwen_image_vae.safetensors"),
+        }
+        clip, vae = ["8", 0], ["9", 0]
+    else:
+        nodes = {"1": node("CheckpointLoaderSimple", ckpt_name=name)}
+        clip, vae = ["1", 1], ["1", 2]
+    model_link = ["1", 0]
+    if isinstance(loras, str):
+        loras = [(loras, options["lora_fuerza"])] if loras else []
+    for index, (lora, strength) in enumerate(loras):
+        key = str(20 + index)
+        if model["familia"] == "anima":
+            nodes[key] = node("LoraLoaderModelOnly", model=model_link, lora_name=lora, strength_model=strength)
+        else:
+            nodes[key] = node("LoraLoader", model=model_link, clip=clip, lora_name=lora,
+                              strength_model=strength, strength_clip=strength)
+            clip = [key, 1]
+        model_link = [key, 0]
+    if options["vpred"] and model["familia"] != "anima":
+        nodes["11"] = node("ModelSamplingDiscrete", model=model_link, sampling="v_prediction", zsnr=True)
+        model_link = ["11", 0]
+    nodes.update({
+        "2": node("CLIPTextEncode", text=positive, clip=clip),
+        "3": node("CLIPTextEncode", text=negative, clip=clip),
+    })
+    conditioning = (["2", 0], ["3", 0])
+    if control:
+        if model["familia"] == "anima":
+            raise EngineError("ControlNet Canny no funciona con modelos Anima.", 400)
+        nodes.update({
+            "30": node("LoadImage", image=control["imagen"]),
+            "31": node("Canny", image=["30", 0], low_threshold=control["bajo"], high_threshold=control["alto"]),
+            "32": node("ControlNetLoader", control_net_name=control["modelo"]),
+            "33": node("ControlNetApplyAdvanced", positive=["2", 0], negative=["3", 0], control_net=["32", 0],
+                       image=["31", 0], strength=control["fuerza"], start_percent=control["inicio"],
+                       end_percent=control["fin"], vae=vae),
+        })
+        conditioning = (["33", 0], ["33", 1])
+    nodes.update({
+        "4": node("EmptyLatentImage", width=width, height=height, batch_size=1),
+        "5": node("KSampler", model=model_link, positive=conditioning[0], negative=conditioning[1],
+                  latent_image=["4", 0], seed=options["semilla"], steps=options["pasos"],
+                  cfg=options["cfg"], sampler_name=options["sampler"],
+                  scheduler=options["scheduler"], denoise=1),
+        "6": node("VAEDecode", samples=["5", 0], vae=vae),
+        "7": node("SaveImage", images=["6", 0], filename_prefix=prefix),
+    })
+    return nodes

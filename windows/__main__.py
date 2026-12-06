@@ -1,0 +1,756 @@
+from pathlib import Path
+import argparse
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from secrets import randbelow
+from types import SimpleNamespace
+
+from puente.__main__ import bridge
+from puente.biblioteca import Library
+from puente.comfy import Comfy, EngineError
+from puente.motor import ManagedMotor
+from windows import ayuda
+from windows.ajustes import Connection, SettingsPage
+from windows.api import Studio
+from windows.asistente import Wizard
+from windows.catalogo import Catalog, Scene
+from windows.crear import Create
+from windows.entrenamiento import Entrenador
+from windows.entrenar import TrainPage
+from windows.deteccion import models_folder, output_folder
+from windows.galeria import Gallery, load_folder
+from windows.modelos import ModelSettings, recommended
+from windows.motor import MOTOR_TEXT, Engine, MotorPage
+from windows.tema import ARTE, apply_theme
+from windows.ui import Dot, ICONS, avatar, fade_in, glyph_icon, label, set_animation_style
+from windows.version import VERSION
+from PySide6.QtCore import QBuffer, QCoreApplication, QIODevice, QObject, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QImage, QImageReader
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QMenu,
+                               QMessageBox, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
+
+ROOT = Path(__file__).resolve().parent.parent
+NAV = [("crear", "Crear"), ("personajes", "Personajes"), ("escena", "Escena"), ("galeria", "Galería"),
+       ("entrenar", "Entrenar LoRA"), ("motor", "Motor y modelos"), ("ajustes", "Ajustes")]
+
+
+def nav_index(key):
+    return [name for name, _ in NAV].index(key)
+
+
+def user_data():
+    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo"
+
+
+def apk_code(path):
+    try:
+        return int(json.loads(path.with_suffix(".json").read_text(encoding="utf-8")).get("codigo", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
+def bundled_apk():
+    """La APK de código más alto entre la incluida, la publicada por compilar.py y la de desarrollo."""
+    candidates = [path for path in (ARTE.parent / "movil" / "AnimeStudioNuevo.apk",
+                                    user_data() / "movil" / "AnimeStudioNuevo.apk",
+                                    ROOT / "dist" / "android" / "AnimeStudioNuevo.apk") if path.is_file()]
+    return str(max(candidates, key=apk_code)) if candidates else None
+
+
+def pairing_code(preferences):
+    code = preferences.value("movil/codigo", "", type=str)
+    if not (len(code) == 6 and code.isdigit()):
+        code = f"{randbelow(1_000_000):06d}"
+        preferences.setValue("movil/codigo", code)
+        preferences.sync()
+    return code
+
+
+def thumbnail(path, side, kind="jpg"):
+    """Miniatura para el celular; QImageReader se puede usar fuera del hilo de la interfaz."""
+    reader = QImageReader(str(path))
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if size.isValid() and (size.width() > side or size.height() > side):
+        reader.setScaledSize(size.scaled(QSize(side, side), Qt.AspectRatioMode.KeepAspectRatio))
+    image = reader.read()
+    if image.isNull():
+        return b""
+    if kind == "jpg" and image.hasAlphaChannel():
+        image = image.convertToFormat(QImage.Format.Format_RGB32)
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "JPG" if kind == "jpg" else "PNG", 85 if kind == "jpg" else -1)
+    return bytes(buffer.data())
+
+
+class Desktop(QObject):
+    """Lo que el puente le pide al escritorio cuando atiende al celular."""
+    motor_requested = Signal(str)
+    settings_requested = Signal(object, object)   # modelo, valores (None = recomendados)
+
+    def __init__(self, model_settings, loras_folder, preferences):
+        super().__init__()
+        self.version = VERSION
+        self._model_settings = model_settings
+        self.loras_folder = loras_folder
+        self.preferences = preferences
+        self._addresses = []
+
+    def model_settings(self, model):
+        return self._model_settings.get(model)
+
+    def save_model_settings(self, model, values):
+        """Llamado desde el hilo del puente: el guardado real se hace en el hilo de la ventana."""
+        self.settings_requested.emit(model, values)
+        result = recommended(model)
+        if values:
+            result.update(values)
+        return result
+
+    def civitai_key(self):
+        # El puente corre en otro hilo: se lee con un QSettings propio sobre el mismo archivo.
+        settings = QSettings(self.preferences.fileName(), self.preferences.format())
+        return settings.value("civitai/clave", "", type=str).strip()
+
+    def motor_request(self, action):
+        self.motor_requested.emit(action)
+
+    def addresses(self):
+        return self._addresses
+
+    def remote_url(self):
+        connection = getattr(self, "connection", None)
+        return connection.funnel_url if connection else ""
+
+    def refresh_addresses(self):
+        try:
+            from windows.red import local_addresses
+            self._addresses = [dict(ip=ip, nombre=name, tipo=kind) for ip, name, kind in local_addresses()
+                               if kind != "virtual"]
+        except Exception:
+            self._addresses = []
+
+
+class StudioWindow(QMainWindow):
+    tray = None
+    exiting = False
+
+    def background_enabled(self):
+        return self.context.preferences.value("segundo_plano/activo", True, type=bool)
+
+    def closeEvent(self, event):
+        if self.tray is not None and not self.exiting and self.background_enabled():
+            event.ignore()
+            self.hide_to_tray()
+        else:
+            super().closeEvent(event)
+            QApplication.instance().quit()
+
+    def hide_to_tray(self):
+        if self.tray is None or not self.background_enabled():
+            self.showMinimized()
+            return
+        self.tray.show()
+        self.hide()
+        if not self.context.preferences.value("bandeja/avisado", False, type=bool):
+            self.context.preferences.setValue("bandeja/avisado", True)
+            self.tray.showMessage("Anime Studio Nuevo sigue abierto",
+                                  "El celular puede seguir conectándose. Para cerrar del todo, elegí Salir en este icono.",
+                                  QSystemTrayIcon.MessageIcon.Information, 5000)
+
+    def restore(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def exit_studio(self, keep_bridge=None):
+        """Cierra el programa entero. El puente queda solo, sin ventana, salvo con el segundo plano apagado."""
+        self.exiting = True
+        self.keep_bridge = self.background_enabled() if keep_bridge is None else keep_bridge
+        if self.tray is not None:
+            self.tray.hide()
+        QApplication.instance().quit()
+
+
+def build_sidebar(window, stack):
+    sidebar = QWidget()
+    sidebar.setObjectName("sidebar")
+    sidebar.setFixedWidth(232)
+    layout = QVBoxLayout(sidebar)
+    layout.setContentsMargins(16, 22, 16, 16)
+    layout.setSpacing(4)
+    logo = QLabel()
+    logo.setPixmap(avatar(76))
+    layout.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
+    layout.addSpacing(6)
+    layout.addWidget(label("Anime Studio", "brand"), 0, Qt.AlignmentFlag.AlignHCenter)
+    layout.addWidget(label(f"Nuevo · {VERSION}", "faint"), 0, Qt.AlignmentFlag.AlignHCenter)
+    layout.addSpacing(18)
+    group = QButtonGroup(sidebar)
+    group.setExclusive(True)
+    buttons = {}
+    for index, (key, text) in enumerate(NAV):
+        nav = QPushButton(f"  {text}")
+        nav.setObjectName("nav")
+        nav.setCheckable(True)
+        nav.setIcon(glyph_icon(ICONS[key], "#c4b5fd"))
+        nav.setIconSize(QSize(18, 18))
+        nav.setCursor(Qt.CursorShape.PointingHandCursor)
+        nav.clicked.connect(lambda _=False, i=index: stack.setCurrentIndex(i))
+        group.addButton(nav, index)
+        layout.addWidget(nav)
+        buttons[key] = nav
+    stack.currentChanged.connect(lambda index: group.button(index).setChecked(True))
+    buttons["crear"].setChecked(True)
+    layout.addStretch()
+    motor = QPushButton()
+    motor.setObjectName("status")
+    motor.setCursor(Qt.CursorShape.PointingHandCursor)
+    motor_layout = QHBoxLayout(motor)
+    motor_layout.setContentsMargins(12, 9, 12, 9)
+    motor_layout.setSpacing(10)
+    window.motor_dot = Dot(9)
+    text = QVBoxLayout()
+    text.setSpacing(0)
+    window.motor_title = label("Motor", None)
+    window.motor_title.setStyleSheet("font-weight: 650;")
+    window.motor_detail = label("Consultando…", "faint")
+    text.addWidget(window.motor_title)
+    text.addWidget(window.motor_detail)
+    motor_layout.addWidget(window.motor_dot)
+    motor_layout.addLayout(text, 1)
+    motor.setMinimumHeight(58)
+    motor.clicked.connect(lambda: stack.setCurrentIndex(nav_index("motor")))
+    layout.addWidget(motor)
+    layout.addSpacing(6)
+    phone = QPushButton()
+    phone.setObjectName("status")
+    phone.setCursor(Qt.CursorShape.PointingHandCursor)
+    phone_layout = QHBoxLayout(phone)
+    phone_layout.setContentsMargins(12, 9, 12, 9)
+    phone_layout.setSpacing(10)
+    window.phone_dot = Dot(9)
+    phone_text = QVBoxLayout()
+    phone_text.setSpacing(0)
+    title = label("Celular", None)
+    title.setStyleSheet("font-weight: 650;")
+    window.phone_detail = label("Sin conectar", "faint")
+    phone_text.addWidget(title)
+    phone_text.addWidget(window.phone_detail)
+    phone_layout.addWidget(window.phone_dot)
+    phone_layout.addLayout(phone_text, 1)
+    phone.setMinimumHeight(58)
+    phone.clicked.connect(lambda: stack.setCurrentIndex(nav_index("ajustes")))
+    layout.addWidget(phone)
+    return sidebar
+
+
+def build_window(data_dir=None, pairing_key=None, port=8870):
+    data_dir = Path(data_dir or user_data())
+    data_dir.mkdir(parents=True, exist_ok=True)
+    window = StudioWindow()
+    window.setWindowTitle("Anime Studio Nuevo")
+    window.setWindowIcon(QIcon(str(ARTE / "icon.ico")))
+    window.resize(1320, 840)
+    window.setMinimumSize(1100, 700)
+    preferences = QSettings(str(data_dir / "preferencias.ini"), QSettings.Format.IniFormat, window)
+    set_animation_style(preferences.value("apariencia/animacion", "aurora", type=str))
+    key = pairing_key or pairing_code(preferences)
+    studio = Studio(key, port, window)
+    engine = Engine(studio, preferences, data_dir / "comfyui.log")
+    model_settings = ModelSettings(preferences)
+    config = data_dir / "ajustes.json"
+    main_path = engine.paths()[1]
+    default_gallery = output_folder(main_path) if main_path else data_dir / "Imagenes"
+    gallery = Gallery(load_folder(config, default_gallery))
+    context = SimpleNamespace(studio=studio, engine=engine, preferences=preferences, model_settings=model_settings,
+                              gallery=gallery, config=config, default_gallery=default_gallery, apk=bundled_apk(),
+                              data_dir=data_dir, server=None)
+    window.context = context
+    connection = Connection(studio, preferences, lambda: context.server)
+    context.connection = connection
+
+    def output_root():
+        folder = output_folder(engine.paths()[1])
+        return folder.parent if folder else None
+
+    def loras_folder():
+        folder = models_folder(engine.paths()[1])
+        return folder / "loras" if folder else None
+
+    library = Library(data_dir, lambda: gallery.folder, thumbnail)
+    context.library = library
+
+    def install_bundled_loras():
+        """Setup completo: las LoRA que trae el instalador (fichas/loras) van a la carpeta de LoRAs del motor
+        apenas existe (el motor se descarga después). Nunca pisa una que ya esté."""
+        if not getattr(sys, "frozen", False):
+            return True
+        bundled = Path(sys.executable).resolve().parent / "fichas" / "loras"
+        files = [path for path in bundled.glob("*.safetensors") if path.is_file()] if bundled.is_dir() else []
+        if not files:
+            return True
+        try:
+            target = loras_folder()
+        except Exception:
+            target = None
+        if not target or not Path(target).parent.is_dir():
+            return False
+        try:
+            Path(target).mkdir(exist_ok=True)
+            for path in files:
+                if not (Path(target) / path.name).exists():
+                    shutil.copy2(path, Path(target) / path.name)
+        except OSError:
+            return False
+        return True
+
+    def retry_bundled_loras():
+        if not install_bundled_loras():
+            QTimer.singleShot(60_000, retry_bundled_loras)
+
+    QTimer.singleShot(3_000, retry_bundled_loras)
+    catalog = Catalog(preferences, data_dir, loras_folder, studio, library)
+    scene = Scene(preferences)
+    create = Create(studio, scene, catalog, model_settings, preferences, output_root, loras_folder)
+    motor_page = MotorPage(studio, engine, model_settings)
+    settings = SettingsPage(studio, engine, connection, gallery, config, data_dir)
+    def fresh_value(key):
+        # El puente llama desde otro hilo: se lee con un QSettings propio sobre el mismo archivo.
+        return QSettings(preferences.fileName(), preferences.format()).value(key, "", type=str)
+
+    trainer = Entrenador(lambda: (fresh_value("motor/python"), fresh_value("motor/main")), studio.busy, data_dir,
+                         lambda: fresh_value("entrenar/carpeta"))
+    train = TrainPage(studio, library, preferences, trainer)
+    stack = QStackedWidget()
+    for page in (create, catalog, scene, gallery, train, motor_page, settings):
+        stack.addWidget(page)
+    central = QWidget()
+    layout = QHBoxLayout(central)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+    layout.addWidget(build_sidebar(window, stack))
+    layout.addWidget(stack, 1)
+    window.setCentralWidget(central)
+    window.stack = stack
+    window.pages = SimpleNamespace(create=create, catalog=catalog, scene=scene, gallery=gallery, train=train,
+                                   motor=motor_page, settings=settings)
+
+    def use_prompts(positive, negative):
+        create.set_prompts(positive, negative)
+        stack.setCurrentWidget(create)
+
+    def use_entry(entry):
+        create.use_entry(entry)
+        stack.setCurrentWidget(create)
+
+    catalog.applied.connect(use_entry)
+    def toggle_entry(entry):
+        was_inside = any(item.get("id") == entry.get("id") for item in create.selected_characters)
+        create.toggle_entry(entry)
+        now_inside = any(item.get("id") == entry.get("id") for item in create.selected_characters)
+        if now_inside and not was_inside:
+            stack.setCurrentWidget(create)
+
+    catalog.toggled.connect(toggle_entry)
+    create.selection_changed.connect(catalog.mark_selected)
+    catalog.mark_selected([entry.get("id") for entry in create.selected_characters])
+    gallery.use_prompt.connect(use_prompts)
+
+    def use_control(path):
+        create.use_control_image(path)
+        stack.setCurrentWidget(create)
+
+    gallery.use_control.connect(use_control)
+    desktop = Desktop(model_settings, loras_folder, preferences)
+    desktop.settings_requested.connect(
+        lambda model, values: model_settings.set(model, values) if values else model_settings.reset(model))
+    desktop.refresh_addresses()
+    desktop.connection = connection
+    desktop.trainer = trainer
+    threading.Thread(target=connection.funnel_info, daemon=True).start()
+    context.desktop = desktop
+
+    def phone_motor(action):
+        if action == "iniciar" and engine.configured():
+            engine.start()
+        elif action == "apagar":
+            # Apagar desde el celular cierra el programa de PC (y con él ComfyUI); el puente queda atendiendo.
+            # La demora deja salir la respuesta al teléfono antes de cerrar el servidor.
+            QTimer.singleShot(400, lambda: window.exit_studio(keep_bridge=True))
+
+    desktop.motor_requested.connect(phone_motor)
+    create.open_motor.connect(lambda: stack.setCurrentWidget(motor_page))
+    create.open_scene.connect(lambda: stack.setCurrentWidget(scene))
+    def open_generated_in_gallery(path):
+        gallery_dirty[0] = False
+        gallery.reload()
+        stack.setCurrentWidget(gallery)
+        if path:
+            gallery.select_path(path)
+
+    create.open_gallery.connect(open_generated_in_gallery)
+    create.start_motor.connect(lambda: engine.start())
+    engine.message.connect(lambda text: text and stack.currentWidget() is create and
+                           QMessageBox.warning(window, "Motor ComfyUI", text))
+    settings.hide_to_tray.connect(window.hide_to_tray)
+    settings.add_models(motor_page.models_card)
+    create.open_model_settings.connect(lambda: (stack.setCurrentWidget(settings), settings.show_models_tab()))
+
+    def open_wizard():
+        Wizard(window, context).exec()
+
+    settings.open_wizard.connect(open_wizard)
+    window.open_wizard = open_wizard
+    gallery_dirty = [True]
+    studio.job_finished.connect(lambda job: gallery_dirty.__setitem__(0, True))
+    library.listeners.append(lambda kind: kind == "galeria" and gallery_dirty.__setitem__(0, True))
+
+    def page_changed(index):
+        if stack.widget(index) is gallery and gallery_dirty[0]:
+            gallery_dirty[0] = False
+            gallery.reload()
+
+    stack.currentChanged.connect(page_changed)
+    stack.currentChanged.connect(lambda index: fade_in(stack.widget(index)))
+    auto_started = [False]
+
+    def motor_changed(motor):
+        state, title, detail = MOTOR_TEXT.get(motor, MOTOR_TEXT["desconocido"])
+        window.motor_dot.set_state(state)
+        window.motor_title.setText(f"Motor · {title}")
+        window.motor_detail.setText("ComfyUI en el puerto 8188" if state == "ok" else
+                                    "Tocá para configurar" if motor in ("apagado", "fallo") else detail[:34])
+        if motor == "apagado" and not auto_started[0]:
+            auto_started[0] = True
+            if engine.auto_start() and engine.configured():
+                engine.start()
+
+    def training_state(state):
+        training = studio.training()
+        if training:
+            window.motor_dot.set_state("warn")
+            window.motor_title.setText("Motor · Entrenando LoRA")
+            window.motor_detail.setText(training[:34])
+        elif window.motor_title.text() == "Motor · Entrenando LoRA":
+            motor_changed(studio.motor)
+
+    def phone_state(state):
+        phones = connection.connected()
+        window.phone_dot.set_state("ok" if phones else "off")
+        window.phone_detail.setText(f"Conectado · {phones[0]['ip']}" if phones else f"Código {studio.key}")
+
+    studio.motor_changed.connect(motor_changed)
+    studio.state_changed.connect(phone_state)
+    studio.state_changed.connect(training_state)
+    connection.code_changed.connect(lambda code: phone_state(studio.state))
+    motor_changed("desconocido")
+
+    if QSystemTrayIcon.isSystemTrayAvailable():
+        tray = QSystemTrayIcon(window.windowIcon(), window)
+        window.tray = tray
+        tray.setToolTip("Anime Studio Nuevo")
+        menu = QMenu(window)
+        menu.addAction("Abrir Anime Studio Nuevo", window.restore)
+        menu.addAction("Crear", lambda: (stack.setCurrentWidget(create), window.restore()))
+        menu.addAction("Galería", lambda: (stack.setCurrentWidget(gallery), window.restore()))
+        menu.addAction("Instructivo", lambda: ayuda.abrir())
+        menu.addSeparator()
+        menu.addAction("Salir", window.exit_studio)
+        tray.setContextMenu(menu)
+        tray.show()
+        tray.activated.connect(lambda reason: window.restore() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+    studio.start()
+    return window
+
+
+INSTANCE = "AnimeStudioNuevo-instancia"
+BRIDGE_PORT = 8870
+
+
+def port_free(port=BRIDGE_PORT):
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        probe.bind(("0.0.0.0", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        probe.close()
+
+
+def wait_port_free(seconds, port=BRIDGE_PORT):
+    end = time.monotonic() + seconds
+    while not port_free(port):
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.25)
+    return True
+
+
+def release_bridge_only(key, port=BRIDGE_PORT):
+    """Si quedó el puente solo (de un Salir anterior), le pide que se cierre para usar el puerto."""
+    if port_free(port):
+        return
+    import urllib.request
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/api/puente/cerrar", data=b"", method="POST",
+                                     headers={"X-Studio-Key": key})
+    try:
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3).read()
+    except (OSError, ValueError):
+        return
+    wait_port_free(10, port)
+
+
+def launch_self(*args):
+    """Arranca otra copia de este programa, desacoplada de este proceso y sin consola."""
+    if getattr(sys, "frozen", False):
+        command, folder = [sys.executable, *args], None
+    else:
+        python = Path(sys.executable)
+        quiet = python.with_name("pythonw.exe")
+        command, folder = [str(quiet if quiet.is_file() else python), "-m", "windows", *args], str(ROOT)
+    flags = (subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+             if os.name == "nt" else 0)
+    try:
+        subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, close_fds=True, creationflags=flags)
+    except OSError:
+        pass
+
+
+def launch_bridge_only(funnel=""):
+    """Modo puente: sin ventana ni icono; el celular puede volver a abrir el programa desde ahí."""
+    launch_self("--solo-puente", *(["--funnel", funnel] if funnel else []))
+
+
+class BridgeOnly:
+    """Lo que el puente le pide al escritorio cuando el programa de PC está cerrado."""
+
+    def __init__(self, preferences, motor, funnel):
+        self.version = VERSION
+        self.bridge_only = True
+        self.opening = 0.0
+        self.preferences = preferences
+        self.settings = ModelSettings(preferences)
+        self.motor = motor
+        self.funnel = funnel
+        self.lock = threading.Lock()   # QSettings no es seguro entre hilos del puente
+        self.stop = threading.Event()
+        try:
+            from windows.red import local_addresses
+            self._addresses = [dict(ip=ip, nombre=name, tipo=kind) for ip, name, kind in local_addresses()
+                               if kind != "virtual"]
+        except Exception:
+            self._addresses = []
+
+    def paths(self):
+        with self.lock:
+            return (self.preferences.value("motor/python", "", type=str),
+                    self.preferences.value("motor/main", "", type=str))
+
+    def model_settings(self, model):
+        with self.lock:
+            return self.settings.get(model)
+
+    def save_model_settings(self, model, values):
+        with self.lock:
+            if values:
+                self.settings.set(model, values)
+            else:
+                self.settings.reset(model)
+            return self.settings.get(model)
+
+    def civitai_key(self):
+        with self.lock:
+            return self.preferences.value("civitai/clave", "", type=str).strip()
+
+    def loras_folder(self):
+        folder = models_folder(self.paths()[1])
+        return folder / "loras" if folder else None
+
+    def motor_request(self, action):
+        if action == "apagar":
+            self.motor.stop()
+            return
+        # Encender desde el celular vuelve a abrir el programa de PC (en la bandeja), que inicia ComfyUI.
+        self.open_desktop(start_motor=True)
+
+    def open_desktop(self, start_motor=False):
+        """El programa de PC al abrirse le pide a este puente que le deje el puerto."""
+        if time.monotonic() - self.opening < 30:
+            return
+        self.opening = time.monotonic()
+        launch_self("--bandeja", *(["--motor"] if start_motor else []))
+
+    def addresses(self):
+        return self._addresses
+
+    def remote_url(self):
+        return self.funnel
+
+    def close_bridge(self):
+        self.stop.set()
+
+
+def bridge_only(funnel="", port=BRIDGE_PORT):
+    """Modo --solo-puente: el celular sigue conectado aunque el programa de PC esté cerrado."""
+    record_errors()
+    QCoreApplication(sys.argv[:1])   # para los complementos de imagen de Qt (miniaturas)
+    if not wait_port_free(15, port):
+        return 0                     # ya hay un puente (o el programa) atendiendo
+    data_dir = user_data()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    preferences = QSettings(str(data_dir / "preferencias.ini"), QSettings.Format.IniFormat)
+    key = pairing_code(preferences)
+    engine = Comfy()
+    motor = ManagedMotor(engine, data_dir / "comfyui.log", brand=(ARTE / "icon.ico", VERSION))
+    desktop = BridgeOnly(preferences, motor, funnel)
+    main_path = desktop.paths()[1]
+    gallery_folder = load_folder(data_dir / "ajustes.json",
+                                 output_folder(main_path) if main_path else data_dir / "Imagenes")
+    library = Library(data_dir, lambda: gallery_folder, thumbnail)
+    try:
+        with bridge(port=port, pairing_key=key, engine=engine, motor=motor, apk=bundled_apk, library=library,
+                    desktop=desktop, log=data_dir / "puente.log"):
+            desktop.stop.wait()
+            time.sleep(0.3)          # deja salir la respuesta al programa que pidió el cierre
+    except OSError:
+        return 1
+    finally:
+        try:
+            motor.close()
+        except EngineError:
+            pass
+    return 0
+
+
+def record_errors():
+    """Sin consola (versión instalada) los errores no se ven: quedan en errores.log."""
+    folder = user_data()
+    folder.mkdir(parents=True, exist_ok=True)
+    log = folder / "errores.log"
+
+    def hook(kind, value, trace):
+        import traceback
+        from datetime import datetime
+        try:
+            with log.open("a", encoding="utf-8") as file:
+                file.write(f"\n{datetime.now():%Y-%m-%d %H:%M:%S} {VERSION}\n")
+                traceback.print_exception(kind, value, trace, file=file)
+        except OSError:
+            pass
+        sys.__excepthook__(kind, value, trace)
+
+    sys.excepthook = hook
+    threading.excepthook = lambda args: hook(args.exc_type, args.exc_value, args.exc_traceback)
+    try:
+        import faulthandler
+        record_errors.fault_file = (folder / "errores-graves.log").open("a", encoding="utf-8")
+        faulthandler.enable(record_errors.fault_file)
+    except (OSError, RuntimeError):
+        pass
+
+
+def already_running(show):
+    """Si ya hay una copia abierta, le pide que muestre su ventana (salvo al arrancar con Windows)."""
+    from PySide6.QtNetwork import QLocalSocket
+    socket = QLocalSocket()
+    socket.connectToServer(INSTANCE)
+    if not socket.waitForConnected(500):
+        return False
+    socket.write(b"mostrar" if show else b"nada")
+    socket.flush()
+    socket.waitForBytesWritten(500)
+    socket.disconnectFromServer()
+    return True
+
+
+def listen_for_copies(window):
+    from PySide6.QtNetwork import QLocalServer
+    server = QLocalServer(window)
+    QLocalServer.removeServer(INSTANCE)   # restos de una copia que se cerró mal
+
+    def incoming():
+        while server.hasPendingConnections():
+            socket = server.nextPendingConnection()
+
+            def read(socket=socket):
+                if bytes(socket.readAll()).startswith(b"mostrar"):
+                    window.restore()
+                socket.deleteLater()
+
+            socket.readyRead.connect(read)
+
+    server.newConnection.connect(incoming)
+    server.listen(INSTANCE)
+    return server
+
+
+def main(start_in_tray=False, show_credentials=False, start_motor=False):
+    record_errors()
+    app = QApplication(sys.argv[:1])
+    if already_running(show=not start_in_tray):
+        return 0
+    app.setApplicationName("Anime Studio Nuevo")
+    app.setApplicationVersion(VERSION)
+    app.setQuitOnLastWindowClosed(False)
+    apply_theme(app)
+    window = build_window()
+    window.instance_server = listen_for_copies(window)
+    context = window.context
+    release_bridge_only(context.studio.key)
+    wait_port_free(5)
+    engine = Comfy()
+    motor = ManagedMotor(engine, context.data_dir / "comfyui.log", brand=(ARTE / "icon.ico", VERSION))
+    try:
+        with bridge(pairing_key=context.studio.key, engine=engine, motor=motor, apk=bundled_apk,
+                    library=context.library, desktop=context.desktop,
+                    log=user_data() / "puente.log") as server:
+            context.server = server
+            wizard_done = context.preferences.value("asistente/completado", False, type=bool)
+            hidden = context.preferences.value("bandeja/iniciar_oculto", False, type=bool) and wizard_done
+            if (start_in_tray or hidden) and window.tray is not None and window.background_enabled()                     and QSystemTrayIcon.isSystemTrayAvailable():
+                window.hide_to_tray()
+            else:
+                window.show()
+                if not wizard_done:
+                    QTimer.singleShot(350, window.open_wizard)
+            if start_motor:
+                QTimer.singleShot(600, lambda: context.engine.configured() and context.engine.start())
+            if show_credentials:
+                print(context.studio.key, flush=True)
+            result = app.exec()
+    except OSError as error:
+        QMessageBox.critical(window, "No se pudo iniciar el puente",
+                             f"El puerto 8870 está ocupado. ¿Hay otra copia de Anime Studio Nuevo abierta?\n\n{error}")
+        return 1
+    try:
+        motor.close()
+    except EngineError as error:
+        QMessageBox.critical(None, "No se pudo apagar el motor", str(error))
+        return 1
+    finally:
+        if getattr(window, "keep_bridge", False):
+            launch_bridge_only(getattr(context.connection, "funnel_url", ""))
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bandeja", action="store_true")
+    parser.add_argument("--solo-puente", action="store_true")
+    parser.add_argument("--funnel", default="")
+    parser.add_argument("--motor", action="store_true")
+    args = parser.parse_args()
+    raise SystemExit(bridge_only(args.funnel) if args.solo_puente else main(start_in_tray=args.bandeja, start_motor=args.motor))

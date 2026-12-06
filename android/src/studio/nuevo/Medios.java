@@ -1,0 +1,107 @@
+package studio.nuevo;
+
+import android.app.WallpaperManager;
+import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.Locale;
+
+/** Guardar en la galería del teléfono, compartir con otras apps y poner como fondo. */
+final class Medios {
+    static final String CARPETA = Environment.DIRECTORY_PICTURES + "/Anime Studio";
+
+    static final class Imagen {
+        final String nombre;
+        final byte[] datos;
+
+        Imagen(String nombre, byte[] datos) {
+            this.nombre = nombre.replaceAll("[\\\\/:*?\"<>|]", "_");
+            this.datos = datos;
+        }
+
+        String tipo() {
+            String nombre = this.nombre.toLowerCase(Locale.ROOT);
+            if (nombre.endsWith(".jpg") || nombre.endsWith(".jpeg")) return "image/jpeg";
+            if (nombre.endsWith(".webp")) return "image/webp";
+            return "image/png";
+        }
+    }
+
+    private Medios() { }
+
+    static Uri guardar(Context context, Imagen imagen) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        ContentValues valores = new ContentValues();
+        valores.put(MediaStore.Images.Media.DISPLAY_NAME, imagen.nombre);
+        valores.put(MediaStore.Images.Media.MIME_TYPE, imagen.tipo());
+        valores.put(MediaStore.Images.Media.RELATIVE_PATH, CARPETA);
+        valores.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), valores);
+        if (uri == null) throw new IOException("Android no permitió guardar la imagen.");
+        try (OutputStream salida = resolver.openOutputStream(uri)) {
+            if (salida == null) throw new IOException("Android no permitió guardar la imagen.");
+            salida.write(imagen.datos);
+        } catch (IOException error) {
+            resolver.delete(uri, null, null);
+            throw error;
+        }
+        valores.clear();
+        valores.put(MediaStore.Images.Media.IS_PENDING, 0);
+        resolver.update(uri, valores, null, null);
+        return uri;
+    }
+
+    /** Copia las imágenes a la caché privada y arma el selector para compartir con permiso de lectura. */
+    static Intent compartir(Context context, Imagen[] imagenes) throws IOException {
+        File carpeta = new File(context.getCacheDir(), Archivos.CARPETA);
+        File[] viejos = carpeta.listFiles();
+        if (viejos != null) for (File viejo : viejos) viejo.delete();
+        if (!carpeta.isDirectory() && !carpeta.mkdirs()) throw new IOException("No se pudo preparar la imagen.");
+        ArrayList<Uri> uris = new ArrayList<>();
+        String tipo = null;
+        for (Imagen imagen : imagenes) {
+            File archivo = new File(carpeta, imagen.nombre);
+            try (FileOutputStream salida = new FileOutputStream(archivo)) {
+                salida.write(imagen.datos);
+            }
+            uris.add(Archivos.uri(imagen.nombre));
+            tipo = tipo == null || tipo.equals(imagen.tipo()) ? imagen.tipo() : "image/*";
+        }
+        Intent intent;
+        if (uris.size() == 1) {
+            intent = new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.get(0));
+        } else {
+            intent = new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        }
+        intent.setType(tipo);
+        ClipData clip = ClipData.newRawUri(imagenes[0].nombre, uris.get(0));
+        for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+        intent.setClipData(clip);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return Intent.createChooser(intent, "Compartir").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** destino: «inicio», «bloqueo» o «ambos». */
+    static void fondo(Context context, byte[] datos, String destino) throws IOException {
+        WallpaperManager manager = WallpaperManager.getInstance(context);
+        int pantallas = "inicio".equals(destino) ? WallpaperManager.FLAG_SYSTEM
+                : "bloqueo".equals(destino) ? WallpaperManager.FLAG_LOCK
+                : WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK;
+        if (!manager.isWallpaperSupported() || !manager.isSetWallpaperAllowed()) {
+            throw new IOException("Este teléfono no permite cambiar el fondo desde apps.");
+        }
+        manager.setStream(new ByteArrayInputStream(datos), null, true, pantallas);
+    }
+}

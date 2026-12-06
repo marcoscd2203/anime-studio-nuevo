@@ -1,0 +1,821 @@
+"""Refinador de prompts: un concepto escrito como sea («Romelia comiendo un helado en la playa al atardecer»)
+→ prompt válido para el motor, con el personaje.
+
+1) Personajes: los nombres de las fichas se detectan en el texto (y se devuelven para elegirlos con sus LoRA).
+   Un nombre que no es ficha se busca en Danbooru (personaje + serie + rasgos más frecuentes).
+2) Español → etiquetas de Danbooru con un diccionario propio (cantidad, pelo, ojos, ropa con color, poses,
+   expresiones, lugares, luz, clima, cámara) y las opciones de Escena.
+3) Lo que queda sin traducir: traductor web (español → inglés) y búsqueda de etiquetas en Danbooru.
+   Sin conexión se trabaja solo con el diccionario.
+4) Orden: estilo, sujeto (cantidad, ancla de edad, personaje), cara, pelo, ropa, pose, cámara, fondo, luz, efectos.
+
+Anima entiende frases en inglés: además de las etiquetas recibe la frase traducida. Illustrious/NoobAI solo etiquetas.
+"""
+import json
+import re
+import time
+import unicodedata
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from puente.danbooru import AGE_ANCHORS, AGENT, CHARACTER, COPYRIGHT, DanbooruError, lookup, name_guesses, to_tag
+from puente.escena import CHARACTER_COUNT, SCENE_OPTIONS, correct, to_danbooru
+from puente.escena_danbooru import TAGS as SCENE_PHRASES
+from puente.etiquetas import split
+from puente.frases import STOP as ENGLISH_STOP, to_tags as phrase_tags
+
+DANBOORU = "https://danbooru.donmai.us"
+TRANSLATE = "https://translate.googleapis.com/translate_a/single"
+TIMEOUT = 5
+ORDER = ("estilo", "sujeto", "personaje", "cara", "pelo", "ropa", "pose", "camara", "fondo", "luz", "efectos", "otro")
+_offline_until = 0.0
+_translations = {}
+_characters = {}
+
+
+def plain(text):
+    """minúsculas, sin tildes (la ñ queda como n), solo letras, números y espacios."""
+    text = unicodedata.normalize("NFD", str(text).lower())
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    return " ".join(re.findall(r"[a-z0-9:']+", text))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Diccionario. Cada línea: formas separadas por | ; categoría ; etiquetas.
+LEXICON_TEXT = """
+chica|una chica|muchacha|una muchacha|mujer|una mujer|joven|una joven|dama|senorita ; sujeto ; 1girl, solo
+chico|un chico|muchacho|un muchacho|hombre|un hombre|caballero|senor ; sujeto ; 1boy, solo
+pareja|una pareja ; sujeto ; couple
+grupo|un grupo|amigas|amigos ; sujeto ; group
+paisaje|sin personas|sin gente|nadie ; sujeto ; no humans, scenery
+gato|un gato|gatito ; otro ; cat
+perro|un perro|perrito|cachorro ; otro ; dog
+conejo ; otro ; rabbit
+pajaro|pajaros ; otro ; bird
+mariposa|mariposas ; otro ; butterfly
+dragon ; otro ; dragon
+caballo ; otro ; horse
+orejas de gato|orejas de gata|nekomimi ; pelo ; cat ears
+orejas de zorro ; pelo ; fox ears
+orejas de conejo|orejas de coneja ; pelo ; rabbit ears
+cola de gato ; pelo ; cat tail
+cola de zorro ; pelo ; fox tail
+cuernos ; pelo ; horns
+alas|con alas ; pelo ; wings
+alas de angel ; pelo ; angel wings
+alas de demonio ; pelo ; demon wings
+halo ; pelo ; halo
+elfa|elfo|orejas puntiagudas ; pelo ; elf, pointy ears
+sonriendo|sonrie|sonriente|sonrisa|feliz|contenta|contento|alegre ; cara ; smile
+sonrisa grande|sonriendo mucho|muy feliz ; cara ; smile, :d, open mouth
+riendo|se rie|risa|carcajada ; cara ; laughing, open mouth
+llorando|llora|lagrimas ; cara ; crying, tears
+triste|tristeza|melancolica|melancolico ; cara ; sad
+enojada|enojado|enfadada|enfadado|furiosa|furioso|molesta|molesto ; cara ; angry
+seria|serio ; cara ; serious, closed mouth
+sorprendida|sorprendido|asombrada|asombrado ; cara ; surprised, open mouth
+sonrojada|sonrojado|ruborizada|ruborizado|avergonzada|avergonzado|timida|timido ; cara ; blush, embarrassed
+guinando un ojo|guino|guinando ; cara ; one eye closed, wink
+ojos cerrados|con los ojos cerrados ; cara ; closed eyes
+dormida|dormido|durmiendo ; cara ; sleeping, closed eyes
+asustada|asustado|con miedo ; cara ; scared
+pensativa|pensativo|pensando ; cara ; thinking
+aburrida|aburrido ; cara ; bored
+cansada|cansado ; cara ; tired
+confiada|confiado|presumida|presumido ; cara ; smug
+decidida|decidido|determinada|determinado ; cara ; determined
+sacando la lengua|lengua afuera ; cara ; tongue out
+mirando al espectador|mirando a la camara|mira a la camara|mirandonos|mirando de frente ; cara ; looking at viewer
+mirando hacia arriba|mirando arriba|mira al cielo|mirando el cielo ; cara ; looking up
+mirando hacia abajo|mirando abajo ; cara ; looking down
+mirando hacia atras|mirando atras ; cara ; looking back
+mirando a otro lado|mirando a un lado ; cara ; looking away
+maquillaje ; cara ; makeup
+lapiz labial|labios rojos ; cara ; lipstick
+pecas ; cara ; freckles
+lentes|gafas|anteojos ; cara ; glasses
+gafas de sol|lentes de sol|anteojos de sol ; cara ; sunglasses
+parche en el ojo ; cara ; eyepatch
+mascara|antifaz ; cara ; mask
+pelo|cabello|melena ; pelo ; HAIR
+ojos ; cara ; EYES
+coleta|cola de caballo ; pelo ; ponytail
+dos coletas|coletas ; pelo ; twintails
+trenza ; pelo ; braid
+trenzas|dos trenzas ; pelo ; twin braids
+mono|rodete|chongo ; pelo ; hair bun
+flequillo ; pelo ; bangs
+pelo suelto ; pelo ; hair down
+pelo recogido ; pelo ; hair up
+calva|calvo ; pelo ; bald
+vestido ; ropa ; dress
+vestido de novia ; ropa ; wedding dress
+vestido de fiesta|vestido de gala|vestido de noche ; ropa ; evening gown
+vestido de verano ; ropa ; sundress
+falda ; ropa ; skirt
+minifalda ; ropa ; miniskirt
+falda plisada ; ropa ; pleated skirt
+camisa ; ropa ; shirt
+camiseta|remera|playera ; ropa ; t-shirt
+blusa ; ropa ; blouse
+chaqueta|campera|chamarra ; ropa ; jacket
+abrigo|tapado ; ropa ; coat
+gabardina|trench ; ropa ; trench coat
+sueter|jersey|pulover|chompa ; ropa ; sweater
+sudadera|buzo con capucha|hoodie ; ropa ; hoodie
+cardigan ; ropa ; cardigan
+chaleco ; ropa ; vest
+pantalon|pantalones ; ropa ; pants
+jeans|vaqueros|pantalon de mezclilla ; ropa ; jeans
+shorts|pantalones cortos|short ; ropa ; shorts
+leggings|calzas ; ropa ; leggings
+traje ; ropa ; suit
+traje de bano|malla|banador ; ropa ; swimsuit
+bikini ; ropa ; bikini
+kimono ; ropa ; kimono
+yukata ; ropa ; yukata
+uniforme escolar|uniforme de colegio|uniforme de escuela ; ropa ; school uniform
+marinera|uniforme de marinera ; ropa ; serafuku
+uniforme militar ; ropa ; military uniform
+uniforme ; ropa ; uniform
+armadura ; ropa ; armor
+capa ; ropa ; cape
+manto ; ropa ; cloak
+bufanda ; ropa ; scarf
+corbata ; ropa ; necktie
+lazo|mono de lazo|cinta ; ropa ; bow
+liston ; ropa ; ribbon
+sombrero ; ropa ; hat
+gorra ; ropa ; baseball cap
+gorro|gorro de lana ; ropa ; beanie
+sombrero de bruja ; ropa ; witch hat
+boina ; ropa ; beret
+corona ; ropa ; crown
+tiara ; ropa ; tiara
+guantes ; ropa ; gloves
+botas ; ropa ; boots
+zapatos ; ropa ; shoes
+zapatillas|tenis ; ropa ; sneakers
+tacones|tacos altos ; ropa ; high heels
+sandalias ; ropa ; sandals
+descalza|descalzo ; ropa ; barefoot
+medias|calcetas altas ; ropa ; thighhighs
+pantimedias ; ropa ; pantyhose
+calcetines|medias cortas ; ropa ; socks
+delantal ; ropa ; apron
+pijama|piyama ; ropa ; pajamas
+camison ; ropa ; nightgown
+bata ; ropa ; bathrobe
+toalla|envuelta en una toalla ; ropa ; towel
+ropa de maid|sirvienta|maid|mucama ; ropa ; maid
+enfermera ; ropa ; nurse
+bruja ; ropa ; witch
+princesa ; ropa ; princess
+caballera|caballero con armadura ; ropa ; knight
+ropa casual|ropa informal ; ropa ; casual
+ropa deportiva ; ropa ; sportswear
+ropa de invierno ; ropa ; winter clothes
+collar ; ropa ; necklace
+aretes|pendientes|aros ; ropa ; earrings
+pulsera ; ropa ; bracelet
+anillo ; ropa ; ring
+gargantilla ; ropa ; choker
+mochila ; ropa ; backpack
+bolso|cartera ; ropa ; handbag
+desnuda|desnudo|sin ropa ; ropa ; nude
+en topless|sin camiseta|sin sosten ; ropa ; topless
+ropa interior ; ropa ; underwear
+lenceria ; ropa ; lingerie
+bragas|calzones|bombacha|panties ; ropa ; panties
+sosten|corpino|brasier ; ropa ; bra
+transparente ; ropa ; see-through
+de pie|parada|parado ; pose ; standing
+sentada|sentado|se sienta ; pose ; sitting
+sentada en una silla|sentado en una silla ; pose ; sitting, chair
+sentada en un banco|sentado en un banco ; pose ; sitting, bench
+sentada en el suelo|sentado en el suelo ; pose ; sitting, on floor
+acostada|acostado|tumbada|tumbado|recostada|recostado ; pose ; lying
+boca arriba ; pose ; lying, on back
+boca abajo ; pose ; lying, on stomach
+de rodillas|arrodillada|arrodillado ; pose ; kneeling
+en cuclillas|agachada|agachado ; pose ; squatting
+caminando|camina|paseando ; pose ; walking
+corriendo|corre ; pose ; running
+saltando|salta ; pose ; jumping
+bailando|baila ; pose ; dancing
+cantando|canta ; pose ; singing, open mouth
+volando|vuela ; pose ; flying
+nadando ; pose ; swimming
+peleando|luchando|combate ; pose ; fighting stance
+estirandose ; pose ; stretching
+apoyada|apoyado|inclinada|inclinado ; pose ; leaning
+comiendo|come ; pose ; eating
+bebiendo|tomando|toma ; pose ; drinking
+leyendo|lee ; pose ; reading
+escribiendo ; pose ; writing
+dibujando|pintando ; pose ; drawing
+cocinando ; pose ; cooking
+estudiando ; pose ; studying
+jugando ; pose ; playing
+tocando la guitarra ; pose ; playing guitar, guitar
+tocando el piano ; pose ; playing piano, piano
+tocando el violin ; pose ; playing violin, violin
+cantando con microfono|con un microfono ; pose ; singing, holding microphone
+saludando|saluda|agitando la mano ; pose ; waving
+senalando|apuntando con el dedo ; pose ; pointing
+abrazando|abrazo|abraza ; pose ; hug
+besando|beso|besa ; pose ; kiss
+tomados de la mano|de la mano ; pose ; holding hands
+brazos arriba|con los brazos arriba ; pose ; arms up
+brazos cruzados ; pose ; crossed arms
+manos en la cadera ; pose ; hands on hips
+mano en la cadera ; pose ; hand on hip
+signo de paz|haciendo la v|v con los dedos ; pose ; peace sign, v
+selfie|tomandose una selfie ; pose ; selfie
+sosteniendo|con un|con una|lleva|llevando ; pose ; HOLD
+espada|una espada ; pose ; sword
+katana ; pose ; katana
+arco ; pose ; bow (weapon)
+pistola|arma ; pose ; gun
+baculo|vara magica|varita ; pose ; staff
+paraguas|sombrilla ; pose ; umbrella
+libro|un libro ; pose ; book
+taza|una taza ; pose ; cup
+taza de cafe|cafe ; pose ; coffee
+taza de te ; pose ; tea, cup
+tomando te|bebiendo te|te verde|te con leche ; pose ; drinking, tea, cup
+helado|un helado ; pose ; ice cream
+flor|una flor ; pose ; flower
+ramo de flores ; pose ; bouquet
+telefono|celular|movil ; pose ; phone
+guitarra ; pose ; guitar
+microfono ; pose ; microphone
+pastel|torta ; pose ; cake
+fresa|frutilla ; pose ; strawberry
+manzana ; pose ; apple
+peluche|osito de peluche ; pose ; stuffed toy, teddy bear
+globo|globos ; pose ; balloon
+linterna|farol ; pose ; lantern
+primer plano|de cerca ; camara ; close-up
+retrato ; camara ; portrait
+plano medio|medio cuerpo|torso ; camara ; upper body
+plano americano|hasta las rodillas ; camara ; cowboy shot
+cuerpo entero|cuerpo completo ; camara ; full body
+desde arriba|vista desde arriba|vista aerea ; camara ; from above
+desde abajo|vista desde abajo|contrapicado ; camara ; from below
+de perfil|de costado|de lado ; camara ; from side
+de espaldas|desde atras ; camara ; from behind
+angulo holandes|inclinada la camara ; camara ; dutch angle
+plano general|a lo lejos|lejos ; camara ; wide shot
+playa|en la playa|costa ; fondo ; beach, ocean
+mar|oceano ; fondo ; ocean
+bajo el agua ; fondo ; underwater
+piscina|pileta|alberca ; fondo ; pool
+bosque ; fondo ; forest
+selva|jungla ; fondo ; jungle
+montana|montanas ; fondo ; mountain
+campo|pradera ; fondo ; field, grass
+campo de flores|jardin de flores ; fondo ; flower field
+jardin ; fondo ; garden
+parque ; fondo ; park
+ciudad ; fondo ; city, cityscape
+calle ; fondo ; street
+callejon ; fondo ; alley
+azotea|terraza ; fondo ; rooftop
+escuela|colegio|instituto ; fondo ; school
+salon de clases|aula|clase ; fondo ; classroom
+biblioteca ; fondo ; library
+cafeteria|cafe bar ; fondo ; cafe
+restaurante ; fondo ; restaurant
+cocina ; fondo ; kitchen
+dormitorio|habitacion|cuarto|recamara ; fondo ; bedroom
+cama|en la cama ; fondo ; bed
+bano ; fondo ; bathroom
+banera|tina ; fondo ; bathtub
+ducha ; fondo ; shower (place)
+sala|living ; fondo ; living room
+ventana|junto a la ventana|por la ventana ; fondo ; window
+balcon ; fondo ; balcony
+escaleras ; fondo ; stairs
+tienda ; fondo ; shop
+mercado ; fondo ; market
+acuario ; fondo ; aquarium
+invernadero ; fondo ; greenhouse
+oficina ; fondo ; office
+tren ; fondo ; train interior
+estacion ; fondo ; train station
+castillo ; fondo ; castle
+palacio|salon de baile ; fondo ; ballroom
+iglesia|catedral ; fondo ; church
+templo|santuario ; fondo ; shrine
+ruinas ; fondo ; ruins
+desierto ; fondo ; desert
+nieve|nevado ; fondo ; snow
+lago ; fondo ; lake
+rio ; fondo ; river
+cascada ; fondo ; waterfall
+puente ; fondo ; bridge
+escenario|concierto ; fondo ; stage, concert
+festival|feria ; fondo ; festival
+fuegos artificiales ; fondo ; fireworks
+espacio|espacio exterior ; fondo ; space
+cielo ; fondo ; sky
+nubes ; fondo ; cloud
+campo de batalla|batalla ; fondo ; battlefield
+fondo blanco ; fondo ; white background, simple background
+fondo simple|fondo liso ; fondo ; simple background
+fondo negro ; fondo ; black background, simple background
+interior|adentro ; fondo ; indoors
+exterior|afuera|al aire libre ; fondo ; outdoors
+sakura|cerezos|flores de cerezo ; fondo ; cherry blossoms
+atardecer|puesta de sol|al atardecer|ocaso ; luz ; sunset
+amanecer ; luz ; sunrise
+de dia|dia ; luz ; day
+de noche|noche|nocturno|nocturna ; luz ; night
+luna|luna llena ; luz ; moon, full moon
+estrellas|cielo estrellado ; luz ; starry sky
+lluvia|lloviendo|bajo la lluvia ; luz ; rain
+nevando|nieve cayendo ; luz ; snowing
+niebla ; luz ; fog
+tormenta ; luz ; storm, lightning
+viento|ventoso ; luz ; wind
+sol|soleado|luz del sol ; luz ; sunlight
+contraluz ; luz ; backlighting
+luz suave ; luz ; soft lighting
+luz dramatica ; luz ; dramatic lighting
+luz cinematografica|cinematografica|cinematico ; luz ; cinematic lighting
+neon|luces de neon ; luz ; neon lights
+velas|luz de velas ; luz ; candlelight
+hora dorada ; luz ; golden hour
+primavera ; luz ; spring (season)
+verano ; luz ; summer
+otono ; luz ; autumn, autumn leaves
+invierno ; luz ; winter
+navidad ; luz ; christmas
+halloween ; luz ; halloween
+brillos|destellos ; efectos ; sparkle
+petalos|petalos cayendo ; efectos ; falling petals
+hojas cayendo ; efectos ; falling leaves
+burbujas ; efectos ; bubble
+magia|hechizo ; efectos ; magic
+fuego|llamas ; efectos ; fire
+desenfoque|fondo desenfocado ; efectos ; blurry background, depth of field
+acuarela ; estilo ; watercolor (medium)
+boceto ; estilo ; sketch
+pixel art ; estilo ; pixel art
+chibi ; estilo ; chibi
+monocromo|blanco y negro ; estilo ; monochrome, greyscale
+realista ; estilo ; realistic
+"""
+
+COLORS = {
+    "rojo": "red", "roja": "red", "rojos": "red", "rojas": "red", "azul": "blue", "azules": "blue",
+    "verde": "green", "verdes": "green", "amarillo": "yellow", "amarilla": "yellow", "amarillos": "yellow",
+    "negro": "black", "negra": "black", "negros": "black", "negras": "black", "blanco": "white", "blanca": "white",
+    "blancos": "white", "blancas": "white", "rosa": "pink", "rosado": "pink", "rosada": "pink", "rosas": "pink",
+    "morado": "purple", "morada": "purple", "violeta": "purple", "purpura": "purple", "lila": "purple",
+    "naranja": "orange", "anaranjado": "orange", "gris": "grey", "grises": "grey", "plateado": "silver",
+    "plateada": "silver", "dorado": "gold", "dorada": "gold", "marron": "brown", "cafe": "brown", "castano": "brown",
+    "castana": "brown", "celeste": "light blue", "celestes": "light blue", "turquesa": "aqua", "cian": "aqua",
+    "aguamarina": "aqua", "rubio": "blonde", "rubia": "blonde", "pelirroja": "red", "pelirrojo": "red",
+    "azul marino": "navy blue", "verde agua": "aqua", "azul oscuro": "dark blue", "azul claro": "light blue",
+    "multicolor": "multicolored", "arcoiris": "rainbow",
+}
+HAIR_MODS = {"largo": "long hair", "larga": "long hair", "muy largo": "very long hair", "corto": "short hair",
+             "corta": "short hair", "mediano": "medium hair", "ondulado": "wavy hair", "rizado": "curly hair",
+             "crespo": "curly hair", "lacio": "straight hair", "liso": "straight hair", "suelto": "hair down",
+             "recogido": "hair up", "despeinado": "messy hair", "mojado": "wet hair"}
+EYE_MODS = {"brillantes": "sparkling eyes", "grandes": "large eyes", "cerrados": "closed eyes",
+            "heterocromaticos": "heterochromia", "rasgados": "narrowed eyes"}
+# Personas: «rubia», «pelirroja» solas también dicen el color de pelo.
+HAIR_ADJECTIVES = {"rubia": "blonde hair", "rubio": "blonde hair", "pelirroja": "red hair", "pelirrojo": "red hair",
+                   "morena": "black hair", "moreno": "black hair", "castana": "brown hair", "castano": "brown hair",
+                   "peliblanca": "white hair", "peliazul": "blue hair", "pelirrosa": "pink hair", "peliverde": "green hair",
+                   "pelinegra": "black hair", "pelimorada": "purple hair", "peliplateada": "silver hair"}
+NUMBERS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6}
+WOMEN = {"chica", "chicas", "mujer", "mujeres", "muchacha", "muchachas", "jovenes", "amigas", "hermanas", "ninas"}
+MEN = {"chico", "chicos", "hombre", "hombres", "muchacho", "muchachos", "amigos", "hermanos", "ninos"}
+STOP = {"de", "del", "la", "el", "los", "las", "un", "una", "unos", "unas", "y", "e", "o", "en", "con", "por",
+        "para", "a", "al", "que", "se", "su", "sus", "mientras", "esta", "estan", "esta", "muy", "mas", "pero",
+        "como", "sobre", "bajo", "lo", "le", "les", "mi", "tu", "es", "son", "hay", "junto", "entre", "frente",
+        "cerca", "dentro", "fuera", "hacia", "desde", "hasta", "sin", "tiene", "tienen", "lleva", "llevando",
+        "usando", "usa", "viste", "vistiendo", "vestida", "vestido_", "estilo", "imagen", "foto", "dibujo",
+        "anime", "tipo", "algo", "muy", "bien", "mucho", "mucha", "otra", "otro", "ella", "el", "ellos", "ellas",
+        "the", "a", "an", "of", "and", "with", "in", "on", "at", "to", "is", "are"}
+CATEGORY = {"ropa": "ropa", "expresion": "cara", "pose": "pose", "fondo": "fondo", "contexto": "fondo",
+            "camara": "camara", "luz": "luz", "clima": "luz", "paleta": "estilo", "efectos": "efectos"}
+HAIR_TAG = re.compile(r"(^|_)(hair|bangs|ponytail|twintails|braids?|bun|sidelocks|ahoge|ears|horns|tail|wings|halo)($|_)")
+EYE_TAG = re.compile(r"(^|_)(eyes|pupils|heterochromia)($|_)")
+
+
+def _variants(form):
+    """sentada → también sentado / sentadas / sentados (el diccionario está escrito en una sola forma)."""
+    words = form.split()
+    last = words[-1]
+    out = {form}
+    for a, b in (("a", "o"), ("o", "a")):
+        if last.endswith(a) and len(last) > 3:
+            out.add(" ".join(words[:-1] + [last[:-1] + b]))
+    for item in list(out):
+        tail = item.split()[-1]
+        if tail[-1] in "aeo" and len(tail) > 3:
+            out.add(item + "s")
+    return out
+
+
+def _build_lexicon():
+    lexicon = {}
+    # Opciones de Escena (sus nombres están en español): «Sentada», «Playa», «Contraluz»…
+    for key, (_, options) in SCENE_OPTIONS.items():
+        category = CATEGORY.get(key, "otro")
+        for name, value in options.items():
+            label = name.split("·")[-1]
+            label = plain(re.sub(r"\(.*?\)", "", label))
+            if not label or "aleatori" in name.lower() or len(label.split()) > 5 or not value.strip():
+                continue
+            for form in _variants(label):
+                lexicon.setdefault(form, (category, value))
+    exact, variants = {}, {}
+    for line in LEXICON_TEXT.strip().splitlines():
+        forms, category, tags = (part.strip() for part in line.split(";"))
+        for form in forms.split("|"):
+            exact[plain(form)] = (category, tags)
+            for variant in _variants(plain(form)):
+                variants[variant] = (category, tags)
+    # Lo escrito tal cual gana a una variante: «chica» (1girl) no la pisa la variante femenina de «chico» (1boy).
+    lexicon.update(variants)
+    lexicon.update(exact)
+    return lexicon
+
+
+LEXICON = _build_lexicon()
+# Palabras comunes de las etiquetas del léxico («dress», «white»…): no nombran a una ficha aunque estén en su nombre.
+# Solo las escritas en minúscula: «Hatsune Miku-inspired outfit» no convierte a «miku» en palabra común.
+TAG_WORDS = {word for _, tags in LEXICON.values() for word in re.findall(r"\b[a-z]+\b", tags)}
+MAX_WORDS = max(len(key.split()) for key in LEXICON)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Web
+def _online():
+    return time.monotonic() >= _offline_until
+
+
+def _offline():
+    global _offline_until
+    _offline_until = time.monotonic() + 300
+
+
+def _get(url, params, timeout=TIMEOUT):
+    with urlopen(Request(f"{url}?{urlencode(params)}", headers={"User-Agent": AGENT}), timeout=timeout) as response:
+        return json.loads(response.read(2_000_000))
+
+
+def translate(text):
+    """Español → inglés con el traductor web. Sin conexión devuelve ''."""
+    text = text.strip()
+    if not text or not _online():
+        return ""
+    if text in _translations:
+        return _translations[text]
+    try:
+        data = _get(TRANSLATE, {"client": "gtx", "sl": "auto", "tl": "en", "dt": "t", "q": text[:500]})
+        result = "".join(chunk[0] for chunk in data[0] if chunk and chunk[0]).strip()
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError, IndexError, TypeError):
+        _offline()
+        return ""
+    _translations[text] = result
+    return result
+
+
+def web_character(name):
+    """Nombre libre («Rem», «Asuka Langley») → (etiqueta de personaje, serie, rasgos) desde Danbooru, o None."""
+    key = plain(name)
+    if not key or not _online():
+        return None
+    if key in _characters:
+        return _characters[key]
+    words = key.split()
+    found = None
+    try:
+        exact = lookup(name_guesses(name) + ["_".join(words)], TIMEOUT)
+        candidates = sorted(((tag, n) for tag, (category, n) in exact.items() if category == CHARACTER),
+                            key=lambda item: -item[1])
+        if not candidates:
+            pattern = (f"{words[0]}_(*" if len(words) == 1 else "*" + "*".join(words) + "*")
+            rows = _get(f"{DANBOORU}/tags.json", {"search[name_or_alias_matches]": pattern, "search[category]": CHARACTER,
+                                                  "search[order]": "count", "limit": 3, "only": "name,post_count"})
+            candidates = [(row["name"], row["post_count"]) for row in rows if isinstance(row, dict)]
+        if candidates and candidates[0][1] >= 50:
+            tag = candidates[0][0]
+            series, traits = "", []
+            data = _get(f"{DANBOORU}/related_tag.json", {"query": tag, "category": "copyright", "limit": 3})
+            for item in data.get("related_tags", []):
+                if item["tag"]["category"] == COPYRIGHT and item["tag"]["name"] != tag:
+                    series = item["tag"]["name"]
+                    break
+            data = _get(f"{DANBOORU}/related_tag.json", {"query": tag, "category": "general", "limit": 25})
+            for item in data.get("related_tags", []):
+                general = item["tag"]["name"]
+                freq = item.get("frequency", 0)
+                if freq >= 0.5 and (HAIR_TAG.search(general) or EYE_TAG.search(general)
+                                    or general in ("1girl", "1boy")):
+                    traits.append(general)
+            found = (tag, series, traits)
+    except (DanbooruError, HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError):
+        _offline()
+        return None
+    _characters[key] = found
+    return found
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Personajes de las fichas
+def _ficha_aliases(entry):
+    name = str(entry.get("nombre", ""))
+    base = plain(re.sub(r"\(.*?\)", "", name))
+    aliases = {plain(name), base}
+    words = base.split()
+    aliases.update(word for word in words if len(word) >= 4 and word not in TAG_WORDS)
+    aliases.update(" ".join(words[i:j]) for i in range(len(words)) for j in range(i + 2, len(words) + 1))
+    aliases.update(plain(guess.replace("_", " ")) for guess in name_guesses(name))
+    return {alias for alias in aliases if alias and alias not in STOP and alias not in LEXICON}
+
+
+def find_characters(text, fichas):
+    """Fichas nombradas en el texto: [(ficha, alias encontrado)], la más específica primero."""
+    words = f" {plain(text)} "
+    hits = []
+    for entry in fichas or []:
+        if not isinstance(entry, dict):
+            continue
+        best = max((alias for alias in _ficha_aliases(entry) if f" {alias} " in words), key=len, default="")
+        if best:
+            hits.append((entry, best))
+    # «miku» nombra a varias fichas: gana la de nombre exacto o el más corto («Hatsune Miku» antes que «(PPPP)»).
+    chosen, used = [], set()
+    for entry, alias in sorted(hits, key=lambda hit: (-len(hit[1]), len(str(hit[0].get("nombre", ""))))):
+        if alias in used or any(alias in other for other in used):
+            continue
+        used.add(alias)
+        chosen.append((entry, alias))
+    return chosen
+
+
+def character_prompt(entry, family):
+    if family == "anima" and str(entry.get("danbooru", "")).strip():
+        return str(entry["danbooru"]).strip()
+    return ", ".join(part.strip() for part in (str(entry.get("positivo", "")), str(entry.get("ropa", ""))) if part.strip())
+
+
+# ---------------------------------------------------------------------------------------------------------------
+def _is_tag_part(part):
+    """«long hair», «(smile:1.2)», «hatsune miku» ya son etiquetas: se dejan como están."""
+    text = part.strip()
+    if text.startswith(("(", "[", "<", "{")) or "_" in text:
+        return True
+    words = plain(text).split()
+    # Frases de Escena («Eating an ice cream») y la frase inglesa que deja el refinador para Anima: ya refinadas.
+    if to_tag(text) in SCENE_PHRASES:
+        return True
+    if text.endswith(".") and text.isascii() and words and not any(w in STOP and w not in ENGLISH_STOP for w in words):
+        return True
+    if not words or len(words) > 4 or any(word in STOP for word in words):
+        return False
+    if any(" ".join(words[i:j]) in LEXICON for i in range(len(words)) for j in range(i + 1, len(words) + 1)):
+        return False
+    return text.isascii() and not re.search(r"[áéíóúñ¿¡]", text.lower())
+
+
+class _Result:
+    def __init__(self):
+        self.parts = {key: [] for key in ORDER}
+        self.understood = []
+        self.leftover = []
+
+    def add(self, category, tags, source=""):
+        for tag in split(tags):
+            self.parts.setdefault(category, []).append(tag)
+        if source:
+            self.understood.append((source, tags))
+
+
+def _parse(words, result, original_words):
+    """Recorre las palabras: frases del diccionario (la más larga primero), cantidades, pelo/ojos/ropa con color."""
+    i, run = 0, []
+    pending_hold = False
+
+    def flush():
+        while run and plain(run[-1]) in STOP:
+            run.pop()
+        if run:
+            result.leftover.append(" ".join(run))
+            run.clear()
+
+    while i < len(words):
+        word = words[i]
+        # cantidad: «dos chicas», «3 chicos»
+        number = NUMBERS.get(word) or (int(word) if word.isdigit() and 0 < int(word) < 10 else 0)
+        if number and i + 1 < len(words) and (words[i + 1] in WOMEN or words[i + 1] in MEN):
+            kind = "girl" if words[i + 1] in WOMEN else "boy"
+            result.add("sujeto", f"{number}{kind}{'s' if number > 1 else ''}" + (", solo" if number == 1 else ""),
+                       " ".join(original_words[i:i + 2]))
+            i += 2
+            continue
+        if word in HAIR_ADJECTIVES:
+            flush()
+            result.add("pelo", HAIR_ADJECTIVES[word], original_words[i])
+            result.add("sujeto", "1girl" if word.endswith("a") else "1boy")
+            i += 1
+            continue
+        match = None
+        for n in range(min(MAX_WORDS, len(words) - i), 0, -1):
+            phrase = " ".join(words[i:i + n])
+            if phrase in LEXICON and not (n == 1 and phrase in STOP):
+                match = (n, *LEXICON[phrase])
+                break
+        if not match:
+            if word not in STOP:
+                run.append(original_words[i])
+            elif run:
+                run.append(original_words[i])
+            i += 1
+            continue
+        flush()
+        n, category, tags = match
+        source = " ".join(original_words[i:i + n])
+        i += n
+        if tags in ("HAIR", "EYES"):
+            mods, colors = [], []
+            while i < len(words):
+                two = " ".join(words[i:i + 2])
+                if two in COLORS or two in HAIR_MODS:
+                    item, step = two, 2
+                elif words[i] in COLORS or words[i] in HAIR_MODS or words[i] in EYE_MODS:
+                    item, step = words[i], 1
+                elif words[i] in ("y", "e", "muy", "de", "color") and i + 1 < len(words):
+                    i += 1
+                    continue
+                else:
+                    break
+                if item == "muy" or (item == "largo" and i > 0 and words[i - 1] == "muy"):
+                    item = "muy largo"
+                if item in COLORS:
+                    colors.append(COLORS[item])
+                elif tags == "HAIR" and item in HAIR_MODS:
+                    mods.append(HAIR_MODS[item])
+                elif tags == "EYES" and item in EYE_MODS:
+                    mods.append(EYE_MODS[item])
+                source += " " + " ".join(original_words[i:i + step])
+                i += step
+            noun = "hair" if tags == "HAIR" else "eyes"
+            produced = [f"{'yellow' if noun == 'eyes' and color == 'blonde' else color} {noun}" for color in colors]
+            produced += mods
+            if produced:
+                result.add("pelo" if noun == "hair" else "cara", ", ".join(produced), source)
+            continue
+        if tags == "HOLD":
+            pending_hold = True
+            continue
+        # prenda + color: «vestido rojo» → red dress (solo prendas de una palabra; «school uniform» no admite color)
+        if category in ("ropa", "otro") and len(tags.split(",")) == 1 and len(tags.split()) == 1 and i < len(words):
+            j = i + (1 if words[i] in ("de", "color") else 0)
+            j += 1 if j < len(words) and words[j] == "color" else 0
+            two = " ".join(words[j:j + 2])
+            color = COLORS.get(two) or COLORS.get(words[j]) if j < len(words) else None
+            if color:
+                step = 2 if two in COLORS else 1
+                source += " " + " ".join(original_words[i:j + step])
+                tags = f"{color} {tags}"
+                i = j + step
+        if pending_hold and category in ("pose", "otro") and tags not in ("HOLD",):
+            first = split(tags)[0]
+            if len(split(tags)) == 1 and " " not in first.strip() and category == "pose":
+                tags = f"holding {first}, {first}"
+            pending_hold = False
+        if category != "pose":
+            pending_hold = False
+        result.add(category, tags, source)
+    flush()
+
+
+def refine(text, family="anima", fichas=None, selected_text="", web=True):
+    """Concepto → {'positivo', 'personajes', 'entendido', 'sin_traducir', 'web'}.
+
+    selected_text: el prompt de las fichas ya elegidas en Crear (no se toca y va primero).
+    """
+    text = str(text or "").strip()
+    selected = {to_tag(part) for part in split(selected_text)}
+    result = _Result()
+    used_web = []
+    # 1) personajes nombrados que no están elegidos
+    found = find_characters(text, fichas)
+    characters = []
+    for entry, alias in found:
+        ficha_text = character_prompt(entry, family)
+        if selected and {to_tag(part) for part in split(ficha_text)} <= selected:
+            pass  # ya está elegido
+        else:
+            characters.append(entry)
+            result.add("personaje", ficha_text)
+        result.understood.append((str(entry.get("nombre", "")), "ficha"))
+        text = _remove_alias(text, alias)
+    # 2) partes ya escritas como etiquetas quedan; el resto se interpreta
+    for part in split(text.replace(".", ",").replace(";", ",")):
+        if selected and to_tag(part) in selected:
+            continue
+        if _is_tag_part(part):
+            result.add("otro", correct(part))
+            continue
+        original = re.findall(r"[^\s,]+", part)
+        cleaned = [plain(word) for word in original]
+        pairs = [(w, o) for w, o in zip(cleaned, original) if w]
+        if pairs:
+            _parse([w for w, _ in pairs], result, [o.strip("¿?¡!\"'") for _, o in pairs])
+    # 3) lo que quedó: nombres propios (personajes de Danbooru) y traducción web
+    leftovers, sentence = [], []
+    for chunk in result.leftover:
+        capital = [word for word in chunk.split() if word[:1].isupper()]
+        if web and capital and not found:
+            info = web_character(" ".join(capital))
+            if info:
+                tag, series, traits = info
+                result.add("sujeto", ", ".join(t for t in traits if t in ("1girl", "1boy")))
+                result.add("personaje", ", ".join(t.replace("_", " ") for t in [tag, series, *traits]
+                                                  if t and t not in ("1girl", "1boy")), " ".join(capital))
+                used_web.append("Danbooru")
+                chunk = " ".join(word for word in chunk.split() if word not in capital)
+        if any(plain(word) not in STOP for word in chunk.split()):
+            leftovers.append(chunk)
+    for chunk in leftovers:
+        english = translate(chunk) if web else ""
+        if english and plain(english) != plain(chunk):
+            used_web.append("traductor")
+        elif not english and chunk.isascii() and not any(plain(w) in STOP for w in chunk.split()):
+            english = chunk  # sin conexión: si parece inglés se usa tal cual
+        if not english or all(word in ENGLISH_STOP for word in plain(english).split()):
+            result.understood.append((chunk, ""))
+            continue
+        tags = phrase_tags(english) if web else []
+        if tags:
+            used_web.append("Danbooru")
+            result.add("otro", ", ".join(tag.replace("_", " ") for tag in tags), chunk)
+        else:
+            result.understood.append((chunk, english if family == "anima" else ""))
+        sentence.append(english.strip().rstrip(".") + ".")
+    # 4) sujeto y ancla de edad
+    parts = result.parts
+    subject = [tag for tag in parts["sujeto"]]
+    has_people = bool(selected or characters or parts["personaje"] or subject)
+    if not has_people:
+        subject = ["1girl", "solo"]
+    if "no humans" in subject:
+        subject = [tag for tag in subject if tag != "solo"]
+    counts = [tag for tag in subject if re.fullmatch(r"\d(girl|boy)s?", tag)]
+    if len(counts) > 1 or any(tag in ("couple", "group") for tag in subject):
+        subject = [tag for tag in subject if tag != "solo"]
+    if characters or selected:
+        subject = [tag for tag in subject if not CHARACTER_COUNT.fullmatch(to_tag(tag))]
+    everything = {to_tag(tag) for key in ORDER for tag in parts[key]} | selected
+    if "no humans" not in subject and not (everything & AGE_ANCHORS):
+        subject.append("adult")
+    parts["sujeto"] = subject
+    if family == "anima" and sentence:
+        parts["otro"].append(", ".join(sentence) if len(sentence) > 1 else sentence[0])
+    ordered = [selected_text.strip()] if selected_text.strip() else []
+    seen = set(selected)
+    for key in ORDER:
+        for tag in parts[key]:
+            tag = to_danbooru(tag, family)  # frases de Escena → etiquetas (Anima conserva además la frase)
+            for piece in split(tag):
+                k = to_tag(piece.strip().rstrip("."))  # «looking at viewer.» repite «looking at viewer»
+                if k and k not in seen:
+                    seen.add(k)
+                    ordered.append(piece.strip())
+    return {
+        "positivo": ", ".join(part for part in ordered if part),
+        "personajes": [str(entry.get("id", "")) for entry in characters if entry.get("id")],
+        "entendido": [{"texto": source, "etiquetas": tags} for source, tags in result.understood if source],
+        "sin_traducir": [source for source, tags in result.understood if source and not tags],
+        "web": sorted(set(used_web)),
+    }
+
+
+def _remove_alias(text, alias):
+    """Saca el nombre del personaje del texto original (comparando sin tildes ni mayúsculas)."""
+    words = re.findall(r"\S+", text)
+    target = alias.split()
+    out, i = [], 0
+    while i < len(words):
+        if [plain(w) for w in words[i:i + len(target)]] == target:
+            i += len(target)
+            continue
+        out.append(words[i])
+        i += 1
+    return " ".join(out)
+
+
+def needs_refining(text):
+    """¿Hay algo escrito en lenguaje natural (no etiquetas)?"""
+    return any(not _is_tag_part(part) for part in split(str(text or "")))

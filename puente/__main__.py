@@ -1,0 +1,932 @@
+import re
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from hashlib import sha256
+from hmac import compare_digest, new as hmac_new
+import gzip
+import hashlib
+import json
+import mimetypes
+import socket
+import sys
+import time
+from pathlib import Path
+from threading import Lock, Thread
+from urllib.parse import parse_qs, urlsplit
+
+from puente.biblioteca import Library, LibraryError, image_kind
+from puente.comfy import Comfy, EngineError
+from puente.escena import FORMATS, ICONS as SCENE_ICONS, RANDOM_ANY, SCENE_OPTIONS, valid_scene
+from puente.express import ExpressError
+from puente.express_movil import ExpressMovil
+from puente import danbooru
+from puente.loras import family_of
+from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, SIZES
+from puente.procesos import entrenamiento_activo, progreso_entrenamiento
+from puente.refinador import refine
+from puente.imagenes_web import WebImagesError, base_description, search_images
+mimetypes.add_type("image/webp", ".webp")
+
+JSON_LIMIT = 262_144
+IMAGE_LIMIT = 30_000_000
+COOKIE = "asn_sesion"
+
+
+class Handler(BaseHTTPRequestHandler):
+    # HTTP/1.1: la conexión queda abierta entre pedidos (sin otro saludo TCP por cada miniatura en el Wi‑Fi).
+    protocol_version = "HTTP/1.1"
+    # Conexión ociosa: se cierra sola pasado este tiempo.
+    timeout = 45
+    body_read = False
+
+    def log_request(self, code="-", size="-"):
+        """Registro corto para diagnosticar al celular: hora, IP, método, ruta (sin consulta) y resultado."""
+        log = getattr(self.server, "log_path", None)
+        if log:
+            try:
+                path = Path(log)
+                if path.exists() and path.stat().st_size > 1_000_000:
+                    path.replace(path.with_suffix(".anterior.log"))
+                route = urlsplit(self.path).path if hasattr(self, "path") else "-"
+                with open(path, "a", encoding="utf-8") as out:
+                    out.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {self.address() if hasattr(self, 'headers') else self.client_address[0]} "
+                              f"{getattr(self, 'command', '-')} {route} {code}\n")
+            except OSError:
+                pass
+        super().log_request(code, size)
+
+    def log_message(self, format, *args):
+        if sys.stderr is None:
+            return
+        try:
+            super().log_message(format, *args)
+        except (OSError, ValueError):
+            pass
+
+    # Rutas -------------------------------------------------------------------------
+    def parse(self):
+        self.body_read = False
+        parts = urlsplit(self.path)
+        self.route = parts.path.rstrip("/") or "/"
+        self.query = {key: values[-1] for key, values in parse_qs(parts.query).items()}
+
+    def do_GET(self):
+        self.parse()
+        route = self.route
+        if route == "/api/ping":
+            self.respond(200, {"app": "anime-studio-nuevo", "nombre": socket.gethostname()})
+            return
+        if route in ("/", "/apk"):
+            self.serve_apk(route == "/apk")
+            return
+        if not self.authorized():
+            return
+        try:
+            self.handle_get(route)
+        except EngineError as error:
+            self.respond(error.status, {"error": str(error)})
+        except LibraryError as error:
+            self.respond(error.status, {"error": str(error)})
+        except ExpressError as error:
+            self.respond(400, {"error": str(error)})
+        except OSError:
+            self.respond(500, {"error": "No se pudo leer el archivo en la PC."})
+
+    def handle_get(self, route):
+        server = self.server
+        engine = server.engine
+        library = server.library
+        if route == "/api/estado":
+            self.respond(200, self.status())
+        elif route == "/api/info":
+            self.respond(200, self.info())
+        elif route == "/api/modelos":
+            models = engine.models()
+            if server.desktop and getattr(server.desktop, "model_settings", None):
+                for model in models:
+                    try:
+                        model["ajustes"] = server.desktop.model_settings(model)
+                    except Exception:
+                        pass
+            self.respond(200, {"modelos": models})
+        elif route == "/api/loras":
+            names = engine.request("/models/loras")
+            folder = self.loras_folder()
+            self.respond(200, {"loras": names, "familias": {name: family_of(folder, name) for name in names}})
+        elif route == "/api/controlnet":
+            self.respond(200, {"modelos": engine.controlnets()})
+        elif route == "/api/escena":
+            self.respond(200, {"formatos": [{"id": key, "nombre": name} for key, name in FORMATS.items()],
+                               "aleatorio": RANDOM_ANY,
+                               "opciones": [{"id": key, "nombre": label, "icono": SCENE_ICONS.get(key, "•"),
+                                             "valores": list(options),
+                                             "etiquetas": list(options.values())}
+                                            for key, (label, options) in SCENE_OPTIONS.items()]})
+        elif route == "/api/perfiles":
+            self.respond(200, {"perfiles": PROFILES, "samplers": SAMPLERS, "schedulers": SCHEDULERS,
+                               "tamanos": [dict(id=key, nombre=name, ancho=width, alto=height)
+                                           for key, name, width, height in SIZES]})
+        elif route == "/api/imagen":
+            index = str(self.query.get("i", ""))
+            data = engine.image(int(index) if index.isdigit() else None, self.query.get("id") or None)
+            kind = "image/png"
+            if self.query.get("t") in ("vista", "mini"):
+                # Para mirar en el celular alcanza un JPEG: pesa varias veces menos que el PNG original
+                # (guardar y compartir siguen pidiendo el PNG sin «t=…»). «mini» es la tira del lote.
+                preview = library.preview(data, 360 if self.query.get("t") == "mini" else 1600)
+                if preview:
+                    data, kind = preview, "image/jpeg"
+            # Con id la imagen no cambia nunca: el celular la guarda en caché (tira del lote).
+            self.send_payload(200, data, kind, cache=bool(self.query.get("id")))
+        elif route == "/api/personajes":
+            entries = library.characters()
+            for entry in entries:
+                path = library.portrait_path(entry)
+                entry["retrato_v"] = int(path.stat().st_mtime) if path else 0
+            self.respond(200, {"personajes": entries})
+        elif route == "/api/retrato":
+            entry = library.character(self.query.get("id", ""))
+            path = library.portrait_path(entry)
+            if not path:
+                self.respond(404, {"error": "La ficha no tiene retrato."})
+                return
+            side = 256 if self.query.get("t") == "chico" else 512
+            self.send_payload(200, library.thumbnail(path, side, "jpg"), "image/jpeg", cache=True)
+        elif route == "/api/galeria":
+            folder = self.query.get("carpeta")
+            try:
+                start = max(0, int(self.query.get("desde", "0")))
+                count = max(1, min(200, int(self.query.get("cantidad", "60"))))
+            except ValueError:
+                raise LibraryError("Parámetros de galería inválidos.")
+            self.respond(200, library.gallery(folder, self.query.get("q", ""), self.query.get("favoritos") == "1",
+                                              start, count))
+        elif route == "/api/galeria/info":
+            self.respond(200, library.info(self.query.get("ruta", "")))
+        elif route in ("/api/galeria/miniatura", "/api/papelera/miniatura"):
+            path = library.resolve(self.query.get("ruta", ""), trash=route.startswith("/api/papelera"))
+            self.send_payload(200, library.thumbnail(path, 360, "jpg"), "image/jpeg", cache=True)
+        elif route == "/api/galeria/archivo":
+            path = library.resolve(self.query.get("ruta", ""))
+            if self.query.get("t") == "vista":
+                self.send_payload(200, library.thumbnail(path, 1600, "jpg"), "image/jpeg", cache=True)
+            else:
+                self.send_file(path, self.query.get("descargar") == "1")
+        elif route == "/api/galeria/papelera":
+            self.respond(200, {"imagenes": library.trash_items()})
+        elif route == "/api/galeria/sin_guardar_borrado":
+            self.respond(200, {"horas": library.unsaved_cleanup()})
+        elif route == "/api/express/estado":
+            self.respond(200, server.express.state())
+        elif route == "/api/express/imagen":
+            try:
+                width = max(64, min(768, int(self.query.get("w", "320"))))
+            except ValueError:
+                width = 320
+            data = express_image(self.query.get("url", ""), width)
+            kind = {".png": "image/png", ".webp": "image/webp"}.get(image_kind(data) or "", "image/jpeg")
+            self.send_payload(200, data, kind, cache=True)
+        elif route == "/api/crear/sesion":
+            self.respond(200, library.create_session())
+        elif route == "/api/movil":
+            data = library.mobile()
+            self.respond(200, {"prompts": data["prompts"], "escenas": data["escenas"],
+                               "favoritos": len(data["favoritos"])})
+        elif route.startswith("/api/entrenar/"):
+            self.training(route, None)
+        else:
+            self.respond(404, {"error": "Ruta desconocida"})
+
+    def do_POST(self):
+        self.parse()
+        if not self.authorized():
+            self.drain()
+            return
+        try:
+            self.handle_post(self.route)
+        except EngineError as error:
+            self.respond(error.status, {"error": str(error)})
+        except LibraryError as error:
+            self.respond(error.status, {"error": str(error)})
+        except ExpressError as error:
+            self.respond(400, {"error": str(error)})
+        except OSError:
+            self.respond(500, {"error": "No se pudo guardar en la PC."})
+
+    def handle_post(self, route):
+        server = self.server
+        engine = server.engine
+        library = server.library
+        if route == "/api/sesion":
+            self.read_settings(optional=True)
+            token = session_token(server.pairing_key)
+            self.respond(200, {"ok": True, "pc": socket.gethostname()},
+                         [("Set-Cookie", f"{COOKIE}={token}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict")])
+        elif route == "/api/generar":
+            body = self.read_settings()
+            if body.get("temporal") is True:
+                library.purge_unsaved()  # solo si el usuario activó el borrado automático
+            self.respond(202, engine.start(body))
+        elif route == "/api/prompt/refinar":
+            body = self.read_settings()
+            text = body.get("texto", "")
+            selected = body.get("personajes_prompt", "")
+            if not isinstance(text, str) or not text.strip() or len(text) > 4000 or not isinstance(selected, str):
+                raise EngineError("Escribí un concepto o un prompt para refinar.", 400)
+            family = body.get("familia") if body.get("familia") in ("anima", "checkpoint") else ""
+            if not family and isinstance(body.get("modelo"), str):
+                try:
+                    family = next((PROFILES[m["perfil"]]["familia"] for m in engine.models()
+                                   if m["nombre"] == body["modelo"]), "")
+                except Exception:
+                    family = ""
+            result = refine(text, family or "anima", library.characters(), selected, web=body.get("web", True) is not False)
+            self.respond(200, {**result, "familia": family or "anima"})
+        elif route == "/api/detener":
+            self.read_settings(optional=True)
+            self.respond(200, engine.stop())
+        elif route == "/api/control/subir":
+            data = self.read_body(IMAGE_LIMIT)
+            kind = image_kind(data)
+            if not kind:
+                raise EngineError("La referencia tiene que ser PNG, JPEG o WebP.", 400)
+            self.respond(200, {"imagen": engine.upload(data, kind)})
+        elif route == "/api/control/galeria":
+            path = library.resolve(self.read_settings().get("ruta", ""))
+            data = path.read_bytes()
+            self.respond(200, {"imagen": engine.upload(data, image_kind(data) or ".png")})
+        elif route == "/api/personajes/guardar":
+            self.respond(200, {"ficha": library.save_character(self.auto_tags(self.read_settings().get("ficha")))})
+        elif route == "/api/personajes/borrar":
+            library.delete_character(str(self.read_settings().get("id", "")))
+            self.respond(200, {"ok": True})
+        elif route == "/api/personajes/duplicar":
+            self.respond(200, {"ficha": library.duplicate_character(str(self.read_settings().get("id", "")))})
+        elif route == "/api/personajes/retrato":
+            data = self.read_body(8_000_000)
+            self.respond(200, {"ficha": library.save_portrait(self.query.get("id", ""), data)})
+        elif route == "/api/personajes/retrato-galeria":
+            body = self.read_settings()
+            self.respond(200, {"ficha": library.portrait_from_gallery(str(body.get("id", "")), body.get("ruta", ""))})
+        elif route == "/api/galeria/favorito":
+            body = self.read_settings()
+            library.set_favorite(body.get("ruta", ""), bool(body.get("valor", True)))
+            self.respond(200, {"ok": True})
+        elif route.startswith("/api/entrenar/"):
+            self.training(route, True)
+        elif route == "/api/galeria/borrar_todo":
+            body = self.read_settings()
+            folder = body.get("carpeta")
+            if folder is not None and not isinstance(folder, str):
+                raise LibraryError("Carpeta inválida.")
+            self.respond(200, {"movidas": library.trash_all(folder)})
+        elif route in ("/api/galeria/borrar", "/api/galeria/restaurar", "/api/galeria/vaciar", "/api/galeria/mover"):
+            body = self.read_settings()
+            paths = body.get("rutas", [])
+            if not isinstance(paths, list) or len(paths) > 500 or not all(isinstance(item, str) for item in paths):
+                raise LibraryError("Lista de imágenes inválida.")
+            if route.endswith("/borrar"):
+                moved = library.trash(paths)
+                self.respond(200, {"movidas": len(moved), "papelera": moved})
+            elif route.endswith("/restaurar"):
+                self.respond(200, {"restauradas": library.restore(paths)})
+            elif route.endswith("/vaciar"):
+                self.respond(200, {"borradas": library.empty_trash(paths or None)})
+            else:
+                self.respond(200, {"rutas": library.move(paths, body.get("carpeta", ""))})
+        elif route == "/api/galeria/sin_guardar_borrado":
+            hours = library.set_unsaved_cleanup(self.read_settings().get("horas"))
+            library.purge_unsaved()
+            self.respond(200, {"horas": hours})
+        elif route == "/api/galeria/guardar":
+            # Guardar: lo de «Sin guardar» pasa a la galería (rutas de la galería o la imagen de un lote).
+            body = self.read_settings()
+            paths = body.get("rutas")
+            if paths is None:
+                index = body.get("indice")
+                index = index if type(index) is int and index >= 0 else None
+                job_id = body.get("id") if isinstance(body.get("id"), str) else None
+                paths = [engine.gallery_path(job_id, index)]
+            if not isinstance(paths, list) or len(paths) > 500 or not all(isinstance(item, str) for item in paths):
+                raise LibraryError("Lista de imágenes inválida.")
+            moved = library.keep(paths)
+            if hasattr(engine, "relocate"):
+                engine.relocate(moved)
+            self.respond(200, {"rutas": [moved[item] for item in paths]})
+        elif route == "/api/galeria/copia":
+            data = self.read_body(IMAGE_LIMIT)
+            self.respond(200, {"ruta": library.save_copy(self.query.get("ruta", ""), data)})
+        elif route == "/api/express/buscar":
+            self.respond(200, server.express.search(self.read_settings()))
+        elif route == "/api/express/crear":
+            self.respond(202, server.express.start(self.read_settings()))
+        elif route == "/api/express/cancelar":
+            self.read_settings(optional=True)
+            self.respond(200, server.express.stop())
+        elif route == "/api/express/retrato":
+            body = self.read_settings()
+            self.respond(200, {"ficha": server.express.portrait(body.get("id", ""), body.get("url", ""))})
+        elif route == "/api/modelos/ajustes":
+            body = self.read_settings()
+            name = str(body.get("nombre", ""))
+            model = next((item for item in engine.models() if item["nombre"] == name), None)
+            if model is None:
+                raise EngineError("Ese modelo no está en el motor.", 400)
+            if not server.desktop or not getattr(server.desktop, "save_model_settings", None):
+                raise EngineError("La configuración por modelo se guarda desde la app de la PC.", 400)
+            values = None if body.get("ajustes") is None else model_values(body.get("ajustes"))
+            self.respond(200, {"ajustes": server.desktop.save_model_settings(model, values)})
+        elif route == "/api/crear/sesion":
+            body = self.read_settings()
+            self.respond(200, library.save_create_session(body.get("sesion"), body.get("autor") or "movil"))
+        elif route == "/api/movil/prompt":
+            self.respond(200, {"prompt": library.save_prompt(self.read_settings())})
+        elif route == "/api/movil/prompt/importar":
+            self.respond(200, library.import_prompts(self.read_settings().get("contenido")))
+        elif route == "/api/movil/prompt/borrar":
+            library.delete_prompt(str(self.read_settings().get("id", "")))
+            self.respond(200, {"ok": True})
+        elif route == "/api/movil/escena":
+            self.respond(200, {"escena": library.save_scene(self.read_settings(), valid_scene)})
+        elif route == "/api/movil/escena/borrar":
+            library.delete_scene(str(self.read_settings().get("id", "")))
+            self.respond(200, {"ok": True})
+        elif route == "/api/movil/motor":
+            action = self.read_settings().get("accion")
+            desktop = server.desktop
+            if action not in ("iniciar", "apagar") or not desktop or not getattr(desktop, "motor_request", None):
+                raise EngineError("La PC no permite administrar el motor desde el celular.", 400)
+            desktop.motor_request(action)
+            self.respond(202, {"ok": True})
+        elif route == "/api/movil/pc":
+            # Con el programa de PC cerrado, el celular lo vuelve a abrir (queda en la bandeja).
+            opener = getattr(server.desktop, "open_desktop", None)
+            body = self.read_settings()
+            if body.get("accion") != "abrir":
+                raise EngineError("Acción desconocida.", 400)
+            if opener:
+                opener(start_motor=bool(body.get("motor")))
+            self.respond(202, {"ok": True, "abriendo": bool(opener)})
+        elif route == "/api/puente/cerrar":
+            # Solo desde la propia PC: el programa de escritorio le pide al puente suelto que le deje el puerto.
+            close = getattr(server.desktop, "close_bridge", None)
+            if not self.local() or not close:
+                raise EngineError("Este puente no se cierra desde afuera.", 403)
+            self.respond(200, {"ok": True})
+            close()
+        elif route in ("/api/motor/iniciar", "/api/motor/apagar"):
+            if not self.local() or not server.motor:
+                raise EngineError("El motor se administra desde el escritorio.", 403)
+            if route.endswith("/iniciar"):
+                settings = self.read_settings()
+                python, main = settings.get("python"), settings.get("main")
+                if not isinstance(python, str) or not isinstance(main, str):
+                    raise EngineError("Configuración de ComfyUI inválida.", 400)
+                server.motor.start(python, main)
+            else:
+                self.read_settings(optional=True)
+                server.motor.stop()
+            self.respond(200, {"ok": True})
+        else:
+            self.drain()
+            self.respond(404, {"error": "Ruta desconocida"})
+
+    # Entrenar LoRA desde el celular ------------------------------------------------------
+    def training(self, route, post):
+        """Rutas /api/entrenar/*: datasets en la PC, descripciones, iniciar y detener."""
+        trainer = getattr(self.server.desktop, "trainer", None)
+        if trainer is None:
+            if post:
+                self.drain()
+            raise EngineError("Para entrenar tiene que estar abierto el programa de PC.", 409)
+        action = route.rsplit("/", 1)[1]
+        query = self.query
+        try:
+            if not post:
+                if action == "estado":
+                    self.respond(200, {**trainer.estado(), "datasets": trainer.lista_datasets()})
+                elif action == "dataset":
+                    self.respond(200, {"id": query.get("id", ""), "imagenes": trainer.contenido(query.get("id", ""))})
+                elif action == "miniatura":
+                    path = trainer.imagen(query.get("id", ""), query.get("archivo", ""))
+                    side = 768 if query.get("t") == "grande" else 256
+                    self.send_payload(200, self.server.library.thumbnail(path, side, "jpg"), "image/jpeg", cache=True)
+                elif action == "muestra":
+                    path = trainer.muestra()
+                    if not path:
+                        self.respond(404, {"error": "No hay imagen de muestra."})
+                    else:
+                        self.send_payload(200, self.server.library.thumbnail(path, 768, "jpg"), "image/jpeg")
+                else:
+                    self.respond(404, {"error": "Ruta desconocida"})
+                return
+            if action == "subir":
+                data = self.read_body(IMAGE_LIMIT)
+                self.respond(200, {"archivo": trainer.agregar(query.get("id", ""), query.get("nombre", ""), data)})
+                return
+            body = self.read_settings(optional=True)
+            ident = str(body.get("id", ""))
+            if action == "crear":
+                trainer.carpeta(ident, crear=True)
+                self.respond(200, {"datasets": trainer.lista_datasets()})
+            elif action == "web":
+                # Dataset desde cero: imágenes del personaje en internet, cada una con su descripción.
+                if not ident:
+                    ident = re.sub(r"[^\w -]+", "", str(body.get("consulta", ""))).strip()[:60]
+                trainer.carpeta(ident, crear=True)
+                existing = [item["archivo"] for item in trainer.contenido(ident)]
+
+                def add(name, data, text):
+                    saved = trainer.agregar(ident, name, data)
+                    guardar_texto(trainer.imagen(ident, saved), text)
+                    return saved
+                try:
+                    result = search_images(body.get("consulta", "") or ident, body.get("cantidad", 30), add, existing)
+                except WebImagesError as error:
+                    raise EngineError(str(error), 400) from error
+                self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
+            elif action == "rasgos":
+                # Descripción base del personaje desde internet, a partir de su nombre.
+                try:
+                    self.respond(200, base_description(body.get("consulta", "")))
+                except WebImagesError as error:
+                    raise EngineError(str(error), 400) from error
+            elif action == "descripcion":
+                path = trainer.imagen(ident, body.get("archivo", ""))
+                self.respond(200, {"descripcion": guardar_texto(path, body.get("texto", ""))})
+            elif action == "borrar":
+                trainer.borrar(ident, str(body.get("archivo", "")))
+                self.respond(200, {"ok": True, "datasets": trainer.lista_datasets()})
+            elif action == "iniciar":
+                options = {**body, "carpeta": str(trainer.carpeta(ident)), "origen": "celular"}
+                try:
+                    info = trainer.iniciar(options)
+                except ValueError as error:
+                    if type(error).__name__ == "Existe":
+                        self.respond(409, {"error": str(error), "codigo": "existe"})
+                        return
+                    raise
+                self.respond(200, {"trabajo": info})
+            elif action == "detener":
+                self.respond(200, {"ok": trainer.detener()})
+            else:
+                self.respond(404, {"error": "Ruta desconocida"})
+        except ValueError as error:
+            raise EngineError(str(error), 400) from error
+
+    # Datos -------------------------------------------------------------------------
+    def status(self):
+        server = self.server
+        engine = server.engine
+        with engine.lock:
+            status = {"puente": True, "motor": False, "cambios": server.changes,
+                      "solo_puente": bool(getattr(server.desktop, "bridge_only", False))}
+            apk = apk_info(current_apk(server))
+            if apk:
+                status["apk_codigo"] = apk["codigo"]
+            try:
+                status["trabajo"] = engine.state()
+                if status["trabajo"].get("estado") not in ("en_cola", "generando", "cancelando"):
+                    engine.request("/queue", timeout=1.5)   # sin lote activo, state() no consulta ComfyUI
+            except EngineError:
+                pass
+            else:
+                status["motor"] = True
+            if server.motor:
+                status["modo_motor"] = server.motor.status(status["motor"])
+        training = entrenamiento_activo()
+        if training:
+            status["entrenando"] = {"nombre": str(training.get("nombre", ""))[:80]}
+            progress = progreso_entrenamiento(training)
+            if progress:
+                status["entrenando"].update(paso=progress[0], total=progress[1])
+        if self.local():
+            now = time.time()
+            with server.guard:
+                status["clientes"] = [dict(ip=ip, hace=round(now - seen))
+                                      for ip, seen in sorted(server.clients.items(), key=lambda item: -item[1])]
+        return status
+
+    def info(self):
+        server = self.server
+        desktop = server.desktop
+        apk = apk_info(current_apk(server))
+        addresses = []
+        if desktop and getattr(desktop, "addresses", None):
+            try:
+                addresses = desktop.addresses()
+            except Exception:
+                addresses = []
+        return {"app": "anime-studio-nuevo", "pc": socket.gethostname(),
+                "version_pc": getattr(desktop, "version", "") if desktop else "",
+                "apk": apk, "direcciones": addresses, "remota": self.remote_url(),
+                "motor_remoto": bool(desktop and getattr(desktop, "motor_request", None)),
+                "solo_puente": bool(getattr(desktop, "bridge_only", False)),
+                "sin_guardar_horas": self.server.library.unsaved_cleanup()}
+
+    def remote_url(self):
+        desktop = self.server.desktop
+        try:
+            return str(desktop.remote_url() or "") if desktop and getattr(desktop, "remote_url", None) else ""
+        except Exception:
+            return ""
+
+    def auto_tags(self, entry):
+        """Prompt Danbooru (Anima) armado solo desde identidad y ropa, según las familias de sus LoRA."""
+        if not isinstance(entry, dict):
+            return entry
+        previous = self.server.library.character(str(entry.get("id") or "")) if entry.get("id") else None
+        folder = self.loras_folder()
+        families = {family_of(folder, str(item.get("nombre", ""))) for item in entry.get("loras") or []
+                    if isinstance(item, dict)}
+        entry = dict(entry)
+        entry["danbooru"], _dropped = danbooru.auto(entry, previous, families - {""})
+        return entry
+
+    def loras_folder(self):
+        desktop = self.server.desktop
+        if desktop and getattr(desktop, "loras_folder", None):
+            try:
+                return desktop.loras_folder()
+            except Exception:
+                return None
+        return None
+
+    # Cuerpo de las solicitudes --------------------------------------------------------
+    def read_body(self, limit):
+        self.connection.settimeout(30)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = -1
+        self.body_read = True
+        if not 0 < length <= limit:
+            self.close_connection = True
+            raise EngineError("Solicitud inválida o demasiado grande.", 413 if length > limit else 400)
+        try:
+            data = b""
+            while len(data) < length:
+                chunk = self.rfile.read(min(1_048_576, length - len(data)))
+                if not chunk:
+                    raise OSError
+                data += chunk
+            return data
+        except OSError as error:
+            self.close_connection = True
+            raise EngineError("Solicitud inválida.", 400) from error
+
+    def read_settings(self, optional=False):
+        if optional and int(self.headers.get("Content-Length", "0") or 0) == 0:
+            return {}
+        try:
+            settings = json.loads(self.read_body(JSON_LIMIT))
+        except ValueError as error:
+            raise EngineError("Solicitud inválida.", 400) from error
+        if not isinstance(settings, dict):
+            raise EngineError("Solicitud inválida.", 400)
+        return settings
+
+    def drain(self):
+        self.body_read = True
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        if 0 < length <= IMAGE_LIMIT:
+            try:
+                self.connection.settimeout(10)
+                remaining = length
+                while remaining:
+                    chunk = self.rfile.read(min(1_048_576, remaining))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except OSError:
+                self.close_connection = True
+        elif length:
+            self.close_connection = True
+
+    # Seguridad -----------------------------------------------------------------------
+    def proxied(self):
+        """Pedido reenviado por Tailscale (serve o Funnel): llega desde 127.0.0.1 pero viene de afuera."""
+        return any(self.headers.get(name) for name in
+                   ("X-Forwarded-For", "Tailscale-Funnel-Request", "Tailscale-User-Login", "Forwarded"))
+
+    def local(self):
+        """Solo la propia PC, nunca un pedido reenviado desde internet o la tailnet."""
+        return self.client_address[0] == "127.0.0.1" and not self.proxied()
+
+    def address(self):
+        """IP real del cliente; detrás de Tailscale, la última de X-Forwarded-For (la que agrega el proxy)."""
+        address = self.client_address[0]
+        if address == "127.0.0.1" and self.proxied():
+            forwarded = [part.strip() for part in self.headers.get("X-Forwarded-For", "").split(",") if part.strip()]
+            return forwarded[-1] if forwarded else "remota"
+        return address
+
+    def authorized(self):
+        key = self.server.pairing_key
+        address = self.address()
+        if not key:
+            return True
+        now = time.time()
+        with self.server.guard:
+            failures, since = self.server.failures.get(address, (0, now))
+            if now - since > LOCKOUT_SECONDS:
+                failures, since = 0, now
+            locked = failures >= MAX_FAILURES
+        if locked:
+            self.respond(429, {"error": "Demasiados intentos con un código incorrecto. Esperá unos minutos."})
+            return False
+        supplied = self.headers.get("X-Studio-Key", "").strip().encode("latin-1", "replace")
+        valid = bool(supplied) and compare_digest(supplied, key.encode("ascii"))
+        if not supplied:
+            cookie = self.cookie(COOKIE)
+            valid = bool(cookie) and compare_digest(cookie.encode("latin-1", "replace"),
+                                                    session_token(key).encode("ascii"))
+        if valid:
+            if not self.local():
+                with self.server.guard:
+                    self.server.clients[address] = now
+                    self.server.failures.pop(address, None)
+            return True
+        if supplied and not self.local():
+            with self.server.guard:
+                self.server.failures[address] = (failures + 1, since)
+        self.respond(401, {"error": "Código de vinculación incorrecto"}, headers=(("X-Studio-Codigo", "rechazado"),))
+        return False
+
+    def cookie(self, name):
+        for part in self.headers.get("Cookie", "").split(";"):
+            key, _, value = part.strip().partition("=")
+            if key == name:
+                return value
+        return ""
+
+    # Respuestas ----------------------------------------------------------------------
+    def serve_apk(self, download):
+        apk = current_apk(self.server)
+        if not apk or not Path(apk).is_file():
+            self.send_payload(404, PAGE.format(body="<p>La APK no está incluida en esta instalación.</p>").encode(),
+                              "text/html; charset=utf-8")
+            return
+        if not download:
+            info = apk_info(apk)
+            size = info["bytes"]
+            size = f"{size / 1_048_576:.1f} MB" if size >= 1_048_576 else f"{max(1, size // 1024)} KB"
+            version = f" {info['version']}" if info.get("version") else ""
+            body = (f'<p>Instalá la app en este teléfono y volvé a la PC para terminar la vinculación.</p>'
+                    f'<a class="b" href="/apk">Descargar Anime Studio Nuevo{version} ({size})</a>'
+                    '<p class="m">Si Android pregunta, permití instalar apps desde el navegador.</p>')
+            self.send_payload(200, PAGE.format(body=body).encode(), "text/html; charset=utf-8")
+            return
+        self.send_file(Path(apk), True, "application/vnd.android.package-archive", "AnimeStudioNuevo.apk")
+
+    def send_file(self, path, download=False, kind=None, name=None):
+        size = path.stat().st_size
+        self.send_response(200)
+        self.send_header("Content-Type", kind or mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+        if download:
+            self.send_header("Content-Disposition", f'attachment; filename="{name or path.name}"')
+        self.send_header("Content-Length", str(size))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        with open(path, "rb") as file:
+            while chunk := file.read(1_048_576):
+                self.wfile.write(chunk)
+
+    def respond(self, status, data, headers=()):
+        self.send_payload(status, json.dumps(data).encode(), "application/json", headers=headers)
+
+    def send_payload(self, status, payload, content_type, cache=False, headers=(), revalidate=False):
+        query = getattr(self, "query", None) or {}
+        # Con versión en la dirección (v=… o id+índice) el contenido no cambia nunca: el celular lo guarda un año.
+        versioned = bool(query.get("v")) or bool(query.get("id") and str(query.get("i", "")).isdigit())
+        # Lo que se lee con GET lleva ETag: si el celular ya tiene esa versión, recibe un 304 sin cuerpo.
+        etag = None
+        if status == 200 and self.command == "GET" and not (cache and versioned) and getattr(self, "route", "") != "/api/estado":
+            etag = '"' + hashlib.blake2b(payload, digest_size=12).hexdigest() + '"'
+            revalidate = revalidate or not cache
+        if cache:
+            control = "private, max-age=31536000, immutable" if versioned else "private, max-age=3600"
+        else:
+            control = "private, no-cache" if revalidate else "no-store"
+        if etag and etag in (self.headers.get("If-None-Match") or ""):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", control)
+            self.send_header("Vary", "Accept-Encoding")
+            self.end_headers()
+            return
+        self.send_response(status)
+        if self.command == "POST" and not self.body_read and (self.headers.get("Content-Length") or "0") != "0":
+            # Quedó un cuerpo sin leer: no se puede reutilizar la conexión.
+            self.send_header("Connection", "close")
+        self.send_header("Content-Type", content_type)
+        # Texto y JSON grandes van comprimidos: menos datos por Wi-Fi y menos radio encendida en el celular.
+        if len(payload) > 1400 and compressible(content_type) and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            payload = gzip_bytes(payload)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", control)
+        if etag:
+            self.send_header("ETag", etag)
+        for key, value in headers:
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+_gzip = {}
+
+
+def compressible(content_type):
+    kind = content_type.split(";")[0].strip()
+    return kind.startswith("text/") or kind in ("application/json", "application/javascript", "image/svg+xml")
+
+
+def gzip_bytes(payload):
+    """Comprime con gzip; los archivos estáticos (mismo contenido) se comprimen una sola vez."""
+    if len(payload) > 8192:
+        digest = hashlib.sha1(payload).digest()
+        hit = _gzip.get(digest)
+        if hit is None:
+            hit = gzip.compress(payload, compresslevel=6, mtime=0)
+            if len(_gzip) > 64:
+                _gzip.clear()
+            _gzip[digest] = hit
+        return hit
+    return gzip.compress(payload, compresslevel=5, mtime=0)
+
+
+def session_token(key):
+    return hmac_new(key.encode("ascii"), b"anime-studio-nuevo/sesion-movil", sha256).hexdigest()[:40]
+
+
+_apk_cache = {}
+
+
+def current_apk(server):
+    """La APK a publicar; si el escritorio pasó una función, se vuelve a elegir en cada pedido."""
+    apk = server.apk
+    return apk() if callable(apk) else apk
+
+
+def model_values(data):
+    """Valida la configuración de un modelo que manda el celular."""
+    if not isinstance(data, dict):
+        raise EngineError("Configuración inválida.", 400)
+    try:
+        values = dict(pasos=int(data["pasos"]), cfg=float(data["cfg"]), sampler=str(data["sampler"]),
+                      scheduler=str(data["scheduler"]), tamano=str(data.get("tamano", "retrato")),
+                      calidad=bool(data.get("calidad", True)),
+                      clasificacion=bool(data.get("clasificacion", True)), negativo=str(data.get("negativo", ""))[:2000].strip())
+    except (KeyError, TypeError, ValueError):
+        raise EngineError("Configuración inválida.", 400)
+    if not (1 <= values["pasos"] <= 150 and 0 <= values["cfg"] <= 30 and values["sampler"] in SAMPLERS
+            and values["scheduler"] in SCHEDULERS and values["tamano"] in {item[0] for item in SIZES}):
+        raise EngineError("Configuración fuera de rango.", 400)
+    return values
+
+
+def guardar_texto(path, texto):
+    texto = " ".join(str(texto or "").replace(chr(10), ", ").split())[:4000]
+    txt = Path(path).with_suffix(".txt")
+    if texto:
+        txt.write_text(texto, encoding="utf-8")
+    elif txt.is_file():
+        txt.unlink()
+    return texto
+
+
+def desktop_value(desktop, name):
+    function = getattr(desktop, name, None) if desktop else None
+    try:
+        return function() if function else None
+    except Exception:
+        return None
+
+
+def express_image(url, width):
+    from puente.express import image
+    return image(url, width)
+
+
+def apk_info(apk):
+    """Versión y huella de la APK incluida; la versión sale del JSON que deja el compilador."""
+    if not apk or not Path(apk).is_file():
+        return None
+    path = Path(apk)
+    stamp = (str(path), path.stat().st_mtime_ns)
+    if stamp not in _apk_cache:
+        digest = sha256(path.read_bytes()).hexdigest()
+        info = {"bytes": path.stat().st_size, "sha256": digest, "version": "", "codigo": 0}
+        try:
+            data = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+            info.update(version=str(data.get("version", "")), codigo=int(data.get("codigo", 0)))
+        except (OSError, ValueError, TypeError):
+            pass
+        _apk_cache.clear()
+        _apk_cache[stamp] = info
+    return dict(_apk_cache[stamp])
+
+
+def discovery(port, http_port, stop):
+    """Responde a la búsqueda de la APK en la red local con el nombre de la PC y el puerto."""
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.bind(("0.0.0.0", port))
+        sock.settimeout(0.5)
+    except OSError:
+        return
+    answer = json.dumps({"app": "anime-studio-nuevo", "nombre": socket.gethostname(),
+                         "puerto": http_port}).encode()
+    with sock:
+        while not stop():
+            try:
+                data, address = sock.recvfrom(256)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            if data.strip() == DISCOVERY_QUESTION:
+                try:
+                    sock.sendto(answer, address)
+                except OSError:
+                    pass
+
+
+class ExclusiveServer(ThreadingHTTPServer):
+    """Falla si otra copia ya usa el puerto (en Windows SO_REUSEADDR permitiría compartirlo)."""
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+@contextmanager
+def bridge(port=8870, pairing_key=None, engine=None, motor=None, apk=None, discovery_port=8871,
+           library=None, desktop=None, log=None):
+    host = "0.0.0.0" if pairing_key else "127.0.0.1"
+    with ExclusiveServer((host, port), Handler) as server:
+        server.pairing_key = pairing_key
+        server.engine = engine or Comfy()
+        server.motor = motor
+        server.apk = apk
+        server.library = library or Library(Path.home() / ".anime-studio-nuevo")
+        server.engine.fichas = server.library.characters  # para sacar personajes anteriores pegados al prompt
+        server.engine.loras_folder = lambda: (server.desktop.loras_folder()
+                                              if server.desktop and getattr(server.desktop, "loras_folder", None) else None)
+        # La galería es output/AnimeStudioNuevo: su carpeta madre es la salida de ComfyUI.
+        server.engine.salida = lambda: server.library.root().parent
+        if hasattr(server.engine, "keep"):
+            server.engine.keep(server.library.data_dir / "lotes.json")
+        # «Sin guardar» se limpia solo únicamente si el usuario activó el borrado automático (apagado por defecto).
+        server.library.purge_unsaved()
+        server.desktop = desktop
+        server.log_path = log
+        server.express = ExpressMovil(server.library, lambda: desktop_value(desktop, "loras_folder"),
+                                      lambda: desktop_value(desktop, "civitai_key") or "")
+        server.changes = 0
+        server.guard = Lock()
+        server.clients = {}
+        server.failures = {}
+
+        def changed(kind):
+            server.changes += 1
+
+        server.library.listeners.append(changed)
+        stopped = []
+        threads = [Thread(target=server.serve_forever, daemon=True)]
+        if pairing_key and discovery_port:
+            threads.append(Thread(target=discovery, args=(discovery_port, port, lambda: bool(stopped)),
+                                  daemon=True))
+        for thread in threads:
+            thread.start()
+        try:
+            yield server
+        finally:
+            stopped.append(True)
+            server.shutdown()
+            for thread in threads:
+                thread.join(2)
+            if changed in server.library.listeners:
+                server.library.listeners.remove(changed)
+
+
+MAX_FAILURES = 8
+LOCKOUT_SECONDS = 300
+DISCOVERY_QUESTION = b"ANIME_STUDIO_NUEVO?"
+PAGE = """<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Anime Studio Nuevo</title>
+<style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+background:#0b0b12;color:#f0f0f7;font-family:system-ui,sans-serif}}main{{max-width:360px;margin:24px;
+padding:28px;background:#15151f;border:1px solid #25253a;border-radius:20px;text-align:center}}
+h1{{font-size:22px}}p{{color:#c9c9da;line-height:1.5}}.m{{color:#9a9ab3;font-size:14px}}
+.b{{display:block;margin:20px 0 8px;padding:15px;border-radius:14px;color:#fff;font-weight:700;
+text-decoration:none;background:linear-gradient(90deg,#8b5cf6,#ec4899)}}</style></head>
+<body><main><h1>Anime Studio Nuevo</h1>{body}</main></body></html>"""

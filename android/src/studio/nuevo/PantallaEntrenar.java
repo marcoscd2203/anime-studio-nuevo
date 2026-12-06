@@ -1,0 +1,689 @@
+package studio.nuevo;
+
+import android.content.Context;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.text.InputType;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/** Hoja «Entrenar LoRA»: datasets en la PC, fotos del celular, descripciones y trabajos de entrenamiento. */
+final class PantallaEntrenar {
+    private static final String[] RANGOS = {"4", "8", "16", "32"};
+    private static final String[] RESOLUCIONES = {"384", "448", "512", "640"};
+    private static final int MINIMO = 4;
+
+    private final EstudioNativo e;
+    private final Context c;
+
+    private JSONObject estado = new JSONObject();
+    private JSONArray datasets = new JSONArray();
+    private String dataset = "";
+    private String ficha = "";
+    private String rango = "16", resolucion = "448";
+    private boolean pasosTocados, poniendoPasos, baseTocada, poniendoBase;
+    private String baseConsulta = "";
+    private TextView baseEstado;
+
+    private LinearLayout raiz, tarjetaEstado, barra, listaDatasets, grilla;
+    private View relleno;
+    private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, botonDataset, botonFicha, entrenar, subiendo;
+    private EditText nombre, disparador, base, pasos, fuerza;
+    private ImageView muestra;
+    private String muestraRuta = "";
+    private CheckBox descarga;
+    private boolean subiendoFotos;
+
+    private final Runnable sondeo = this::sondear;
+
+    PantallaEntrenar(EstudioNativo e) {
+        this.e = e;
+        this.c = e.inicio;
+    }
+
+    private int dp(float v) { return Estilo.dp(c, v); }
+
+    // Hoja principal ----------------------------------------------------------------------------------------
+
+    void abrir() {
+        raiz = Estilo.columna(c);
+        raiz.addView(Estilo.texto(c, "🧠 Entrenar LoRA", 18, Estilo.TEXTO, Estilo.NEGRITA));
+        raiz.addView(Estilo.nota(c, "Entrená una LoRA de Anima en la PC con fotos del celular o de una carpeta de la PC. "
+                + "Mientras entrena, la PC no genera imágenes."), Estilo.arriba(c, 6));
+        TextView guia = Estilo.secundarioChico(c, "📖 ¿Cómo se usa?");
+        guia.setOnClickListener(v -> Instructivo.abrir(c, "entrenar"));
+        raiz.addView(guia, Estilo.margen(c, -2, -2, 8, 0));
+
+        tarjetaEstado = Estilo.tarjeta(c);
+        estadoTitulo = Estilo.texto(c, "Consultando la PC…", 15, Estilo.TEXTO, Estilo.FUERTE);
+        estadoDetalle = Estilo.nota(c, "");
+        barra = Estilo.fila(c);
+        barra.setBackground(Estilo.redondo(Estilo.SUPERFICIE2, dp(999)));
+        relleno = new View(c);
+        relleno.setBackground(Estilo.grad(c, dp(999)));
+        barra.addView(relleno, new LinearLayout.LayoutParams(0, dp(6), 0));
+        View resto = new View(c);
+        barra.addView(resto, new LinearLayout.LayoutParams(0, dp(6), 1));
+        estadoRegistro = Estilo.texto(c, "", 11, Estilo.SUAVE, Typeface.MONOSPACE);
+        muestra = new ImageView(c);
+        muestra.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        muestra.setAdjustViewBounds(true);
+        muestra.setMaxHeight(dp(360));
+        muestra.setVisibility(View.GONE);
+        detener = Estilo.chicoPeligro(c, "■ Detener");
+        detener.setOnClickListener(v -> e.capas.confirmar("Detener entrenamiento",
+                "Se corta el entrenamiento y no se guarda la LoRA.", "Detener", true, this::detenerTrabajo));
+        tarjetaEstado.addView(estadoTitulo);
+        tarjetaEstado.addView(estadoDetalle, Estilo.arriba(c, 6));
+        tarjetaEstado.addView(barra, Estilo.arriba(c, 10));
+        tarjetaEstado.addView(estadoRegistro, Estilo.arriba(c, 8));
+        tarjetaEstado.addView(muestra, Estilo.arriba(c, 10));
+        tarjetaEstado.addView(detener, Estilo.margen(c, -2, -2, 10, 0));
+        raiz.addView(tarjetaEstado, Estilo.arriba(c, 12));
+
+        raiz.addView(Estilo.campoTitulo(c, "Dataset"), Estilo.arriba(c, 18));
+        listaDatasets = Estilo.columna(c);
+        raiz.addView(listaDatasets, Estilo.arriba(c, 6));
+        TextView nuevo = Estilo.secundarioChico(c, "＋ Nuevo dataset");
+        nuevo.setOnClickListener(v -> e.capas.pedirTexto("Nuevo dataset", "", "Crear", null, this::crearDataset));
+        botonDataset = Estilo.botonChico(c, "📷 Fotos y descripciones");
+        botonDataset.setOnClickListener(v -> abrirDataset());
+        LinearLayout acciones = Estilo.fila(c);
+        acciones.addView(botonDataset, new LinearLayout.LayoutParams(-2, -2));
+        acciones.addView(nuevo, Estilo.margen(c, -2, -2, 0, 8));
+        TextView web = Estilo.secundarioChico(c, "🌐 De internet");
+        web.setContentDescription("Buscar imágenes del personaje en internet para un dataset nuevo");
+        web.setOnClickListener(v -> e.capas.pedirTexto("Personaje a buscar en internet", nombre.getText().toString(), "Buscar", null, this::buscarWeb));
+        acciones.addView(web, Estilo.margen(c, -2, -2, 0, 8));
+        raiz.addView(acciones, Estilo.arriba(c, 8));
+
+        raiz.addView(Estilo.campoTitulo(c, "Nombre de la LoRA"), Estilo.arriba(c, 18));
+        nombre = Estilo.campo(c, "Automático: el nombre del dataset", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        nombre.setOnFocusChangeListener((v, foco) -> { if (!foco) buscarBase(nombre.getText().toString()); });
+        nombre.setOnEditorActionListener((v, accion, evento) -> { buscarBase(nombre.getText().toString()); return false; });
+        raiz.addView(nombre, Estilo.arriba(c, 6));
+        raiz.addView(Estilo.campoTitulo(c, "Palabra de activación"), Estilo.arriba(c, 14));
+        disparador = Estilo.campo(c, "Automático desde el nombre", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        raiz.addView(disparador, Estilo.arriba(c, 6));
+        raiz.addView(Estilo.campoTitulo(c, "Descripción para fotos sin texto"), Estilo.arriba(c, 14));
+        base = Estilo.campo(c, "1girl, solo", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        base.setText("1girl, solo");
+        base.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence t, int a, int b, int n) { }
+            @Override public void afterTextChanged(android.text.Editable t) {
+                if (!poniendoBase) baseTocada = t.toString().trim().length() > 0;
+            }
+        });
+        raiz.addView(base, Estilo.arriba(c, 6));
+        baseEstado = Estilo.nota(c, "Se completa sola desde internet con los rasgos y la ropa del personaje según el nombre.");
+        baseEstado.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        raiz.addView(baseEstado, Estilo.arriba(c, 4));
+
+        raiz.addView(Estilo.campoTitulo(c, "Pasos"), Estilo.arriba(c, 14));
+        pasos = Estilo.numero(c, "Automático", false);
+        pasos.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence t, int a, int b, int n) { }
+            @Override public void afterTextChanged(android.text.Editable t) { if (!poniendoPasos) pasosTocados = true; }
+        });
+        raiz.addView(pasos, Estilo.arriba(c, 6));
+        raiz.addView(Estilo.nota(c, "Se sugiere solo según la cantidad de fotos. Más pasos = más parecido, pero más rígido."), Estilo.arriba(c, 4));
+
+        raiz.addView(Estilo.campoTitulo(c, "Rango"), Estilo.arriba(c, 14));
+        raiz.addView(selector(RANGOS, rango, v -> rango = v), Estilo.arriba(c, 6));
+        raiz.addView(Estilo.campoTitulo(c, "Resolución"), Estilo.arriba(c, 14));
+        raiz.addView(selector(RESOLUCIONES, resolucion, v -> resolucion = v), Estilo.arriba(c, 6));
+        descarga = Estilo.interruptor(c, "Ahorrar VRAM (más lento)", false);
+        raiz.addView(descarga, Estilo.arriba(c, 8));
+
+        raiz.addView(Estilo.campoTitulo(c, "Al terminar"), Estilo.arriba(c, 14));
+        botonFicha = Estilo.opcion(c, "", false);
+        botonFicha.setOnClickListener(v -> elegirFicha());
+        raiz.addView(botonFicha, Estilo.arriba(c, 2));
+        raiz.addView(Estilo.campoTitulo(c, "Fuerza máxima en la ficha"), Estilo.arriba(c, 14));
+        fuerza = Estilo.numero(c, "0.9", true);
+        fuerza.setText("0.9");
+        raiz.addView(fuerza, Estilo.arriba(c, 6));
+        pintarFicha();
+
+        entrenar = Estilo.boton(c, "🧠 Entrenar en la PC");
+        entrenar.setOnClickListener(v -> iniciar(false));
+        raiz.addView(entrenar, Estilo.arriba(c, 18));
+
+        e.capas.hoja(raiz);
+        cargar();
+    }
+
+    private Capas.Flujo selector(String[] valores, String actual, Consumer<String> elegido) {
+        Capas.Flujo f = new Capas.Flujo(c, dp(6));
+        String[] marcado = {actual};
+        Runnable[] pintar = new Runnable[1];
+        pintar[0] = () -> {
+            f.removeAllViews();
+            for (String v : valores) {
+                TextView chip = Estilo.chip(c, v, v.equals(marcado[0]));
+                chip.setOnClickListener(x -> { marcado[0] = v; elegido.accept(v); pintar[0].run(); });
+                f.addView(chip);
+            }
+        };
+        pintar[0].run();
+        return f;
+    }
+
+    private void pintarFicha() {
+        String texto = "Solo guardar la LoRA";
+        if ("nueva".equals(ficha)) texto = "Crear una ficha nueva con la LoRA";
+        else if (!ficha.isEmpty()) {
+            JSONObject f = e.ficha(ficha);
+            texto = "Agregarla a la ficha «" + (f == null ? ficha : f.optString("nombre")) + "»";
+        }
+        botonFicha.setText(texto + "  ▾");
+    }
+
+    private void elegirFicha() {
+        List<String> ids = new ArrayList<>();
+        List<String> textos = new ArrayList<>();
+        ids.add(""); textos.add("Solo guardar la LoRA");
+        ids.add("nueva"); textos.add("＋ Crear una ficha nueva");
+        for (JSONObject f : e.fichas) { ids.add(f.optString("id")); textos.add("👤 " + f.optString("nombre")); }
+        e.capas.menu("Al terminar", textos.toArray(new String[0]), null, i -> {
+            ficha = ids.get(i);
+            pintarFicha();
+            e.capas.cerrarHoja();
+        });
+    }
+
+    // Estado ------------------------------------------------------------------------------------------------
+
+    private void cargar() {
+        e.api.get("/api/entrenar/estado", (r, b, x) -> {
+            if (x != null) { mostrarError(x); return; }
+            mostrarEstado(r);
+            programar();
+        });
+    }
+
+    private boolean visible() {
+        return e.capas.hojaAbierta() && ((raiz != null && raiz.isAttachedToWindow()) || (grilla != null && grilla.isAttachedToWindow()));
+    }
+
+    private void programar() {
+        e.main.removeCallbacks(sondeo);
+        if (visible()) e.main.postDelayed(sondeo, estado.optBoolean("corriendo") ? 2500 : 6000);
+    }
+
+    private void sondear() {
+        if (!visible()) return;
+        e.api.get("/api/entrenar/estado", (r, b, x) -> {
+            if (x == null) mostrarEstado(r);
+            programar();
+        });
+    }
+
+    private void mostrarError(Exception x) {
+        estadoTitulo.setText("No se pudo consultar la PC");
+        estadoDetalle.setText(x.getMessage() == null ? "" : x.getMessage());
+        barra.setVisibility(View.GONE);
+        estadoRegistro.setVisibility(View.GONE);
+        detener.setVisibility(View.GONE);
+        Estilo.habilitar(entrenar, false);
+    }
+
+    private void mostrarEstado(JSONObject r) {
+        estado = r;
+        JSONArray lista = r.optJSONArray("datasets");
+        if (lista != null) { datasets = lista; pintarDatasets(); }
+        boolean corriendo = r.optBoolean("corriendo");
+        JSONObject resultado = r.optJSONObject("resultado");
+        JSONObject trabajo = r.optJSONObject("trabajo");
+        String problema = r.optString("problema");
+        barra.setVisibility(corriendo ? View.VISIBLE : View.GONE);
+        detener.setVisibility(corriendo ? View.VISIBLE : View.GONE);
+        if (corriendo) {
+            int paso = r.optInt("paso"), total = r.optInt("total");
+            estadoTitulo.setText("⏳ Entrenando «" + r.optString("nombre", trabajo == null ? "LoRA" : trabajo.optString("nombre")) + "»");
+            StringBuilder d = new StringBuilder();
+            if (r.optBoolean("preparando") || total <= 0) d.append("Preparando imágenes y modelo…");
+            else {
+                d.append("Paso ").append(paso).append(" de ").append(total);
+                if (!r.isNull("perdida") && r.has("perdida")) d.append(" · pérdida ").append(String.format(java.util.Locale.US, "%.4f", r.optDouble("perdida")));
+                if (r.has("restante_min") && !r.isNull("restante_min")) d.append(" · faltan ~").append(Math.max(1, r.optInt("restante_min"))).append(" min");
+            }
+            estadoDetalle.setText(d);
+            float avance = total > 0 ? Math.min(1f, paso / (float) total) : 0.02f;
+            ((LinearLayout.LayoutParams) relleno.getLayoutParams()).weight = avance;
+            ((LinearLayout.LayoutParams) barra.getChildAt(1).getLayoutParams()).weight = 1f - avance;
+            barra.requestLayout();
+        } else if (resultado != null && resultado.optBoolean("ok")) {
+            estadoTitulo.setText("✅ LoRA lista");
+            String extra = trabajo != null && !trabajo.optString("ficha").isEmpty() ? " Ya quedó en la ficha elegida." : "";
+            if (resultado.has("fuerza")) extra = " Fuerza calibrada " + String.format(java.util.Locale.US, "%.2f", resultado.optDouble("fuerza")) + "." + extra;
+            StringBuilder notas = new StringBuilder();
+            JSONArray avisos = resultado.optJSONArray("notas");
+            if (avisos != null) for (int i = 0; i < avisos.length(); i++) notas.append(' ').append(avisos.optString(i));
+            estadoDetalle.setText(resultado.optString("archivo") + " · " + resultado.optInt("pasos") + " pasos · "
+                    + Math.round(resultado.optInt("segundos") / 60f) + " min." + extra + notas);
+        } else if (resultado != null) {
+            estadoTitulo.setText("❌ El último entrenamiento falló");
+            estadoDetalle.setText(resultado.optString("error", "Error desconocido."));
+        } else {
+            estadoTitulo.setText("Sin entrenamientos en curso");
+            estadoDetalle.setText(problema.isEmpty() ? "Elegí un dataset con al menos " + MINIMO + " fotos y tocá Entrenar." : problema);
+        }
+        boolean conMuestra = !corriendo && r.optBoolean("muestra") && trabajo != null;
+        String ruta = conMuestra ? "/api/entrenar/muestra?v=" + (long) trabajo.optDouble("inicio") : "";
+        if (!ruta.equals(muestraRuta)) {
+            muestraRuta = ruta;
+            muestra.setImageDrawable(null);
+            if (conMuestra) e.img.en(muestra, ruta, 900, null);
+        }
+        muestra.setVisibility(conMuestra ? View.VISIBLE : View.GONE);
+        if (corriendo && total(r) > 0 && r.optInt("paso") >= total(r)) estadoDetalle.setText("Entrenada · generando la imagen de muestra…");
+        JSONArray registro = r.optJSONArray("registro");
+        StringBuilder log = new StringBuilder();
+        if (registro != null) for (int i = Math.max(0, registro.length() - 4); i < registro.length(); i++) {
+            if (log.length() > 0) log.append('\n');
+            log.append(registro.optString(i));
+        }
+        estadoRegistro.setText(log);
+        estadoRegistro.setVisibility(log.length() > 0 && (corriendo || (resultado != null && !resultado.optBoolean("ok"))) ? View.VISIBLE : View.GONE);
+        Estilo.habilitar(entrenar, !corriendo && problema.isEmpty() && !dataset.isEmpty());
+        entrenar.setText(corriendo ? "Entrenando…" : "🧠 Entrenar en la PC");
+    }
+
+    // Datasets ----------------------------------------------------------------------------------------------
+
+    private JSONObject datasetActual() {
+        for (int i = 0; i < datasets.length(); i++) {
+            JSONObject d = datasets.optJSONObject(i);
+            if (d != null && d.optString("id").equals(dataset)) return d;
+        }
+        return null;
+    }
+
+    private void pintarDatasets() {
+        if (datasetActual() == null) dataset = "";
+        if (dataset.isEmpty()) for (int i = 0; i < datasets.length(); i++) {
+            JSONObject d = datasets.optJSONObject(i);
+            if (d != null && "celular".equals(d.optString("origen"))) { elegirDataset(d.optString("id")); return; }
+        }
+        listaDatasets.removeAllViews();
+        if (datasets.length() == 0) {
+            listaDatasets.addView(Estilo.nota(c, "Todavía no hay datasets. Creá uno y subí fotos desde el celular."));
+        }
+        for (int i = 0; i < datasets.length(); i++) {
+            JSONObject d = datasets.optJSONObject(i);
+            if (d == null) continue;
+            String id = d.optString("id");
+            boolean activo = id.equals(dataset);
+            String origen = "pc".equals(d.optString("origen")) ? "💻 " : "📱 ";
+            TextView o = Estilo.opcion(c, (activo ? "● " : "○ ") + origen + d.optString("nombre") + "  ·  "
+                    + d.optInt("imagenes") + " fotos, " + d.optInt("descritas") + " con descripción", false);
+            if (activo) o.setTextColor(Estilo.LILA);
+            o.setOnClickListener(v -> elegirDataset(id));
+            listaDatasets.addView(o);
+        }
+        Estilo.habilitar(botonDataset, !dataset.isEmpty());
+        Estilo.habilitar(entrenar, !dataset.isEmpty() && !estado.optBoolean("corriendo") && estado.optString("problema").isEmpty());
+    }
+
+    private void elegirDataset(String id) {
+        boolean cambio = !id.equals(dataset);
+        dataset = id;
+        JSONObject d = datasetActual();
+        if (d != null && cambio) {
+            nombre.setText(d.optString("nombre"));
+            disparador.setText(sugerirDisparador(d.optString("nombre")));
+            buscarBase(d.optString("nombre"));
+        }
+        if (d != null && !pasosTocados) {
+            poniendoPasos = true;
+            pasos.setText(String.valueOf(pasosSugeridos(d.optInt("imagenes"))));
+            poniendoPasos = false;
+        }
+        pintarDatasets();
+    }
+
+    static int pasosSugeridos(int fotos) {
+        return (int) (Math.round(Math.max(300, Math.min(1500, fotos * 13)) / 50.0) * 50);
+    }
+
+    private static String sugerirDisparador(String nombre) {
+        String s = java.text.Normalizer.normalize(nombre.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("[^a-z0-9]", "");
+        if (s.length() > 24) s = s.substring(0, 24);
+        return s.length() < 2 ? "" : s;
+    }
+
+    private void crearDataset(String nombreNuevo) {
+        if (nombreNuevo.isEmpty()) return;
+        JSONObject cuerpo = new JSONObject();
+        try { cuerpo.put("id", nombreNuevo); } catch (Exception ignorada) { }
+        e.api.post("/api/entrenar/crear", cuerpo, (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            datasets = r.optJSONArray("datasets") == null ? new JSONArray() : r.optJSONArray("datasets");
+            elegirDataset(nombreNuevo);
+            abrirDataset();
+        });
+    }
+
+    /** Dataset desde cero con imágenes de internet (Danbooru) y su descripción. */
+    private void buscarWeb(String consulta) {
+        consulta = consulta == null ? "" : consulta.trim();
+        if (consulta.isEmpty()) return;
+        e.tostada("Buscando imágenes de «" + consulta + "»…");
+        e.api.post("/api/entrenar/web", EstudioNativo.obj("consulta", consulta, "cantidad", 30), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            actualizarDatasets(r);
+            elegirDataset(r.optString("id"));
+            buscarBase(r.optString("personaje"));
+            mostrarFuentes(r, r.optInt("agregadas") + " referencias incorporadas al dataset.");
+            e.tostada(r.optInt("agregadas") + " imágenes de " + r.optString("personaje").replace('_', ' ')
+                    + ". Revisalas antes de entrenar.");
+            abrirDataset();
+        });
+    }
+
+    private void mostrarFuentes(JSONObject r, String resumen) {
+        String ficha = r.optString("ficha_oficial");
+        String destino = ficha.isEmpty() ? r.optString("buscar_ficha") : ficha;
+        String titulo = ficha.isEmpty() ? "Buscar ficha oficial" : "Ficha oficial";
+        String pinterest = r.optString("pinterest");
+        String enlaces = android.text.TextUtils.htmlEncode(resumen);
+        if (destino.startsWith("https://")) enlaces += "<br><a href='" + android.text.TextUtils.htmlEncode(destino) + "'>" + titulo + "</a>";
+        if (pinterest.startsWith("https://www.pinterest.com/")) enlaces += "<br><a href='" + android.text.TextUtils.htmlEncode(pinterest) + "'>Buscar en Pinterest</a>";
+        baseEstado.setText(android.text.Html.fromHtml(enlaces, android.text.Html.FROM_HTML_MODE_COMPACT));
+    }
+
+    /** Descripción base del personaje desde Danbooru (puente /api/entrenar/rasgos); respeta lo escrito a mano. */
+    private void buscarBase(String nombrePersonaje) {
+        final String consulta = nombrePersonaje == null ? "" : nombrePersonaje.replace('_', ' ').trim().replaceAll("\\s+", " ");
+        if (base == null || baseTocada || consulta.isEmpty() || consulta.equals(baseConsulta)) return;
+        baseConsulta = consulta;
+        baseEstado.setText("Buscando en internet los rasgos de «" + consulta + "»…");
+        e.api.post("/api/entrenar/rasgos", EstudioNativo.obj("consulta", consulta), (r, b, x) -> {
+            if (!consulta.equals(baseConsulta) || baseTocada || base == null) return;
+            String texto = x == null && r != null ? r.optString("descripcion") : "";
+            if (x == null && r != null) {
+                String resumen = texto.isEmpty() ? "Referencias insuficientes para sugerir rasgos."
+                        : "Rasgos sugeridos desde " + r.optInt("referencias") + " referencias de Danbooru.";
+                mostrarFuentes(r, resumen);
+            }
+            if (texto.isEmpty()) {
+                baseConsulta = "";
+                baseEstado.setText("No encontré a «" + consulta + "» en internet: la descripción queda como estaba.");
+                return;
+            }
+            poniendoBase = true;
+            base.setText(texto);
+            poniendoBase = false;
+        });
+    }
+
+    // Fotos del dataset -------------------------------------------------------------------------------------
+
+    private void abrirDataset() {
+        JSONObject d = datasetActual();
+        if (d == null) return;
+        boolean deCelular = !"pc".equals(d.optString("origen"));
+        LinearLayout hoja = Estilo.columna(c);
+        hoja.addView(Estilo.texto(c, (deCelular ? "📱 " : "💻 ") + d.optString("nombre"), 18, Estilo.TEXTO, Estilo.NEGRITA));
+        hoja.addView(Estilo.nota(c, "Tocá una foto para escribir su descripción (tags separados por comas). "
+                + "Las fotos sin descripción usan la descripción general. Ideal: 15 a 40 fotos variadas."), Estilo.arriba(c, 6));
+        LinearLayout botones = Estilo.fila(c);
+        TextView agregar = Estilo.botonChico(c, "＋ Agregar fotos");
+        agregar.setOnClickListener(v -> e.inicio.elegirImagenesNativas(this::subir));
+        botones.addView(agregar, new LinearLayout.LayoutParams(-2, -2));
+        if (deCelular) {
+            TextView borrar = Estilo.chicoPeligro(c, "Borrar dataset");
+            borrar.setOnClickListener(v -> e.capas.confirmar("Borrar dataset", "Se borran de la PC todas las fotos y descripciones de «"
+                    + d.optString("nombre") + "». Las LoRAs ya entrenadas no se tocan.", "Borrar", true, () -> borrarDataset(d.optString("id"))));
+            botones.addView(borrar, Estilo.margen(c, -2, -2, 0, 8));
+        }
+        hoja.addView(botones, Estilo.arriba(c, 12));
+        subiendo = Estilo.nota(c, "");
+        subiendo.setVisibility(View.GONE);
+        hoja.addView(subiendo, Estilo.arriba(c, 8));
+        grilla = Estilo.columna(c);
+        hoja.addView(grilla, Estilo.arriba(c, 12));
+        e.capas.hoja(hoja);
+        cargarFotos();
+    }
+
+    private void cargarFotos() {
+        String id = dataset;
+        e.api.get("/api/entrenar/dataset?id=" + EstudioNativo.enc(id), (r, b, x) -> {
+            if (grilla == null || !id.equals(dataset)) return;
+            if (x != null) { e.error(x); return; }
+            pintarFotos(r.optJSONArray("imagenes"));
+        });
+    }
+
+    private void pintarFotos(JSONArray fotos) {
+        grilla.removeAllViews();
+        if (fotos == null || fotos.length() == 0) {
+            grilla.addView(Estilo.nota(c, "Sin fotos todavía. Tocá «Agregar fotos» y elegí varias de la galería."));
+            return;
+        }
+        int lado = 3;
+        LinearLayout fila = null;
+        for (int i = 0; i < fotos.length(); i++) {
+            JSONObject f = fotos.optJSONObject(i);
+            if (f == null) continue;
+            if (i % lado == 0) {
+                fila = Estilo.fila(c);
+                grilla.addView(fila, Estilo.arriba(c, i == 0 ? 0 : 6));
+            }
+            fila.addView(celda(f), celdaParams(i % lado));
+        }
+        int resto = fotos.length() % lado;
+        if (resto != 0 && fila != null) for (int i = resto; i < lado; i++) fila.addView(new View(c), celdaParams(i));
+        grilla.addView(Estilo.nota(c, fotos.length() + " fotos" + (fotos.length() < MINIMO ? " · hacen falta al menos " + MINIMO : "")), Estilo.arriba(c, 10));
+    }
+
+    private LinearLayout.LayoutParams celdaParams(int columna) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+        if (columna > 0) p.leftMargin = dp(6);
+        return p;
+    }
+
+    private View celda(JSONObject f) {
+        android.widget.FrameLayout marco = new android.widget.FrameLayout(c);
+        ImageView foto = new Cuadrada(c);
+        foto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        foto.setBackground(Estilo.redondo(Estilo.SUPERFICIE2, dp(12)));
+        foto.setClipToOutline(true);
+        marco.addView(foto, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        e.img.en(foto, ruta(f, false), 320, null);
+        if (!f.optString("descripcion").isEmpty()) {
+            TextView marca = Estilo.texto(c, "✎", 12, android.graphics.Color.WHITE, Estilo.NEGRITA);
+            marca.setPadding(dp(7), dp(3), dp(7), dp(3));
+            marca.setBackground(Estilo.redondo(Estilo.alfa(Estilo.VIOLETA, 0.9f), dp(999)));
+            android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.END | android.view.Gravity.BOTTOM);
+            p.setMargins(0, 0, dp(5), dp(5));
+            marco.addView(marca, p);
+        }
+        Estilo.presionable(marco, 0.96f);
+        marco.setOnClickListener(v -> abrirFoto(f));
+        return marco;
+    }
+
+    private String ruta(JSONObject f, boolean grande) {
+        return "/api/entrenar/miniatura?id=" + EstudioNativo.enc(dataset) + "&archivo=" + EstudioNativo.enc(f.optString("archivo"))
+                + "&v=" + f.optLong("v") + (grande ? "&t=grande" : "");
+    }
+
+    private void abrirFoto(JSONObject f) {
+        LinearLayout hoja = Estilo.columna(c);
+        ImageView foto = new Cuadrada(c);
+        foto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        foto.setBackground(Estilo.redondo(Estilo.SUPERFICIE2, dp(14)));
+        foto.setClipToOutline(true);
+        hoja.addView(foto, new LinearLayout.LayoutParams(-1, -2));
+        e.img.en(foto, ruta(f, true), 900, null);
+        hoja.addView(Estilo.campoTitulo(c, "Descripción"), Estilo.arriba(c, 12));
+        EditText texto = Estilo.area(c, "Ej.: 1girl, solo, red hair, smile, school uniform, outdoors", 3);
+        texto.setText(f.optString("descripcion"));
+        hoja.addView(texto, Estilo.arriba(c, 6));
+        hoja.addView(Estilo.nota(c, "Describí lo que cambia entre fotos (ropa, pose, fondo). La palabra de activación se agrega sola."), Estilo.arriba(c, 4));
+        LinearLayout botones = Estilo.fila(c);
+        TextView guardar = Estilo.boton(c, "Guardar");
+        TextView borrar = Estilo.peligro(c, "Borrar foto");
+        botones.addView(guardar, new LinearLayout.LayoutParams(-2, -2));
+        botones.addView(borrar, Estilo.margen(c, -2, -2, 0, 8));
+        hoja.addView(botones, Estilo.arriba(c, 12));
+        guardar.setOnClickListener(v -> {
+            JSONObject cuerpo = new JSONObject();
+            try { cuerpo.put("id", dataset).put("archivo", f.optString("archivo")).put("texto", texto.getText().toString()); }
+            catch (Exception ignorada) { }
+            Estilo.habilitar(guardar, false);
+            e.api.post("/api/entrenar/descripcion", cuerpo, (r, b, x) -> {
+                Estilo.habilitar(guardar, true);
+                if (x != null) { e.error(x); return; }
+                e.capas.cerrarHoja();
+                e.tostada("Descripción guardada");
+                cargarFotos();
+                refrescarEstado();
+            });
+        });
+        borrar.setOnClickListener(v -> {
+            JSONObject cuerpo = new JSONObject();
+            try { cuerpo.put("id", dataset).put("archivo", f.optString("archivo")); } catch (Exception ignorada) { }
+            e.api.post("/api/entrenar/borrar", cuerpo, (r, b, x) -> {
+                if (x != null) { e.error(x); return; }
+                e.capas.cerrarHoja();
+                cargarFotos();
+                actualizarDatasets(r);
+            });
+        });
+        e.capas.hoja(hoja);
+    }
+
+    private void subir(List<Uri> uris) {
+        if (uris == null || uris.isEmpty() || subiendoFotos) return;
+        subiendoFotos = true;
+        String id = dataset;
+        int[] hechas = {0, 0};
+        Runnable[] siguiente = new Runnable[1];
+        siguiente[0] = () -> {
+            int i = hechas[0] + hechas[1];
+            if (i >= uris.size()) {
+                subiendoFotos = false;
+                if (subiendo != null) {
+                    subiendo.setText(hechas[1] == 0 ? "✓ " + hechas[0] + " fotos subidas." : "✓ " + hechas[0] + " subidas, " + hechas[1] + " no se pudieron leer.");
+                }
+                cargarFotos();
+                refrescarEstado();
+                return;
+            }
+            if (subiendo != null) { subiendo.setVisibility(View.VISIBLE); subiendo.setText("Subiendo " + (i + 1) + " de " + uris.size() + "…"); }
+            e.inicio.fotoDataset(uris.get(i), datos -> {
+                if (datos == null) { hechas[1]++; siguiente[0].run(); return; }
+                e.api.postBytes("/api/entrenar/subir?id=" + EstudioNativo.enc(id) + "&nombre=foto.jpg", datos, "image/jpeg", (r, b, x) -> {
+                    if (x != null) {
+                        subiendoFotos = false;
+                        if (subiendo != null) subiendo.setText("Se cortó la subida: " + x.getMessage());
+                        e.error(x);
+                        cargarFotos();
+                        return;
+                    }
+                    hechas[0]++;
+                    siguiente[0].run();
+                });
+            });
+        };
+        siguiente[0].run();
+    }
+
+    private void borrarDataset(String id) {
+        JSONObject cuerpo = new JSONObject();
+        try { cuerpo.put("id", id); } catch (Exception ignorada) { }
+        e.api.post("/api/entrenar/borrar", cuerpo, (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            e.capas.cerrarHoja();
+            grilla = null;
+            dataset = "";
+            actualizarDatasets(r);
+            e.tostada("Dataset borrado");
+        });
+    }
+
+    private void actualizarDatasets(JSONObject r) {
+        if (r != null && r.optJSONArray("datasets") != null) { datasets = r.optJSONArray("datasets"); pintarDatasets(); }
+    }
+
+    private void refrescarEstado() {
+        e.api.get("/api/entrenar/estado", (r, b, x) -> { if (x == null) mostrarEstado(r); });
+    }
+
+    // Trabajo -----------------------------------------------------------------------------------------------
+
+    private void iniciar(boolean reemplazar) {
+        if (dataset.isEmpty()) return;
+        JSONObject cuerpo = new JSONObject();
+        try {
+            cuerpo.put("id", dataset)
+                    .put("nombre", nombre.getText().toString().trim())
+                    .put("disparador", disparador.getText().toString().trim())
+                    .put("base", base.getText().toString().trim())
+                    .put("pasos", numero(pasos, 0))
+                    .put("rango", Integer.parseInt(rango))
+                    .put("resolucion", Integer.parseInt(resolucion))
+                    .put("descarga", descarga.isChecked())
+                    .put("ficha", ficha)
+                    .put("fuerza", decimal(fuerza, 0.9))
+                    .put("reemplazar", reemplazar);
+        } catch (Exception ignorada) { }
+        Estilo.habilitar(entrenar, false);
+        e.api.post("/api/entrenar/iniciar", cuerpo, (r, b, x) -> {
+            if (x instanceof Conexion.RespuestaError && ((Conexion.RespuestaError) x).estado == 409
+                    && String.valueOf(x.getMessage()).startsWith("Ya existe")) {
+                Estilo.habilitar(entrenar, true);
+                e.capas.confirmar("Ya existe esa LoRA", x.getMessage(), "Reemplazar", true, () -> iniciar(true));
+                return;
+            }
+            if (x != null) { Estilo.habilitar(entrenar, true); e.error(x); return; }
+            e.tostada("Entrenamiento enviado a la PC");
+            refrescarEstado();
+            programar();
+        });
+    }
+
+    private void detenerTrabajo() {
+        e.api.post("/api/entrenar/detener", new JSONObject(), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            e.tostada(r.optBoolean("ok") ? "Entrenamiento detenido" : "No había nada entrenando");
+            refrescarEstado();
+        });
+    }
+
+    private static int total(JSONObject r) {
+        return r.optInt("total");
+    }
+
+    private static int numero(EditText campo, int defecto) {
+        try { return Integer.parseInt(campo.getText().toString().trim()); } catch (Exception x) { return defecto; }
+    }
+
+    private static double decimal(EditText campo, double defecto) {
+        try { return Double.parseDouble(campo.getText().toString().trim().replace(',', '.')); } catch (Exception x) { return defecto; }
+    }
+
+    /** ImageView cuadrada: el alto copia el ancho. */
+    static final class Cuadrada extends ImageView {
+        Cuadrada(Context c) { super(c); }
+        @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); setMeasuredDimension(getMeasuredWidth(), getMeasuredWidth()); }
+    }
+}
