@@ -334,7 +334,7 @@ class Entrenador:
             raise ValueError(f"No se pudo descargar {BASE}: {error}") from None
 
     def _automatico(self, tarea):
-        from puente.imagenes_web import WebImagesError, base_description, search_images
+        from puente.imagenes_web import WebImagesError, base_description, save_outfits, search_images
         consulta = tarea["consulta"]
         self.asegurar_modelo()
         self._etapa(f"Buscando en internet la ficha oficial de «{consulta}»…")
@@ -355,7 +355,9 @@ class Entrenador:
                 guardar_descripcion(carpeta / guardado, texto)
                 return guardado
             try:
-                search_images(consulta, tarea["cantidad"] - len(actuales), agregar, [p.name for p in actuales])
+                hallado = search_images(consulta, tarea["cantidad"] - len(actuales), agregar,
+                                        [p.name for p in actuales])
+                save_outfits(carpeta, hallado.get("trajes"))
             except WebImagesError as error:
                 raise ValueError(str(error)) from None
         cantidad = len(imagenes(carpeta))
@@ -481,6 +483,9 @@ class Entrenador:
         lora = {"nombre": info["archivo"], "fuerza": info.get("fuerza", 0.9)}
         trigger = info["disparador"]
         etiquetas = info.get("etiquetas") or []
+        # trajes alternativos que aparecieron en las imágenes: se suman a la lista de Escena de la ficha
+        from puente.imagenes_web import merge_outfits, read_outfits
+        trajes = read_outfits(info.get("carpeta"))
         try:
             if target == "nueva":
                 # rasgos fijos en el positivo y la ropa aparte: las opciones de escena reemplazan la ropa y el
@@ -488,7 +493,7 @@ class Entrenador:
                 rasgos = ", ".join(dict.fromkeys(["1girl", "adult", trigger, *(info.get("rasgos") or [])]))
                 entry = library.save_character({
                     "nombre": info["nombre"], "positivo": rasgos, "ropa": ", ".join(info.get("ropa") or []),
-                    "negativo": info.get("negativo", ""),
+                    "negativo": info.get("negativo", ""), "trajes": trajes,
                     "loras": [lora],
                     "notas": f"LoRA de Anima entrenada en esta PC. Activación · {trigger}."
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")})
@@ -524,6 +529,8 @@ class Entrenador:
                     t for t in info["negativo"].split(",") if t.strip().lower() not in fijos))
             if not str(entry.get("ropa") or "").strip() and info.get("ropa"):
                 entry["ropa"] = ", ".join(info["ropa"])
+            if trajes:
+                entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
             library.save_character(entry)
             return f"Asignada a la ficha «{entry['nombre']}»."
         except Exception as error:  # noqa: BLE001 — la LoRA ya está guardada; solo falló la ficha

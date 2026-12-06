@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import re
+from pathlib import Path
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.error import HTTPError, URLError
@@ -529,6 +530,57 @@ def alternate_candidates(character, series, costume, wanted, pages=2):
     return (first + rest)[:wanted]
 
 
+GENERIC_GARMENTS = {"long_sleeves", "short_sleeves", "sleeveless", "black_thighhighs", "white_thighhighs", "thighhighs",
+                    "pleated_skirt", "skirt", "shirt", "white_shirt", "boots", "gloves", "jacket", "dress", "bow",
+                    "ribbon", "frills", "black_footwear", "socks", "miniskirt"}
+OUTFIT_NAMES = (("school_uniform", "Uniforme escolar"), ("serafuku", "Uniforme escolar"), ("kimono", "Kimono"),
+                ("yukata", "Yukata"), ("bikini", "Verano"), ("swimsuit", "Verano"), ("maid", "Mucama"),
+                ("santa", "Navidad"), ("pajamas", "Pijama"), ("hoodie", "Casual"), ("sweater", "Invierno casual"),
+                ("coat", "Invierno"), ("dress", "Vestido"), ("suit", "Traje"), ("armor", "Armadura"),
+                ("idol", "Idol"), ("china_dress", "Vestido chino"), ("gym_uniform", "Deportivo"))
+
+
+OUTFIT_EXTRA = {"obi", "sash", "floral_print", "midriff", "fur_trim", "frills", "apron", "bikini", "swimsuit",
+                "yukata", "pajamas", "maid", "maid_headdress", "suit", "crop_top", "tank_top", "overalls"}
+
+
+def outfit_line(post, character):
+    """«Nombre: etiquetas» con la ropa de una imagen de traje alternativo, para la lista de trajes de la ficha."""
+    garments = [tag for tag in post.get("tag_string_general", "").split()
+                if (ROPA_TAG.search(tag) or tag in OUTFIT_EXTRA) and "hair" not in tag and tag not in NOISE][:10]
+    if not garments:
+        return ""
+    name = next((tag[len(character) + 2:-1].replace("_", " ").strip().capitalize()
+                 for tag in post.get("tag_string_character", "").split()
+                 if tag.startswith(character + "_(") and tag.endswith(")")), "")
+    name = name or next((title for key, title in OUTFIT_NAMES if any(key in tag for tag in garments)), "")
+    return f"{name or garments[0].replace('_', ' ').capitalize()}: {', '.join(garments)}"
+
+
+def merge_outfits(current, new):
+    """Suma trajes a una lista «Nombre: etiquetas» sin repetir nombres (lo que ya estaba se respeta)."""
+    lines = [line.strip() for line in str(current or "").splitlines() if line.strip()]
+    names = {line.split(":", 1)[0].strip().lower() for line in lines}
+    for line in new or ():
+        name = line.split(":", 1)[0].strip().lower()
+        if line and name not in names:
+            names.add(name)
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def read_outfits(folder):
+    """Trajes alternativos hallados al buscar las imágenes de un dataset (su «trajes.txt»)."""
+    path = Path(folder or "") / "trajes.txt"
+    return path.read_text(encoding="utf-8").strip() if folder and path.is_file() else ""
+
+
+def save_outfits(folder, lines):
+    text = merge_outfits(read_outfits(folder), lines) if lines else ""
+    if text:
+        (Path(folder) / "trajes.txt").write_text(text + "\n", encoding="utf-8")
+
+
 def search_images(query, count, add, existing=(), outfit="original"):
     """Busca y guarda hasta `count` imágenes. add(nombre, bytes, descripcion) -> nombre guardado.
 
@@ -565,8 +617,11 @@ def search_images(query, count, add, existing=(), outfit="original"):
             # Una de cada seis con otro traje: la LoRA no ata el diseño oficial al disparador (Escena lo cambia).
             quota = max(1, count // 6)
             try:
-                alternate = [post for post in alternate_candidates(character, series, costume, quota)
-                             if not color_conflict(post, sheet)]
+                # fuera las que en realidad llevan el traje oficial (mal etiquetadas): enseñarían a mezclarlo
+                official = {tag for tag in sheet["ropa"] if tag not in GENERIC_GARMENTS}
+                alternate = [post for post in alternate_candidates(character, series, costume, quota * 2)
+                             if not color_conflict(post, sheet)
+                             and len(official & post_tags(post)) < max(2, len(official) // 3)][:quota]
             except (HTTPError, URLError, TimeoutError, OSError, ValueError):
                 alternate = []
             split_at = max(1, count - 1 - len(alternate))
@@ -575,7 +630,7 @@ def search_images(query, count, add, existing=(), outfit="original"):
         raise WebImagesError(f"No se pudo consultar Danbooru: {error}") from error
     existing = {str(name).rsplit(".", 1)[0] for name in existing}
     posts = [post for post in posts if f"danbooru-{post['id']}" not in existing]
-    added, skipped = [], 0
+    added, skipped, outfits = [], 0, []
     verified = {}
     fingerprints = []
     official_name = "oficial-" + character.replace("_", "-")
@@ -649,10 +704,12 @@ def search_images(query, count, add, existing=(), outfit="original"):
         own_sheet = sheet if character != PEKORA_TAG else None
         if own_sheet and post.get("outfit") == "alternativo":
             own_sheet = {**own_sheet, "ropa": []}   # su propia ropa, descrita por sus etiquetas
+            outfits.append(outfit_line(post, character))
         description = caption(post, character, series, own_sheet)
         if character == PEKORA_TAG:
             description = f"{PEKORA_COSTUMES[post['outfit']]}, {description}"
         added.append(add(f"danbooru-{post['id']}", data, description))
     return {"personaje": character, "serie": series, "agregadas": len(added), "archivos": added,
             "omitidas": skipped, "disponibles": len(posts), "traje": sheet["traje"] if sheet else "",
-            "fuentes": sheet["fuentes"] if sheet else [], **reference_links(character, series)}
+            "fuentes": sheet["fuentes"] if sheet else [], "trajes": merge_outfits("", outfits).splitlines(),
+            **reference_links(character, series)}

@@ -127,9 +127,13 @@ class TrainPage(Page):
         self.web_button = button("De internet", "download", tip="Busca imágenes del personaje en internet (Danbooru) "
                                  "y arma un dataset nuevo con su descripción, listo para entrenar desde cero")
         self.web_button.clicked.connect(self.web_dataset)
+        official = button("Referencias", "spark", tip="Suma imágenes del diseño oficial (ficha, arte oficial). Pesan "
+                          "el triple que el resto al entrenar y fijan la cara, el pelo y el traje original")
+        official.clicked.connect(self.add_references)
         reload_button = button("", "refresh", tip="Volver a leer la carpeta")
         reload_button.clicked.connect(lambda: self.folder.text() and self.load_folder(self.folder.text()))
-        card.add(row(self.folder, choose, phone, self.web_button, self.open_button, reload_button, grow=0))
+        card.add(row(self.folder, choose, phone, self.web_button, official, self.open_button, reload_button,
+                     grow=0))
         self.count = label("", "muted", True)
         card.add(self.count)
         self.list = QListWidget()
@@ -267,6 +271,30 @@ class TrainPage(Page):
         folder = QFileDialog.getExistingDirectory(self, "Carpeta del dataset", self.folder.text() or str(Path.home()))
         if folder:
             self.load_folder(folder)
+
+    def add_references(self):
+        """Copia imágenes del diseño oficial como «referencia-N» con la descripción base (pesan ×3 al entrenar)."""
+        import shutil
+        if not self.folder.text():
+            QMessageBox.information(self, "Referencias oficiales", "Elegí primero la carpeta del dataset.")
+            return
+        files, _ = QFileDialog.getOpenFileNames(self, "Imágenes del diseño oficial", str(Path.home()),
+                                                "Imágenes (*.png *.jpg *.jpeg *.webp)")
+        if not files:
+            return
+        folder = Path(self.folder.text())
+        taken = {p.stem.lower() for p in folder.iterdir()}
+        n = 1
+        for file in files:
+            while f"referencia-{n}" in taken:
+                n += 1
+            target = folder / f"referencia-{n}{Path(file).suffix.lower().replace('.jpeg', '.jpg')}"
+            shutil.copyfile(file, target)
+            guardar_descripcion(target, ", ".join(dict.fromkeys(
+                [t.strip() for t in self.base_text.text().split(",") if t.strip()] + ["official_art"])))
+            taken.add(target.stem.lower())
+        self.load_folder(folder)
+        self.count.setText(self.count.text() + f" · {len(files)} referencias oficiales sumadas (pesan ×3).")
 
     def load_folder(self, folder):
         self.save_caption(quiet=True)

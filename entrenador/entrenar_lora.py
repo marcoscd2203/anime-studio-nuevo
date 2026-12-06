@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
 MINIMO = 4
+PESO_REFERENCIA = 3  # las imágenes «referencia-*» u «oficial-*» (diseño oficial) cuentan este número de veces
 LADO_MINIMO = 192
 RESOLUCIONES = (384, 448, 512, 640)
 VRAM_JUSTA = 7.5  # GiB: por debajo, «Ahorrar VRAM» se activa solo
@@ -36,6 +37,27 @@ CIRCUNSTANCIALES = {
     "light smile", "open mouth", "closed mouth", "white background", "simple background", "outdoors", "indoors",
     "blurry background", "dark background", "arms at sides", "walking", "serious", "smirk", "blue sky", "sky",
 }
+# Expresiones y metadatos: cambian de imagen en imagen o describen la ilustración, no al personaje. Si quedan entre los
+# rasgos se fijan en el positivo de la ficha (la chica sonrojada o con :3 en todas las escenas).
+EXPRESIONES = {
+    "blush", ":3", ":d", ":o", ":p", ";d", ";)", "^_^", "xd", "d:", "smile", "grin", "laughing", "happy", "sad", "angry",
+    "crying", "tears", "pout", "frown", "surprised", "embarrassed", "nervous", "sweat", "sweatdrop", "wink",
+    "one eye closed", "closed eyes", "half-closed eyes", "tongue", "tongue out", "teeth", "upper teeth only",
+    "parted lips", "open mouth", "closed mouth", "nose blush", "fang out", "skin fang", "v", "peace sign",
+    "hand up", "arm up", "arms up", "hands up", "salute", "virtual youtuber", "official art", "alternate costume",
+    "alternate hairstyle", "alternate hair color", "commentary", "commentary request", "highres", "absurdres",
+    "translated", "english text", "japanese text", "artist name", "signature", "watermark", "dated", "twitter username",
+    "copyright name", "character name", "logo", "simple background", "transparent background", "white background",
+    "multiple views", "reference sheet", "chibi", "cropped legs", "cropped torso", "looking at viewer",
+}
+META = re.compile(r"^(holding|looking|hand|hands|arm|arms|finger|fingers|own|paw pose|pointing|waving|text|speech|"
+                  r"motion|sound|cowboy|from|out of frame|crossed legs|leg up|legs up|head tilt|light rays)\b")
+
+
+def circunstancial(etiqueta):
+    """Encuadre, pose, fondo, expresión o metadato: nada de eso es rasgo fijo del personaje."""
+    t = etiqueta.strip().lower().replace("_", " ")
+    return t in CIRCUNSTANCIALES or t in EXPRESIONES or bool(META.match(t))
 
 
 def imagenes(carpeta):
@@ -78,12 +100,20 @@ def depurar(muestras):
     return buenas
 
 
+def referencia(imagen):
+    return imagen.stem.lower().startswith(("referencia-", "oficial-"))
+
+
+def con_peso(muestras):
+    """Repite las referencias del diseño oficial: el entrenamiento las ve más seguido que al fan art."""
+    return [m for m in muestras for _ in range(PESO_REFERENCIA if referencia(m) else 1)]
+
+
 def etiquetas_comunes(textos, disparador):
     """Etiquetas que aparecen en al menos la mitad de las descripciones: lo que define al personaje o su ropa."""
     cuenta = Counter(t for texto in textos for t in dict.fromkeys(x.strip().lower() for x in texto.split(",")) if t)
-    fuera = CIRCUNSTANCIALES | {disparador.lower()}
     return [t for t, n in cuenta.most_common()
-            if n * 2 >= len(textos) and t not in fuera and t.replace("_", " ") not in fuera][:36]
+            if n * 2 >= len(textos) and t != disparador.lower() and not circunstancial(t)][:36]
 
 
 def sin_memoria(error):
@@ -135,13 +165,18 @@ def entrenar(o):
     muestras = depurar(imagenes(o.dataset))
     if len(muestras) < MINIMO:
         raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
+    o.etiquetas = etiquetas_comunes([descripcion(m, o.disparador, o.base_texto) for m in muestras], o.disparador)
+    oficiales = sum(map(referencia, muestras))
+    if oficiales:
+        print(f"{oficiales} referencias del diseño oficial, con peso ×{PESO_REFERENCIA}.", flush=True)
+    muestras = con_peso(muestras)
     textos = [descripcion(m, o.disparador, o.base_texto) for m in muestras]
-    o.etiquetas = etiquetas_comunes(textos, o.disparador)
     sin_descripcion = sum(not m.with_suffix(".txt").is_file() for m in muestras)
     if sin_descripcion:
         print(f"{sin_descripcion} imágenes sin archivo de descripción. Revisá que todas muestren el diseño original: "
               "la descripción base se usa para esas imágenes.", flush=True)
-    print(f"Dataset: {len(muestras)} imágenes, resolución de referencia {o.resolucion}px, encuadres conservados.",
+    print(f"Dataset: {len(muestras)} imágenes (con el peso de las referencias), resolución {o.resolucion}px, "
+          "encuadres conservados.",
           flush=True)
 
     import torch
@@ -297,7 +332,7 @@ def rasgos_y_ropa(etiquetas):
     """Separa las etiquetas comunes en rasgos fijos del personaje y ropa (lo que cambian las opciones de escena)."""
     rasgos, ropa = [], []
     for t in etiquetas:
-        if t.lower() in SUJETOS:
+        if t.lower() in SUJETOS or circunstancial(t):
             continue
         # lo que va en el pelo (moño, broche) es del personaje y queda aunque cambie la ropa
         es_ropa = (ROPA.search(t.lower()) and "hair" not in t.lower()) or "costume)" in t.lower()
@@ -335,6 +370,64 @@ def nitidez(pixeles):
     borde = np.abs(4 * gris[1:-1, 1:-1] - gris[:-2, 1:-1] - gris[2:, 1:-1] - gris[1:-1, :-2] - gris[1:-1, 2:])
     figura = gris[1:-1, 1:-1] < FONDO_CLARO
     return float(borde[figura].mean()) if figura.any() else 0.0
+
+
+# Tonos (grados HSV) de los colores Danbooru, para ver si el color del traje oficial aparece en escenas con otra ropa.
+TONOS = {"red": (345, 15), "orange": (15, 40), "yellow": (40, 68), "green": (68, 165), "aqua": (165, 195),
+         "blue": (195, 250), "purple": (250, 290), "pink": (290, 345)}
+SINONIMOS = {"light_blue": "blue", "dark_blue": "blue", "light_purple": "purple", "dark_green": "green",
+             "blonde": "yellow", "light_brown": "orange", "brown": "orange"}
+FUGA = 0.35  # en otra escena, el color del traje no puede ocupar más que esta parte de lo que ocupa con el traje
+FUGA_MINIMA = 0.03  # ni más que esta fracción de la figura
+
+
+def color_de(etiqueta):
+    t = etiqueta.lower().replace(" ", "_")
+    for nombre in sorted(set(TONOS) | set(SINONIMOS), key=len, reverse=True):
+        if t.startswith(nombre + "_"):
+            return SINONIMOS.get(nombre, nombre)
+    return ""
+
+
+def colores_traje(rasgos, ropa):
+    """Colores de la ropa oficial que no son del pelo ni de los ojos (esos aparecen en cualquier escena)."""
+    propios = {color_de(t) for t in rasgos if t.lower().endswith(("_hair", "_eyes"))}
+    return [c for c in dict.fromkeys(color_de(t) for t in ropa) if c and c not in propios]
+
+
+def fraccion_color(pixeles, color):
+    """Parte de la figura (sin el fondo claro) pintada con ese tono, saturado y no oscuro."""
+    import numpy as np
+    rgb = pixeles.astype(np.float32) / 255
+    maximo, minimo = rgb.max(2), rgb.min(2)
+    delta = maximo - minimo + 1e-6
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    tono = np.where(maximo == r, (g - b) / delta % 6, np.where(maximo == g, (b - r) / delta + 2, (r - g) / delta + 4))
+    tono = tono * 60
+    figura = rgb.mean(2) < FONDO_CLARO
+    vivo = figura & (delta / (maximo + 1e-6) > 0.35) & (maximo > 0.25)
+    desde, hasta = TONOS[color]
+    dentro = (tono >= desde) | (tono < hasta) if desde > hasta else (tono >= desde) & (tono < hasta)
+    return float((vivo & dentro).sum() / max(1, figura.sum()))
+
+
+def control_fuga(rasgos, ropa, minimas):
+    """Elige el color del traje oficial que mejor lo distingue (mucho en la escena 0, poco en las demás a la fuerza
+    mínima). Devuelve (color, fracción en el traje, bases por escena) o None si el traje no tiene un color propio."""
+    mejor = None
+    for color in colores_traje(rasgos, ropa):
+        propio = fraccion_color(minimas[0], color)
+        bases = [fraccion_color(m, color) for m in minimas]
+        margen = propio - max(bases[1:], default=0)
+        if margen >= 0.04 and (mejor is None or margen > mejor[3]):
+            mejor = (color, propio, bases, margen)
+    return mejor and mejor[:3]
+
+
+def fuga(control, escena, pixeles):
+    """Cuánto del color del traje oficial aparece de más en una escena con otra ropa (0 = nada)."""
+    color, propio, bases = control
+    return max(0.0, fraccion_color(pixeles, color) - bases[escena] - max(FUGA_MINIMA, FUGA * propio))
 
 
 def candidatas(maxima):
@@ -393,19 +486,29 @@ def generar_muestra(o, destino):
         serie = candidatas(o.fuerza)
         minimas = [imagen(serie[-1], e) for e in range(len(ESCENAS))]
         referencias = [max(nitidez(m), 1e-6) for m in minimas]
+        # además del trazo: con otra ropa (escenas 1 y 2) no tiene que colarse el color del traje oficial
+        control = control_fuga(*rasgos_y_ropa(o.etiquetas), minimas)
+        if control:
+            print(f"Control de traje: el color {control[0]} ocupa {control[1]:.0%} con el traje oficial.", flush=True)
+        o.calibracion_fuga = {}
         tabla, elegida, pixeles = {}, serie[-1], minimas[0]
         for fuerza in serie[:-1]:
-            peor, primera = 9.0, None
+            peor, primera, colada = 9.0, None, 0.0
             for e in range(len(ESCENAS)):
                 actual = imagen(fuerza, e)
                 primera = actual if e == 0 else primera
                 peor = min(peor, nitidez(actual) / referencias[e])
-                if peor < TRAZO_MINIMO:
+                if control and e:
+                    colada = max(colada, fuga(control, e, actual))
+                if peor < TRAZO_MINIMO or colada > 0:
                     break
             tabla[f"{fuerza:.2f}"] = round(peor, 2)
-            print(f"Fuerza {fuerza:.2f}: peor escena con el trazo al {peor:.0%} de la fuerza {serie[-1]:.2f}.",
+            if control:
+                o.calibracion_fuga[f"{fuerza:.2f}"] = round(colada, 3)
+            print(f"Fuerza {fuerza:.2f}: peor escena con el trazo al {peor:.0%} de la fuerza {serie[-1]:.2f}"
+                  + (f"; el traje oficial se cuela en otra escena (+{colada:.0%} de {control[0]})." if colada else "."),
                   flush=True)
-            if peor >= TRAZO_MINIMO:
+            if peor >= TRAZO_MINIMO and not colada:
                 elegida, pixeles = fuerza, primera
                 break
         tabla[f"{serie[-1]:.2f}"] = 1.0
@@ -416,6 +519,9 @@ def generar_muestra(o, destino):
     if arriba and elegida == serie[-1] and tabla[f"{arriba[-1]:.2f}"] < QUEMADA:
         o.notas.append(f"La LoRA quema la imagen ya a {arriba[-1]:.2f}: quedó sobreentrenada. "
                        "Reentrená con menos pasos o una tasa más baja.")
+    elif elegida < o.fuerza and any(o.calibracion_fuga.values()):
+        o.notas.append(f"A {o.fuerza:.2f} el traje oficial se colaba en escenas con otra ropa: la ficha usa "
+                       f"{elegida:.2f}, que respeta la vestimenta de Escena.")
     elif elegida < o.fuerza:
         o.notas.append(f"A {o.fuerza:.2f} la LoRA quemaba alguna escena: la ficha usa {elegida:.2f}, "
                        "que aguanta cambio de traje y de fondo.")
@@ -467,6 +573,8 @@ def main():
                 resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")
                 resultado["muestra"] = "muestra.png"
                 resultado["prompt_muestra"] = prompt_muestra(o)
+                if getattr(o, "calibracion_fuga", None):
+                    resultado["fuga_traje"] = o.calibracion_fuga
             except Exception:  # noqa: BLE001 — la LoRA ya está guardada; la muestra es un extra
                 logging.exception("No se pudo generar la muestra")
                 o.notas.append("No se pudo generar la imagen de muestra.")

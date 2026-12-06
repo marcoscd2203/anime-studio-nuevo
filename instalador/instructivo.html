@@ -250,9 +250,9 @@
 <p>Es la forma más fácil. En <strong>🧠 Entrenar LoRA</strong>, la primera tarjeta es <strong>Automático</strong>. Escribí el nombre del personaje (por ejemplo <code>Hoshimachi Suisei</code>), elegí cuántas imágenes usar (40 por defecto) y tocá <strong>Crear LoRA</strong>. El programa hace todo solo:</p>
 <ol>
   <li>Busca en internet la ficha oficial del personaje y corrobora el diseño entre varias fuentes (ver <a href="#ficha-oficial">ficha oficial</a>).</li>
-  <li>Descarga imágenes fieles al diseño original, descarta las que no coinciden con su paleta y les escribe la descripción.</li>
+  <li>Descarga imágenes fieles al diseño original, descarta las que no coinciden con su paleta y les escribe la descripción. Suma algunas del personaje con otros trajes (descarta las que en realidad llevan el traje oficial) y anota esos trajes en <code>trajes.txt</code>.</li>
   <li>Espera a que la placa de video esté libre y entrena la LoRA. Si ya existía una con ese nombre, guarda una copia en <code>entrenamientos\respaldos</code>.</li>
-  <li>Al terminar, la asigna a la ficha del personaje (o crea una nueva) con su disparador, su ropa, la fuerza calibrada y el negativo de cuerpo (por ejemplo, que Suisei no salga voluptuosa).</li>
+  <li>Al terminar, la asigna a la ficha del personaje (o crea una nueva) con su disparador, su ropa, la fuerza calibrada y el negativo de cuerpo (por ejemplo, que Suisei no salga voluptuosa). Los trajes alternativos encontrados se suman a la lista de <a href="#trajes-alternativos">trajes alternativos</a> de la ficha, sin tocar los que ya tenía.</li>
 </ol>
 <p>Podés poner varios personajes seguidos: quedan en cola y se entrenan uno detrás de otro. Desde el celular es igual: en <strong>Entrenar</strong>, tocá <strong>✨ Crear LoRA de un personaje</strong> y escribí el nombre.</p>
 
@@ -285,12 +285,13 @@
   <li>Entrá en <strong>Entrenar LoRA</strong> (después de Galería).</li>
   <li>Elegí la <strong>carpeta de imágenes</strong>. Aparecen las miniaturas y cuántas tienen descripción.</li>
   <li>Hacé clic en cada imagen y escribí su descripción. Se guarda como un <code>.txt</code> con el mismo nombre, al lado de la imagen.</li>
+  <li>Si tenés imágenes del <strong>diseño oficial</strong> (ficha del personaje, arte oficial), sumalas con <strong>Referencias</strong>: se copian como <code>referencia-1</code>, <code>referencia-2</code>… con la descripción base y pesan el triple que el resto al entrenar, así fijan la cara, el pelo y el traje original. La imagen oficial que trae la búsqueda en internet (<code>oficial-…</code>) también pesa el triple.</li>
   <li>Completá los ajustes (ver tabla) y tocá <strong>Entrenar</strong>.</li>
   <li>Mirá el progreso y el registro. Con <strong>Detener</strong> lo cortás.</li>
 </ol>
 <figure>
   <img src="{{IMG:pc_entrenar}}" alt="Pantalla Entrenar LoRA del programa de PC">
-  <figcaption><span class="n">1</span> <strong>Elegir carpeta</strong> con las imágenes · <span class="n">2</span> <strong>Del celular</strong>: usar un dataset subido desde el teléfono ·
+  <figcaption><span class="n">1</span> <strong>Elegir carpeta</strong> con las imágenes · <span class="n">2</span> <strong>Del celular</strong>: usar un dataset subido desde el teléfono (al lado, <strong>Referencias</strong> suma imágenes del diseño oficial) ·
   <span class="n">3</span> la descripción de la imagen elegida · <span class="n">4</span> los ajustes: si dejás los campos en «Automático», el nombre, el disparador y los pasos se completan solos.
   El botón <strong>Entrenar</strong> está al final de los ajustes.</figcaption>
 </figure>
@@ -373,9 +374,9 @@
 <ul>
   <li><strong>Revisa el dataset:</strong> saltea imágenes rotas, repetidas o de menos de 192 px, y lo anota en el registro.</li>
   <li><strong>Cuida la memoria:</strong> si la placa se queda sin memoria, reintenta solo, primero ahorrando VRAM y después bajando la resolución.</li>
-  <li><strong>Calibra la fuerza:</strong> prueba la LoRA en tres escenas de las opciones de escena: el traje propio con fondo simple, un uniforme escolar en un aula y ropa de invierno en la ciudad de noche. Empieza en la fuerza máxima y baja de a 0.15 (nunca menos de 0.4) hasta que ninguna de las tres imágenes salga quemada, lavada o sin trazo. Esa fuerza va a la ficha, así la LoRA funciona con cualquier opción de escena o prompt nuevo. La PC y el celular muestran la <strong>fuerza calibrada</strong>.</li>
+  <li><strong>Calibra la fuerza:</strong> prueba la LoRA en tres escenas de las opciones de escena: el traje propio con fondo simple, un uniforme escolar en un aula y ropa de invierno en la ciudad de noche. Empieza en la fuerza máxima y baja de a 0.15 (nunca menos de 0.4) hasta que ninguna de las tres imágenes salga quemada, lavada o sin trazo y hasta que el traje oficial no se cuele en las escenas con otra ropa (mira el color propio del traje, por ejemplo el amarillo de la campera de Korone; si el traje no tiene un color propio distinto del pelo y los ojos, este control se saltea). Esa fuerza va a la ficha, así la LoRA funciona con cualquier opción de escena o prompt nuevo. La PC y el celular muestran la <strong>fuerza calibrada</strong>.</li>
   <li><strong>Prueba la LoRA:</strong> deja una <strong>imagen de muestra</strong> con la fuerza elegida, que aparece en la PC y en el celular y queda como retrato de la ficha nueva. La muestra usa los rasgos del personaje, no solo el disparador: el disparador solo no alcanza para reproducirlo.</li>
-  <li><strong>Separa rasgos y ropa:</strong> las etiquetas que se repiten en las descripciones se dividen en rasgos fijos (pelo, ojos, orejas), que van al prompt de la ficha, y ropa, que va a su campo aparte para que las opciones de escena la puedan cambiar. Todas quedan además en las notas.</li>
+  <li><strong>Separa rasgos y ropa:</strong> las etiquetas que se repiten en las descripciones se dividen en rasgos fijos (pelo, ojos, orejas), que van al prompt de la ficha, y ropa, que va a su campo aparte para que las opciones de escena la puedan cambiar. Las expresiones y los datos de la ilustración (sonrojo, <code>:3</code>, sonrisa, <code>virtual_youtuber</code>, <code>official_art</code>, objetos en la mano) no cuentan como rasgos: así la ficha no deja al personaje sonrojado en todas las escenas. Todas quedan además en las notas.</li>
 </ul>
 
 <h3>Al terminar</h3>

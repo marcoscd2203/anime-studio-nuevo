@@ -24,7 +24,7 @@ from puente.loras import family_of
 from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, SIZES
 from puente.procesos import entrenamiento_activo, progreso_entrenamiento
 from puente.refinador import refine
-from puente.imagenes_web import WebImagesError, base_description, search_images
+from puente.imagenes_web import WebImagesError, base_description, save_outfits, search_images
 mimetypes.add_type("image/webp", ".webp")
 
 JSON_LIMIT = 262_144
@@ -444,6 +444,7 @@ class Handler(BaseHTTPRequestHandler):
                     result = search_images(body.get("consulta", "") or ident, body.get("cantidad", 30), add, existing)
                 except WebImagesError as error:
                     raise EngineError(str(error), 400) from error
+                save_outfits(trainer.carpeta(ident), result.get("trajes"))
                 self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
             elif action == "auto":
                 # Automático: del nombre del personaje a la LoRA entrenada y su ficha, en cola.
