@@ -649,6 +649,8 @@ final class EstudioNativo extends FrameLayout {
                 pintarEstado(r, null);
                 JSONObject t = r.optJSONObject("trabajo");
                 if (t != null) crear.mostrarTrabajo(t);
+                String ft = t == null ? "" : t.optString("estado");
+                Actualizador.estadoPC(getContext(), "en_cola".equals(ft) || "generando".equals(ft) || "cancelando".equals(ft));
                 long c = r.optLong("cambios", Long.MIN_VALUE);
                 if (cambios != Long.MIN_VALUE && c != cambios) {
                     cargarPersonajes(crear::sincronizarSesion);
@@ -1035,7 +1037,7 @@ final class EstudioNativo extends FrameLayout {
 
     /** La barrita acompaña toda instalación en curso (cartel, Ajustes o la automática), no solo tras «Más tarde». */
     private void pintarBarraInstalacion(String etapa, int avance) {
-        boolean activa = "descargando".equals(etapa) || "instalando".equals(etapa);
+        boolean activa = "descargando".equals(etapa) || "instalando".equals(etapa) || "esperando".equals(etapa);
         if (activa && (barraInst == null || barraInst.getVisibility() != VISIBLE)) mostrarBarraInstalacion(cartelVersion);
         if (barraInst == null || barraInst.getVisibility() != VISIBLE) return;
         if ("descargando".equals(etapa)) {
@@ -1046,6 +1048,9 @@ final class EstudioNativo extends FrameLayout {
         } else if ("instalando".equals(etapa)) {
             barraInstRelleno.animate().scaleX(1f).setDuration(120).start();
             barraInstTexto.setText("Verificada. Instalando… la app se reinicia sola.");
+        } else if ("esperando".equals(etapa)) {
+            barraInstRelleno.animate().scaleX(1f).setDuration(120).start();
+            barraInstTexto.setText("Lista. Se instala cuando termine lo que se está generando.");
         } else if (etapa.startsWith("error:")) {
             barraInstTexto.setTextColor(Estilo.ERROR);
             barraInstTexto.setText(etapa.substring(6));
@@ -1216,6 +1221,10 @@ final class EstudioNativo extends FrameLayout {
             anchoBarra(100);
             cartelBoton.setText("Instalando…");
             cartelTexto.setText("Verificada. La app se va a reiniciar con la versión nueva.");
+        } else if ("esperando".equals(etapa)) {
+            anchoBarra(100);
+            cartelBoton.setText("Esperando…");
+            cartelTexto.setText("Verificada. Se instala cuando termine lo que se está generando en la PC.");
         } else if (etapa.startsWith("error:")) {
             cartelTexto.setText(etapa.substring(6));
             cartelEnCurso = false;

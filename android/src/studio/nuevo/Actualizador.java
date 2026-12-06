@@ -89,6 +89,19 @@ final class Actualizador {
         Intent ver = new Intent(Intent.ACTION_VIEW)
                 .setDataAndType(Archivos.uri(APK), "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (pcGenerando) {
+            // No se tapa una generación en curso con el instalador: queda lista y se abre al terminar.
+            if (alTerminar == null) {
+                alTerminar = ver;
+                registrar(context, "espera");
+                Avisos.mostrar(context, Avisos.ID_ACTUALIZACION, Avisos.base(context, Avisos.CANAL_ACTUALIZACIONES,
+                        "Actualización lista", "Se instala cuando termine lo que se está generando.")
+                        .setSmallIcon(Avisos.icono(context)).setOnlyAlertOnce(true).build());
+            }
+            alTerminar = ver;
+            return true;
+        }
+        alTerminar = null;
         registrar(context, "instalador");
         if (Inicio.visible && Inicio.abrirDesdeApp(ver)) return true;
         confirmacionPendiente = ver;
@@ -99,6 +112,24 @@ final class Actualizador {
                 .setSmallIcon(Avisos.icono(context))
                 .setContentIntent(abrir).setAutoCancel(true).build());
         return true;
+    }
+
+    /** La PC está generando (lo marcan el estudio y el seguimiento con cada consulta de estado). */
+    private static volatile boolean pcGenerando;
+    /** Instalador que esperó a que termine la generación. */
+    private static volatile Intent alTerminar;
+
+    static boolean esperaGeneracion() { return pcGenerando; }
+
+    /** Cada consulta de /api/estado avisa si la PC genera; al terminar, se abre el instalador que esperaba. */
+    static void estadoPC(Context context, boolean generando) {
+        pcGenerando = generando;
+        if (generando || alTerminar == null) return;
+        Context app = context.getApplicationContext();
+        Avisos.mostrar(app, Avisos.ID_ACTUALIZACION, Avisos.base(app, Avisos.CANAL_ACTUALIZACIONES,
+                "Terminó la generación", "Se abre el instalador: tocá «Actualizar».")
+                .setSmallIcon(Avisos.icono(app)).setOnlyAlertOnce(true).setAutoCancel(true).build());
+        instalarClasico(app);
     }
 
     /** Instalador de Android pendiente de abrir: se muestra al volver a la app. */
@@ -216,7 +247,7 @@ final class Actualizador {
         if (!permiso(context)) throw new IOException(FALTA_PERMISO);
         if (enviada(estado.optLong("codigo"))) {
             // Ya se descargó: se vuelve a abrir el instalador, sin descargar otra vez.
-            avisar(progreso, "instalando", 100);
+            avisar(progreso, pcGenerando ? "esperando" : "instalando", 100);
             if (instalarClasico(context)) return;
         }
         Conexion conexion = new Conexion(context);
@@ -245,7 +276,7 @@ final class Actualizador {
             archivo.delete();
             throw new IOException("La APK descargada no coincide con la publicada. No se instaló.");
         }
-        avisar(progreso, "instalando", 100);
+        avisar(progreso, pcGenerando ? "esperando" : "instalando", 100);
         // Sesiones de instalación silenciosa que dejaron versiones viejas: se cierran para no trabar la cola de Android.
         PackageInstaller instalador = context.getPackageManager().getPackageInstaller();
         for (PackageInstaller.SessionInfo vieja : instalador.getMySessions()) {

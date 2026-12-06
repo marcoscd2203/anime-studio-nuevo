@@ -15,7 +15,7 @@ from puente.biblioteca import TRASH, UNSAVED
 from puente.png import metadata
 from windows.disposicion import Paneles
 from windows.archivos import edit_image, move_image, trash_image
-from windows.ui import Card, ImageView, Page, button, label, page_header, row
+from windows.ui import Card, ImageView, Page, breakable, button, label, page_header, row
 from windows.visor import ImageLoader, Viewer, image_details, line_icon
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
@@ -289,7 +289,7 @@ class Gallery(Page):
         token = self.scan_token
         self.scan_selection = self.selected
         folder = self.folder
-        self.subtitle.setText(f"Buscando imágenes · {folder}")
+        self.subtitle.setText(f"Buscando imágenes · {breakable(folder)}")
         threading.Thread(target=lambda: self.scan.finished.emit(token, images_in(folder, True)),
                          name="galeria-scan", daemon=True).start()
 
@@ -463,7 +463,8 @@ class Gallery(Page):
     def _update_count(self, shown=None):
         count = len(self.paths)
         noun = f"{count} imagen{'es' if count != 1 else ''}"
-        self.subtitle.setText(f"{shown} de {noun} · {self.folder}" if shown is not None else f"{noun} · {self.folder}")
+        folder = breakable(self.folder)
+        self.subtitle.setText(f"{shown} de {noun} · {folder}" if shown is not None else f"{noun} · {folder}")
 
     # Vista lateral -------------------------------------------------------------------------------------------------
 

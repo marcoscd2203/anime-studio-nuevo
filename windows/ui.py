@@ -7,7 +7,7 @@ from PySide6.QtCore import (QEasingCurve, QParallelAnimationGroup, QPoint, QProp
 from PySide6.QtGui import (QBrush, QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
                            QConicalGradient, QRadialGradient)
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton,
-                               QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+                               QScrollArea, QSizePolicy, QVBoxLayout, QWidget, QWidgetItem)
 
 from windows.tema import ACCENT, ACCENT_2, ARTE, CYAN, ERROR, FAINT, ICON_FALLBACK, ICON_FONT, OK, WARN
 
@@ -150,18 +150,103 @@ def field(caption, widget, hint=None):
     return box
 
 
+class HeaderLayout(QLayout):
+    """Título a la izquierda y acciones a la derecha; si la ventana es angosta, las acciones bajan debajo del
+    título y se reparten en filas, así el encabezado nunca obliga a una barra horizontal."""
+    TEXT_MIN = 280
+
+    def __init__(self, text, actions):
+        super().__init__()
+        self.setContentsMargins(0, 0, 0, 0)
+        self.gap = 10
+        self.text, self.actions = text, list(actions)
+        for widget in [text] + self.actions:
+            self.addChildWidget(widget)
+        self.entries = [QWidgetItem(text)] + [QWidgetItem(action) for action in self.actions]
+
+    def addItem(self, item):
+        self.entries.append(item)
+
+    def count(self):
+        return len(self.entries)
+
+    def itemAt(self, index):
+        return self.entries[index] if 0 <= index < len(self.entries) else None
+
+    def takeAt(self, index):
+        return self.entries.pop(index) if 0 <= index < len(self.entries) else None
+
+    def expandingDirections(self):
+        return Qt.Orientation.Horizontal
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self.arrange(QRect(0, 0, width, 0), True)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self.arrange(rect, False)
+
+    def visible_actions(self):
+        return [item for item in self.entries[1:] if not item.isEmpty()]
+
+    def sizeHint(self):
+        items = self.visible_actions()
+        width = self.text.sizeHint().width() + sum(item.sizeHint().width() + self.gap for item in items)
+        return QSize(width, self.heightForWidth(width))
+
+    def minimumSize(self):
+        widths = [self.text.minimumSizeHint().width()] + [item.minimumSize().width() for item in self.visible_actions()]
+        return QSize(max(widths), self.heightForWidth(max(widths)))
+
+    def arrange(self, rect, test):
+        items = self.visible_actions()
+        hints = [item.sizeHint() for item in items]
+        row_width = sum(hint.width() for hint in hints) + self.gap * max(0, len(hints) - 1)
+        side = not items or rect.width() >= self.TEXT_MIN + self.gap + row_width
+        text_width = rect.width() - (row_width + self.gap if items and side else 0)
+        text_height = self.text.heightForWidth(text_width) if self.text.hasHeightForWidth() else -1
+        text_height = max(text_height, self.text.sizeHint().height())
+        if not test:
+            self.text.setGeometry(QRect(rect.x(), rect.y(), text_width, text_height))
+        if side:
+            line = max([hint.height() for hint in hints] or [0])
+            total = max(text_height, line)
+            x = rect.right() + 1 - row_width
+            for item, hint in zip(items, hints):
+                if not test:
+                    item.setGeometry(QRect(QPoint(x, rect.y() + total - hint.height()), hint))
+                x += hint.width() + self.gap
+            return total
+        x, y, line = rect.x(), rect.y() + text_height + self.gap, 0
+        for item, hint in zip(items, hints):
+            width = min(hint.width(), rect.width())
+            if x + width > rect.right() + 1 and line > 0:
+                x, y, line = rect.x(), y + line + 8, 0
+            if not test:
+                item.setGeometry(QRect(QPoint(x, y), QSize(width, hint.height())))
+            x += width + self.gap
+            line = max(line, hint.height())
+        return y + line - rect.y()
+
+
+def breakable(path):
+    """Ruta que puede partirse en renglones después de cada barra (una carpeta larga no ensancha la página)."""
+    return str(path).replace("\\", "\\​").replace("/", "/​")
+
+
 def page_header(title, subtitle, *actions):
-    layout = QHBoxLayout()
-    layout.setSpacing(10)
-    text = QVBoxLayout()
+    box = QWidget()
+    text = QVBoxLayout(box)
+    text.setContentsMargins(0, 0, 0, 0)
     text.setSpacing(2)
     text.addWidget(label(title, "h1"))
-    layout.subtitle = label(subtitle, "muted", True)
-    text.addWidget(layout.subtitle)
-    layout.addLayout(text, 1)
-    layout.addStretch()
-    for action in actions:
-        layout.addWidget(action, 0, Qt.AlignmentFlag.AlignBottom)
+    subtitle_label = label(subtitle, "muted", True)
+    text.addWidget(subtitle_label)
+    layout = HeaderLayout(box, actions)
+    layout.subtitle = subtitle_label
     return layout
 
 

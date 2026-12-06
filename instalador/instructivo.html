@@ -163,7 +163,7 @@
 <ul>
   <li><strong>Divisores:</strong> en Crear, Personajes, Galería, Motor, Entrenar, el editor de imágenes y Personaje express, arrastrá la línea entre las columnas para darle más lugar a una u otra. La posición queda guardada (aparte para la ventana ancha y para cuando las columnas se apilan). Cada columna tiene un ancho mínimo, así que aunque la lleves al extremo nada se corta ni se encima: los botones del resultado pasan a otra fila. Doble clic en la línea: vuelve a la medida original.</li>
   <li><strong>Ventana:</strong> el programa vuelve a abrirse con el tamaño, la posición y el estado (maximizado o no) que dejaste.</li>
-  <li><strong>Ventana chica:</strong> se puede achicar hasta 760 × 520. La barra lateral pasa a íconos y, si las columnas no entran una al lado de la otra, se apilan (los controles arriba, la imagen abajo). Al agrandarla vuelven a ponerse lado a lado. Lo que no entra en alto se desplaza con la rueda.</li>
+  <li><strong>Ventana chica:</strong> se puede achicar hasta 760 × 520. La barra lateral pasa a íconos y, si las columnas no entran una al lado de la otra, se apilan (los controles arriba, la imagen abajo). Al agrandarla vuelven a ponerse lado a lado. Los botones y el buscador del encabezado (Personajes, Galería, Ajustes) bajan debajo del título y se reparten en filas, y la carpeta larga de Galería se parte en renglones: ninguna pestaña necesita barra horizontal. Lo que no entra en alto se desplaza con la rueda.</li>
   <li><strong>Entrenar:</strong> las imágenes quedan a la izquierda y los ajustes y el progreso a la derecha. Hay un divisor entre las dos columnas y otro entre la lista de imágenes y su descripción. En ventanas angostas todo se apila y los campos de Ajustes se reacomodan en 2 o 1 columna.</li>
   <li><strong>Barra lateral:</strong> el botón <strong>«</strong> de arriba la achica a íconos y <strong>»</strong> la vuelve a abrir. Esa elección también queda guardada.</li>
 </ul>
@@ -460,10 +460,10 @@
 <p>El programa se actualiza solo desde GitHub. Con la ventana abierta o en el área de notificaciones, revisa <strong>cada 5 minutos</strong> si hay versión nueva. Cuando sale una:</p>
 <ul>
   <li>Aparece una <strong>notificación de Windows</strong> («Nueva versión de Kizuna Image Forge») y una <strong>franja arriba de la ventana</strong> con <strong>Instalar ahora</strong> y <strong>Novedades</strong>. Tocar la notificación abre la ventana.</li>
-  <li>Con <strong>Actualizar automáticamente</strong> apagado igual avisa y espera que toques <strong>Instalar ahora</strong>; si en <strong>5 minutos</strong> no lo tocaste, se instala sola. Con la opción activada se descarga y se instala sola; si estás generando, espera a que termine. La franja muestra el avance de la descarga y «Instalando…». Si la conexión se corta, la descarga sigue desde donde quedó.</li>
+  <li>Con <strong>Actualizar automáticamente</strong> apagado igual avisa y espera que toques <strong>Instalar ahora</strong>; si en <strong>5 minutos</strong> no lo tocaste, se instala sola. Con la opción activada se descarga y se instala sola. <strong>Nunca corta una generación ni un entrenamiento</strong>: si estás generando, la franja y una notificación avisan «Actualización lista», espera a que termine y, al terminar, avisa que se actualiza en 10 segundos antes de cerrarse. La franja muestra el avance de la descarga y «Instalando…». Si la conexión se corta, la descarga sigue desde donde quedó.</li>
   <li>Al volver a abrirse, avisa <strong>a qué versión se actualizó</strong>.</li>
 </ul>
-<p>Todo esto está en <strong>Ajustes → General → Actualizaciones</strong>: activar o no la instalación automática, <strong>Buscar ahora</strong> e <strong>Instalar ahora</strong>. Con el programa cerrado, una tarea de Windows revisa cada tanto e instala sola. Las actualizaciones <strong>conservan</strong> motor, modelos, personajes, galería, ajustes y el vínculo con el celular.</p>
+<p>Todo esto está en <strong>Ajustes → General → Actualizaciones</strong>: activar o no la instalación automática, <strong>Buscar ahora</strong> e <strong>Instalar ahora</strong>. Con el programa cerrado, una tarea de Windows revisa cada tanto e instala sola (si el puente está generando para el celular, lo deja para la próxima vuelta). Las actualizaciones <strong>conservan</strong> motor, modelos, personajes, galería, ajustes y el vínculo con el celular.</p>
 
 <h2 id="celular">11. App de celular (APK)</h2>
 <p>La app de Android es un <strong>control remoto completo</strong> del programa: la imagen se genera en la PC y llega al celular. No necesita internet, solo la misma red Wi‑Fi.</p>
@@ -493,7 +493,7 @@
   <li><strong>Escena</strong> y <strong>Galería</strong> con visor (pellizco para zoom, deslizar para pasar o cerrar, favoritos, compartir y guardar).</li>
   <li><strong>Entrenar LoRA:</strong> subir fotos, describirlas y entrenar en la PC (ver <a href="#entrenar">Entrenar tu propia LoRA</a>). Mientras la PC entrena, una <a href="#aviso-entrenando">franja dorada</a> lo avisa en todas las pestañas.</li>
   <li><strong>Ajustes:</strong> conexión, modelos, motor (encender y apagar), avisos y borrado de imágenes sin guardar.</li>
-  <li><strong>Actualizaciones:</strong> cuando la PC tiene una versión nueva de la app, el celular lo avisa y se actualiza desde ahí.</li>
+  <li><strong>Actualizaciones:</strong> cuando la PC tiene una versión nueva de la app, el celular lo avisa y se actualiza desde ahí. Si la PC está generando, el instalador de Android no tapa la generación: la actualización queda lista y se abre sola cuando termina.</li>
 </ul>
 <h3 id="sin-guardar">Imágenes sin guardar</h3>
 <p>Lo que generás desde el celular queda en <strong>Galería → Sin guardar</strong> hasta que tocás <strong>Guardar</strong>. Mientras tanto, en Crear aparece debajo de la imagen (nunca encima) el aviso <strong>⏳ Sin guardar</strong>, y en el visor en pantalla completa una etiqueta chica <strong>⏳ Sin guardar</strong> arriba a la derecha, junto a la estrella, sin tapar la imagen. Al tocar Guardar, pasa a la galería de la PC y se guarda también en el teléfono.</p>

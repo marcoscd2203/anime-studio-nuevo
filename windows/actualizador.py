@@ -42,7 +42,8 @@ INSTALL_ANYWAY_MS = 5 * 60_000
 # compilar.py avisa al programa abierto apenas publica (ver SIGNAL_CHECK).
 CHECK_EVERY_MS = 5 * 60 * 1000
 SIGNAL_CHECK = b"buscar-actualizacion"
-BUSY_RETRY_MS = 5 * 60 * 1000
+BUSY_RETRY_MS = 3000          # mientras se genera o entrena, se mira cada 3 s si ya terminó
+AFTER_BUSY_MS = 10_000        # al terminar, unos segundos de aviso antes de cerrar e instalar
 
 
 class UpdateError(Exception):
@@ -295,8 +296,9 @@ def unregister_task():
 
 
 # Sin ventana: la tarea programada ------------------------------------------------------------------------------
-def headless(program_running, bridge_running):
-    """Modo --actualizar. Devuelve el código de salida. program_running/bridge_running: funciones sin argumentos."""
+def headless(program_running, bridge_running, bridge_busy=lambda: False):
+    """Modo --actualizar. Devuelve el código de salida. program_running/bridge_running/bridge_busy: funciones sin
+    argumentos. Si el puente está generando para el celular, no instala: la tarea vuelve a probar en la próxima vuelta."""
     if not frozen() or not auto_enabled() or program_running():
         return 0
     try:
@@ -306,7 +308,7 @@ def headless(program_running, bridge_running):
             return 0
         setup = download(release)
         clean_downloads(keep=setup.name)
-        if program_running():
+        if program_running() or (bridge_running() and bridge_busy()):
             return 0
         run_setup(setup, "puente" if bridge_running() else "")
     except (UpdateError, OSError):
@@ -322,6 +324,8 @@ class Updater(QObject):
     found = Signal(dict, bool)           # versión nueva detectada (release, se instala sola): una vez por versión
     failed = Signal(str)                 # no se pudo buscar, bajar o abrir el setup
     installing = Signal(str)             # versión que se va a instalar: el programa se cierra
+    waiting = Signal(str)                # versión lista, pero se está generando: se instala al terminar
+    ready = Signal(str, int)             # terminó lo que se generaba: se instala en estos segundos
     _checked = Signal(object, str)       # release o None, error
     _downloaded = Signal(object, str)    # ruta o None, error
 
@@ -336,6 +340,7 @@ class Updater(QObject):
         self.working = False
         self.install_after = False
         self.announced = ""
+        self.waited = False
         self.last_text = f"Versión instalada: {VERSION}."
         self._checked.connect(self._on_checked)
         self._downloaded.connect(self._on_downloaded)
@@ -431,9 +436,22 @@ class Updater(QObject):
         self._install_when_idle()
 
     def _install_when_idle(self):
+        """Nunca corta una generación ni un entrenamiento: espera a que termine, avisa y recién ahí instala."""
+        version = self.release["version"]
         if self.busy():
-            self._say(f"La versión {self.release['version']} se instala al terminar lo que se está generando.")
+            if not self.waited:
+                self.waited = True
+                self._say(f"La versión {version} ya está descargada: se instala cuando termine lo que se está "
+                          "generando.")
+                self.waiting.emit(version)
             QTimer.singleShot(BUSY_RETRY_MS, self._install_when_idle)
+            return
+        if self.waited:
+            self.waited = False
+            seconds = AFTER_BUSY_MS // 1000
+            self._say(f"Terminó la generación: el programa se actualiza a la {version} en {seconds} segundos.")
+            self.ready.emit(version, seconds)
+            QTimer.singleShot(AFTER_BUSY_MS, self._install_when_idle)
             return
         version = self.release["version"]
         self._say(f"Instalando la versión {version}…")

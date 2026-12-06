@@ -221,10 +221,12 @@ class UpdateBanner(QFrame):
         updater.status.connect(self.show_status)
         updater.failed.connect(self.show_failed)
         updater.installing.connect(self.show_installing)
+        updater.waiting.connect(self.show_waiting)
+        updater.ready.connect(self.show_ready)
 
     def show_found(self, release, automatic):
         self.title.setText(f"Hay una versión nueva de Kizuna Image Forge: {release['version']}")
-        self.detail.setText("Se descarga e instala sola; si estás generando, espera a que termine." if automatic
+        self.detail.setText("Se descarga e instala sola; si estás generando, espera a que termine y avisa antes de actualizar." if automatic
                             else f"Tenés la {VERSION}. Si no tocás «Instalar ahora», se instala sola en "
                             f"{actualizador.INSTALL_ANYWAY_MS // 60_000} minutos y el programa se vuelve a abrir solo.")
         self.install.setVisible(not automatic and actualizador.frozen())
@@ -239,6 +241,19 @@ class UpdateBanner(QFrame):
             self.detail.setText(text)
             self.install.setVisible(actualizador.frozen() and bool(self.updater.release)
                                     and actualizador.newer(self.updater.release["version"]))
+
+    def show_waiting(self, version):
+        self.title.setText(f"Actualización a la {version} lista")
+        self.detail.setText("Se está generando: el programa espera a que termine y recién ahí se actualiza. "
+                            "No se pierde nada de lo que estás creando.")
+        self.install.hide()
+        self.show()
+
+    def show_ready(self, version, seconds):
+        self.title.setText(f"Terminó la generación: actualizando a la {version} en {seconds} segundos")
+        self.detail.setText("El programa se cierra, se instala la versión nueva y se vuelve a abrir solo.")
+        self.install.hide()
+        self.show()
 
     def show_installing(self, version):
         self.title.setText(f"Instalando Kizuna Image Forge {version}")
@@ -530,6 +545,12 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
 
     updater.found.connect(update_found)
     updater.installing.connect(update_installing)
+    updater.waiting.connect(lambda version: notify(
+        f"Actualización a la {version} lista",
+        "Se instala cuando termine lo que se está generando; no se corta nada.", 8))
+    updater.ready.connect(lambda version, seconds: notify(
+        "Kizuna Image Forge se va a actualizar",
+        f"Terminó la generación: se actualiza a la {version} en {seconds} segundos y se vuelve a abrir solo.", 8))
     settings.add_models(motor_page.models_card)
     create.open_model_settings.connect(lambda: (stack.setCurrentWidget(settings), settings.show_models_tab()))
 
@@ -920,5 +941,21 @@ if __name__ == "__main__":
                 probe.disconnectFromServer()
             return running
 
-        raise SystemExit(actualizador.headless(program_running, lambda: not port_free()))
+        def bridge_busy():
+            """El puente solo (sin ventana) también genera para el celular: no se lo corta a mitad de una imagen."""
+            import urllib.request
+            from windows.api import BUSY
+            code = QSettings(str(user_data() / "preferencias.ini"), QSettings.Format.IniFormat).value(
+                "movil/codigo", "", type=str)
+            request = urllib.request.Request(f"http://127.0.0.1:{BRIDGE_PORT}/api/estado",
+                                             headers={"X-Studio-Key": code})
+            try:
+                with urllib.request.urlopen(request, timeout=5) as reply:
+                    state = json.loads(reply.read() or b"{}")
+            except (OSError, ValueError):
+                return False
+            work = state.get("trabajo") if isinstance(state, dict) else None
+            return (isinstance(work, dict) and work.get("estado") in BUSY) or bool(state.get("entrenando"))
+
+        raise SystemExit(actualizador.headless(program_running, lambda: not port_free(), bridge_busy))
     raise SystemExit(bridge_only(args.funnel) if args.solo_puente else main(start_in_tray=args.bandeja, start_motor=args.motor))

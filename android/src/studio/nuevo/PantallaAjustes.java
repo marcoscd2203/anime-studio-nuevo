@@ -548,6 +548,9 @@ final class PantallaAjustes {
         } else if ("instalando".equals(etapa)) {
             anchoBarra(100);
             actMensaje.setText("Verificada. Tocá «Actualizar» en el instalador de Android.");
+        } else if ("esperando".equals(etapa)) {
+            anchoBarra(100);
+            actMensaje.setText("Verificada. Se instala cuando termine lo que se está generando.");
         } else if (etapa.startsWith("error:")) {
             actProgreso.setVisibility(View.GONE);
             actMensaje.setTextColor(Estilo.ERROR);

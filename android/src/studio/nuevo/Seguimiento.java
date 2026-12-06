@@ -101,6 +101,7 @@ public final class Seguimiento extends Service {
                 JSONObject trabajo = estado.optJSONObject("trabajo");
                 String fase = trabajo == null ? "libre" : trabajo.optString("estado", "libre");
                 ocupado = "en_cola".equals(fase) || "generando".equals(fase) || "cancelando".equals(fase);
+                Actualizador.estadoPC(this, ocupado);
                 String texto = !estado.optBoolean("motor") ? (estado.optBoolean("solo_puente")
                         ? "PC conectada · programa cerrado" : "PC conectada · motor apagado")
                         : "generando".equals(fase) ? "Generando en la PC…"
