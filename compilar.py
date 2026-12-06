@@ -177,6 +177,60 @@ def setup(iscc, sdk=None, jdk=None, fichas=None):
     shutil.copy2(ROOT / "build" / "setup" / "Instructivo.html",
                  DIST / "windows" / f"AnimeStudioNuevo-{VERSION}-Instructivo.html")
 
+REPO = "marcoscd2203/anime-studio-nuevo"
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+
+def release_notes():
+    """instalador/notas/<versión>.md si existe; si no, los commits desde la release anterior."""
+    custom = ROOT / "instalador" / "notas" / f"{VERSION}.md"
+    if custom.exists():
+        return custom.read_text(encoding="utf-8")
+    git("fetch", "--tags", "--quiet", "origin")
+    tags = [t for t in git("tag", "--list", "v*", "--sort=-v:refname").stdout.split() if t != f"v{VERSION}"]
+    span = f"{tags[0]}..HEAD" if tags else "HEAD~20..HEAD"
+    subjects = [s for s in git("log", "--no-merges", "--format=%s", span).stdout.splitlines()
+                if s and not s.startswith("PENDIENTES")]
+    lines = ["Un solo setup para usuarios nuevos y para actualizar: el programa, la app del celular, "
+             "las fichas de personajes con retrato y el instructivo de esta versión.",
+             "", "Los programas desde la 1.6.38 se actualizan solos a esta versión."]
+    if subjects:
+        lines += ["", f"Cambios desde la {tags[0][1:]}:" if tags else "Cambios:", *[f"- {s}" for s in subjects]]
+    return "\n".join(lines) + "\n"
+
+def publish_release():
+    """Sube el setup a GitHub como release Latest: los programas instalados se actualizan solos con él."""
+    gh = shutil.which("gh") or r"C:\Program Files\GitHub CLI\gh.exe"
+    if not Path(gh).exists():
+        raise SystemExit("Falta GitHub CLI (gh) para publicar la release.")
+    folder = DIST / "windows"
+    files = [folder / f"AnimeStudioNuevo-Setup-{VERSION}.exe", folder / f"AnimeStudioNuevo-{VERSION}-Windows.zip",
+             folder / f"AnimeStudioNuevo-{VERSION}-Instructivo.html"]
+    missing = [f.name for f in files if not f.exists()]
+    if missing:
+        raise SystemExit(f"Faltan archivos para publicar: {', '.join(missing)}. Compilá con «setup» primero.")
+    if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
+        print("Aviso: hay cambios sin commit; la release apunta al último commit.")
+    pushed = git("push", "--quiet", "origin", "HEAD:main")
+    if pushed.returncode:
+        raise SystemExit(f"No pude subir el código a GitHub:\n{pushed.stderr}")
+    commit = git("rev-parse", "HEAD").stdout.strip()
+    tag = f"v{VERSION}"
+    if subprocess.run([gh, "release", "view", tag, "-R", REPO], capture_output=True).returncode == 0:
+        # Misma versión recompilada: reemplaza los archivos (el actualizador valida con el tamaño y SHA-256 nuevos).
+        run(gh, "release", "upload", tag, *files, "-R", REPO, "--clobber")
+        run(gh, "release", "edit", tag, "-R", REPO, "--latest")
+    else:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".md", delete=False) as notes:
+            notes.write(release_notes())
+        try:
+            run(gh, "release", "create", tag, *files, "-R", REPO, "--target", commit, "--latest",
+                "--title", f"Anime Studio Nuevo {VERSION}", "--notes-file", notes.name)
+        finally:
+            os.unlink(notes.name)
+    print(f"Release publicada: https://github.com/{REPO}/releases/tag/{tag}")
+
 def android(sdk, jdk):
     sdk, jdk = Path(sdk).resolve(), Path(jdk).resolve()
     tools = max((p for p in (sdk / "build-tools").iterdir() if
@@ -238,7 +292,11 @@ def android(sdk, jdk):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compilar Anime Studio Nuevo")
     # «completo» queda como sinónimo de «setup»: hay un solo instalador.
-    parser.add_argument("destino", choices=("windows", "setup", "completo", "android", "todo"), default="todo", nargs="?")
+    # «publicar» sube a GitHub el setup ya compilado de esta versión, sin recompilar.
+    parser.add_argument("destino", choices=("windows", "setup", "completo", "android", "todo", "publicar"),
+                        default="todo", nargs="?")
+    parser.add_argument("--sin-publicar", action="store_true",
+                        help="Compila el setup sin subirlo a GitHub (los programas instalados no se actualizan).")
     parser.add_argument("--iscc", help="Ruta a ISCC.exe para compilar el instalador de Windows.")
     parser.add_argument("--fichas", help="personajes.json que lleva el setup (por defecto, el de esta PC).")
     parser.add_argument("--sdk", default=default_sdk())
@@ -253,3 +311,7 @@ if __name__ == "__main__":
         windows(args.sdk, args.jdk)
     if args.destino in ("setup", "completo"):
         setup(args.iscc, args.sdk, args.jdk, args.fichas)
+        if not args.sin_publicar:
+            publish_release()
+    if args.destino == "publicar":
+        publish_release()
