@@ -225,7 +225,8 @@ class UpdateBanner(QFrame):
     def show_found(self, release, automatic):
         self.title.setText(f"Hay una versión nueva de Kizuna Image Forge: {release['version']}")
         self.detail.setText("Se descarga e instala sola; si estás generando, espera a que termine." if automatic
-                            else f"Tenés la {VERSION}. Instalala cuando quieras: el programa se vuelve a abrir solo.")
+                            else f"Tenés la {VERSION}. Si no tocás «Instalar ahora», se instala sola en "
+                            f"{actualizador.INSTALL_ANYWAY_MS // 60_000} minutos y el programa se vuelve a abrir solo.")
         self.install.setVisible(not automatic and actualizador.frozen())
         self.show()
 

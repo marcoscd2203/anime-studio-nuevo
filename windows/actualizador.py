@@ -36,6 +36,8 @@ PREF_AUTO = "actualizaciones/automaticas"
 TASK_NAME = "Kizuna Image Forge (actualizador)"
 OLD_TASK_NAME = "Anime Studio Nuevo (actualizador)"  # nombre hasta 1.6.40
 FIRST_CHECK_MS = 30_000
+# Con la actualización automática apagada: si nadie toca «Instalar ahora», se instala sola pasado este tiempo.
+INSTALL_ANYWAY_MS = 5 * 60_000
 # Cada 5 minutos: mira la redirección de la página web (latest_tag), que no gasta el límite de la API. Además
 # compilar.py avisa al programa abierto apenas publica (ver SIGNAL_CHECK).
 CHECK_EVERY_MS = 5 * 60 * 1000
@@ -337,6 +339,8 @@ class Updater(QObject):
         self.last_text = f"Versión instalada: {VERSION}."
         self._checked.connect(self._on_checked)
         self._downloaded.connect(self._on_downloaded)
+        self.anyway = QTimer(self, singleShot=True, interval=INSTALL_ANYWAY_MS)
+        self.anyway.timeout.connect(lambda: self.check(manual=False, install=True))
         self.timer = QTimer(self)
         self.timer.timeout.connect(lambda: self.check(manual=False))
         if frozen():
@@ -361,6 +365,8 @@ class Updater(QObject):
             return
         self.working = True
         self.install_after = install or self.auto()
+        if self.install_after:
+            self.anyway.stop()
         self._say("Buscando actualizaciones en GitHub…")
 
         def work():
@@ -390,7 +396,10 @@ class Updater(QObject):
             self.found.emit(release, will_install)
         if not self.install_after:
             self.working = False
-            self._say(f"Hay una versión nueva: {release['version']}.")
+            if frozen() and not self.anyway.isActive():
+                self.anyway.start()   # si en unos minutos nadie la instaló, se instala sola
+            self._say(f"Hay una versión nueva: {release['version']}. Se instala sola en "
+                      f"{INSTALL_ANYWAY_MS // 60_000} minutos si no la instalás antes.")
             self.available.emit(release)
             return
         if not frozen():
