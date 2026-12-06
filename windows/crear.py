@@ -1,6 +1,7 @@
 from pathlib import Path
+from types import SimpleNamespace
 
-from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
@@ -15,11 +16,13 @@ from puente.danbooru import to_tag
 from puente.escena import foreign_character_tags
 from puente.etiquetas import split
 from puente.perfiles import PROFILES, SIZES
+from puente.png import metadata
 from windows.archivos import edit_image, move_image, trash_image
 from windows.control import ControlCard
 from windows.loras import NAMES, compatible, family_of
 from windows.modelos import model_title
 from windows.ui import Card, GeneratingOverlay, ImageView, Page, button, field, glyph, label, page_header, row, scroll
+from windows.visor import Viewer, image_details
 
 MAX_LORAS = 4
 MAX_CHARACTERS = 10
@@ -130,6 +133,120 @@ class LoraRows(QWidget):
 STATES = {"libre": "Listo para generar", "en_cola": "En cola…", "generando": "Generando…",
           "cancelando": "Cancelando…", "completada": "Imagen lista", "cancelada": "Generación cancelada",
           "error": "La generación falló"}
+
+
+class RecentSource(QObject):
+    """Las imágenes recientes de Crear con la misma interfaz que Galería, para abrirlas en el visor grande.
+    El orden es el de la tira: primero la más nueva; «siguiente» va hacia las anteriores."""
+    use_control = Signal(str)
+
+    def __init__(self, create):
+        super().__init__(create)
+        self.create = create
+        self.grid = create.view               # recibe el foco al cerrar el visor
+        self.details = SimpleNamespace(text=lambda: self._details)
+        self.use_control.connect(create.use_control_image)
+        self._meta_key = None
+        self._meta = {}
+        self._details = ""
+
+    def _rows(self):
+        """(fila, ruta, pixmap) de las recientes que están guardadas en disco."""
+        rows = []
+        for index in range(self.create.recent.count()):
+            data = self.create.recent.item(index).data(Qt.ItemDataRole.UserRole)
+            if data and data[2] and Path(data[2]).is_file():
+                rows.append((index, str(data[2]), data[0]))
+        return rows
+
+    def _paths(self):
+        return [path for _, path, _ in self._rows()]
+
+    @property
+    def selected(self):
+        return Path(self.create.current_path) if self.create.current_path else None
+
+    @property
+    def meta(self):
+        path = self.selected
+        key = (str(path), path.stat().st_mtime) if path and path.is_file() else None
+        if key != self._meta_key:
+            self._meta_key = key
+            self._meta = metadata(path) if key else {}
+            self._details = image_details(path, self._meta) if key else ""
+        return self._meta
+
+    def neighbor(self, path, step):
+        paths = self._paths()
+        if str(path) not in paths:
+            return None
+        index = paths.index(str(path)) + step
+        return paths[index] if 0 <= index < len(paths) else None
+
+    def position(self, path):
+        paths = self._paths()
+        return (paths.index(str(path)) if str(path) in paths else -1), len(paths)
+
+    def edge(self, which):
+        paths = self._paths()
+        return paths[which] if paths else None
+
+    @staticmethod
+    def display_name(path):
+        return Path(path).name
+
+    def select_path(self, path):
+        for index, candidate, _ in self._rows():
+            if candidate == str(path):
+                if self.create.recent.currentRow() != index or str(self.create.current_path) != candidate:
+                    self.create.recent.setCurrentRow(index)
+                    self.create.show_recent(self.create.recent.item(index))
+                self.meta                     # deja listos los datos para el visor
+                return True
+        return False
+
+    def quick_pixmap(self, path):
+        for _, candidate, pixmap in self._rows():
+            if candidate == str(path):
+                return pixmap
+        return None
+
+    def thumb_rect(self, path, target):
+        """Al abrir y cerrar, el visor crece desde el lienzo (o desde la miniatura de la tira)."""
+        create = self.create
+        if not create.isVisible():
+            return None
+        if str(path) == str(create.current_path):
+            display = create.view._display()
+            if display is None:
+                return None
+            rect = create.view._fit(display)
+            return QRectF(target.mapFromGlobal(create.view.mapToGlobal(rect.topLeft().toPoint())), rect.size())
+        for index, candidate, _ in self._rows():
+            if candidate == str(path) and create.recent.isVisible():
+                item = create.recent.item(index)
+                rect = create.recent.visualItemRect(item)
+                viewport = create.recent.viewport()
+                if not rect.intersects(viewport.rect()):
+                    return None
+                icon = create.recent.iconSize()
+                top_left = viewport.mapToGlobal(rect.center()) - QRectF(0, 0, icon.width(), icon.height()).center().toPoint()
+                return QRectF(target.mapFromGlobal(top_left), QSizeF(icon))
+        return None
+
+    def reuse_prompt(self):
+        info = self.meta
+        if info.get("positivo"):
+            self.create.set_prompts(info["positivo"], info.get("negativo", ""))
+
+    def reveal_selected(self):
+        self.create.show_in_folder()
+
+    def edit_selected(self):
+        return self.create.edit_current()
+
+    def remove(self):
+        return self.create.trash_current()
 
 
 class Create(Page):
@@ -332,6 +449,10 @@ class Create(Page):
 
         self.view = ImageView("", arrows=True)
         self.view.step.connect(self.step_recent)
+        self.view.setToolTip("Doble clic para verla en grande, con zoom y herramientas")
+        self.view.installEventFilter(self)
+        self.viewer = None
+        self.viewer_source = None
         self.offline = QWidget()
         empty = QVBoxLayout(self.offline)
         empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -357,7 +478,7 @@ class Create(Page):
         layout.addWidget(stack, 1)
 
         self.info = label("", "faint")
-        self.open_button = button("Abrir", "open", "ghost")
+        self.open_button = button("Ver en grande", "open", "ghost", "Visor con zoom y herramientas (doble clic en la imagen)")
         self.folder_button = button("Carpeta", "folder", "ghost")
         self.gallery_button = button("Galería", "image", "ghost", "Abrir esta carpeta en Galería")
         self.copy_seed = button("Copiar semilla", "copy", "ghost")
@@ -373,7 +494,7 @@ class Create(Page):
         self.move_button.clicked.connect(self.move_current)
         self.control_button.clicked.connect(lambda: self.current_path and self.use_control_image(str(self.current_path)))
         self.trash_button.clicked.connect(self.trash_current)
-        self.open_button.clicked.connect(lambda: self.current_path and QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.current_path))))
+        self.open_button.clicked.connect(self.open_viewer)
         self.folder_button.clicked.connect(self.show_in_folder)
         self.gallery_button.clicked.connect(lambda: self.open_gallery.emit(str(self.current_path or "")))
         self.copy_seed.clicked.connect(lambda: self.current and QGuiApplication.clipboard().setText(str(self.current.get("semilla", ""))))
@@ -946,6 +1067,23 @@ class Create(Page):
             self.recent.setCurrentRow(target)
             self.show_recent(self.recent.item(target))
 
+    def open_viewer(self):
+        """El mismo visor grande de Galería, recorriendo las imágenes recientes de Crear."""
+        if not self.current_path or not Path(self.current_path).is_file():
+            return
+        if self.viewer is None:
+            self.viewer_source = RecentSource(self)
+            self.viewer = Viewer(self.viewer_source, self.window())
+        self.viewer_source.meta
+        self.viewer.open(str(self.current_path), self.viewer_source.thumb_rect(self.current_path, self.viewer))
+
+    def eventFilter(self, obj, event):
+        if obj is getattr(self, "view", None) and event.type() == QEvent.Type.MouseButtonDblClick:
+            if event.button() == Qt.MouseButton.LeftButton and self.current_path:
+                self.open_viewer()
+                return True
+        return super().eventFilter(obj, event)
+
     def update_steps(self):
         row = self.recent.currentRow() if self.recent.currentRow() >= 0 else 0
         self.view.set_steps(row > 0, row < self.recent.count() - 1)
@@ -970,12 +1108,13 @@ class Create(Page):
         self.reuse_seed.setEnabled(enabled)
 
     def edit_current(self):
+        """Abre el editor sobre la imagen actual. Devuelve la ruta guardada (o None)."""
         saved = edit_image(self, self.current_path)
         if not saved:
-            return
+            return None
         pixmap = QPixmap(str(saved))
         if pixmap.isNull():
-            return
+            return None
         job = dict(self.current or {})
         if Path(saved) == Path(self.current_path):
             item = self.recent.currentItem()
@@ -994,6 +1133,7 @@ class Create(Page):
         self.result_badge.setText(f"{pixmap.width()} × {pixmap.height()}")
         self.info.setText(f"Editada · {Path(saved).name}")
         self.update_steps()
+        return saved
 
     def move_current(self):
         target = move_image(self, self.current_path)
@@ -1007,8 +1147,9 @@ class Create(Page):
         self.info.setText(f"Movida a {target.parent}")
 
     def trash_current(self):
+        """Manda la imagen actual a la papelera. Devuelve True si se borró."""
         if not trash_image(self, self.current_path):
-            return
+            return False
         row = self.recent.currentRow()
         if row >= 0:
             self.recent.takeItem(row)
@@ -1023,6 +1164,7 @@ class Create(Page):
             self.result_badge.hide()
             self.set_result_actions(False)
             self.update_steps()
+        return True
 
     def show_in_folder(self):
         if self.current_path:

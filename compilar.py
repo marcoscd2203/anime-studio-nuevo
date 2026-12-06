@@ -91,7 +91,7 @@ def windows(sdk=None, jdk=None):
     ]
 )
 """, encoding="utf-8")
-    run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onedir",
+    run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onedir", "--uac-admin",
         "--name", "AnimeStudioNuevo", "--paths", ROOT, "--distpath", release,
         "--workpath", build / "windows", "--specpath", build, "--version-file", version_file,
         "--icon", art / "icon.ico", "--add-data", f"{art};windows/arte",

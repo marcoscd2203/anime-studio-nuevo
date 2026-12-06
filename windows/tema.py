@@ -6,6 +6,9 @@ from PySide6.QtWidgets import QApplication
 
 ARTE = Path(__file__).resolve().with_name("arte")
 CHECK = (ARTE / "check.png").as_posix()
+ARROW = (ARTE / "flecha.png").as_posix()
+ARROW_ON = (ARTE / "flecha-activa.png").as_posix()
+ARROW_OFF = (ARTE / "flecha-inactiva.png").as_posix()
 
 BG = "#0b0b12"
 SIDEBAR = "#0f0f18"
@@ -64,7 +67,14 @@ QLineEdit:hover, QPlainTextEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QCo
 QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus,
 QComboBox:focus {{ border-color: {ACCENT}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{ color: {FAINT}; }}
-QComboBox::drop-down {{ border: none; width: 26px; }}
+QComboBox {{ padding-right: 30px; }}
+QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; border: none;
+    border-left: 1px solid {BORDER}; width: 26px; }}
+QComboBox::drop-down:hover {{ background: rgba(139, 92, 246, 0.18); border-top-right-radius: 10px;
+    border-bottom-right-radius: 10px; }}
+QComboBox::down-arrow {{ image: url({ARROW}); width: 12px; height: 8px; }}
+QComboBox::down-arrow:hover, QComboBox::down-arrow:on {{ image: url({ARROW_ON}); }}
+QComboBox::down-arrow:disabled {{ image: url({ARROW_OFF}); }}
 QComboBox QAbstractItemView {{ background: {CARD_2}; border: 1px solid {BORDER}; border-radius: 8px;
     selection-background-color: rgba(139, 92, 246, 0.35); outline: 0; padding: 4px; }}
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {{ width: 0; border: none; }}

@@ -235,17 +235,56 @@ class Connection(QObject):
         finally:
             self.funnel_busy = False
 
+TASK_NAME = "Anime Studio Nuevo"
+TASK_XML = """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Abre Anime Studio Nuevo en la bandeja al iniciar sesión.</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId><Delay>PT10S</Delay></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType>
+    <RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{exe}</Command><Arguments>--bandeja</Arguments></Exec></Actions>
+</Task>
+"""
+
+
+def _schtasks(*args):
+    return subprocess.run(["schtasks", *args], capture_output=True, text=True, errors="replace",
+                          creationflags=subprocess.CREATE_NO_WINDOW)
+
+
 def start_with_windows(enabled=None):
-    settings = QSettings(RUN_KEY, QSettings.Format.NativeFormat)
-    command = f'"{Path(sys.executable)}" --bandeja'
+    """Inicio con Windows. El programa corre como administrador y Windows no abre esos programas desde la clave Run,
+    así que va como tarea programada al iniciar sesión, con los privilegios más altos (sin pedir permiso cada vez)."""
+    exe = str(Path(sys.executable))
+    # Hasta 1.6.37 iba en la clave Run del usuario: se borra para que no quede un inicio que Windows ignora.
+    legacy = QSettings(RUN_KEY, QSettings.Format.NativeFormat)
+    if legacy.contains("AnimeStudioNuevo"):
+        legacy.remove("AnimeStudioNuevo")
+        legacy.sync()
+        if enabled is None and not _schtasks("/Query", "/TN", TASK_NAME).returncode == 0:
+            enabled = True  # migra el inicio que estaba activado
     if enabled is None:
-        return settings.value("AnimeStudioNuevo", "", type=str) == command
+        result = _schtasks("/Query", "/TN", TASK_NAME, "/XML")
+        return result.returncode == 0 and exe.lower() in result.stdout.lower()
     if enabled:
-        settings.setValue("AnimeStudioNuevo", command)
-    else:
-        settings.remove("AnimeStudioNuevo")
-    settings.sync()
-    return enabled
+        user = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}".lstrip("\\")
+        xml = Path(os.environ.get("TEMP", ".")) / "anime_studio_inicio.xml"
+        escape = lambda text: text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        xml.write_text(TASK_XML.format(user=escape(user), exe=escape(exe)), encoding="utf-16")
+        try:
+            ok = _schtasks("/Create", "/TN", TASK_NAME, "/XML", str(xml), "/F").returncode == 0
+        finally:
+            xml.unlink(missing_ok=True)
+        return ok
+    _schtasks("/Delete", "/TN", TASK_NAME, "/F")
+    return False
 
 
 class SettingsPage(Page):

@@ -1,6 +1,6 @@
-"""Visor grande de la galería e íconos de línea dibujados.
+"""Visor grande de imágenes (Galería y Crear) e íconos de línea dibujados.
 
-El visor se abre desde la miniatura y vuelve a ella al cerrarse. Tiene zoom con la rueda hacia el cursor, arrastre con
+El visor se abre desde la miniatura o el lienzo y vuelve a ellos al cerrarse. Tiene zoom con la rueda hacia el cursor, arrastre con
 inercia, doble clic (ajustar / 100 %), pase lateral entre imágenes (flechas, teclado o arrastrando), presentación con
 fundido, controles que se ocultan solos y atajos de teclado. Las imágenes se decodifican en un hilo aparte.
 """
@@ -8,6 +8,8 @@ import math
 import threading
 import time
 from collections import OrderedDict
+from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap
@@ -16,6 +18,30 @@ from PySide6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLab
 
 from windows.tema import ACCENT, FAINT, TEXT, WARN
 from windows.ui import ANIMATION
+
+def image_details(path, info):
+    """Línea de datos de una imagen: tamaño, fecha y lo que guardó Crear (semilla, pasos, modelo, LoRA, ControlNet)."""
+    path = Path(path)
+    size = QImageReader(str(path)).size()
+    try:
+        stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%d/%m/%Y %H:%M")
+    except OSError:
+        stamp = ""
+    parts = [f"{size.width()} × {size.height()}" if size.isValid() else "", stamp]
+    if info.get("semilla") is not None:
+        parts.append(f"semilla {info['semilla']}")
+    if info.get("pasos"):
+        parts.append(f"{info['pasos']} pasos · CFG {info.get('cfg')}")
+    if info.get("modelo"):
+        parts.append(Path(str(info["modelo"])).stem)
+    if info.get("loras"):
+        parts.append("LoRA " + ", ".join(info["loras"]))
+    control = info.get("controlnet")
+    if control:
+        parts.append(f'ControlNet {Path(str(control.get("modelo"))).stem} · fuerza {control.get("fuerza")} · '
+                     f'{round(float(control.get("inicio") or 0) * 100)}–{round(float(control.get("fin") or 1) * 100)} %')
+    return " · ".join(part for part in parts if part)
+
 
 # Íconos ----------------------------------------------------------------------------------------------------------
 
@@ -242,7 +268,8 @@ class _Fader:
 
 
 class Viewer(QWidget):
-    """Visor que cubre toda la ventana. gallery es la página Galería (fuente de las imágenes y de las acciones)."""
+    """Visor que cubre toda la ventana. gallery es la fuente de las imágenes y de las acciones: la página Galería
+    o las recientes de Crear (RecentSource), con la misma interfaz."""
 
     def __init__(self, gallery, window):
         super().__init__(window)

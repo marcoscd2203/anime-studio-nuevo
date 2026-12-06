@@ -766,7 +766,8 @@ class Scene(Page):
         shuffle.clicked.connect(self.shuffle)
         all_random.clicked.connect(lambda: self.set_choices({key: RANDOM_ANY for key in SCENE_OPTIONS}))
         clear.clicked.connect(self.clear)
-        self.layout_.addLayout(page_header("Escena", "Escribí para buscar dentro de cada categoría. «Sin selección» la "
+        self.layout_.addLayout(page_header("Escena", "Hacé clic en una categoría para ver todas sus opciones o escribí para "
+                                                     "buscar. «Sin selección» la "
                                                      "deja libre y «🎲 Aleatorio» sortea una opción en cada imagen.",
                                            clear, shuffle, all_random))
         self.preview = label("", "hint", True)
@@ -780,6 +781,7 @@ class Scene(Page):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self.groups = {}
+        self._combo_of_edit = {}
         self.custom = QLineEdit(settings.value("escena/" + CUSTOM_KEY, "", type=str))
         self.custom.setPlaceholderText("Indumentaria en inglés, separada por comas")
         self.custom.setMaxLength(600)
@@ -793,8 +795,13 @@ class Scene(Page):
             group.addItem(f"{RANDOM_ANY} (cada imagen)", RANDOM_ANY)
             for name in values:
                 group.addItem(name, name)
+            group.setMaxVisibleItems(18)
+            group.setToolTip(f"{title}: {len(values)} opciones. Hacé clic para ver la lista o escribí para buscar.")
             group.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             group.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+            # Clic en el texto: despliega la lista completa (escribir sigue buscando).
+            group.lineEdit().installEventFilter(self)
+            self._combo_of_edit[group.lineEdit()] = group
             group.setCurrentIndex(max(0, group.findData(settings.value("escena/" + key, "", type=str))))
             group.lineEdit().editingFinished.connect(
                 lambda group=group: group.setEditText(group.itemText(group.currentIndex())))
@@ -808,6 +815,14 @@ class Scene(Page):
         grid.setRowStretch(grid.rowCount(), 1)
         self.layout_.addWidget(scroll(content), 1)
         self.update_preview()
+
+    def eventFilter(self, watched, event):
+        group = self._combo_of_edit.get(watched)
+        if (group is not None and event.type() == QEvent.Type.MouseButtonRelease
+                and event.button() == Qt.MouseButton.LeftButton and not group.view().isVisible()):
+            group.showPopup()
+            return True
+        return super().eventFilter(watched, event)
 
     def store(self, key, value):
         self.settings.setValue("escena/" + key, value)

@@ -3,7 +3,6 @@ import os
 import subprocess
 import threading
 from collections import OrderedDict
-from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -16,7 +15,7 @@ from puente.biblioteca import TRASH, UNSAVED
 from puente.png import metadata
 from windows.archivos import edit_image, move_image, trash_image
 from windows.ui import Card, ImageView, Page, button, label, page_header, row
-from windows.visor import ImageLoader, Viewer, line_icon
+from windows.visor import ImageLoader, Viewer, image_details, line_icon
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 THUMB = 168
@@ -477,25 +476,10 @@ class Gallery(Page):
         else:
             self.preview_loader.request(str(path), PREVIEW)
         self.update_steps()
-        size = QImageReader(str(path)).size()
-        stamp = datetime.fromtimestamp(path.stat().st_mtime).strftime("%d/%m/%Y %H:%M")
         info = metadata(path)
         self.meta = info
-        parts = [f"{size.width()} × {size.height()}" if size.isValid() else "", stamp]
-        if info.get("semilla") is not None:
-            parts.append(f"semilla {info['semilla']}")
-        if info.get("pasos"):
-            parts.append(f"{info['pasos']} pasos · CFG {info.get('cfg')}")
-        if info.get("modelo"):
-            parts.append(Path(str(info["modelo"])).stem)
-        if info.get("loras"):
-            parts.append("LoRA " + ", ".join(info["loras"]))
-        control = info.get("controlnet")
-        if control:
-            parts.append(f'ControlNet {Path(str(control.get("modelo"))).stem} · fuerza {control.get("fuerza")} · '
-                         f'{round(float(control.get("inicio") or 0) * 100)}–{round(float(control.get("fin") or 1) * 100)} %')
         self.name.setText(path.name)
-        self.details.setText(" · ".join(part for part in parts if part))
+        self.details.setText(image_details(path, info))
         self.prompt.setPlainText(info.get("positivo", ""))
         self.copy.setEnabled(bool(info.get("positivo")))
         self.reuse.setEnabled(bool(info.get("positivo")))

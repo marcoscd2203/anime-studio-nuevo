@@ -1,0 +1,39 @@
+﻿# Regla del Firewall de Windows para Anime Studio Nuevo: permite que el celular llegue al puente (TCP 8870) y a la
+# búsqueda en la red (UDP 8871) sin que Windows pregunte «Permitir o Rechazar». La regla va por programa, en redes
+# privadas y de dominio. El setup (que corre como administrador) la crea al terminar de instalar; -Comprobar solo
+# revisa si existe.
+param(
+    [Parameter(Mandatory = $true)][string]$Programa,
+    [switch]$Comprobar
+)
+
+$nombre = 'Anime Studio Nuevo'
+
+function Test-Regla {
+    $filtros = Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { $_.Program -eq $Programa }
+    foreach ($filtro in $filtros) {
+        $regla = $filtro | Get-NetFirewallRule -ErrorAction SilentlyContinue
+        if ($regla -and $regla.Enabled -eq 'True' -and $regla.Direction -eq 'Inbound' -and $regla.Action -eq 'Allow' -and
+            ($regla.Profile -eq 'Any' -or $regla.Profile -match 'Private')) {
+            return $true
+        }
+    }
+    return $false
+}
+
+if ($Comprobar) {
+    if (Test-Regla) { exit 0 } else { exit 1 }
+}
+
+# Las reglas que Windows creó al preguntar (bloqueos incluidos) se reemplazan por la del programa.
+Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { $_.Program -eq $Programa } |
+    Get-NetFirewallRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName $nombre -Description 'Puente del celular y búsqueda en la red local' `
+    -Direction Inbound -Action Allow -Program $Programa -Profile Private, Domain | Out-Null
+# Por puertos, sin ruta: vale para cualquier versión del programa, esté donde esté (compilaciones de prueba incluidas).
+Get-NetFirewallRule -Group 'Anime Studio Nuevo' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName "$nombre (puente TCP 8870)" -Group 'Anime Studio Nuevo' -Direction Inbound -Action Allow `
+    -Protocol TCP -LocalPort 8870 -Profile Private, Domain | Out-Null
+New-NetFirewallRule -DisplayName "$nombre (búsqueda UDP 8871)" -Group 'Anime Studio Nuevo' -Direction Inbound -Action Allow `
+    -Protocol UDP -LocalPort 8871 -Profile Private, Domain | Out-Null
+if (Test-Regla) { exit 0 } else { exit 1 }

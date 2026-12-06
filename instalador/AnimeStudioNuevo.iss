@@ -13,9 +13,12 @@ AppId={{D050AA93-E558-4868-86BB-98495445D201}
 AppName=Anime Studio Nuevo
 AppVersion={#AppVersion}
 AppPublisher=Anime Studio Nuevo
-DefaultDirName={localappdata}\Programs\Anime Studio Nuevo
+DefaultDirName={code:CarpetaAnterior}
 DefaultGroupName=Anime Studio Nuevo
-PrivilegesRequired=lowest
+; Con permisos de administrador (lo pide al abrirlo): crea la regla del Firewall al terminar. La carpeta, los accesos y
+; la entrada de Programas siguen siendo del usuario que instala, como en las versiones anteriores.
+PrivilegesRequired=admin
+UsedUserAreasWarning=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -53,20 +56,45 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Fl
 
 [Files]
 Source: "{#Art}\banner.png"; Flags: dontcopy
+Source: "firewall.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "..\dist\windows\{#AppVersion}\AnimeStudioNuevo\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Extras}\Instructivo.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Extras}\fichas\*"; DestDir: "{app}\fichas"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Anime Studio Nuevo"; Filename: "{app}\AnimeStudioNuevo.exe"
-Name: "{autoprograms}\Instructivo de Anime Studio Nuevo"; Filename: "{app}\Instructivo.html"
-Name: "{autodesktop}\Anime Studio Nuevo"; Filename: "{app}\AnimeStudioNuevo.exe"; Tasks: desktopicon
+Name: "{userprograms}\Anime Studio Nuevo"; Filename: "{app}\AnimeStudioNuevo.exe"
+Name: "{userprograms}\Instructivo de Anime Studio Nuevo"; Filename: "{app}\Instructivo.html"
+Name: "{userdesktop}\Anime Studio Nuevo"; Filename: "{app}\AnimeStudioNuevo.exe"; Tasks: desktopicon
 
 [Run]
+; Al terminar: regla del Firewall para el programa instalado, así Windows no pregunta «Permitir o Rechazar» cada vez.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{tmp}\firewall.ps1"" -Programa ""{app}\AnimeStudioNuevo.exe"""; StatusMsg: "Agregando la regla del Firewall de Windows…"; Flags: runhidden waituntilterminated
 Filename: "{app}\AnimeStudioNuevo.exe"; Description: "Abrir Anime Studio Nuevo"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Instructivo.html"; Description: "Leer el instructivo"; Flags: shellexec nowait postinstall skipifsilent
 
+[UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Get-NetFirewallApplicationFilter | Where-Object Program -eq '{app}\AnimeStudioNuevo.exe' | Get-NetFirewallRule | Remove-NetFirewallRule; Get-NetFirewallRule -Group 'Anime Studio Nuevo' | Remove-NetFirewallRule"""; Flags: runhidden waituntilterminated; RunOnceId: "QuitarFirewall"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "QuitarInicio"
+
 [Code]
+const
+  ClaveDesinstalar = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{D050AA93-E558-4868-86BB-98495445D201}_is1';
+
+// Actualizando desde 1.6.37 o anterior, la carpeta quedó registrada en HKCU (el setup nuevo mira HKLM): se reusa.
+function CarpetaAnterior(Param: String): String;
+begin
+  if not RegQueryStringValue(HKCU, ClaveDesinstalar, 'Inno Setup: App Path', Result) or (Result = '') then
+    Result := ExpandConstant('{localappdata}\Programs\Anime Studio Nuevo');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  // Hasta 1.6.37 el setup era sin administrador y registraba la desinstalación en HKCU; ahora queda en HKLM.
+  // Se borra la vieja para que no aparezca dos veces en Programas.
+  if (CurStep = ssPostInstall) and RegKeyExists(HKCU, ClaveDesinstalar) then
+    RegDeleteKeyIncludingSubkeys(HKCU, ClaveDesinstalar);
+end;
+
 procedure WidenSideImage(Img: TBitmapImage; const Controls: array of TControl);
 var
   Delta, I: Integer;
