@@ -4,6 +4,8 @@
 
 **[Descargar la última versión](https://github.com/marcoscd2203/kizuna-image-forge/releases/latest)** · [Instructivo](instalador/instructivo.html) · [Capturas](diseno/artwork/README.md)
 
+![Pestaña Crear de Kizuna Image Forge](diseno/artwork/capturas/pc-crear.png)
+
 ## Funciones
 
 - Personajes con retrato, prompt y LoRA; escenas, ControlNet y lotes.
