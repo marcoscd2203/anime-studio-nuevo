@@ -54,7 +54,7 @@ final class Visor extends FrameLayout {
 
     private final EstudioNativo e;
     private final Context c;
-    private final TextView nombre, posicion, zoomTexto;
+    private final TextView nombre, posicion, zoomTexto, sinGuardar;
     private final ImageView favorito, anterior, siguiente;
     private final Iconos estrella;
     private final FrameLayout zona;
@@ -130,6 +130,14 @@ final class Visor extends FrameLayout {
         posicion = Estilo.unaLinea(Estilo.texto(c, "", 11.5f, Color.argb(190, 255, 255, 255), Estilo.NORMAL));
         titulos.addView(nombre);
         titulos.addView(posicion);
+        // Etiqueta chica en la esquina: la imagen sigue en «Sin guardar» hasta tocar Guardar.
+        sinGuardar = Estilo.texto(c, "⏳ Sin guardar", 10.5f, Color.WHITE, Estilo.SEMI);
+        sinGuardar.setPadding(dp(7), dp(1), dp(7), dp(2));
+        sinGuardar.setBackground(Estilo.redondo(Color.argb(190, 196, 120, 20), dp(999)));
+        sinGuardar.setVisibility(GONE);
+        LinearLayout.LayoutParams ps = new LinearLayout.LayoutParams(-2, -2);
+        ps.topMargin = dp(3);
+        titulos.addView(sinGuardar, ps);
         barra.addView(titulos, Estilo.peso(c, 12));
         estrella = new Iconos("estrella", Color.WHITE, dp(22), dp(1.8f));
         favorito = redondo(null, "Favorito");
@@ -261,6 +269,7 @@ final class Visor extends FrameLayout {
         cargarGrande(u, -1, 2);
         nombre.setText("Última imagen");
         posicion.setText("");
+        sinGuardar.setVisibility(GONE);
         favorito.setVisibility(INVISIBLE);
         acciones.setVisibility(GONE);
         pintarFlechas();
@@ -505,6 +514,7 @@ final class Visor extends FrameLayout {
         if (indice >= items().size() - 4) e.galeria.cargarMas();
         nombre.setText(item.optString("nombre"));
         posicion.setText((indice + 1) + " de " + total());
+        sinGuardar.setVisibility(PantallaGaleria.sinGuardar(item.optString("ruta")) ? VISIBLE : GONE);
         favorito.setVisibility(VISIBLE);
         boolean fav = item.optBoolean("favorito");
         estrella.rellenar(fav);
