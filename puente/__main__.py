@@ -23,7 +23,7 @@ from puente import danbooru
 from puente.loras import family_of
 from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, SIZES
 from puente.procesos import entrenamiento_activo, progreso_entrenamiento
-from puente.refinador import refine
+from puente.refinador import character_suggestions, plain, refine
 from puente.imagenes_web import WebImagesError, base_description, save_outfits, search_images
 mimetypes.add_type("image/webp", ".webp")
 
@@ -144,6 +144,21 @@ class Handler(BaseHTTPRequestHandler):
                 path = library.portrait_path(entry)
                 entry["retrato_v"] = int(path.stat().st_mtime) if path else 0
             self.respond(200, {"personajes": entries})
+        elif route == "/api/sugerencias":
+            # Autocompletado de nombres de personaje: fichas propias primero, después los de Danbooru.
+            words = plain(self.query.get("q", "")).replace(":", " ").split()
+            found, seen = [], set()
+            for entry in library.characters() if words else []:
+                key = plain(entry.get("nombre", ""))
+                if key and key not in seen and all(word in key for word in words):
+                    seen.add(key)
+                    found.append({"nombre": entry["nombre"], "detalle": "tu ficha"})
+            if self.query.get("web", "1") != "0":
+                for row in character_suggestions(" ".join(words)):
+                    if plain(row["nombre"]) not in seen:
+                        seen.add(plain(row["nombre"]))
+                        found.append({"nombre": row["nombre"], "detalle": f"{row['posts']:,} imágenes".replace(",", ".")})
+            self.respond(200, {"q": self.query.get("q", ""), "personajes": found[:10]})
         elif route == "/api/retrato":
             entry = library.character(self.query.get("id", ""))
             path = library.portrait_path(entry)

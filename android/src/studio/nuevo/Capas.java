@@ -268,6 +268,12 @@ final class Capas extends FrameLayout {
     }
 
     void pedirTexto(String titulo, String valor, String accion, List<String> sugerencias, Consumer<String> listo) {
+        pedirTexto(titulo, valor, accion, sugerencias, null, listo);
+    }
+
+    /** {@code debajo} arma una vista que va justo debajo del campo (p. ej. el autocompletado de nombres). */
+    void pedirTexto(String titulo, String valor, String accion, List<String> sugerencias,
+                    java.util.function.Function<EditText, View> debajo, Consumer<String> listo) {
         TextView t = Estilo.texto(c, titulo, 18, Estilo.TEXTO, Estilo.NEGRITA);
         EditText campo = Estilo.campo(c, "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         campo.setText(valor == null ? "" : valor);
@@ -290,7 +296,8 @@ final class Capas extends FrameLayout {
         ok.setOnClickListener(v -> aceptar.run());
         no.setOnClickListener(v -> cerrarHoja());
         campo.setOnEditorActionListener((v, a, e) -> { aceptar.run(); return true; });
-        hoja(t, espacio(10), campo, chips == null ? null : espacio(8), chips, espacio(12), botones);
+        View extra = debajo == null ? null : debajo.apply(campo);
+        hoja(t, espacio(10), campo, extra == null ? null : espacio(8), extra, chips == null ? null : espacio(8), chips, espacio(12), botones);
         campo.postDelayed(() -> {
             campo.requestFocus();
             InputMethodManager imm = (InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);

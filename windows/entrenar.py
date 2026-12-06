@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
                                QSpinBox, QVBoxLayout, QWidget)
 
@@ -16,6 +16,7 @@ from windows.entrenamiento import (MINIMO, Existe, guardar_descripcion, imagenes
                                    pasos_sugeridos, sugerir_disparador)
 from windows import ayuda
 from windows.disposicion import Paneles, Rejilla
+from windows.sugerencias import NameSuggestions
 from windows.ui import Card, Dot, FlowLayout, Page, button, field, label, page_header, row, scroll
 
 
@@ -83,6 +84,8 @@ class TrainPage(Page):
         self.auto_name = QLineEdit()
         self.auto_name.setPlaceholderText("Ej.: Suisei, Korone, Frieren, Rem")
         self.auto_name.returnPressed.connect(self.start_auto)
+        self.auto_suggestions = NameSuggestions(self.auto_name,
+                                                lambda: [entry["nombre"] for entry in self.library.characters()])
         self.auto_count = QSpinBox()
         self.auto_count.setRange(15, 80)
         self.auto_count.setValue(40)
@@ -190,6 +193,9 @@ class TrainPage(Page):
         self.trigger.setPlaceholderText("Automático desde el nombre, ej.: tetosv2")
         self.name.textEdited.connect(self.suggest_trigger)
         self.name.editingFinished.connect(lambda: self.fetch_base(self.name.text()))
+        self.name_suggestions = NameSuggestions(self.name,
+                                                lambda: [entry["nombre"] for entry in self.library.characters()])
+        self.name_suggestions.chosen.connect(lambda name: (self.suggest_trigger(name), self.fetch_base(name)))
         self.trigger.textEdited.connect(lambda text: setattr(self, "trigger_touched", bool(text.strip())))
         self.base_text = QLineEdit(self.preferences.value("entrenar/base", "1girl, solo", type=str))
         self.base_text.setToolTip("Se completa sola desde internet (Danbooru) con los rasgos y la ropa del personaje "
@@ -417,9 +423,16 @@ class TrainPage(Page):
 
     def web_dataset(self):
         """Dataset desde cero con imágenes de internet (puente /api/entrenar/web)."""
-        name, ok = QInputDialog.getText(self, "Imágenes de internet",
-                                        "Nombre del personaje (ej.: Frieren, Rem, Asuka Langley):", text=self.name.text())
-        name = " ".join(name.split())
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle("Imágenes de internet")
+        dialog.setLabelText("Nombre del personaje (ej.: Frieren, Rem, Asuka Langley):")
+        dialog.setTextValue(self.name.text())
+        dialog.resize(460, dialog.sizeHint().height())
+        edit = dialog.findChild(QLineEdit)
+        if edit is not None:
+            NameSuggestions(edit, lambda: [entry["nombre"] for entry in self.library.characters()])
+        ok = dialog.exec() == QDialog.DialogCode.Accepted
+        name = " ".join(dialog.textValue().split())
         if not ok or not name:
             return
         count, ok = QInputDialog.getInt(self, "Imágenes de internet", "¿Cuántas imágenes? (de 10 a 80)", 30, 10, 80)

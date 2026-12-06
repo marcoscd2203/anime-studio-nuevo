@@ -627,6 +627,8 @@ final class PantallaPersonajes {
         LinearLayout caja = Estilo.columna(c);
         EditText consulta = Estilo.buscador(c, "Nombre del personaje");
         consulta.setText(consultaInicial == null ? "" : consultaInicial);
+        final Runnable[] alElegir = {null};
+        View sugerencias = Sugerencias.enganchar(e, consulta, nombre -> { if (alElegir[0] != null) alElegir[0].run(); });
         Selector familia = new Selector(c, e.capas).titulo("Familia");
         ArrayList<String[]> fo = new ArrayList<>();
         fo.add(new String[]{"", "Anima e Illustrious / NoobAI"});
@@ -700,6 +702,8 @@ final class PantallaPersonajes {
             buscar.setOnClickListener(x -> buscarAhora.run());
             f.addView(buscar, Estilo.margen(c, -2, -2, 0, 8));
             caja.addView(f, Estilo.arriba(c, 10));
+            quitarPadre(sugerencias);
+            caja.addView(sugerencias, Estilo.arriba(c, 8));
             quitarPadre(familia);
             caja.addView(familia, Estilo.arriba(c, 8));
             Capas.Flujo m = new Capas.Flujo(c, dp(10));
@@ -711,6 +715,7 @@ final class PantallaPersonajes {
             caja.addView(lista, Estilo.arriba(c, 4));
         };
         consulta.setOnEditorActionListener((x, a, ev) -> { buscarAhora.run(); return true; });
+        alElegir[0] = buscarAhora;
 
         detalle[0] = r -> {
             caja.removeAllViews();

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QLine
 
 from puente import express
 from windows.disposicion import Paneles
+from windows.sugerencias import NameSuggestions
 from windows.ui import ICONS, button, field, glyph_icon, label, row
 
 FAMILIES = [("Todas las familias", ""), ("Anima", "anima"), ("Illustrious / NoobAI", "checkpoint")]
@@ -67,6 +68,9 @@ class ExpressDialog(QDialog):
 
         self.query = QLineEdit(query, placeholderText="Nombre del personaje o del modelo (ej. udagawa ako)")
         self.query.returnPressed.connect(self.search)
+        if personaje:
+            self.suggestions = NameSuggestions(self.query)
+            self.suggestions.chosen.connect(lambda _name: self.search())
         self.kind = QComboBox()
         self.kind.addItem("LoRA", "LORA")
         self.kind.addItem("Checkpoint", "Checkpoint")

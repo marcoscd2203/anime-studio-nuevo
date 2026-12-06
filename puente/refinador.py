@@ -472,6 +472,43 @@ def _get(url, params, timeout=TIMEOUT):
         return json.loads(response.read(2_000_000))
 
 
+_suggestions = {}
+
+
+def tag_title(tag):
+    """hoshimachi_suisei → Hoshimachi Suisei; rem_(re:zero) → Rem (re:zero)."""
+    name, _, rest = tag.partition("_(")
+    title = " ".join(word[:1].upper() + word[1:] for word in name.split("_") if word)
+    return f"{title} ({rest.rstrip(')').replace('_', ' ')})" if rest else title
+
+
+def character_suggestions(text, limit=8):
+    """Personajes de Danbooru cuyo nombre o alias contiene las palabras escritas, los más conocidos primero:
+    [{"etiqueta", "nombre", "posts"}]. Sin conexión o con menos de 2 letras devuelve []."""
+    words = plain(text).replace(":", " ").split()
+    key = " ".join(words)
+    if len(key) < 2 or not _online():
+        return []
+    if key in _suggestions:
+        return _suggestions[key][:limit]
+    try:
+        rows = _get(f"{DANBOORU}/tags.json", {"search[name_or_alias_matches]": "*" + "*".join(words) + "*",
+                                              "search[category]": CHARACTER, "search[order]": "count",
+                                              "search[post_count]": ">=20", "limit": 20,
+                                              "only": "name,post_count"}, timeout=4)
+    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+        return []
+    rows = [row for row in rows if isinstance(row, dict) and row.get("name")] if isinstance(rows, list) else []
+    names = {row["name"] for row in rows}
+    # hoshimachi_suisei_(1st_costume) o _(casual) son trajes del mismo personaje, no otro: se omiten.
+    found = [{"etiqueta": row["name"], "nombre": tag_title(row["name"]), "posts": row.get("post_count") or 0}
+             for row in rows if row["name"].partition("_(")[0] not in names - {row["name"]}]
+    if len(_suggestions) > 500:
+        _suggestions.clear()
+    _suggestions[key] = found
+    return found[:limit]
+
+
 def translate(text):
     """Español → inglés con el traductor web. Sin conexión devuelve ''."""
     text = text.strip()

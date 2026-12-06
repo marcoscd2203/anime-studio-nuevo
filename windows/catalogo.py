@@ -17,6 +17,7 @@ from windows.disposicion import Paneles
 from windows.express import ExpressDialog
 from windows.importar import import_old_library, import_portraits, save_portrait
 from windows.loras import NAMES, family_of
+from windows.sugerencias import NameSuggestions
 from windows.tema import CARD_2, FAINT
 from windows.ui import (Card, ImageView, Page, button, field, label, page_header, row, scroll)
 
@@ -342,6 +343,8 @@ class Catalog(Page):
         self.search.setClearButtonEnabled(True)
         self.search.setFixedWidth(250)
         self.search.textChanged.connect(self.filter)
+        self.search_suggestions = NameSuggestions(self.search, lambda: [entry["nombre"] for entry in self.entries],
+                                                  web=False)
         import_button = button("Importar", "download")
         menu = QMenu(import_button)
         menu.addAction("Fichas del Anime Studio anterior (characters.json)…", self.import_library)

@@ -234,9 +234,12 @@
 <ul>
   <li><strong>Usar solo este</strong> o doble clic: carga el personaje en Crear. <strong>Agregar a Crear</strong> lo suma a los que ya están.</li>
   <li><strong>Nueva ficha</strong>, editar, duplicar y eliminar.</li>
-  <li><strong>Buscar</strong>: por nombre o por serie.</li>
-  <li><strong>Personaje express</strong>: escribís un nombre y el programa busca su LoRA en Civitai y Hugging Face, la descarga y arma la ficha completa con retrato.</li>
+  <li><strong>Buscar</strong>: por nombre o por serie. Mientras escribís aparece una lista con los nombres de tus fichas que coinciden; elegí uno con el mouse o con las flechas y Enter.</li>
+  <li><strong>Personaje express</strong>: escribís un nombre y el programa busca su LoRA en Civitai y Hugging Face, la descarga y arma la ficha completa con retrato. Al escribir el nombre aparecen sugerencias (ver <a href="#sugerencias">sugerencias de nombres</a>); elegir una ya busca.</li>
 </ul>
+<h3 id="sugerencias">Sugerencias de nombres al escribir</h3>
+<p>En Personaje express y en Entrenar (modo Automático, «Nombre de la LoRA» y «De internet»), al escribir dos letras o más aparece una lista de personajes que coinciden: primero tus fichas (dicen «tu ficha») y después los personajes de Danbooru más conocidos, con la cantidad de imágenes que tienen. Encuentra el nombre aunque escribas solo una parte, en cualquier orden (<code>suis</code> → Hoshimachi Suisei, <code>asuka lan</code> → Souryuu Asuka Langley). Los trajes del mismo personaje no aparecen como personajes aparte. Sin internet solo se ven tus fichas.</p>
+<p>En el celular las sugerencias salen como botones debajo del campo, en Personaje express y en Entrenar (<strong>✨ Crear LoRA de un personaje</strong>, «Nombre de la LoRA» y «De internet»); las de tus fichas van resaltadas.</p>
 <h3 id="personalidad">La personalidad cuenta al generar</h3>
 <p>Si las notas de la ficha tienen una línea <code>Personalidad · …</code> (o <code>Personalidad — …</code>), el motor la lee y la usa al generar con ese personaje solo. Saca de ahí su expresión y, a veces, un gesto propio: una personaje tímida sale sonrojada o mirando hacia abajo, una segura de sí misma con media sonrisa o la mano en la cadera, una juguetona guiñando un ojo. Cada imagen sortea de nuevo, así que varía, pero siempre «es ella».</p>
 <ul>
@@ -262,7 +265,7 @@
 <p>Las LoRA se entrenan para <strong>Anima Turbo v1.1</strong> (<code>anima-turbo-v1.1.safetensors</code>), y la muestra y la calibración de la fuerza se hacen con ese mismo modelo. Si tu ComfyUI no lo tiene, el modo Automático lo descarga solo (unos 4 GB, una sola vez).</p>
 
 <h3 id="lora-automatica">Modo Automático: solo el nombre del personaje</h3>
-<p>Es la forma más fácil. En <strong>🧠 Entrenar LoRA</strong>, la primera tarjeta es <strong>Automático</strong>. Escribí el nombre del personaje (por ejemplo <code>Hoshimachi Suisei</code>), elegí cuántas imágenes usar (40 por defecto) y tocá <strong>Crear LoRA</strong>. El programa hace todo solo:</p>
+<p>Es la forma más fácil. En <strong>🧠 Entrenar LoRA</strong>, la primera tarjeta es <strong>Automático</strong>. Escribí el nombre del personaje (por ejemplo <code>Hoshimachi Suisei</code>; mientras escribís aparecen <a href="#sugerencias">sugerencias</a> con el nombre completo), elegí cuántas imágenes usar (40 por defecto) y tocá <strong>Crear LoRA</strong>. El programa hace todo solo:</p>
 <ol>
   <li>Busca en internet la ficha oficial del personaje y corrobora el diseño entre varias fuentes (ver <a href="#ficha-oficial">ficha oficial</a>).</li>
   <li>Descarga imágenes fieles al diseño original, descarta las que no coinciden con su paleta y les escribe la descripción. Suma algunas del personaje con otros trajes (descarta las que en realidad llevan el traje oficial) y anota esos trajes en <code>trajes.txt</code>.</li>

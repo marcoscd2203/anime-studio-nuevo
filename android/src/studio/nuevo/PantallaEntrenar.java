@@ -97,7 +97,8 @@ final class PantallaEntrenar {
         auto.addView(Estilo.nota(c, "Escribí el nombre de un personaje conocido: la PC busca su ficha oficial, descarga "
                 + "imágenes fieles al diseño original, entrena la LoRA y la deja en su ficha. Podés sumar varios."), Estilo.arriba(c, 4));
         TextView crearAuto = Estilo.botonChico(c, "✨ Crear LoRA de un personaje");
-        crearAuto.setOnClickListener(v -> e.capas.pedirTexto("Personaje (ej.: Suisei, Korone, Frieren)", "", "Crear", null, this::encolarAuto));
+        crearAuto.setOnClickListener(v -> e.capas.pedirTexto("Personaje (ej.: Suisei, Korone, Frieren)", "", "Crear", null,
+                campo -> Sugerencias.enganchar(e, campo, null), this::encolarAuto));
         auto.addView(crearAuto, Estilo.margen(c, -2, -2, 10, 0));
         autoEstado = Estilo.nota(c, "");
         autoEstado.setVisibility(View.GONE);
@@ -117,7 +118,8 @@ final class PantallaEntrenar {
         acciones.addView(nuevo);
         TextView web = Estilo.secundarioChico(c, "🌐 De internet");
         web.setContentDescription("Buscar imágenes del personaje en internet para un dataset nuevo");
-        web.setOnClickListener(v -> e.capas.pedirTexto("Personaje a buscar en internet", nombre.getText().toString(), "Buscar", null, this::buscarWeb));
+        web.setOnClickListener(v -> e.capas.pedirTexto("Personaje a buscar en internet", nombre.getText().toString(), "Buscar", null,
+                campo -> Sugerencias.enganchar(e, campo, null), this::buscarWeb));
         acciones.addView(web);
         raiz.addView(acciones, Estilo.arriba(c, 8));
 
@@ -126,6 +128,7 @@ final class PantallaEntrenar {
         nombre.setOnFocusChangeListener((v, foco) -> { if (!foco) buscarBase(nombre.getText().toString()); });
         nombre.setOnEditorActionListener((v, accion, evento) -> { buscarBase(nombre.getText().toString()); return false; });
         raiz.addView(nombre, Estilo.arriba(c, 6));
+        raiz.addView(Sugerencias.enganchar(e, nombre, n -> buscarBase(n)), Estilo.arriba(c, 6));
         raiz.addView(Estilo.campoTitulo(c, "Palabra de activación"), Estilo.arriba(c, 14));
         disparador = Estilo.campo(c, "Automático desde el nombre", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         raiz.addView(disparador, Estilo.arriba(c, 6));
