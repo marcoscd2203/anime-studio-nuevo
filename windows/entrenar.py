@@ -8,14 +8,15 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QGridLayout, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
                                QSpinBox, QVBoxLayout, QWidget)
 
 from windows.entrenamiento import (MINIMO, Existe, guardar_descripcion, imagenes, minutos_estimados,
                                    pasos_sugeridos, sugerir_disparador)
 from windows import ayuda
-from windows.ui import Card, Dot, Page, button, field, label, page_header, row, scroll
+from windows.disposicion import Paneles, Rejilla
+from windows.ui import Card, Dot, FlowLayout, Page, button, field, label, page_header, row, scroll
 
 
 class TrainPage(Page):
@@ -43,10 +44,20 @@ class TrainPage(Page):
         layout.setContentsMargins(0, 0, 8, 0)
         layout.setSpacing(14)
         layout.addWidget(self.build_auto())
-        layout.addWidget(self.build_dataset())
-        layout.addWidget(self.build_settings())
-        layout.addWidget(self.build_progress())
-        layout.addStretch()
+        # Imágenes a un lado; ajustes y progreso al otro. El divisor se arrastra y queda guardado; en
+        # ventanas angostas las columnas se apilan.
+        side = QWidget()
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(0, 0, 0, 0)
+        side_layout.setSpacing(14)
+        side_layout.addWidget(self.build_settings())
+        side_layout.addWidget(self.build_progress(), 1)
+        body = Paneles("entrenar", [760, 620], vertical=[1, 1])
+        dataset = self.build_dataset()
+        dataset.setMinimumWidth(470)   # más angosto que esto, mejor apilar las columnas
+        body.addWidget(dataset, 1)
+        body.addWidget(side, 1)
+        layout.addWidget(body, 1)
         self.layout_.addWidget(scroll(content), 1)
         self.timer = QTimer(self, interval=1500)
         self.timer.timeout.connect(self.refresh)
@@ -132,8 +143,12 @@ class TrainPage(Page):
         official.clicked.connect(self.add_references)
         reload_button = button("", "refresh", tip="Volver a leer la carpeta")
         reload_button.clicked.connect(lambda: self.folder.text() and self.load_folder(self.folder.text()))
-        card.add(row(self.folder, choose, phone, self.web_button, official, self.open_button, reload_button,
-                     grow=0))
+        card.add(row(self.folder, reload_button, grow=0))
+        actions = QWidget()
+        flow = FlowLayout(actions, spacing=8)
+        for widget in (choose, phone, self.web_button, official, self.open_button):
+            flow.addWidget(widget)
+        card.add(actions)
         self.count = label("", "muted", True)
         card.add(self.count)
         self.list = QListWidget()
@@ -152,18 +167,19 @@ class TrainPage(Page):
         self.caption_name = label("Elegí una imagen para ver o editar su descripción.", "faint", True)
         save = button("Guardar descripción", "save")
         save.clicked.connect(self.save_caption)
-        side = QVBoxLayout()
-        side.setSpacing(8)
-        side.addWidget(self.caption_name)
-        side.addWidget(self.caption, 1)
-        side.addLayout(row(save, None))
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(14)
-        grid.addWidget(self.list, 0, 0)
-        grid.addLayout(side, 0, 1)
-        grid.setColumnStretch(0, 3)
-        grid.setColumnStretch(1, 2)
-        card.add(grid)
+        self.list.setMinimumWidth(240)
+        side = QWidget()
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(0, 0, 0, 0)
+        side_layout.setSpacing(8)
+        side_layout.addWidget(self.caption_name)
+        side_layout.addWidget(self.caption, 1)
+        side_layout.addLayout(row(save, None))
+        side.setMinimumWidth(220)
+        split = Paneles("entrenar-imagenes", [460, 300], vertical=[3, 2])
+        split.addWidget(self.list, 3)
+        split.addWidget(side, 2)
+        card.add(split, 1)
         return card
 
     def build_settings(self):
@@ -200,6 +216,8 @@ class TrainPage(Page):
         self.resolution.setCurrentIndex(1)
         self.resolution.currentIndexChanged.connect(self.show_estimate)
         self.offload = QCheckBox("Ahorrar VRAM (más lento; para GPU de 6 GB o si se queda sin memoria)")
+        self.offload.setText("Ahorrar VRAM (más lento)")
+        self.offload.setToolTip("Para GPU de 6 GB o si se queda sin memoria al entrenar.")
         self.character = QComboBox()
         self.strength = QDoubleSpinBox()
         self.strength.setRange(0.1, 1.5)
@@ -207,21 +225,16 @@ class TrainPage(Page):
         self.strength.setValue(0.9)
         self.strength.setToolTip("Fuerza máxima. Al terminar se prueba bajando de a 0.15 y la ficha queda con la más "
                                  "alta que no quema la imagen.")
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(14)
-        grid.setVerticalSpacing(12)
-        grid.addLayout(field("Nombre de la LoRA", self.name), 0, 0)
-        grid.addLayout(field("Disparador", self.trigger), 0, 1)
-        grid.addLayout(field("Descripción base", self.base_text), 0, 2)
-        grid.addLayout(field("Pasos", self.steps), 1, 0)
-        grid.addLayout(field("Rango", self.rank), 1, 1)
-        grid.addLayout(field("Tasa de aprendizaje", self.lr), 1, 2)
-        grid.addLayout(field("Resolución", self.resolution), 2, 0)
-        grid.addLayout(field("Al terminar, asignar a", self.character), 2, 1)
-        grid.addLayout(field("Fuerza máxima en la ficha", self.strength), 2, 2)
-        for column in range(3):
-            grid.setColumnStretch(column, 1)
-        card.add(grid)
+        for combo in (self.rank, self.resolution, self.character):
+            combo.setMinimumContentsLength(8)
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        # 3 columnas con espacio; 2 o 1 al achicar la ventana o el panel.
+        card.add(Rejilla([
+            field("Nombre de la LoRA", self.name), field("Disparador", self.trigger),
+            field("Descripción base", self.base_text), field("Pasos", self.steps), field("Rango", self.rank),
+            field("Tasa de aprendizaje", self.lr), field("Resolución", self.resolution),
+            field("Al terminar, asignar a", self.character), field("Fuerza máxima en la ficha", self.strength)],
+            min_column=180))
         card.add(label("El disparador se agrega solo al principio de cada descripción; la descripción base "
                        "se usa en las imágenes sin .txt y se completa desde internet según el nombre del personaje.",
                        "faint", True))

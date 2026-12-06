@@ -6,7 +6,8 @@
 - Doble clic en un divisor: vuelve a la medida de fábrica.
 """
 from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt, QTimer
-from PySide6.QtWidgets import QFrame, QScrollArea, QSplitter, QSplitterHandle, QStackedWidget
+from PySide6.QtWidgets import (QFrame, QGridLayout, QScrollArea, QSplitter, QSplitterHandle, QStackedWidget,
+                               QWidget)
 
 PREFERENCES = None   # QSettings de preferencias.ini; lo fija build_window antes de armar las páginas.
 WIDGET_MAX = 16777215
@@ -222,3 +223,46 @@ class Paginas(QStackedWidget):
 
     def setCurrentWidget(self, page):
         self.setCurrentIndex(self.indexOf(page))
+
+
+class Rejilla(QWidget):
+    """Campos en columnas que se reacomodan según el ancho: 3 → 2 → 1 al achicar la ventana."""
+
+    def __init__(self, fields, columns=3, min_column=210, parent=None):
+        super().__init__(parent)
+        self.max_columns, self.min_column = columns, min_column
+        self.cells = []
+        for layout in fields:
+            cell = QWidget()
+            layout.setContentsMargins(0, 0, 0, 0)
+            cell.setLayout(layout)
+            self.cells.append(cell)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(14)
+        self.grid.setVerticalSpacing(12)
+        self.columns = 0
+        self.arrange(columns)
+
+    def arrange(self, columns):
+        if columns == self.columns:
+            return
+        for cell in self.cells:
+            self.grid.removeWidget(cell)
+        for column in range(max(self.columns, columns)):
+            self.grid.setColumnStretch(column, 1 if column < columns else 0)
+        self.columns = columns
+        for index, cell in enumerate(self.cells):
+            self.grid.addWidget(cell, index // columns, index % columns)
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setWidth(max(cell.minimumSizeHint().width() for cell in self.cells))
+        return hint
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        columns = max(1, min(self.max_columns, (self.width() + 14) // (self.min_column + 14)))
+        if columns != self.columns:
+            QTimer.singleShot(0, lambda: self.arrange(
+                max(1, min(self.max_columns, (self.width() + 14) // (self.min_column + 14)))))
