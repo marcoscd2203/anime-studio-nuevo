@@ -130,15 +130,17 @@ final class Visor extends FrameLayout {
         posicion = Estilo.unaLinea(Estilo.texto(c, "", 11.5f, Color.argb(190, 255, 255, 255), Estilo.NORMAL));
         titulos.addView(nombre);
         titulos.addView(posicion);
-        // Etiqueta chica en la esquina: la imagen sigue en «Sin guardar» hasta tocar Guardar.
+        barra.addView(titulos, Estilo.peso(c, 12));
+        // Etiqueta chica en la esquina de arriba, dentro de la barra (no suma alto ni tapa la imagen):
+        // la imagen sigue en «Sin guardar» hasta tocar Guardar.
         sinGuardar = Estilo.texto(c, "⏳ Sin guardar", 10.5f, Color.WHITE, Estilo.SEMI);
-        sinGuardar.setPadding(dp(7), dp(1), dp(7), dp(2));
+        sinGuardar.setPadding(dp(7), dp(2), dp(7), dp(2));
         sinGuardar.setBackground(Estilo.redondo(Color.argb(190, 196, 120, 20), dp(999)));
         sinGuardar.setVisibility(GONE);
         LinearLayout.LayoutParams ps = new LinearLayout.LayoutParams(-2, -2);
-        ps.topMargin = dp(3);
-        titulos.addView(sinGuardar, ps);
-        barra.addView(titulos, Estilo.peso(c, 12));
+        ps.gravity = Gravity.CENTER_VERTICAL;
+        ps.leftMargin = dp(8);
+        barra.addView(sinGuardar, ps);
         estrella = new Iconos("estrella", Color.WHITE, dp(22), dp(1.8f));
         favorito = redondo(null, "Favorito");
         favorito.setImageDrawable(estrella);
