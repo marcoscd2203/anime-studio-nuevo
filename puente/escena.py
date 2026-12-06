@@ -130,10 +130,55 @@ def resolve_alternate(choices, entries, rng):
     return out
 
 
+INDOOR = re.compile(
+    r"\b(?:indoors?|interior|inside|room|bedroom|studio|classroom|class|library|caf[eé]|kitchen|bathroom|office|"
+    r"hallway|corridor|lockers?|cafeteria|dressing|backstage|attic|museum|theat(?:er|re)|opera|cinema|club|"
+    r"restaurant|bakery|shop|store|supermarket|laborator(?:y|ies)|lab|workshop|gym|gymnasium|ballroom|"
+    r"cathedral|hotel|cabin|carriage|wagon|train car|bus|subway|metro|airport|hangar|indoor pool|fireplace|"
+    r"projection|reading|rehearsal|greenhouse|aquarium)\b", re.I)
+OUTDOOR = re.compile(
+    r"\b(?:outdoors?|sky|skies|clouds?|cloudy|overcast|sun|sunlight|sunrise|sunset|sunshower|dawn|twilight|"
+    r"moon|moonlight|crescent|stars?|starry|starlight|comet|eclipse|aurora|rainbow|lightning|storm|thunderstorm|"
+    r"rain|drizzle|hail|snow|snowfall|snowy|blizzard|frost|fog|mist|haze|breeze|sandstorm|fireworks?|"
+    r"lanterns?|streetlights?|pavement|street|path|trees|leaves|branches|beach|ocean|sea|shore|field|meadow|"
+    r"mountain|landscape|fountain|puddle|footprints|meteor|shooting stars|fireflies|pigeons|terrace|rooftop|"
+    r"garden|balcony|courtyard|yard|plaza|park)\b", re.I)
+# Tomas de grupo: al azar sacaban «1girl» y ponían «multiple girls» con un solo personaje (clones). Se eligen a mano.
+GROUP_SHOT = re.compile(r"\b(?:group|multiple (?:girls|boys|people)|[2-9](?:girls|boys)|couple|crowd of friends)\b", re.I)
+# Lo que sale de la ventana: con un fondo de interior, el clima elegido a mano se ve afuera, no encima de ella.
+THROUGH_WINDOW = "seen through a window, window"
+
+
+def _scene_text(key, name):
+    return (SCENE_OPTIONS.get(key, ("", {}))[1].get(name) or "") if name else ""
+
+
+def indoor_scene(choices):
+    """¿El fondo elegido es un interior? (estudio, aula, habitación, cafetería…)."""
+    text = _scene_text("fondo", choices.get("fondo"))
+    return bool(text and INDOOR.search(text) and not OUTDOOR.search(text))
+
+
 def resolve_random(choices, rng):
-    """Reemplaza cada «Aleatorio» por una opción concreta."""
-    return {key: (rng.choice(RANDOM_POOL[key]) if value == RANDOM_ANY and RANDOM_POOL.get(key) else value)
-            for key, value in choices.items()}
+    """Reemplaza cada «Aleatorio» por una opción concreta, coherente con el fondo.
+
+    El fondo se sortea primero. Si es un interior, lo aleatorio de luz, pose, cámara, clima, efectos y contexto
+    deja afuera lo que solo existe al aire libre (cielo, fuegos artificiales, calle, farolitos): con el «Estudio de
+    grabación» elegido, «luz de fuegos artificiales» o «iluminar el camino con un farol» arrastraban la imagen a un
+    festival nocturno y el estudio no aparecía.
+    """
+    out = dict(choices)
+    if out.get("fondo") == RANDOM_ANY and RANDOM_POOL.get("fondo"):
+        out["fondo"] = rng.choice(RANDOM_POOL["fondo"])
+    indoor = indoor_scene(out)
+    for key, value in choices.items():
+        if key == "fondo" or value != RANDOM_ANY or not RANDOM_POOL.get(key):
+            continue
+        pool = [name for name in RANDOM_POOL[key] if not GROUP_SHOT.search(_scene_text(key, name))] or RANDOM_POOL[key]
+        if indoor and key != "ropa":
+            pool = [name for name in pool if not OUTDOOR.search(_scene_text(key, name))] or pool
+        out[key] = rng.choice(pool)
+    return out
 
 
 OUTFIT_TAG = re.compile(
@@ -341,6 +386,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     rng = random.Random(seed)
     choices = resolve_random(choices, rng)
     selected = {key: to_danbooru(value, family) for key, value in scene_tags(choices, rng).items()}
+    if "clima" in selected and indoor_scene(choices) and OUTDOOR.search(_scene_text("clima", choices.get("clima"))):
+        selected["clima"] = f"{selected['clima']}, {THROUGH_WINDOW}"
 
     def tag_set(text):
         return {to_tag(part) for part in split(text)}

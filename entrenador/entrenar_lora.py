@@ -26,6 +26,7 @@ RESOLUCIONES = (384, 448, 512, 640)
 VRAM_JUSTA = 7.5  # GiB: por debajo, «Ahorrar VRAM» se activa solo
 FUERZA_MINIMA = 0.4  # la calibración no baja de acá
 TRAZO_MINIMO = 0.9  # nitidez mínima respecto de la fuerza más baja para aceptar una fuerza
+SATURACION_MAXIMA = 1.12  # saturación de la figura que se tolera por encima de la fuerza más baja (colores quemados)
 QUEMADA = 0.6  # por debajo de esto, ya un escalón sobre la mínima, la LoRA está sobreentrenada
 FONDO_CLARO = 0.97  # gris por encima de esto se toma como fondo y no cuenta para la nitidez
 TURBO = "anima-turbo-v1.1.safetensors"  # modelo para el que se entrenan las LoRA
@@ -352,7 +353,10 @@ ROPA = re.compile(r"(^|[_ ])(dress|shirt|skirt|shorts|pants|jacket|coat|cape|clo
                   r"ribbon|bow|bowtie|necktie|tie|choker|earrings|necklace|scarf|collar|belt|leotard|bodysuit|serafuku|"
                   r"hakama|tiara|crown|veil|costume|clothes|outfit|bikini|swimsuit|sandals|footwear|legwear|"
                   r"underwear|bra|panties|frills|fur-trimmed|buttons|zipper|pocket|bag|jewelry|bracelet|"
-                  r"wristband|garter|harness|epaulettes|sash|obi|shawl|stole|corset|lace|trim|brooch|chain|print|thighhigh|kneehigh)($|[_ ])")
+                  r"wristband|garter|harness|epaulettes|sash|obi|shawl|stole|corset|lace|trim|brooch|chain|print|thighhigh|kneehigh|"
+                  # armas y utilería del traje: con otra escena tienen que irse con la ropa, no quedar fijas en la cara
+                  r"sword|katana|sheath|sheathed|scabbard|weapon|gun|rifle|staff|spear|polearm|bow_\(weapon\)|shield|"
+                  r"rope|shimenawa|mask|zettai|geta|tabi|okobo|zouri|holding)($|[_ ])")
 SUJETOS = {"1girl", "1boy", "1other", "girl", "boy", "woman", "man", "adult", "solo"}
 # Escenas de calibración tomadas de las opciones de escena: la LoRA tiene que aguantar el traje propio, otro traje
 # y otro fondo/luz. Si quema en cualquiera, no sirve para las opciones de escena ni para un prompt nuevo.
@@ -424,6 +428,16 @@ def nitidez(pixeles):
     borde = np.abs(4 * gris[1:-1, 1:-1] - gris[:-2, 1:-1] - gris[2:, 1:-1] - gris[1:-1, :-2] - gris[1:-1, 2:])
     figura = gris[1:-1, 1:-1] < FONDO_CLARO
     return float(borde[figura].mean()) if figura.any() else 0.0
+
+
+def saturacion(pixeles):
+    """Saturación media (HSV) de la figura. Una LoRA pasada de fuerza quema los colores aunque el trazo siga nítido."""
+    import numpy as np
+    rgb = pixeles.astype(np.float32) / 255
+    maximo, minimo = rgb.max(2), rgb.min(2)
+    figura = rgb.mean(2) < FONDO_CLARO
+    valor = (maximo - minimo) / (maximo + 1e-6)
+    return float(valor[figura].mean()) if figura.any() else 0.0
 
 
 # Tonos (grados HSV) de los colores Danbooru, para ver si el color del traje oficial aparece en escenas con otra ropa.
@@ -540,6 +554,7 @@ def generar_muestra(o, destino):
         serie = candidatas(o.fuerza)
         minimas = [imagen(serie[-1], e) for e in range(len(ESCENAS))]
         referencias = [max(nitidez(m), 1e-6) for m in minimas]
+        saturadas = [max(saturacion(m), 1e-6) for m in minimas]
         # además del trazo: con otra ropa (escenas 1 y 2) no tiene que colarse el color del traje oficial
         control = control_fuga(*rasgos_y_ropa(o.etiquetas), minimas)
         if control:
@@ -547,22 +562,24 @@ def generar_muestra(o, destino):
         o.calibracion_fuga = {}
         tabla, elegida, pixeles = {}, serie[-1], minimas[0]
         for fuerza in serie[:-1]:
-            peor, primera, colada = 9.0, None, 0.0
+            peor, primera, colada, quemado = 9.0, None, 0.0, 0.0
             for e in range(len(ESCENAS)):
                 actual = imagen(fuerza, e)
                 primera = actual if e == 0 else primera
                 peor = min(peor, nitidez(actual) / referencias[e])
+                quemado = max(quemado, saturacion(actual) / saturadas[e])
                 if control and e:
                     colada = max(colada, fuga(control, e, actual))
-                if peor < TRAZO_MINIMO or colada > 0:
+                if peor < TRAZO_MINIMO or colada > 0 or quemado > SATURACION_MAXIMA:
                     break
             tabla[f"{fuerza:.2f}"] = round(peor, 2)
             if control:
                 o.calibracion_fuga[f"{fuerza:.2f}"] = round(colada, 3)
             print(f"Fuerza {fuerza:.2f}: peor escena con el trazo al {peor:.0%} de la fuerza {serie[-1]:.2f}"
+                  + (f"; colores {quemado - 1:+.0%} más saturados" if quemado > SATURACION_MAXIMA else "")
                   + (f"; el traje oficial se cuela en otra escena (+{colada:.0%} de {control[0]})." if colada else "."),
                   flush=True)
-            if peor >= TRAZO_MINIMO and not colada:
+            if peor >= TRAZO_MINIMO and not colada and quemado <= SATURACION_MAXIMA:
                 elegida, pixeles = fuerza, primera
                 break
         tabla[f"{serie[-1]:.2f}"] = 1.0
@@ -577,8 +594,8 @@ def generar_muestra(o, destino):
         o.notas.append(f"A {o.fuerza:.2f} el traje oficial se colaba en escenas con otra ropa: la ficha usa "
                        f"{elegida:.2f}, que respeta la vestimenta de Escena.")
     elif elegida < o.fuerza:
-        o.notas.append(f"A {o.fuerza:.2f} la LoRA quemaba alguna escena: la ficha usa {elegida:.2f}, "
-                       "que aguanta cambio de traje y de fondo.")
+        o.notas.append(f"A {o.fuerza:.2f} la LoRA quemaba alguna escena (trazo o colores saturados): la ficha usa "
+                       f"{elegida:.2f}, que aguanta cambio de traje y de fondo.")
     print(f"Muestra guardada a fuerza {elegida:.2f} ({o.modelo_base.rsplit('.', 1)[0]}).", flush=True)
     return elegida, tabla
 

@@ -959,3 +959,9 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - No cambia la APK (todo pasa por el puente). Falta: reiniciar el programa de la PC y probar generaciones reales tras el entrenamiento.
 - Crear: cada frase escrita (4+ palabras, en inglés) suma sus etiquetas de Danbooru (`puente/frases.py`: reglas fijas + búsqueda en Danbooru, sin conexión no demora). Sirve a NoobAI (que no entiende frases) y a ambos para sacar lo de la ficha que contradice (p. ej. «standing» si pedís «sitting on a bench»).
 - Límite: frases en español no se traducen.
+
+## Escena coherente con interiores y LoRA sin utilería fija — 1.6.56 (6/12)
+- Caso Nakiri Ayame: el estudio de grabación salía como festival nocturno porque lo «Aleatorio» sorteaba «iluminando el camino con un farol», «luz de fuegos artificiales» y una toma de grupo. `resolve_random` sortea el fondo primero; con fondo de interior (`INDOOR` sin `OUTDOOR`) descarta opciones de exterior en el resto de categorías salvo ropa. Un clima elegido a mano en interior suma «seen through a window, window». Lo aleatorio nunca sortea tomas de grupo (`GROUP_SHOT`).
+- Colores saturados: la ficha repetía rojo (red_hair, grey_hair, red_eyes 1.3 + «deep red eyes» 1.2, red_kimono). Ficha limpiada; LoRA a 0.45.
+- Entrenador: armas, vainas, cuerda/shimenawa, máscara, zettai_ryouiki y calzado van a ropa. La calibración rechaza fuerzas que saturan más de 12 % sobre la mínima (`SATURACION_MAXIMA`).
+- Falta (opcional): reentrenar Ayame con descripciones que incluyan fondos (las 41 casi no tienen).
