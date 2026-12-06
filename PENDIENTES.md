@@ -28,6 +28,7 @@
   - El programa ya no usa la API para revisar: mira a dónde redirige `releases/latest` (no gasta el límite de 60 consultas por hora de la API, que se agotó en esta PC) y consulta la API una sola vez por versión nueva. Si la API está bloqueada, avisa igual y baja el setup comprobando el tamaño de la descarga.
   - Revisa cada 5 minutos (antes cada 4 horas) y también con «Actualizar automáticamente» apagado: avisa pero no instala.
   - Instructivo actualizado (cada 5 minutos; aviso con lo automático apagado).
+  - Hecho: 1.6.46 compilada y publicada (Latest, 4 archivos). El aviso por la tubería falló con la 1.6.44 abierta, como se esperaba (no tiene `WorldAccessOption`).
   - Pendiente: instalar la 1.6.46 y publicar la 1.6.47 para ver que el aviso sale a los segundos.
 - 6 de diciembre de 2026 · Visibilidad en Google: página en GitHub Pages desde `docs/` de `main` (https://marcoscd2203.github.io/kizuna-image-forge/ en español y `/en/` en inglés, con hreflang, Open Graph `img/og.jpg`, JSON-LD SoftwareApplication y `sitemap.xml`). El repo apunta a la página como homepage, tiene descripción bilingüe y 20 temas. README con enlace y resumen en inglés.
   - Pendiente (usuario): dar de alta la página en Google Search Console (propiedad con prefijo de URL; verificar con el archivo HTML que da Google dentro de `docs/`), enviar `sitemap.xml` y pedir indexación; imagen de vista previa en Settings → Social preview con `docs/img/og.jpg`; difundir en Reddit (r/StableDiffusion, r/comfyui), Civitai, X o YouTube.
