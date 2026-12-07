@@ -1071,3 +1071,10 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - `editar`: siempre muestra el retrato (foto nueva en bytes, URL de express o `retratoUrl` actual) con «Cambiar retrato…». La foto del teléfono se sube con `/api/personajes/retrato` después de guardar; la galería de la PC guarda primero (`guardarFicha` con `despues`) y abre `galeria.elegir` → `/api/personajes/retrato-galeria`.
 - `menuFicha` (long-press con vibración en la `Celda` de la grilla, el retrato del detalle y «Ver retrato»): ver ficha, ver retrato, editar, retrato del teléfono / de la galería, agregar o quitar de Crear, usar solo este, duplicar, borrar. `duplicar`/`borrar`/`retratoDelTelefono` quedaron como métodos compartidos con el detalle.
 - Probado: compila (APK 2.15). Falta probarlo en el celular.
+
+## 1.6.67 · APK 2.16 — cancelar entrenamientos
+- Hecho: `Entrenador.cancelar(todos)` y `/api/entrenar/cancelar {todos}`; PC «Cancelar» y «Cancelar todos»; APK «■ Cancelar en curso» y «■ Cancelar todos» (este solo aparece con cola). `/api/entrenar/detener` queda para APK viejas.
+- La preparación automática se corta en cada etapa (`_etapa`/`_revisar`), al bajar cada imagen y justo antes de arrancar el entrenamiento.
+- Pendiente: probar en el celular los dos botones con un personaje automático en cola.
+- Ojo al probar: `detener()` usa la marca global de entrenamiento activo, así que una prueba con un `Entrenador` de mentira corta el entrenamiento real.
+

@@ -41,7 +41,7 @@ final class PantallaEntrenar {
 
     private LinearLayout raiz, tarjetaEstado, barra, listaDatasets, grilla;
     private View relleno;
-    private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, botonDataset, botonFicha, entrenar, subiendo;
+    private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, cancelarTodos, botonDataset, botonFicha, entrenar, subiendo;
     private EditText nombre, disparador, base, pasos, fuerza;
     private ImageView muestra;
     private String muestraRuta = "";
@@ -84,15 +84,23 @@ final class PantallaEntrenar {
         muestra.setAdjustViewBounds(true);
         muestra.setMaxHeight(dp(360));
         muestra.setVisibility(View.GONE);
-        detener = Estilo.chicoPeligro(c, "■ Detener");
-        detener.setOnClickListener(v -> e.capas.confirmar("Detener entrenamiento",
-                "Se corta el entrenamiento y no se guarda la LoRA.", "Detener", true, this::detenerTrabajo));
+        detener = Estilo.chicoPeligro(c, "■ Cancelar en curso");
+        detener.setOnClickListener(v -> e.capas.confirmar("Cancelar en curso",
+                "Se corta el entrenamiento en curso y no se guarda la LoRA. Lo que esté en cola sigue después.",
+                "Cancelar", true, () -> cancelar(false)));
+        cancelarTodos = Estilo.chicoPeligro(c, "■ Cancelar todos");
+        cancelarTodos.setOnClickListener(v -> e.capas.confirmar("Cancelar todos",
+                "Se corta el entrenamiento en curso y se vacía la cola: no se guarda ninguna de esas LoRA.",
+                "Cancelar todos", true, () -> cancelar(true)));
+        Capas.Flujo botonesCancelar = new Capas.Flujo(c, Estilo.dp(c, 8));
+        botonesCancelar.addView(detener);
+        botonesCancelar.addView(cancelarTodos);
         tarjetaEstado.addView(estadoTitulo);
         tarjetaEstado.addView(estadoDetalle, Estilo.arriba(c, 6));
         tarjetaEstado.addView(barra, Estilo.arriba(c, 10));
         tarjetaEstado.addView(estadoRegistro, Estilo.arriba(c, 8));
         tarjetaEstado.addView(muestra, Estilo.arriba(c, 10));
-        tarjetaEstado.addView(detener, Estilo.margen(c, -2, -2, 10, 0));
+        tarjetaEstado.addView(botonesCancelar, Estilo.margen(c, -2, -2, 10, 0));
         raiz.addView(tarjetaEstado, Estilo.arriba(c, 12));
 
         LinearLayout auto = Estilo.tarjeta(c);
@@ -264,6 +272,7 @@ final class PantallaEntrenar {
         barra.setVisibility(View.GONE);
         estadoRegistro.setVisibility(View.GONE);
         detener.setVisibility(View.GONE);
+        cancelarTodos.setVisibility(View.GONE);
         Estilo.habilitar(entrenar, false);
     }
 
@@ -338,7 +347,12 @@ final class PantallaEntrenar {
         JSONObject trabajo = r.optJSONObject("trabajo");
         String problema = r.optString("problema");
         barra.setVisibility(corriendo ? View.VISIBLE : View.GONE);
-        detener.setVisibility(corriendo ? View.VISIBLE : View.GONE);
+        JSONObject auto = r.optJSONObject("automatico");
+        boolean preparando = auto != null && auto.optJSONObject("actual") != null;
+        JSONArray enCola = auto == null ? null : auto.optJSONArray("cola");
+        boolean hayCola = enCola != null && enCola.length() > 0;
+        detener.setVisibility(corriendo || preparando ? View.VISIBLE : View.GONE);
+        cancelarTodos.setVisibility(hayCola || (corriendo && preparando) ? View.VISIBLE : View.GONE);
         if (corriendo) {
             int paso = r.optInt("paso"), total = r.optInt("total");
             estadoTitulo.setText("⏳ Entrenando «" + r.optString("nombre", trabajo == null ? "LoRA" : trabajo.optString("nombre")) + "»");
@@ -752,10 +766,15 @@ final class PantallaEntrenar {
         });
     }
 
-    private void detenerTrabajo() {
-        e.api.post("/api/entrenar/detener", new JSONObject(), (r, b, x) -> {
+    /** Cancelar en curso (entrenamiento o personaje automático que se prepara) o, con todos, también la cola. */
+    private void cancelar(boolean todos) {
+        e.api.post("/api/entrenar/cancelar", EstudioNativo.obj("todos", todos), (r, b, x) -> {
             if (x != null) { e.error(x); return; }
-            e.tostada(r.optBoolean("ok") ? "Entrenamiento detenido" : "No había nada entrenando");
+            int quitados = r.optInt("quitados");
+            e.tostada(!r.optBoolean("ok") ? "No había nada para cancelar"
+                    : todos ? "Cancelado todo" + (quitados > 0 ? " · " + quitados + " quitados de la cola" : "")
+                    : "Cancelado el entrenamiento en curso");
+            pintarAuto(r.optJSONObject("automatico"));
             refrescarEstado();
         });
     }

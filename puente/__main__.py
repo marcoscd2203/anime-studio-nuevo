@@ -495,6 +495,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, {"trabajo": info})
             elif action == "detener":
                 self.respond(200, {"ok": trainer.detener()})
+            elif action == "cancelar":
+                # Cancelar en curso (entrenamiento o preparación automática) o, con «todos», también la cola.
+                self.respond(200, trainer.cancelar(body.get("todos") is True))
             else:
                 self.respond(404, {"error": "Ruta desconocida"})
         except ValueError as error:

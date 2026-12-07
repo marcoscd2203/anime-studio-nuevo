@@ -307,7 +307,7 @@
   <li>Hacé clic en cada imagen y escribí su descripción. Se guarda como un <code>.txt</code> con el mismo nombre, al lado de la imagen.</li>
   <li>Si tenés imágenes del <strong>diseño oficial</strong> (ficha del personaje, arte oficial), sumalas con <strong>Referencias</strong>: se copian como <code>referencia-1</code>, <code>referencia-2</code>… con la descripción base y pesan el triple que el resto al entrenar, así fijan la cara, el pelo y el traje original. La imagen oficial que trae la búsqueda en internet y el arte oficial que encuentra en Danbooru (<code>oficial-…</code>) también pesan el triple. Los detalles que aparecen en la mayoría de las referencias (medias distintas, moños, cinturón, estampados, calzado) pasan a la ropa de la ficha aunque el resto de las imágenes no los muestre.</li>
   <li>Completá los ajustes (ver tabla) y tocá <strong>Entrenar</strong>.</li>
-  <li>Mirá el progreso y el registro. Con <strong>Detener</strong> lo cortás.</li>
+  <li>Mirá el progreso y el registro. <strong>Cancelar</strong> corta el entrenamiento en curso (o el personaje automático que se está preparando) y la cola sigue con el próximo; <strong>Cancelar todos</strong> corta el que está en curso y vacía la cola.</li>
 </ol>
 <figure>
   <img src="{{IMG:pc_entrenar}}" alt="Pantalla Entrenar LoRA del programa de PC">
@@ -322,7 +322,7 @@
   <li><strong>＋ Nuevo dataset</strong>: ponele un nombre (por ejemplo <code>teto-traje2</code>). Se abre solo.</li>
   <li><strong>＋ Agregar fotos</strong>: elegí varias de la galería de una vez. Se enderezan, se achican a 1280 px y se suben a la PC.</li>
   <li>Tocá cada foto para escribir su descripción (las descritas muestran ✎) o borrarla.</li>
-  <li>Volvé atrás, completá los ajustes y tocá <strong>🧠 Entrenar en la PC</strong>. Arriba ves el avance; <strong>■ Detener</strong> lo corta.</li>
+  <li>Volvé atrás, completá los ajustes y tocá <strong>🧠 Entrenar en la PC</strong>. Arriba ves el avance; <strong>■ Cancelar en curso</strong> lo corta y, si hay personajes automáticos en cola, <strong>■ Cancelar todos</strong> corta el actual y vacía la cola.</li>
 </ol>
 <div class="telefonos">
   <div class="telefono">
@@ -342,12 +342,12 @@
       <div class="tarj"><strong>⏳ Entrenando «Mi personaje»</strong>
         <div class="nota">Paso 230 de 561 · faltan ~6 min</div>
         <div class="pista"><i style="width:41%"></i></div>
-        <span class="chico">■ Detener</span></div>
+        <span class="chico">■ Cancelar en curso</span> <span class="chico">■ Cancelar todos</span></div>
       <div class="tarj"><span class="nota">DATASET</span><br>mi-personaje · 24 fotos ✎<br>💻 carpeta-pc · 18 fotos</div>
       <div class="tarj">＋ Agregar fotos<br><span class="nota">Tocá una foto para describirla.</span></div>
       <div class="boton">🧠 Entrenar en la PC</div>
     </div>
-    <p><span class="n">2</span> Arriba está el <strong>estado</strong>: paso, tiempo que falta y <strong>■ Detener</strong>. Abajo, los datasets, las fotos y el botón para entrenar.</p>
+    <p><span class="n">2</span> Arriba está el <strong>estado</strong>: paso, tiempo que falta, <strong>■ Cancelar en curso</strong> y <strong>■ Cancelar todos</strong>. Abajo, los datasets, las fotos y el botón para entrenar.</p>
   </div>
 </div>
 <p>La carpeta elegida en la PC también aparece en el celular como dataset 💻, así que podés preparar las imágenes en la PC y lanzar el entrenamiento desde el teléfono.</p>

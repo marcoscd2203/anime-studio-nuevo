@@ -320,9 +320,13 @@ class TrainPage(Page):
         text.addWidget(self.detail)
         self.start_button = button("Entrenar", "play", "accent")
         self.start_button.clicked.connect(self.start)
-        self.stop_button = button("Detener", "stop")
-        self.stop_button.clicked.connect(self.stop)
-        card.add(row(self.dot, text, None, self.start_button, self.stop_button, grow=1))
+        self.stop_button = button("Cancelar", "stop", tip="Cancela el entrenamiento en curso (o el personaje automático "
+                                  "que se está preparando). Lo que esté en cola sigue después.")
+        self.stop_button.clicked.connect(lambda: self.stop())
+        self.stop_all_button = button("Cancelar todos", "stop", tip="Cancela el entrenamiento en curso y vacía la cola "
+                                      "de personajes automáticos")
+        self.stop_all_button.clicked.connect(lambda: self.stop(True))
+        card.add(row(self.dot, text, None, self.start_button, self.stop_button, self.stop_all_button, grow=1))
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         card.add(self.bar)
@@ -581,11 +585,13 @@ class TrainPage(Page):
         self.log.clear()
         self.refresh()
 
-    def stop(self):
-        if QMessageBox.question(self, "Entrenar LoRA", "¿Detener el entrenamiento? Se pierde lo entrenado.") \
-                != QMessageBox.StandardButton.Yes:
+    def stop(self, everything=False):
+        question = ("¿Cancelar el entrenamiento en curso y todos los que están en cola? Se pierde lo entrenado."
+                    if everything else "¿Cancelar el entrenamiento en curso? Se pierde lo entrenado; "
+                    "lo que esté en cola sigue después.")
+        if QMessageBox.question(self, "Entrenar LoRA", question) != QMessageBox.StandardButton.Yes:
             return
-        self.trainer.detener()
+        self.trainer.cancelar(everything)
         self.refresh()
 
     def show_log(self, lines):
@@ -619,7 +625,9 @@ class TrainPage(Page):
         running = state["corriendo"]
         self.show_auto(state.get("automatico"))
         self.start_button.setEnabled(not running)
-        self.stop_button.setEnabled(running)
+        auto = state.get("automatico") or {}
+        self.stop_button.setEnabled(running or bool(auto.get("actual")))
+        self.stop_all_button.setEnabled(running or bool(auto.get("actual")) or bool(auto.get("cola")))
         if state["registro"]:
             self.show_log(state["registro"])
         self.show_sample(not running and bool(state.get("muestra")))

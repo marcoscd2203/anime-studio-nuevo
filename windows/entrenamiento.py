@@ -198,6 +198,10 @@ def recorte_retrato(path, lado=512):
     return bytes(buffer.data())
 
 
+class Cancelado(Exception):
+    """El usuario canceló el personaje automático que se estaba preparando."""
+
+
 class Entrenador:
     def __init__(self, paths, busy, data_dir, carpeta_pc=lambda: ""):
         self.paths = paths            # () -> (python, main); se puede llamar desde cualquier hilo
@@ -212,6 +216,7 @@ class Entrenador:
         self.auto = None         # el que se está preparando ahora: consulta, nombre, etapa
         self.auto_ultimo = None  # cómo terminó el último pedido automático
         self.hilo = None
+        self.cancelar_auto = False  # pide cortar la preparación del personaje automático en curso
 
     # Retrato elegido antes de entrenar: la ficha se crea (o se actualiza) con esa imagen ------------
     def guardar_retrato(self, datos):
@@ -392,7 +397,12 @@ class Entrenador:
             return {"actual": dict(self.auto) if self.auto else None,
                     "cola": [c["consulta"] + (" (con retrato)" if c.get("retrato") else "") for c in self.cola], "ultimo": self.auto_ultimo}
 
+    def _revisar(self):
+        if self.cancelar_auto:
+            raise Cancelado()
+
     def _etapa(self, texto, **extra):
+        self._revisar()
         with self.lock:
             if self.auto is not None:
                 self.auto.update(etapa=texto, **extra)
@@ -404,10 +414,13 @@ class Entrenador:
                     self.auto = None
                     return
                 tarea = self.cola.pop(0)
+                self.cancelar_auto = False
                 self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"], "etapa": "Empezando…"}
             try:
                 mensaje = self._automatico(tarea)
                 ultimo = {"consulta": tarea["consulta"], "ok": True, "mensaje": mensaje}
+            except Cancelado:
+                ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": f"«{tarea['consulta']}» cancelado."}
             except Exception as error:  # noqa: BLE001 — se informa y la cola sigue con el próximo
                 ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": str(error) or type(error).__name__}
             with self.lock:
@@ -445,6 +458,7 @@ class Entrenador:
         actuales = imagenes(carpeta)
         if len(actuales) < tarea["cantidad"]:
             def agregar(archivo, datos, texto):
+                self._revisar()
                 guardado = self.agregar(carpeta.name, archivo, datos)
                 guardar_descripcion(carpeta / guardado, texto)
                 return guardado
@@ -454,6 +468,7 @@ class Entrenador:
                 save_outfits(carpeta, hallado.get("trajes"))
             except WebImagesError as error:
                 raise ValueError(str(error)) from None
+        self._revisar()
         cantidad = len(imagenes(carpeta))
         if cantidad < 12:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}»; hacen falta 12.")
@@ -480,9 +495,11 @@ class Entrenador:
             respaldo.mkdir(parents=True, exist_ok=True)
             shutil.copy2(archivo, respaldo / f"{archivo.stem}-{time.strftime('%Y%m%d-%H%M%S')}{archivo.suffix}")
         self._etapa(f"Entrenando «{nombre}»…")
-        self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": info["descripcion"],
-                      "ficha": "auto:" + nombre, "negativo": info.get("negativo") or "",
-                      "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or ""})
+        with self.lock:
+            self._revisar()   # cancelado justo antes de arrancar: no entrena
+            self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": info["descripcion"],
+                          "ficha": "auto:" + nombre, "negativo": info.get("negativo") or "",
+                          "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or ""})
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
 
     def detener(self):
@@ -505,6 +522,21 @@ class Entrenador:
             except OSError:
                 pass
             return True
+
+    def cancelar(self, todos=False):
+        """Cancelar en curso: corta el entrenamiento que corre o, si no hay ninguno, el personaje automático que
+        se está preparando (la cola sigue con el próximo). Con todos, además vacía la cola y corta ambos."""
+        with self.lock:
+            quitados = len(self.cola) if todos else 0
+            if todos:
+                self.cola = []
+            detenido = self.detener()
+            preparacion = self.auto is not None and (todos or not detenido)
+            if preparacion:
+                self.cancelar_auto = True
+                self.auto["etapa"] = "Cancelando…"
+            return {"ok": bool(detenido or preparacion or quitados), "detenido": detenido,
+                    "preparacion": preparacion, "quitados": quitados, "automatico": self.estado_auto()}
 
     def muestra(self):
         """Ruta de la imagen de muestra del último trabajo, si terminó bien y la generó."""
