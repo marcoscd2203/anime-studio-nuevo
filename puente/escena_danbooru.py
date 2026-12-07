@@ -686,6 +686,8 @@ TAGS = {
     'kaito-inspired_outfit': '',
     'karaoke_night': 'karaoke, microphone',
     'karaoke_room': 'karaoke box, karaoke, indoors, couch, table, television, neon lights',
+    'dance_practice_studio_with_a_wall_of_mirrors_and_a_wooden_floor': 'dance studio, indoors, mirror, reflection, wooden floor, ceiling light',
+    'rehearsing_dance_moves': 'dancing',
     'kasane_teto-inspired_outfit': '',
     'kente_cloth': '',
     'kingdom_of_sweets': 'candy, sweets, fantasy',
