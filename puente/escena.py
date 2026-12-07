@@ -229,6 +229,23 @@ RANDOM_CHOICES = {
                                  "Laboratorio de ciencias escolar", "Entrada con casilleros escolares"),
 }
 
+# Una opción que cambia de prenda en cada imagen: el catálogo trae la versión genérica (vista previa) y al generar
+# se sortea una de estas. La ropa de práctica de baile de μ's: una por chica, en el color de cada una (la de Nico
+# es una opción aparte, sin nombre de personaje, para usarla con cualquier ficha).
+MUSE = "muse dance practice clothes, love live! school idol project, "
+VARIANTS = {
+    "Love Live · práctica de baile de μ's (cambia por imagen)": (
+        MUSE + "orange shirt, t-shirt, short sleeves, black shorts, white socks, sneakers",
+        MUSE + "blue shirt, t-shirt, track pants, blue pants, sneakers, towel around neck",
+        MUSE + "white shirt, off-shoulder shirt, grey tank top, layered clothes, pink shorts, sneakers",
+        MUSE + "red shirt, t-shirt, sweatpants, black pants, wristband, sneakers",
+        MUSE + "yellow tank top, orange shorts, short shorts, wristband, sneakers",
+        MUSE + "green shirt, t-shirt, white shorts, white socks, sneakers",
+        MUSE + "blue tank top, white shirt, layered clothes, black shorts, black leggings, sneakers",
+        MUSE + "purple shirt, off-shoulder shirt, black tank top, layered clothes, purple shorts, sneakers",
+    ),
+}
+
 # Los rangos se toman del orden del catálogo (las prendas de un nivel van seguidas) y quedan como listas: después
 # las opciones se muestran en orden alfabético y el rango ya no depende de dónde cae cada una.
 for _choice, (_first, _last) in RANDOM_RANGES.items():
@@ -474,10 +491,9 @@ def scene_tags(choices, rng=None):
             continue  # la ropa de la ficha queda tal cual: no hay etiqueta que la nombre
         if choice == CUSTOM_OUTFIT:
             tags[key] = choices.get(CUSTOM_KEY, "").strip() or options[choice]
-        elif rng is not None and choice in RANDOM_CHOICES:
-            tags[key] = options[rng.choice(RANDOM_CHOICES[choice])]
         else:
-            tags[key] = options[choice]
+            name = rng.choice(RANDOM_CHOICES[choice]) if rng is not None and choice in RANDOM_CHOICES else choice
+            tags[key] = rng.choice(VARIANTS[name]) if rng is not None and name in VARIANTS else options[name]
         if rng is not None and key == "fondo" and choice in SCENE_SHOTS:
             tags[key] = f"{tags[key]}, {rng.choice(SCENE_SHOTS[choice])}"
     return tags
@@ -670,13 +686,13 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     if undress_scene:  # «Bañándose»: nada de censura, también con la prenda a medio sacar
         wanted = UNCENSORED_NEGATIVE + (NUDE_NEGATIVE if "completely_nude" in asked else ())
         negative_tags = [tag for tag in negative_tags if to_tag(tag) not in {"uncensored", "explicit", "nipples", "pussy"}]
-        negative_tags += [tag for tag in wanted if to_tag(tag) not in map(to_tag, negative_tags)]
+        negative_tags += [tag for tag in wanted if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if gaze_away:
-        negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+        negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if hair_down:
-        negative_tags += [tag for tag in TIED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+        negative_tags += [tag for tag in TIED_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto y anatomía correcta, también con la prenda a medio sacar
-        negative_tags += [tag for tag in ADULT_NEGATIVE + ANATOMY_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+        negative_tags += [tag for tag in ADULT_NEGATIVE + ANATOMY_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
         base = [f"({to_tag(part).replace('_', ' ')}:{BODY_WEIGHT})"
                 if "(" not in part and BODY_TAG.search(to_tag(part)) and not to_tag(part).endswith("_hair") else part
                 for part in base]

@@ -1679,5 +1679,6 @@ TAGS = {
     'unaware_of_the_camera_looking_straight_ahead': 'looking ahead, looking away, expressionless, parted lips',
     'random_idolmaster_idol_costume': 'idolmaster, idol clothes',
     'random_idolmaster_casual_outfit': 'idolmaster, casual',
-    'muse_rooftop_practice_outfit': 'sportswear',
+    'muse_dance_practice_clothes': 'sportswear',
+    'pink_idol_dance_practice_clothes': 'sportswear',
 }
