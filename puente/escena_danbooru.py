@@ -781,6 +781,7 @@ TAGS = {
     'low-angle_camera_tilted_up_at_30_degrees': 'from below',
     'low-angle_camera_tilted_up_at_45_degrees': 'from below',
     'low-angle_camera_tilted_up_at_60_degrees': 'from below',
+    'low-angle_camera_tilted_up_at_110_degrees_past_vertical_from_behind': "from below, from behind, worm's eye view, foreshortening",
     'low-angle_full_body_shot': 'from below, full body',
     'low-angle_shot': 'from below',
     'low-key_lighting': 'dark',

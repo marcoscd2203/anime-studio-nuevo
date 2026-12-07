@@ -1251,6 +1251,7 @@ CATALOG = {
         "90° · Nadir": "from below, directly below",
         "90° · Contrapicado extremo": "from below, directly below",
         "Contrapicado 2 90°": "90-degree low angle, camera pointing straight up",
+        "110° · Contrapicado": "low-angle camera tilted up at 110 degrees past vertical from behind",
         "Toma de ropa interior por debajo de la falda": "upskirt, underwear visible from below",
         "Toma bajo la falda adelante": "upskirt, from below and in front",
         "Toma bajo la falda atras": "upskirt, from below and behind",

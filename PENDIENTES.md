@@ -10,6 +10,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [ ] Probar el aviso en la PC y en el celular (también llegando por la sesión compartida).
 - [x] Expresión «Mirando hacia adelante desprevenida» (`looking ahead, facing viewer, parted lips, expressionless`; verificadas en Danbooru; `unaware`, `candid` y `looking_forward` no existen). Prompt probado en Anima e Illustrious.
 - [ ] Probar «Mirando hacia adelante desprevenida» en el programa.
+- [x] Cámara «110° · Contrapicado» (`from below, from behind, worm's eye view, foreshortening`; verificadas en Danbooru). Prompt probado en Anima e Illustrious.
+- [ ] Probar «110° · Contrapicado» en el programa.
 - [ ] Ficha de Dia Kurosawa: la ropa está vacía, así que «Diseño oficial» no agrega traje (cargar el uniforme de Uranohoshi).
 
 ### Ahora (1.6.71)
