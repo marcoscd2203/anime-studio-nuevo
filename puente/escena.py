@@ -173,6 +173,10 @@ VERTICAL_ANGLES = {"from_above", "from_below", "worm's_eye_view", "high_angle", 
 # Contrapicado de 90° (cámara apuntando hacia arriba): detrás del personaje se ve el techo del lugar elegido si es
 # un interior, o el cielo si es al aire libre.
 UPWARD_BACKDROP = ("ceiling", "sky")
+# Con la cámara en el piso el personaje no mira a cámara: «looking ahead» activa GAZE_AWAY
+# (saca el «looking at viewer» de la ficha y lo pone en el negativo).
+NADIR_GAZE = "looking ahead"
+GAZE_TAG = re.compile(r"^(?:looking_|eye_contact$|closed_eyes$|staring$)")
 # Tomas «bajo la falda» con una ropa de pantalón, bikini o mono (sin falda ni vestido): sale «upskirt» / «skirt»
 # (agregaban una falda encima de la ropa elegida); con shorts queda «upshorts».
 SKIRTED = re.compile(r"skirt|dress|kimono|yukata|gown|hakama|serafuku|sailor|school_uniform|tutu|cheerleader|robe|"
@@ -626,6 +630,12 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     if camera & VERTICAL_ANGLES:
         for key in [key for key in selected if key not in ("camara", "fondo")]:  # el fondo cede por sus roles
             selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) not in VERTICAL_ANGLES)
+    if "worm's_eye_view" in camera:
+        # cámara en el piso mirando hacia arriba: el personaje mira al frente, no a la cámara
+        # (salvo que la expresión o lo escrito ya digan adónde mira)
+        gazes = {tag for key, value in selected.items() if key != "camara" for tag in tag_set(value)} | user
+        if not any(GAZE_TAG.match(tag) for tag in gazes):
+            selected["camara"] = f"{selected['camara']}, {NADIR_GAZE}"
     if "worm's_eye_view" in camera and choices.get("fondo"):
         place = _scene_text("fondo", choices.get("fondo"))
         backdrop = UPWARD_BACKDROP[0] if indoor_scene(choices) else UPWARD_BACKDROP[1] if OUTDOOR.search(place) else ""
