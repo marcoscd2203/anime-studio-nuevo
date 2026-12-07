@@ -1426,6 +1426,7 @@ CATALOG = {
         "Velas": "candlelight",
         "Dramática": "dramatic lighting",
         "Luz dinámica": "dynamic lighting",
+        "Iluminación dinámica": "(dynamic lighting:1.2), dramatic lighting, high contrast, rim lighting, light rays",
     }),
     "paleta": ("Paleta de color", {
         "Tonos pastel": "pastel color palette",

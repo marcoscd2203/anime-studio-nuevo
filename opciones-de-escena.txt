@@ -1177,7 +1177,7 @@ Cámara (146)
 - Plano cinematográfico panorámico
 - Plano medio en tres cuartos
 
-Iluminación (91)
+Iluminación (93)
 - Luz lunar
 - Amanecer
 - Atardecer dorado
@@ -1269,6 +1269,8 @@ Iluminación (91)
 - Luces de escenario
 - Velas
 - Dramática
+- Luz dinámica
+- Iluminación dinámica
 
 Paleta de color (64)
 - Tonos pastel
