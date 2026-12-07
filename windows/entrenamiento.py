@@ -7,6 +7,7 @@ import json
 import os
 import re
 import unicodedata
+import uuid
 import shutil
 import subprocess
 import sys
@@ -186,6 +187,33 @@ class Entrenador:
         self.auto_ultimo = None  # cómo terminó el último pedido automático
         self.hilo = None
 
+    # Retrato elegido antes de entrenar: la ficha se crea (o se actualiza) con esa imagen ------------
+    def guardar_retrato(self, datos):
+        """Guarda la imagen (PNG, JPEG o WebP) que va a ser el retrato de la ficha y devuelve su nombre, para
+        pasarlo como «retrato» a iniciar() o encolar()."""
+        datos = bytes(datos or b"")
+        tipo = (".png" if datos[:8] == b"\x89PNG\r\n\x1a\n" else ".jpg" if datos[:3] == b"\xff\xd8\xff"
+                else ".webp" if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP" else "")
+        if not tipo:
+            raise ValueError("El retrato tiene que ser PNG, JPEG o WebP.")
+        carpeta = self.jobs / "retratos"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        for viejo in carpeta.iterdir():   # los de pedidos de hace más de un mes ya no los usa nadie
+            try:
+                if time.time() - viejo.stat().st_mtime > 30 * 86400:
+                    viejo.unlink()
+            except OSError:
+                pass
+        nombre = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}{tipo}"
+        (carpeta / nombre).write_bytes(datos)
+        return nombre
+
+    def retrato(self, nombre):
+        """Ruta del retrato guardado con guardar_retrato(), o None (también si el nombre no es uno de esos)."""
+        nombre = Path(str(nombre or "")).name
+        path = self.jobs / "retratos" / nombre
+        return path if nombre and path.is_file() else None
+
     # Trabajo actual ------------------------------------------------------------------------------
     def trabajo(self):
         datos = leer_json(self.puntero) or {}
@@ -274,6 +302,9 @@ class Entrenador:
                     "ficha": str(o.get("ficha") or ""), "fuerza": fuerza, "pasos": pasos,
                     "inicio": time.time(), "procesado": False, "origen": str(o.get("origen") or "pc"),
                     "negativo_web": str(o.get("negativo") or "")[:400]}
+            retrato = self.retrato(o.get("retrato"))
+            if retrato:
+                info["retrato"] = str(retrato)   # el retrato que eligió el usuario para la ficha
             escribir_json(job / "trabajo.json", info)
             python, main = self.paths()
             comfy = str(Path(main).parent)
@@ -301,7 +332,7 @@ class Entrenador:
             return info
 
     # Automático: del nombre del personaje a la LoRA y la ficha -------------------------------------
-    def encolar(self, consulta, cantidad=40, origen="pc"):
+    def encolar(self, consulta, cantidad=40, origen="pc", retrato=""):
         """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
         Devuelve el estado automático; ValueError con el motivo si no se puede."""
         consulta = " ".join(str(consulta or "").replace("_", " ").split())[:60]
@@ -318,7 +349,8 @@ class Entrenador:
             pedidos = [c["consulta"].lower() for c in self.cola] + ([self.auto["consulta"].lower()] if self.auto else [])
             if consulta.lower() in pedidos:
                 raise ValueError(f"«{consulta}» ya está en la cola.")
-            self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen})
+            self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen,
+                              "retrato": self.retrato(retrato) and Path(str(retrato)).name or ""})
             if not (self.hilo and self.hilo.is_alive()):
                 self.hilo = threading.Thread(target=self._trabajar_cola, name="lora-automatica", daemon=True)
                 self.hilo.start()
@@ -332,7 +364,7 @@ class Entrenador:
     def estado_auto(self):
         with self.lock:
             return {"actual": dict(self.auto) if self.auto else None,
-                    "cola": [c["consulta"] for c in self.cola], "ultimo": self.auto_ultimo}
+                    "cola": [c["consulta"] + (" (con retrato)" if c.get("retrato") else "") for c in self.cola], "ultimo": self.auto_ultimo}
 
     def _etapa(self, texto, **extra):
         with self.lock:
@@ -424,7 +456,7 @@ class Entrenador:
         self._etapa(f"Entrenando «{nombre}»…")
         self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": info["descripcion"],
                       "ficha": "auto:" + nombre, "negativo": info.get("negativo") or "",
-                      "reemplazar": True, "origen": tarea["origen"]})
+                      "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or ""})
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
 
     def detener(self):
@@ -507,6 +539,18 @@ class Entrenador:
         escribir_json(job / "trabajo.json", info)
 
     @staticmethod
+    def poner_retrato(library, ident, info):
+        """Pone en la ficha el retrato elegido antes de entrenar. True si lo puso."""
+        path = Path(str(info.get("retrato") or ""))
+        if not info.get("retrato") or not path.is_file():
+            return False
+        try:
+            library.save_portrait(ident, library.thumbnail(path, 512, "png"))
+        except Exception:  # noqa: BLE001 — imagen dañada: queda el retrato de siempre
+            return False
+        return True
+
+    @staticmethod
     def asignar(info, library, load_catalog):
         load_catalog()
         target = info.get("ficha")
@@ -538,10 +582,11 @@ class Entrenador:
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")}
                 entry["danbooru"] = prompt_danbooru(entry)
                 entry = library.save_character(entry)
+                # el retrato elegido antes de entrenar; si no hay, la muestra o la primera foto del dataset
                 muestra = Path(info.get("trabajo_dir", "")) / "muestra.png"
                 fotos = [muestra] if muestra.is_file() else (
                     imagenes(info.get("carpeta", "")) if info.get("carpeta") else [])
-                if fotos:
+                if not Entrenador.poner_retrato(library, entry["id"], info) and fotos:
                     library.save_portrait(entry["id"], library.thumbnail(fotos[0], 256, "png"))
                 return f"Ficha nueva «{entry['nombre']}» creada."
             entry = library.character(target)
@@ -581,6 +626,7 @@ class Entrenador:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
             entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
+            Entrenador.poner_retrato(library, entry["id"], info)   # si elegiste uno antes de entrenar
             return f"Asignada a la ficha «{entry['nombre']}»."
         except Exception as error:  # noqa: BLE001 — la LoRA ya está guardada; solo falló la ficha
             return f"No se pudo asignar a la ficha: {error}"

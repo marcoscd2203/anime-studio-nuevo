@@ -1,12 +1,12 @@
 """Autocompletado de nombres de personaje: las fichas propias al instante y, si se pide, los personajes de Danbooru
-más conocidos que coinciden con lo escrito (en segundo plano, sin trabar la ventana)."""
+más conocidos y los que tienen LoRA en Civitai que coinciden con lo escrito (en segundo plano, sin trabar la ventana)."""
 import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QCompleter
 
-from puente.refinador import character_suggestions, plain
+from puente.refinador import character_suggestions, plain, suggestion_detail
 
 INSERT = Qt.ItemDataRole.UserRole + 1
 MAXIMO = 10
@@ -78,11 +78,12 @@ class NameSuggestions(QObject):
             if name and plain(name) not in seen and matches(name, words):
                 seen.add(plain(name))
                 self.add(name, "tu ficha")
-        if " ".join(words) == self.web_key:
-            for row in self.web_rows:
-                if plain(row["nombre"]) not in seen:
-                    seen.add(plain(row["nombre"]))
-                    self.add(row["nombre"], f"{row['posts']:,} imágenes".replace(",", "."))
+        # Mientras llega la búsqueda nueva siguen los resultados anteriores que todavía coinciden: la lista no
+        # desaparece y vuelve con cada tecla.
+        for row in self.web_rows:
+            if plain(row["nombre"]) not in seen and (" ".join(words) == self.web_key or matches(row["nombre"], words)):
+                seen.add(plain(row["nombre"]))
+                self.add(row["nombre"], suggestion_detail(row))
         count = min(self.model.rowCount(), MAXIMO)
         if not count or not self.edit.hasFocus():
             self.completer.popup().hide()

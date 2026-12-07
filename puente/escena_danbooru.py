@@ -1634,7 +1634,7 @@ TAGS = {
     'lying_on_side': 'lying, on side',
     'standing_under_the_running_water': 'standing, showering, water',
     'wet_glistening_skin_covered_in_water_droplets': 'wet, water drop, shiny skin',
-    'water_cascading_over_her_curves': 'water, wet',
+    'water_cascading_over_her_body': 'water, wet',
     'wet_skin_covered_in_water_droplets': 'wet, water drop, shiny skin',
     'steam_rising_behind_a_glass_shower_screen_with_condensation': 'steam, glass, condensation, water on glass, tile wall',
     'soft_cinematic_warm_bathroom_light_with_a_rim_light_on_her_wet_skin': 'backlighting, light rays, depth of field, blurry background',

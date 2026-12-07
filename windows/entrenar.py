@@ -93,7 +93,11 @@ class TrainPage(Page):
         self.auto_count.setToolTip("Cuántas imágenes buscar. 40 da buen parecido en unos 15 minutos de entrenamiento.")
         self.auto_button = button("Crear LoRA", "play", "accent", "Buscar, armar el dataset, entrenar y crear la ficha")
         self.auto_button.clicked.connect(self.start_auto)
-        card.add(row(self.auto_name, self.auto_count, self.auto_button, grow=0))
+        self.auto_portrait = ""
+        self.auto_portrait_button = button("Retrato", "image", "ghost",
+                                           "Opcional: la imagen que queda como retrato de la ficha al terminar")
+        self.auto_portrait_button.clicked.connect(lambda: self.pick_portrait("auto"))
+        card.add(row(self.auto_name, self.auto_count, self.auto_portrait_button, self.auto_button, grow=0))
         self.auto_status = label("", "muted", True)
         card.add(self.auto_status)
         return card
@@ -104,12 +108,59 @@ class TrainPage(Page):
             self.auto_name.setFocus()
             return
         try:
-            self.trainer.encolar(name, self.auto_count.value(), "pc")
+            self.trainer.encolar(name, self.auto_count.value(), "pc", self.auto_portrait)
         except ValueError as error:
             QMessageBox.warning(self, "Crear LoRA", str(error))
             return
         self.auto_name.clear()
+        self.set_portrait("auto", "")  # cada personaje de la cola lleva el suyo
         self.refresh()
+
+    # Retrato elegido antes de entrenar: queda en la ficha en vez de una imagen del dataset.
+    def pick_portrait(self, which):
+        current = self.auto_portrait if which == "auto" else self.portrait_name
+        sender = self.auto_portrait_button if which == "auto" else self.portrait_button
+        if current:
+            menu = QMenu(self)
+            change = menu.addAction("Cambiar retrato…")
+            remove = menu.addAction("Quitar retrato")
+            chosen = menu.exec(sender.mapToGlobal(sender.rect().bottomLeft()))
+            if chosen is remove:
+                self.set_portrait(which, "")
+            if chosen is not change:
+                return
+        path, _ = QFileDialog.getOpenFileName(self, "Retrato del personaje", "",
+                                              "Imágenes (*.png *.jpg *.jpeg *.webp)")
+        if not path:
+            return
+        try:
+            name = self.trainer.guardar_retrato(Path(path).read_bytes())
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Retrato", str(error))
+            return
+        self.set_portrait(which, name)
+
+    def set_portrait(self, which, name):
+        target = self.auto_portrait_button if which == "auto" else self.portrait_button
+        if which == "auto":
+            self.auto_portrait = name
+        else:
+            self.portrait_name = name
+        path = self.trainer.retrato(name) if name else None
+        picture = QPixmap(str(path)) if path else QPixmap()
+        if not picture.isNull():
+            target.setIcon(QIcon(picture.scaled(QSize(28, 28), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                                Qt.TransformationMode.SmoothTransformation)))
+            target.setIconSize(QSize(22, 22))
+            target.setText("Retrato ✓")
+            target.setToolTip("Retrato elegido: queda en la ficha al terminar. Clic para cambiarlo o quitarlo.")
+        else:
+            fresh = button("Retrato", "image")
+            target.setIcon(fresh.icon())
+            target.setIconSize(QSize(16, 16))
+            target.setText("Retrato")
+            target.setToolTip("Opcional: la imagen que queda como retrato de la ficha al terminar")
+            fresh.deleteLater()
 
     def show_auto(self, auto):
         auto = auto or {}
@@ -249,7 +300,11 @@ class TrainPage(Page):
         self.web_sources.setOpenExternalLinks(True)
         card.add(self.base_status)
         card.add(self.web_sources)
-        card.add(self.offload)
+        self.portrait_name = ""
+        self.portrait_button = button("Retrato", "image", "ghost",
+                                      "Opcional: la imagen que queda como retrato de la ficha al terminar")
+        self.portrait_button.clicked.connect(lambda: self.pick_portrait("manual"))
+        card.add(row(self.offload, None, self.portrait_button))
         self.estimate = label("", "faint", True)
         card.add(self.estimate)
         return card
@@ -506,7 +561,7 @@ class TrainPage(Page):
                 "base": self.base_text.text(), "pasos": self.steps.value(), "rango": self.rank.currentData(),
                 "lr": self.lr.value(), "resolucion": self.resolution.currentData(),
                 "descarga": self.offload.isChecked(), "ficha": self.character.currentData() or "",
-                "fuerza": self.strength.value(), "origen": "pc"}
+                "fuerza": self.strength.value(), "origen": "pc", "retrato": self.portrait_name}
 
     def start(self):
         self.save_caption(quiet=True)
@@ -522,6 +577,7 @@ class TrainPage(Page):
             QMessageBox.warning(self, "Entrenar LoRA", str(error))
             return
         self.preferences.setValue("entrenar/base", self.base_text.text().strip())
+        self.set_portrait("manual", "")
         self.log.clear()
         self.refresh()
 

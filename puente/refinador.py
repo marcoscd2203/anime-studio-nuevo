@@ -15,6 +15,7 @@ import json
 import re
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -482,30 +483,95 @@ def tag_title(tag):
     return f"{title} ({rest.rstrip(')').replace('_', ' ')})" if rest else title
 
 
-def character_suggestions(text, limit=8):
-    """Personajes de Danbooru cuyo nombre o alias contiene las palabras escritas, los más conocidos primero:
-    [{"etiqueta", "nombre", "posts"}]. Sin conexión o con menos de 2 letras devuelve []."""
-    words = plain(text).replace(":", " ").split()
-    key = " ".join(words)
-    if len(key) < 2 or not _online():
-        return []
-    if key in _suggestions:
-        return _suggestions[key][:limit]
-    try:
-        rows = _get(f"{DANBOORU}/tags.json", {"search[name_or_alias_matches]": "*" + "*".join(words) + "*",
-                                              "search[category]": CHARACTER, "search[order]": "count",
-                                              "search[post_count]": ">=20", "limit": 20,
-                                              "only": "name,post_count"}, timeout=4)
-    except (HTTPError, URLError, TimeoutError, OSError, ValueError):
-        return []
+CIVITAI = "https://civitai.com/api/v1/models"
+# «Ayame (Kabaneri…) / 菖蒲 [Pony | IL]» → «Ayame»: el nombre del personaje es lo que va antes de la serie o el modelo.
+CIVITAI_MODEL = re.compile(r"\b(?:XL|SDXL|SD\s?1\.5|1\.5|Pony|IL|Illustrious|NoobAI|Anima|LoRA|LyCORIS|Flux|"
+                           r"v\d+(?:\.\d+)?)\b|&|\+", re.I)
+CIVITAI_CUT = re.compile(r"[(\[|/【（「:：,]|\s[-–—~]\s|\s-|[^\x00-\u024f\s]")
+_suggest_retry = {}   # por fuente: hasta cuándo no reintentar tras una falla (no depende del traductor ni de otras)
+
+
+def _source_ok(source):
+    return time.monotonic() >= _suggest_retry.get(source, 0.0)
+
+
+def _source_failed(source):
+    _suggest_retry[source] = time.monotonic() + 30
+
+
+def _danbooru_suggestions(words):
+    rows = _get(f"{DANBOORU}/tags.json", {"search[name_or_alias_matches]": "*" + "*".join(words) + "*",
+                                          "search[category]": CHARACTER, "search[order]": "count",
+                                          "search[post_count]": ">=20", "limit": 20,
+                                          "only": "name,post_count"}, timeout=4)
     rows = [row for row in rows if isinstance(row, dict) and row.get("name")] if isinstance(rows, list) else []
     names = {row["name"] for row in rows}
     # hoshimachi_suisei_(1st_costume) o _(casual) son trajes del mismo personaje, no otro: se omiten.
-    found = [{"etiqueta": row["name"], "nombre": tag_title(row["name"]), "posts": row.get("post_count") or 0}
-             for row in rows if row["name"].partition("_(")[0] not in names - {row["name"]}]
-    if len(_suggestions) > 500:
-        _suggestions.clear()
-    _suggestions[key] = found
+    return [{"etiqueta": row["name"], "nombre": tag_title(row["name"]), "posts": row.get("post_count") or 0,
+             "fuente": "danbooru"}
+            for row in rows if row["name"].partition("_(")[0] not in names - {row["name"]}]
+
+
+def _civitai_suggestions(words):
+    """Personajes con LoRA en Civitai (los que Danbooru no tiene o escribe distinto)."""
+    data = _get(CIVITAI, {"query": " ".join(words), "types": "LORA", "limit": 20, "nsfw": "true"}, timeout=4)
+    found, seen = [], set()
+    for item in data.get("items", []) if isinstance(data, dict) else []:
+        tags = {str(tag).lower() for tag in item.get("tags") or []}
+        if "character" not in tags:
+            continue
+        name = " ".join(CIVITAI_CUT.split(CIVITAI_MODEL.sub(" ", str(item.get("name", ""))), 1)[0].split())
+        key = plain(name)
+        # el nombre de la serie («Sousou no Frieren») no es un personaje: lo dicen las etiquetas de la serie
+        series = tags & {plain(tag) for tag in tags if len(tag.split()) >= 3}
+        if (not key or frozenset(key.split()) in seen or len(name) > 40 or len(key.split()) > 4 or key in series
+                or not all(word in key for word in words)):
+            continue
+        seen.add(frozenset(key.split()))   # «Suzuki Mikura» y «Mikura Suzuki» son la misma
+        found.append({"etiqueta": "", "nombre": name, "posts": (item.get("stats") or {}).get("downloadCount") or 0,
+                      "fuente": "civitai"})
+    return found
+
+
+def suggestion_detail(row):
+    if row.get("fuente") == "civitai":
+        return "LoRA en Civitai"
+    return f"{row['posts']:,} imágenes".replace(",", ".")
+
+
+def character_suggestions(text, limit=8):
+    """Personajes cuyo nombre o alias contiene las palabras escritas: los de Danbooru más conocidos primero y
+    los que tienen LoRA en Civitai (que Danbooru no trae) al final:
+    [{"etiqueta", "nombre", "posts", "fuente"}]. Sin conexión o con menos de 2 letras devuelve []."""
+    words = plain(text).replace(":", " ").split()
+    key = " ".join(words)
+    if len(key) < 2:
+        return []
+    if key in _suggestions:
+        return _suggestions[key][:limit]
+    sources = {"danbooru": _danbooru_suggestions, "civitai": _civitai_suggestions}
+    results, failed = {}, False
+    with ThreadPoolExecutor(len(sources)) as pool:   # las dos a la vez: tarda lo que la más lenta
+        jobs = {name: pool.submit(fetch, words) for name, fetch in sources.items() if _source_ok(name)}
+        for name, job in jobs.items():
+            try:
+                results[name] = job.result()
+            except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError, AttributeError):
+                _source_failed(name)
+                failed = True
+    danbooru, civitai = results.get("danbooru", []), results.get("civitai", [])
+    # «Ayame Nakiri» de Civitai es «Nakiri Ayame» de Danbooru: mismo personaje si tiene las mismas palabras
+    # y «Miku» ya está en «Hatsune Miku»; «Sousou no Frieren» es la serie de «Fern (sousou no frieren)».
+    known = [set(plain(row["nombre"].partition(" (")[0]).split()) for row in danbooru]
+    series = {plain(part.rstrip(")")) for row in danbooru for part in row["nombre"].split(" (")[1:]}
+    civitai = [row for row in civitai if plain(row["nombre"]) not in series
+               and not any(set(plain(row["nombre"]).split()) <= words_ for words_ in known)]
+    room = min(len(civitai), 3)   # siempre lugar para unos de Civitai, el resto Danbooru
+    found = danbooru[:max(limit - room, 0)] + civitai[:room] + danbooru[max(limit - room, 0):] + civitai[room:]
+    if not failed:   # con una fuente caída no se guarda: al volver se pide de nuevo
+        if len(_suggestions) > 500:
+            _suggestions.clear()
+        _suggestions[key] = found
     return found[:limit]
 
 

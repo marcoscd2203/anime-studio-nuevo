@@ -163,9 +163,14 @@ FULLY_NUDE = {"completely_nude", "no_towel", "no_covering", "nipples", "areolae"
 # traen uno, el ángulo de la toma sorteada de «Bañándose» sale.
 ANGLES = {"from_above", "from_below", "from_side", "from_behind", "dutch_angle", "pov", "profile",
           "worm's_eye_view", "high_angle", "low_angle", "close-up", "straight-on"}
-# Los escenarios de desnudo traen «adult, (mature female:1.2)»; además el negativo aleja el cuerpo aniñado.
+# Los escenarios de desnudo traen solo el ancla «adult»: el cuerpo (pecho, caderas, altura) es el de la ficha.
+# El negativo aleja el cuerpo aniñado.
 ADULT_NEGATIVE = ("loli", "child", "aged down")
 UNCENSORED_NEGATIVE = ("censored", "mosaic censoring", "bar censor", "towel", "steam censor")
+# Peinados atados: con «hair down» en la escena (pelo mojado y suelto al bañarse) el de la ficha sale.
+TIED_HAIR = re.compile(r"(?:^|_)(?:ponytails?|twintails|braids?|buns?|drills?|updo|topknot|odango|hair_rings|quad_tails)$"
+                       r"|^(?:hair_up|two_side_up|one_side_up|tied_hair|half_updo|hair_tie|hair_bobbles|scrunchie|hair_scrunchie)$")
+TIED_NEGATIVE = ("hair up", "ponytail", "hair bun", "twintails")
 NUDE_OUTFIT = re.compile(r"\b(?:nude|naked|nudity)\b", re.I)  # vestimentas que ya son desnudo
 # Trajes alternativos de la ficha («Nombre: etiquetas», uno por línea): se resuelven al generar con la ficha elegida.
 ALTERNATE_OUTFITS = ("Traje alternativo 1", "Traje alternativo 2", "Traje alternativo 3")
@@ -489,7 +494,7 @@ def arrange(parts, character_text, scene_parts):
             outfit.append(part)
         else:
             identity.append(part)
-    # el ancla de edad que trae la escena («adult, mature female» de «Bañándose») va con la del sujeto, al principio
+    # el ancla de edad que trae la escena («adult» de «Bañándose») va con la del sujeto, al principio
     anchors = [weighted(part) for part in scene_parts if to_tag(part) in AGE_ANCHORS]
     scene = [weighted(part) for part in scene_parts if to_tag(part) not in AGE_ANCHORS]
     return [*count, *anchors, *identity, *scene, *user, *outfit]
@@ -595,6 +600,12 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     replace_outfit = ("ropa" in selected and choices["ropa"] not in ORIGINAL_OUTFITS) or user_outfit or undress
     original = tag_set(original_outfit) - asked if replace_outfit else set()
     user_hair = {_hair_kind(tag) for tag in user} - {None}
+    user_tied = any(TIED_HAIR.search(tag) for tag in user)
+    if user_tied and "hair_down" in required:  # escribiste un peinado atado: le gana al pelo suelto de la escena
+        for key in selected:
+            selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) != "hair_down")
+        required.discard("hair_down")
+    hair_down = "hair_down" in required
     has_count = any(CHARACTER_COUNT.fullmatch(tag) for tag in asked)
     group_pose = choices.get("pose") in GROUP_POSES
     base = []
@@ -609,6 +620,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
                 continue
             if _hair_kind(tag) in user_hair:
                 continue  # el usuario pidió otro peinado / color: el de la ficha sale
+            if hair_down and TIED_HAIR.search(tag):
+                continue  # bañándose: pelo mojado y suelto, sin la coleta / moño / trenzas de la ficha
             if (has_count and CHARACTER_COUNT.fullmatch(tag) and tag not in asked) or (group_pose and tag in {"solo", "solo_focus"}):
                 continue
         base.append(part)
@@ -622,6 +635,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     negative_tags = [part for part in split(negative) if to_tag(part).replace("_", "") not in loose]
     if "completely_nude" in asked:
         negative_tags += [tag for tag in UNCENSORED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+    if hair_down:
+        negative_tags += [tag for tag in TIED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
     if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto siempre, también con la prenda a medio sacar
         negative_tags += [tag for tag in ADULT_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
     scene_parts = [part for value in selected.values() for part in split(value)]

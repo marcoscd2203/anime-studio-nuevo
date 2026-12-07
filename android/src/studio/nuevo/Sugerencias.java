@@ -27,7 +27,7 @@ final class Sugerencias {
             e.api.get("/api/sugerencias?q=" + EstudioNativo.enc(q), (r, b, x) -> {
                 if (!q.equals(pedido[0]) || !q.equals(campo.getText().toString().trim())) return;   // llegó tarde
                 chips.removeAllViews();
-                JSONArray lista = x == null || r == null ? null : r.optJSONArray("personajes");
+                JSONArray lista = x != null || r == null ? null : r.optJSONArray("personajes");
                 for (int i = 0; lista != null && i < Math.min(lista.length(), 8); i++) {
                     JSONObject p = lista.optJSONObject(i);
                     if (p == null) continue;

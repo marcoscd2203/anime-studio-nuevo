@@ -23,7 +23,7 @@ from puente import danbooru
 from puente.loras import family_of
 from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, SIZES
 from puente.procesos import entrenamiento_activo, progreso_entrenamiento
-from puente.refinador import character_suggestions, plain, refine
+from puente.refinador import character_suggestions, plain, refine, suggestion_detail
 from puente.imagenes_web import WebImagesError, base_description, save_outfits, search_images
 mimetypes.add_type("image/webp", ".webp")
 
@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 entry["retrato_v"] = int(path.stat().st_mtime) if path else 0
             self.respond(200, {"personajes": entries})
         elif route == "/api/sugerencias":
-            # Autocompletado de nombres de personaje: fichas propias primero, después los de Danbooru.
+            # Autocompletado de nombres de personaje: fichas propias primero, después Danbooru y Civitai.
             words = plain(self.query.get("q", "")).replace(":", " ").split()
             found, seen = [], set()
             for entry in library.characters() if words else []:
@@ -154,10 +154,10 @@ class Handler(BaseHTTPRequestHandler):
                     seen.add(key)
                     found.append({"nombre": entry["nombre"], "detalle": "tu ficha"})
             if self.query.get("web", "1") != "0":
-                for row in character_suggestions(" ".join(words)):
+                for row in character_suggestions(" ".join(words), 10):
                     if plain(row["nombre"]) not in seen:
                         seen.add(plain(row["nombre"]))
-                        found.append({"nombre": row["nombre"], "detalle": f"{row['posts']:,} imágenes".replace(",", ".")})
+                        found.append({"nombre": row["nombre"], "detalle": suggestion_detail(row)})
             self.respond(200, {"q": self.query.get("q", ""), "personajes": found[:10]})
         elif route == "/api/retrato":
             entry = library.character(self.query.get("id", ""))
@@ -439,6 +439,10 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.read_body(IMAGE_LIMIT)
                 self.respond(200, {"archivo": trainer.agregar(query.get("id", ""), query.get("nombre", ""), data)})
                 return
+            if action == "retrato":
+                # retrato elegido antes de entrenar: su nombre va como «retrato» en «auto» o «iniciar»
+                self.respond(200, {"retrato": trainer.guardar_retrato(self.read_body(IMAGE_LIMIT))})
+                return
             body = self.read_settings(optional=True)
             ident = str(body.get("id", ""))
             if action == "crear":
@@ -463,7 +467,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
             elif action == "auto":
                 # Automático: del nombre del personaje a la LoRA entrenada y su ficha, en cola.
-                self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular"))
+                self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular",
+                                                  str(body.get("retrato", ""))))
             elif action == "quitar":
                 self.respond(200, trainer.quitar_de_cola(body.get("consulta", "")))
             elif action == "rasgos":

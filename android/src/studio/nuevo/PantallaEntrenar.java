@@ -35,6 +35,9 @@ final class PantallaEntrenar {
     private boolean pasosTocados, poniendoPasos, baseTocada, poniendoBase;
     private String baseConsulta = "";
     private TextView baseEstado, autoEstado;
+    // retrato elegido antes de entrenar: la ficha se crea (o se actualiza) con esa imagen
+    private String retratoAuto = "", retratoManual = "";
+    private TextView botonRetratoAuto, botonRetratoManual;
 
     private LinearLayout raiz, tarjetaEstado, barra, listaDatasets, grilla;
     private View relleno;
@@ -100,6 +103,9 @@ final class PantallaEntrenar {
         crearAuto.setOnClickListener(v -> e.capas.pedirTexto("Personaje (ej.: Suisei, Korone, Frieren)", "", "Crear", null,
                 campo -> Sugerencias.enganchar(e, campo, null), this::encolarAuto));
         auto.addView(crearAuto, Estilo.margen(c, -2, -2, 10, 0));
+        botonRetratoAuto = Estilo.botonChico(c, "");
+        botonRetratoAuto.setOnClickListener(v -> elegirRetrato(true));
+        auto.addView(botonRetratoAuto, Estilo.margen(c, -2, -2, 6, 0));
         autoEstado = Estilo.nota(c, "");
         autoEstado.setVisibility(View.GONE);
         auto.addView(autoEstado, Estilo.arriba(c, 8));
@@ -168,6 +174,10 @@ final class PantallaEntrenar {
         botonFicha = Estilo.opcion(c, "", false);
         botonFicha.setOnClickListener(v -> elegirFicha());
         raiz.addView(botonFicha, Estilo.arriba(c, 2));
+        botonRetratoManual = Estilo.botonChico(c, "");
+        botonRetratoManual.setOnClickListener(v -> elegirRetrato(false));
+        raiz.addView(botonRetratoManual, Estilo.margen(c, -2, -2, 8, 0));
+        pintarRetratos();
         raiz.addView(Estilo.campoTitulo(c, "Fuerza máxima en la ficha"), Estilo.arriba(c, 14));
         fuerza = Estilo.numero(c, "0.9", true);
         fuerza.setText("0.9");
@@ -260,11 +270,42 @@ final class PantallaEntrenar {
     private void encolarAuto(String consulta) {
         consulta = consulta == null ? "" : consulta.trim();
         if (consulta.isEmpty()) return;
-        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", 40), (r, b, x) -> {
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", 40, "retrato", retratoAuto), (r, b, x) -> {
             if (x != null) { e.error(x); return; }
+            retratoAuto = "";   // cada personaje de la cola lleva el suyo
+            pintarRetratos();
             pintarAuto(r);
             e.tostada("La PC se encarga: busca, descarga, entrena y crea la ficha.");
         });
+    }
+
+    private void elegirRetrato(boolean auto) {
+        if ((auto ? retratoAuto : retratoManual).isEmpty()) { buscarRetrato(auto); return; }
+        e.capas.confirmar("Retrato de la ficha", "¿Quitar el retrato elegido? Después podés elegir otro.", "Quitar", true, () -> {
+            if (auto) retratoAuto = ""; else retratoManual = "";
+            pintarRetratos();
+        });
+    }
+
+    private void buscarRetrato(boolean auto) {
+        e.inicio.elegirImagenNativa(datos -> {
+            if (datos == null) return;
+            byte[] jpeg = PantallaCrear.reducir(datos, 1024);
+            if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
+            e.api.postBytes("/api/entrenar/retrato", jpeg, "image/jpeg", (r, b, x) -> {
+                if (x != null) { e.error(x); return; }
+                if (auto) retratoAuto = r.optString("retrato"); else retratoManual = r.optString("retrato");
+                pintarRetratos();
+                e.tostada("Retrato listo: queda en la ficha al terminar.");
+            });
+        });
+    }
+
+    private void pintarRetratos() {
+        if (botonRetratoAuto != null) botonRetratoAuto.setText(retratoAuto.isEmpty()
+                ? "🖼 Retrato del próximo personaje (opcional)" : "🖼 Retrato elegido ✓ · tocá para quitarlo");
+        if (botonRetratoManual != null) botonRetratoManual.setText(retratoManual.isEmpty()
+                ? "🖼 Retrato de la ficha (opcional)" : "🖼 Retrato elegido ✓ · tocá para quitarlo");
     }
 
     private void pintarAuto(JSONObject a) {
@@ -691,6 +732,7 @@ final class PantallaEntrenar {
                     .put("descarga", descarga.isChecked())
                     .put("ficha", ficha)
                     .put("fuerza", decimal(fuerza, 0.9))
+                    .put("retrato", retratoManual)
                     .put("reemplazar", reemplazar);
         } catch (Exception ignorada) { }
         Estilo.habilitar(entrenar, false);
@@ -702,6 +744,8 @@ final class PantallaEntrenar {
                 return;
             }
             if (x != null) { Estilo.habilitar(entrenar, true); e.error(x); return; }
+            retratoManual = "";
+            pintarRetratos();
             e.tostada("Entrenamiento enviado a la PC");
             refrescarEstado();
             programar();
