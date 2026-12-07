@@ -1,6 +1,7 @@
 import hashlib
 import json
 import random
+import re
 import time
 from secrets import randbits, token_hex
 from threading import RLock
@@ -33,6 +34,18 @@ class EngineError(Exception):
 
 
 GALLERY = "AnimeStudioNuevo"
+
+
+def file_name(picked):
+    """Nombre de archivo con los personajes elegidos, sin los caracteres que Windows no acepta ni el «%» de las
+    variables de ComfyUI. Sin personaje (o con un nombre vacío) queda «imagen»."""
+    names = []
+    for entry in picked or []:
+        name = str(entry.get("nombre", "")) if isinstance(entry, dict) else ""
+        name = re.sub(r"\s+", " ", re.sub(r'[<>:"/\\|?*%\x00-\x1f]', " ", name)).strip(" .")
+        if name and name not in names:
+            names.append(name)
+    return " y ".join(names)[:80].strip(" .") or "imagen"
 
 
 def slashed(image):
@@ -298,8 +311,10 @@ class Comfy:
             genders = [gender(entry) for entry in picked]
             fixed = parameters.get("semilla") is not None
             # Desde el celular: queda en «Sin guardar» hasta que se toca Guardar (visor, galería o Crear).
-            prefix = (f"{GALLERY}/{UNSAVED}/imagen_{time.strftime('%Y%m%d-%H%M%S')}"
-                      if parameters.get("temporal") is True else f"{GALLERY}/imagen")
+            # El archivo lleva el nombre del personaje («Hatsune Miku (PPPP)_00001_.png»); sin ficha, «imagen».
+            base = file_name(picked)
+            prefix = (f"{GALLERY}/{UNSAVED}/{base}_{time.strftime('%Y%m%d-%H%M%S')}"
+                      if parameters.get("temporal") is True else f"{GALLERY}/{base}")
             ids, seeds = [], []
             client = str(uuid4())
             for index in range(count):
@@ -312,7 +327,7 @@ class Comfy:
                 # «Traje alternativo» de Escena: la vestimenta cargada en la ficha (cada imagen sortea de nuevo).
                 each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
                 pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
-                                           family, outfit_negative, bias)
+                                           family, outfit_negative, bias, each["cfg"])
                 # La personalidad de la ficha: expresión y gesto propios si Escena / lo escrito no los eligieron.
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
                     pos = with_personality(pos, picked[0], randbits(31) if fixed else seed + 7)

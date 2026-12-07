@@ -196,6 +196,23 @@ LYING_VIEW = "(from side:1.2), low angle, full body"
 # En Anima «from side» con la cámara baja giraba el cuerpo: piernas cruzadas de costado, rodillas arriba o sentada en el
 # borde de la cama. Sin él la toma queda a ras de la cama desde los pies y la pose se respeta.
 LYING_VIEW_ANIMA = "low angle, full body"
+# «90° · Contrapicado extremo» (centrada en la entrepierna) con la chica boca arriba: la cámara va sobre la cama entre
+# sus piernas y bajo la falda, pegada a la entrepierna, mirando el cuerpo hacia la cara; los pies quedan fuera de cuadro.
+# Sin «full body» ni «camera» (dibujaba una cámara de fotos sobre la cama) ni la frase «view up between her legs» (la
+# ponía sentada al borde de la cama).
+LYING_CROTCH_VIEW_ANIMA = ("(upskirt:1.3), (crotch focus:1.4), (between legs:1.2), from below, (foreshortening:1.2), "
+                           "legs apart, close-up, feet out of frame")
+# La misma toma boca abajo: desde atrás entre las piernas y bajo la falda, hacia la cola y la espalda.
+LYING_STOMACH_CROTCH_VIEW_ANIMA = ("from behind, (upskirt:1.3), (between legs:1.2), (ass focus:1.3), from below, "
+                                   "(foreshortening:1.2), legs apart, thighs, feet out of frame")
+# Boca abajo con una cámara de piso: en Anima la toma baja desde los pies la ponía de costado o sentada en la cama.
+# Desde arriba la espalda queda a la vista y la pose se respeta (la cámara «desde abajo» estaría bajo la cama).
+LYING_STOMACH_VIEW_ANIMA = "from above, full body"
+# Anima Turbo genera con cfg 1: el negativo no actúa y la pose acostada (boca abajo, de costado bajo la manta, la
+# rodilla arriba) se perdía. Sus etiquetas van reforzadas en el positivo.
+TURBO_POSE = {"lying", "on_back", "on_stomach", "on_side", "supine", "prone", "lying_on_back", "lying_on_stomach",
+              "fetal_position", "under_covers", "blanket", "knee_up", "curled_up"}
+TURBO_POSE_WEIGHT = 1.3
 LYING_NEGATIVE = ("(top-down bottom-up:1.4)", "(bent over:1.3)", "(all fours:1.2)", "(ass up:1.2)", "standing",
                   "upside-down", "(face down:1.2)")
 # «worm's eye view» (vista de gusano) Anima lo leía al pie de la letra y dibujaba un gusano con un ojo en el fondo:
@@ -663,7 +680,7 @@ def to_danbooru(value, family="anima"):
 
 
 def condition_scene(positive, negative, choices, seed, original_outfit="", character_text="", fichas=None,
-                    family="anima", original_outfit_negative="", lora_bias=()):
+                    family="anima", original_outfit_negative="", lora_bias=(), guidance=None):
     """Escena y lo escrito en Crear mandan sobre la ficha, al pie de la letra.
 
     - Lo que el usuario escribió (todo lo que no viene de la ficha) nunca se quita y va reforzado.
@@ -695,7 +712,13 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     # «Cámara a ras del suelo» sí va con alguien acostado: la toma ya es a la altura del cuerpo.
     if (lying and "worm's_eye_view" in camera and not camera & user
             and "ras del suelo" not in str(choices.get("camara", ""))):
-        view = LYING_VIEW_ANIMA if family == "anima" else LYING_VIEW
+        posed = {tag for key in ("pose", "contexto") for tag in tag_set(selected.get(key, ""))} | user
+        face_up = not posed & (ON_STOMACH | {"on_side", "fetal_position"})
+        view = (LYING_VIEW if family != "anima"
+                else (LYING_STOMACH_CROTCH_VIEW_ANIMA if "crotch_focus" in camera else LYING_STOMACH_VIEW_ANIMA)
+                if posed & ON_STOMACH and not posed & ON_BACK
+                else LYING_CROTCH_VIEW_ANIMA if face_up and "crotch_focus" in camera
+                else LYING_VIEW_ANIMA)
         selected["camara"] = view
         camera = tag_set(view)
     if camera & VERTICAL_ANGLES:
@@ -721,6 +744,11 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             selected["camara"] = f"{selected['camara']}, {backdrop}"
     if "worm's_eye_view" not in camera:
         nadir_away = False
+    if lying and guidance is not None and guidance <= 1:
+        for key in [key for key in ("pose", "contexto") if key in selected]:
+            selected[key] = ", ".join(f"({part.replace('_', ' ')}:{TURBO_POSE_WEIGHT})"
+                                      if "(" not in part and to_tag(part) in TURBO_POSE else part
+                                      for part in split(selected[key]))
     skirtless_shot = False
     skirt_keys = [key for key, value in selected.items() if key != "ropa" and {"upskirt", "skirt"} & tag_set(value)]
     if skirt_keys:

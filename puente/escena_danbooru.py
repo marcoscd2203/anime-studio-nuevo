@@ -924,7 +924,7 @@ TAGS = {
     'one_hand_on_pillow': 'on pillow',
     'one_hand_on_the_ground': '',
     'one_hand_on_the_wall_with_her_hip_cocked_under_the_cascading_water': 'hand on wall, contrapposto, standing',
-    'one_knee_bent': '',
+    'one_knee_bent': 'knee up',
     "one_person_whispering_into_another_person's_ear": '2girls, whispering',
     'one_leg_raised_on_the_ledge_while_reaching_for_the_soap': 'standing on one leg, leg up, reaching, soap',
     'open-mouth_smile': 'smile, open mouth',
