@@ -195,6 +195,13 @@ LYING = {"lying", "on_stomach", "on_back", "on_side"}
 LYING_VIEW = "(from side:1.2), low angle, full body"
 LYING_NEGATIVE = ("(top-down bottom-up:1.4)", "(bent over:1.3)", "(all fours:1.2)", "(ass up:1.2)", "standing",
                   "upside-down", "(face down:1.2)")
+# «worm's eye view» (vista de gusano) Anima lo leía al pie de la letra y dibujaba un gusano con un ojo en el fondo:
+# en Anima pasa a «extreme low angle», y con cualquier toma desde el piso las criaturas y ojos sueltos van al
+# negativo (también en Illustrious, que conoce la etiqueta pero igual puede colar bichos).
+WORMS_EYE = re.compile(r"worm'?s[ _-]+eye[ _-]+view", re.I)
+WORMS_EYE_ANIMA = "extreme low angle"
+WORMS_EYE_NEGATIVE = ("(worm:1.4)", "(eyeball:1.4)", "(extra eyes:1.3)", "(creature:1.3)", "(monster:1.2)",
+                      "(tentacles:1.2)")
 # Desde el piso, «looking down» es mirar a la cámara: el de una Expresión o Pose pasa a «looking away».
 NADIR_LOOK_DOWN = "looking away"
 NADIR_NEGATIVE = ("(looking at viewer:1.5)", "(eye contact:1.4)", "(looking down:1.3)")
@@ -834,6 +841,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     if undress_scene:
         have = {to_tag(part) for part in scene_parts}
         scene_parts += [tag for tag in UNCENSORED_POSITIVE if tag not in have]
+    if any(WORMS_EYE.search(part) for part in scene_parts):
+        negative_tags += [tag for tag in WORMS_EYE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
+        if family == "anima":
+            scene_parts = list(dict.fromkeys(WORMS_EYE.sub(WORMS_EYE_ANIMA, part) for part in scene_parts))
     if not selected and not character_text:
         return positive, ", ".join(negative_tags)
     parts = arrange(base, character_text, scene_parts)
