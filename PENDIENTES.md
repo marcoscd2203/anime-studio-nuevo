@@ -1049,3 +1049,12 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - Sugerencias: AniList (GraphQL, personajes con 30+ favoritos cuyo nombre empieza con cada palabra escrita) como tercera fuente; Google Suggest se descartó porque devuelve frases de búsqueda, no nombres. `_same_name` filtra los repetidos (mismas palabras en otro orden u otra romanización). Tope total de 5 s (`SUGGESTIONS_DEADLINE`): lo que no llegó se ignora y no se guarda en caché. En PC `refresh` ya no cierra la lista si el foco quedó en la lista. Probado con el bucle real de Qt: «kuro» → 10 filas en 0,9 s (tu ficha, Danbooru, AniList, Civitai). En la APK sirve el mismo `/api/sugerencias` (APK 2.14).
 - Retrato automático: `Entrenador.retrato_automatico` usa `muestra.png` (o la primera foto del dataset) con `recorte_retrato` (cuadrado de arriba de una imagen vertical, 512 px) para la ficha nueva y para la existente sin retrato. Probado con biblioteca falsa.
 - Falta: probar un entrenamiento real sin retrato y las sugerencias en el celular con la APK 2.14.
+
+## Sugerencias con Google y nombres de Civitai con la serie — 1.6.64
+
+- Pedidos: «Mejora el buscador qué de resultados de Google también», «Y Civitai» (no aparecía «Yuki (Animates)»).
+- Google: `_google_suggestions` usa `complete/search?client=gws-wiz` (no el cliente firefox, que solo da frases): cada sugerencia de entidad trae `zh` (nombre) y `zi` (descripción); se toman las que dicen «Personaje»/«character»/«VTuber». Se consulta lo escrito y lo escrito + « personaje» (así sale «Rem»). Los que Danbooru ya tiene (Kuromi, Kuroo Tetsurou) se fusionan con `_same_name`.
+- Civitai: `CIVITAI_CUT` cortaba «Yuki (Animates)» en «Yuki» y no coincidía con «yuki animates». Ahora el primer paréntesis o corchete corto (≤ 30 letras latinas) queda en el nombre y cuenta para la coincidencia; `_same_name` separa personajes con series distintas entre paréntesis.
+- Lugares reservados: hasta 2 de Civitai, 2 de Google y 2 de AniList, con tope `limit // 2 + 1`.
+- Probado con el bucle real de Qt: «yuki animates» → Yuki (Animates) · LoRA en Civitai en 0,95 s; «ayase» → 10 filas con Danbooru, Civitai, Google y AniList en 0,86 s.
+- Falta: probar en el celular cuando la PC tenga la 1.6.64.

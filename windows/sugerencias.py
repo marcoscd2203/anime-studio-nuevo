@@ -1,5 +1,5 @@
 """Autocompletado de nombres de personaje: las fichas propias al instante y, si se pide, los personajes de Danbooru
-más conocidos, los de AniList y los que tienen LoRA en Civitai que coinciden con lo escrito (en segundo plano, sin trabar la ventana)."""
+más conocidos, los de AniList, los que Google reconoce como personaje y los que tienen LoRA en Civitai que coinciden con lo escrito (en segundo plano, sin trabar la ventana)."""
 import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal

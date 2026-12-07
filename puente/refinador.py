@@ -11,6 +11,7 @@
 
 Anima entiende frases en inglés: además de las etiquetas recibe la frase traducida. Illustrious/NoobAI solo etiquetas.
 """
+import html
 import json
 import re
 import time
@@ -521,16 +522,51 @@ def _civitai_suggestions(words):
         tags = {str(tag).lower() for tag in item.get("tags") or []}
         if "character" not in tags:
             continue
-        name = " ".join(CIVITAI_CUT.split(CIVITAI_MODEL.sub(" ", str(item.get("name", ""))), 1)[0].split())
+        raw = CIVITAI_MODEL.sub(" ", str(item.get("name", "")))
+        name = " ".join(CIVITAI_CUT.split(raw, 1)[0].split())
         key = plain(name)
+        # «Yuki (Animates)», «Yuki Tsukumo [Jujutsu Kaisen]»: la serie corta entre paréntesis queda en el nombre
+        # (sin ella «Yuki» no se distingue de las otras Yuki ni coincide con «yuki animates»)
+        extra = re.search(r"[(\[]([^()\[\]]+)[)\]]", raw)
+        extra = " ".join(extra.group(1).split()) if extra else ""
+        if not (2 <= len(extra) <= 30 and all(ord(ch) <= 0x24F for ch in extra) and plain(extra)
+                and plain(extra) not in key):
+            extra = ""
         # el nombre de la serie («Sousou no Frieren») no es un personaje: lo dicen las etiquetas de la serie
         series = tags & {plain(tag) for tag in tags if len(tag.split()) >= 3}
-        if (not key or frozenset(key.split()) in seen or len(name) > 40 or len(key.split()) > 4 or key in series
-                or not all(word in key for word in words)):
+        both = f"{key} {plain(extra)}"
+        if (not key or (frozenset(key.split()), plain(extra)) in seen or len(name) > 40 or len(key.split()) > 4
+                or key in series or not all(word in both for word in words)):
             continue
-        seen.add(frozenset(key.split()))   # «Suzuki Mikura» y «Mikura Suzuki» son la misma
-        found.append({"etiqueta": "", "nombre": name, "posts": (item.get("stats") or {}).get("downloadCount") or 0,
-                      "fuente": "civitai"})
+        seen.add((frozenset(key.split()), plain(extra)))   # «Suzuki Mikura» y «Mikura Suzuki» son la misma
+        found.append({"etiqueta": "", "nombre": f"{name} ({extra})" if extra else name,
+                      "posts": (item.get("stats") or {}).get("downloadCount") or 0, "fuente": "civitai"})
+    return found
+
+
+GOOGLE_SUGGEST = "https://www.google.com/complete/search"
+# las sugerencias de Google traen fichas de entidades con descripción: solo las de personajes
+GOOGLE_CHARACTER = re.compile(r"personaje|character|vtuber|virtual youtuber", re.I)
+
+
+def _google_suggestions(words):
+    """Personajes que Google reconoce como entidad («Frieren · Personaje de ficción»), con lo escrito y con
+    «personaje» al final (así aparece «Rem» entre los remedios caseros)."""
+    found, seen = [], set()
+    for query in (" ".join(words), " ".join(words) + " personaje"):
+        request = Request(f"{GOOGLE_SUGGEST}?{urlencode({'client': 'gws-wiz', 'hl': 'es', 'q': query})}",
+                          headers={"User-Agent": AGENT})
+        with urlopen(request, timeout=3) as response:
+            text = response.read(500_000).decode("utf-8", "replace")
+        for item in json.loads(text[text.index("(") + 1:text.rindex(")")])[0]:
+            info = item[3] if len(item) > 3 and isinstance(item[3], dict) else {}
+            name, about = html.unescape(str(info.get("zh") or "")).strip(), str(info.get("zi") or "")
+            key = plain(name)
+            if (not key or key in seen or not GOOGLE_CHARACTER.search(about) or len(name) > 40
+                    or not all(any(part.startswith(word) for part in key.split()) for word in words)):
+                continue
+            seen.add(key)
+            found.append({"etiqueta": "", "nombre": name, "posts": 0, "fuente": "google", "serie": about})
     return found
 
 
@@ -566,6 +602,9 @@ def _anilist_suggestions(words):
 def _same_name(a, b):
     """«Kuroko Shirai» = «Shirai Kuroko», «Kuroko Shira» ≈ «Shirai Kuroko», «Asuka Langley Soryu» ≈
     «Souryuu Asuka Langley»: mismas palabras en cualquier orden, con diferencias de romanización."""
+    series_a, series_b = plain(a.partition(" (")[2]), plain(b.partition(" (")[2])
+    if series_a and series_b and series_a != series_b:   # «Yuki (Animates)» no es «Yuki (Chaos Zero Nightmare)»
+        return False
     short, long_ = sorted((plain(a.partition(" (")[0]).split(), plain(b.partition(" (")[0]).split()), key=len)
     if not short or (len(short) == 1 and len(long_) > 1 and short[0] not in long_):
         return False
@@ -577,6 +616,8 @@ def _same_name(a, b):
 def suggestion_detail(row):
     if row.get("fuente") == "civitai":
         return "LoRA en Civitai"
+    if row.get("fuente") == "google":
+        return "Google"
     if row.get("fuente") == "anilist":
         series = row.get("serie") or ""
         return "AniList" + (f" · {series[:28]}…" if len(series) > 30 else f" · {series}" if series else "")
@@ -585,7 +626,7 @@ def suggestion_detail(row):
 
 def character_suggestions(text, limit=8):
     """Personajes cuyo nombre o alias contiene las palabras escritas: los de Danbooru más conocidos primero y
-    después los de AniList y los que tienen LoRA en Civitai (que Danbooru no trae):
+    después los de AniList, los que tienen LoRA en Civitai y los que Google reconoce (que Danbooru no trae):
     [{"etiqueta", "nombre", "posts", "fuente"}]. Sin conexión o con menos de 2 letras devuelve []."""
     words = plain(text).replace(":", " ").split()
     key = " ".join(words)
@@ -593,7 +634,8 @@ def character_suggestions(text, limit=8):
         return []
     if key in _suggestions:
         return _suggestions[key][:limit]
-    sources = {"danbooru": _danbooru_suggestions, "anilist": _anilist_suggestions, "civitai": _civitai_suggestions}
+    sources = {"danbooru": _danbooru_suggestions, "anilist": _anilist_suggestions, "civitai": _civitai_suggestions,
+               "google": _google_suggestions}
     results, failed = {}, False
     # todas a la vez y con tope total: una fuente lenta no deja la lista esperando (lo suyo se ignora esta vez)
     pool = ThreadPoolExecutor(len(sources))
@@ -616,7 +658,7 @@ def character_suggestions(text, limit=8):
     series = {plain(part.rstrip(")")) for row in danbooru for part in row["nombre"].split(" (")[1:]}
     found = list(danbooru)
     extra = []
-    for source, room in (("anilist", 3), ("civitai", 2)):
+    for source, room in (("civitai", 2), ("google", 2), ("anilist", 2)):
         added = 0
         for row in results.get(source, []):
             if plain(row["nombre"]) in series or any(_same_name(row["nombre"], other["nombre"]) for other in found + extra):
@@ -625,9 +667,10 @@ def character_suggestions(text, limit=8):
             added += 1
             if added >= room + limit:
                 break
-    # lugar asegurado para los de AniList y Civitai (hasta 3 y 2); el resto, Danbooru
-    reserved = [row for row in extra if row["fuente"] == "anilist"][:3] + [row for row in extra if row["fuente"] == "civitai"][:2]
-    reserved = reserved[:max(limit // 2, 1)]
+    # lugar asegurado para Civitai, Google y AniList (hasta 2 cada uno, en ese orden); el resto, Danbooru
+    reserved = [row for source in ("civitai", "google", "anilist")
+                for row in [row for row in extra if row["fuente"] == source][:2]]
+    reserved = reserved[:max(limit // 2 + 1, 1)]
     top = max(limit - len(reserved), 0)
     found = danbooru[:top] + reserved + danbooru[top:] + [row for row in extra if row not in reserved]
     if not failed:   # con una fuente caída no se guarda: al volver se pide de nuevo

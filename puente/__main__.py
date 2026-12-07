@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 entry["retrato_v"] = int(path.stat().st_mtime) if path else 0
             self.respond(200, {"personajes": entries})
         elif route == "/api/sugerencias":
-            # Autocompletado de nombres de personaje: fichas propias primero, después Danbooru y Civitai.
+            # Autocompletado de nombres de personaje: fichas propias primero, después Danbooru, Civitai, Google y AniList.
             words = plain(self.query.get("q", "")).replace(":", " ").split()
             found, seen = [], set()
             for entry in library.characters() if words else []:
