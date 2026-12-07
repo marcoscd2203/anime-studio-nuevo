@@ -1024,3 +1024,12 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - `to_danbooru` ya no repite una etiqueta que solo cambia en mayúsculas («Recording studio» y «recording studio» en Anima).
 - Falta: generarlo y mirarlo en la ventana real.
 
+
+## Escena: Bañándose en bañera — 1.6.61 (6/12)
+- Pedido: «agregar una nueva localidad: Bañándose en Bañera … Refinalo y adaptalo para qué funcione con todas las opción de Escena», a partir de un prompt del usuario (calidad, personaje con llaves, desnudo, escena de bañera clawfoot de mármol, cinco cámaras).
+- `escena_catalogo`: «Bañándose en bañera» = lugar (bañera clawfoot de mármol, azulejos crema, ventana con persianas, vapor) + desnudo sin censura (igual que la ducha) + agua clara + luz de tarde por las persianas (rol luz) + film grain/depth of field. Lo del personaje del prompt original (pelo, piel, ojos, pecho) no va: lo pone la ficha.
+- `SCENE_SHOTS["Bañándose en bañera"]`: 11 tomas pose + cámara + expresión (las 5 cámaras del prompt original y 6 más); cada frase en `SCENE_PART_ROLES` y en `escena_danbooru.TAGS` (etiquetas verificadas con `danbooru.lookup`; clawfoot_bathtub, venetian_blinds, rim_light, translucent_water no existen → bathtub, window_blinds, backlighting, partially_submerged + caustics).
+- `condition_scene`: lo que también trae el lugar ya no se va con la toma cuando eliges Pose (antes se perdía «in bathtub» / «partially submerged»); `ANGLES`: si la Pose o Vestimenta trae su ángulo, el de la toma cede (from above + from below).
+- Prueba: 7890 combinaciones (cada opción de cada categoría × 3 semillas × Anima e Illustrious, con la ficha de Ayame) sin problemas: siempre in bathtub, desnudo y censura al negativo sin ropa, sin ropa de la ficha, sin ángulos opuestos. Las 1564 opciones × 2 familias × 2 semillas arman sin errores; la ducha conserva «shower» con todas las poses.
+- Ancla de edad: los 7 escenarios «Bañándose» traen `adult, (mature female:1.2)`; `arrange` pone las anclas de edad de la escena al principio (zona de sujeto) y `ADULT_NEGATIVE` (loli, child, aged down) va al negativo en esas escenas.
+- Probado en el motor con Ayame (Anima + LoRA v2): bañera, agua clara, vapor, persianas, desnudo sin censura, tomas distintas; con Vestimenta, traje mojado a medio sacar. El cuerpo de Ayame sigue saliendo muy menudo aun con el ancla (pesa la LoRA y `small_breasts` de la ficha): las imágenes de prueba se borraron. Falta: probar con fichas de proporciones adultas.

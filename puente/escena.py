@@ -109,8 +109,23 @@ SCENE_PART_ROLES = {
     "leaning back against the tiles arching her back": "pose",
     "over-the-shoulder view from behind in a cowboy shot": "camara",
     "tilting her head back under the stream": "pose",
+    "warm afternoon sunbeams through the venetian blinds": "luz",
+    "sitting in the tub with her knees up and her arms resting on the bathtub edge": "pose",
+    "serene expression looking at the viewer": "expresion",
+    "lying back in the tub under the clear water": "pose",
+    "sitting sideways with one knee raised out of the water": "pose",
+    "in profile in a cowboy shot": "camara",
+    "pouring water over her shoulders with her head tilted back": "pose",
+    "leaning back with her arms spread on the bathtub edge": "pose",
+    "tilted dutch angle in a cowboy shot": "camara",
+    "smirking at the viewer": "expresion",
+    "hugging her knees in the tub with her chin on them": "pose",
+    "washing her hair with both hands in the tub": "pose",
+    "one leg raised out of the water onto the bathtub edge": "pose",
+    "kneeling in the tub with her back to the viewer": "pose",
+    "resting her cheek on her folded arms over the bathtub edge": "pose",
 }
-# «Bañándose» sortea por imagen UNA toma coherente (pose + ángulo + mirada): todas juntas se contradicen
+# «Bañándose» (ducha) y «Bañándose en bañera» sortean por imagen UNA toma coherente (pose + ángulo + mirada): todas juntas se contradicen
 # (from above + from below + back view + close-up). La Pose / Cámara / Expresión elegida reemplaza su parte.
 SCENE_SHOTS = {"Bañándose": (
     "lathering shampoo with one hand in her hair and the other hand on the wall, worm's eye view from below in full body, relaxed with half-closed eyes and parted lips in a soft smile",
@@ -126,12 +141,30 @@ SCENE_SHOTS = {"Bañándose": (
     "leaning forward into the stream squeezing the water out of her hair with droplets flying, seen from the side in a cowboy shot, eyes closed with flushed cheeks",
     "leaning forward and wringing the water out of her hair, close-up of her face and bare shoulders, relaxed with half-closed eyes and parted lips in a soft smile",
     "standing sideways with a hand on her hip and one knee bent, in profile in full body, relaxed with half-closed eyes and a soft smile",
+), "Bañándose en bañera": (
+    "sitting in the tub with her knees up and her arms resting on the bathtub edge, dynamic low angle from below with foreshortening in a cowboy shot, serene expression looking at the viewer",
+    "lying back in the tub under the clear water, seen from above in full body, relaxed with half-closed eyes and parted lips in a soft smile",
+    "sitting sideways with one knee raised out of the water, in profile in a cowboy shot, eyes closed with flushed cheeks",
+    "pouring water over her shoulders with her head tilted back, close-up of her face and bare shoulders, eyes closed with flushed cheeks",
+    "leaning back with her arms spread on the bathtub edge, tilted dutch angle in a cowboy shot, smirking at the viewer",
+    "hugging her knees in the tub with her chin on them, seen from the side in full body, looking at the viewer with flushed cheeks and a soft smile",
+    "washing her hair with both hands in the tub, seen from above in an upper body shot, looking up at the viewer with parted lips",
+    "one leg raised out of the water onto the bathtub edge, seen from below in a cowboy shot, relaxed with half-closed eyes and parted lips in a soft smile",
+    "kneeling in the tub with her back to the viewer, over-the-shoulder view from behind in a cowboy shot, looking back over her shoulder",
+    "resting her cheek on her folded arms over the bathtub edge, close-up of her face and bare shoulders, relaxed with half-closed eyes and a soft smile",
+    "leaning back with her arms spread on the bathtub edge, seen from above in full body, serene expression looking at the viewer",
 )}
-# Con una Vestimenta en «Bañándose»: desnuda con esa prenda a medio sacar, una de estas por imagen.
+# Con una Vestimenta en «Bañándose» o «Bañándose en bañera»: desnuda con esa prenda a medio sacar, una de estas por imagen.
 HALF_OFF = ("clothes pull", "off shoulder", "clothes around waist")
 ORIGINAL_OUTFITS = {"Diseño oficial", "Uniforme original"}
 FULLY_NUDE = {"completely_nude", "no_towel", "no_covering", "nipples", "areolae", "pussy", "navel"}
 # Desnudo completo en la ducha: la censura y la toalla van al negativo (el modelo las ponía solo).
+# Ángulos de cámara que no pueden convivir con otro (from above + from below): si la Pose o la Vestimenta ya
+# traen uno, el ángulo de la toma sorteada de «Bañándose» sale.
+ANGLES = {"from_above", "from_below", "from_side", "from_behind", "dutch_angle", "pov", "profile",
+          "worm's_eye_view", "high_angle", "low_angle", "close-up", "straight-on"}
+# Los escenarios de desnudo traen «adult, (mature female:1.2)»; además el negativo aleja el cuerpo aniñado.
+ADULT_NEGATIVE = ("loli", "child", "aged down")
 UNCENSORED_NEGATIVE = ("censored", "mosaic censoring", "bar censor", "towel", "steam censor")
 NUDE_OUTFIT = re.compile(r"\b(?:nude|naked|nudity)\b", re.I)  # vestimentas que ya son desnudo
 # Trajes alternativos de la ficha («Nombre: etiquetas», uno por línea): se resuelven al generar con la ficha elegida.
@@ -456,7 +489,10 @@ def arrange(parts, character_text, scene_parts):
             outfit.append(part)
         else:
             identity.append(part)
-    return [*count, *identity, *(weighted(part) for part in scene_parts), *user, *outfit]
+    # el ancla de edad que trae la escena («adult, mature female» de «Bañándose») va con la del sujeto, al principio
+    anchors = [weighted(part) for part in scene_parts if to_tag(part) in AGE_ANCHORS]
+    scene = [weighted(part) for part in scene_parts if to_tag(part) not in AGE_ANCHORS]
+    return [*count, *anchors, *identity, *scene, *user, *outfit]
 
 
 def phrases_to_tags(positive, character_text=""):
@@ -519,23 +555,30 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     if "fondo" in raw:  # la pose / expresión elegida o escrita le gana a la acción del fondo («posando», «cantando»)
         posed = "pose" in selected or bool(OPTION_TAGS["pose"] & user)
         faced = "expresion" in selected or bool(OPTION_TAGS["expresion"] & user)
-        chosen = {"pose": posed, "expresion": faced, "camara": "camara" in selected or bool(OPTION_TAGS["camara"] & user),
+        # una pose que ya trae su ángulo («Con espada en alto» → from above) también manda sobre el de la toma
+        angled = bool(ANGLES & {tag for key, value in selected.items() if key != "fondo" for tag in tag_set(value)})
+        chosen = {"pose": posed, "expresion": faced,
+                  "camara": "camara" in selected or angled or bool(OPTION_TAGS["camara"] & user),
                   "luz": "luz" in selected or bool(OPTION_TAGS["luz"] & user)}
-        drop = set()
+        drop, kept = set(), set()
         for phrase in split(raw["fondo"]):
             role = SCENE_PART_ROLES.get(phrase)
+            phrase_tags = {to_tag(t) for t in split(DANBOORU.get(to_tag(phrase), ""))}
             if role:  # la frase entera es pose / cámara / expresión: cede completa ante la elegida
                 if chosen[role]:
-                    drop |= {to_tag(t) for t in split(DANBOORU.get(to_tag(phrase), ""))} | {to_tag(phrase)}
+                    drop |= phrase_tags | {to_tag(phrase)}
                 continue
             action = SCENE_ACTIONS.get(phrase, set())
             gone = action if posed else action & OPTION_TAGS["expresion"] if faced else set()
             if gone:  # sale la acción (y su frase en Anima); los objetos —micrófono, headset— se quedan
                 drop |= gone | {to_tag(phrase)}
+            kept |= phrase_tags - gone
+        drop -= kept  # lo que también trae el lugar («in bathtub», «partially submerged») no se va con la toma
         if drop:
             selected["fondo"] = ", ".join(part for part in split(selected["fondo"]) if to_tag(part) not in drop)
     user_outfit = any(MAIN_GARMENT.search(tag) for tag in user)  # un accesorio suelto no cambia el traje
     undress = "fondo" in selected and "nude" in tag_set(selected["fondo"])  # «Bañándose»: sin ropa por defecto
+    undress_scene = undress
     if undress and (choices.get("ropa") or user_outfit):
         # «completely nude, no towel, no covering» es para la ducha sin ropa elegida: con una toalla, una sábana o
         # una prenda a medio sacar se contradicen con lo que pediste
@@ -579,6 +622,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     negative_tags = [part for part in split(negative) if to_tag(part).replace("_", "") not in loose]
     if "completely_nude" in asked:
         negative_tags += [tag for tag in UNCENSORED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+    if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto siempre, también con la prenda a medio sacar
+        negative_tags += [tag for tag in ADULT_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
     scene_parts = [part for value in selected.values() for part in split(value)]
     if not selected and not character_text:
         return positive, ", ".join(negative_tags)
