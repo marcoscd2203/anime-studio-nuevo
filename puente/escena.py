@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from puente.danbooru import AGE_ANCHORS, name_guesses, to_tag
-from puente.escena_catalogo import CATALOG, OPTION_NEGATIVE, VERBATIM
+from puente.escena_catalogo import CATALOG, OPTION_NEGATIVE, VERBATIM, VERBATIM_ROLES
 from puente.escena_danbooru import TAGS as DANBOORU
 from puente.frases import to_tags as to_phrase_tags
 from puente.etiquetas import EXPLICIT, split
@@ -274,6 +274,7 @@ ANATOMY_NEGATIVE = ("bad anatomy", "bad proportions", "deformed", "extra breasts
 TIED_HAIR = re.compile(r"(?:^|_)(?:ponytails?|twintails|braids?|buns?|drills?|updo|topknot|odango|hair_rings|quad_tails)$"
                        r"|^(?:hair_up|two_side_up|one_side_up|tied_hair|half_updo|hair_tie|hair_bobbles|scrunchie|hair_scrunchie)$")
 # Mirada fuera de cámara («Distraída»…): el «looking at viewer» de la ficha sale y va al negativo.
+WRITTEN_ROLE_ORDER = ("camara", "expresion", "pose", "luz", "fondo")  # ver VERBATIM_ROLES en condition_scene
 GAZE_AWAY = {"looking_away", "looking_to_the_side", "looking_afar", "looking_ahead"}
 GAZE_NEGATIVE = ("(looking at viewer:1.3)", "(eye contact:1.3)")
 TIED_NEGATIVE = ("hair up", "ponytail", "hair bun", "twintails", "braid", "hair ribbon", "hair bow", "hair ornament")
@@ -757,6 +758,26 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     character = tag_set(character_text) if character_text else set()
     written = {tag for tag in tag_set(positive) if character and tag not in character}
     user = {tag for tag in written if tag not in AGE_ANCHORS and not CHARACTER_COUNT.fullmatch(tag)}
+    for (key, name), roles in VERBATIM_ROLES.items():  # «Masturbing»: la Pose, Cámara, etc. elegida le gana
+        if choices.get(key) != name or key not in selected:
+            continue
+        gone = set()
+        for role, phrases in roles.items():
+            if role == "personas":
+                beaten = choices.get("pose") in GROUP_POSES or any(CHARACTER_COUNT.fullmatch(tag) and tag != "1girl"
+                                                                     for tag in written)
+            else:
+                # lo escrito cuenta para una sola categoría: un ángulo es de Cámara, «sitting» de Pose, «smile» de
+                # Expresión, aunque algún lugar o pose los traiga (prioridad: cámara, expresión, pose, luz, fondo)
+                first = WRITTEN_ROLE_ORDER[:WRITTEN_ROLE_ORDER.index(role)] if role in WRITTEN_ROLE_ORDER else ()
+                others = set().union(*(OPTION_TAGS.get(other, set()) for other in first))
+                own = (OPTION_TAGS.get(role, set()) | (ANGLES if role == "camara" else set())) - others
+                if role != "camara":
+                    own -= ANGLES | VERTICAL_ANGLES
+                beaten = role in selected or bool(own & user)
+            if beaten:
+                gone |= {to_tag(phrase) for phrase in phrases}
+        selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) not in gone)
     camera = tag_set(selected["camara"]) if "camara" in selected else set()
     lying = bool(LYING & ({tag for key in ("pose", "contexto") for tag in tag_set(selected.get(key, ""))} | user))
     # «Cámara a ras del suelo» sí va con alguien acostado: la toma ya es a la altura del cuerpo.

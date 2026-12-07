@@ -1654,3 +1654,17 @@ OPTION_NEGATIVE = {
                                  "excessive foreshortening, blurry details, "
                                  "inconsistent lighting, oversaturated colors"),
 }
+# Partes de una opción tal cual que ceden ante la opción elegida (o escrita en Crear) de su categoría: con una
+# Pose, Cámara, Expresión, Lugar o Luz elegida, la de «Masturbing» sale y manda la elegida. «personas» cede ante
+# una pose de pareja o grupo.
+VERBATIM_ROLES = {
+    ("contexto", "Masturbing"): {
+        "personas": ("1girl", "solo"),
+        "pose": ("lying on back on bed", "knees bent", "relaxed natural posture", "slightly arched back",
+                 "right hand resting on lower abdomen", "left hand gripping bedsheets", "curled toes"),
+        "expresion": ("flushed cheeks", "parted lips", "half-closed eyes", "expressive face"),
+        "camara": ("low-angle three-quarter view", "medium full-body shot", "natural perspective"),
+        "fondo": ("bedroom", "rumpled bedsheets"),
+        "luz": ("warm ambient lighting", "soft shadows"),
+    },
+}
