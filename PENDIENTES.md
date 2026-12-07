@@ -7,7 +7,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 ### Ahora (1.6.71)
 - [x] Compilada (7/12/2026 03:33, `KizunaImageForge-Setup-1.6.71.exe`, 189 MB, APK 2.16 código 216, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa en bandeja, motor (8188) y puente (8870) responden.
 - [x] Publicada en GitHub (7/12/2026): `main` al día y release v1.6.71 como Latest con los dos setups, el zip y el instructivo.
-- [ ] El release v1.6.70 sigue como borrador: borrarlo cuando el usuario lo confirme (ya no hace falta, la 1.6.71 lo reemplaza).
+- [x] Borrador del release v1.6.70 borrado (la 1.6.71 lo reemplaza).
 - [ ] Probar en el programa: Expresión «Distraída»; «Bañándose» y «Bañándose en bañera» sin censura y con el cuerpo de la ficha (busto, caderas, orejas, cola, tatuajes); las 5 opciones corregidas (Enamorada, Maga elegante, Luz Rembrandt, Idol de concierto, Descansando); Tohka con los ojos nuevos en las dos fichas (se recomienda «Yatogami Tohka2»).
 
 ### Probar en el programa de la PC
