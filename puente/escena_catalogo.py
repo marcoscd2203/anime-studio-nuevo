@@ -243,6 +243,7 @@ CATALOG = {
         "Desnuda totalmente (full nude)": "nude, completely nude",
         "Desnuda con lencería sexy": "sexy lingerie, exposed skin",
         "Ropa interior característica de Miku": "Hatsune Miku-inspired underwear with teal accents",
+        "Falda con bragas y bra": "pleated skirt, panties, bra, no shirt",
         "Parcialmente desnuda": "partial nudity",
         "En casa · casual (aleatoria)": "random casual homewear",
         "En casa · loungewear (aleatoria)": "random loungewear",

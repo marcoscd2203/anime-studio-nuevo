@@ -14,7 +14,7 @@ import re
 import unicodedata
 
 from puente.danbooru import to_tag
-from puente.escena import DEFAULT_EXPRESSIONS, OPTION_TAGS
+from puente.escena import DEFAULT_EXPRESSIONS, GAZE_TAG, OPTION_TAGS
 from puente.etiquetas import split
 
 # Rasgo (raíz sin tildes) → (expresiones, gestos). Solo etiquetas reales de Danbooru.
@@ -57,6 +57,11 @@ TRAITS = [
 EXPRESSIONS = {tag for _, faces, _ in TRAITS for tag in faces} | DEFAULT_EXPRESSIONS | OPTION_TAGS["expresion"] | {
     "confident", "excited", "singing", "wink", "fang", "fangs", "skin_fang", ":3", ";)", "sparkling_eyes",
     "looking_at_viewer"}
+# Gestos dirigidos a quien mira la imagen: en Danbooru van con «looking at viewer». Si Escena o lo escrito ya
+# eligieron adónde mira y no es a cámara («Desprevenida», cámara en el piso), no se suman ni los gestos de mirada.
+VIEWER_GESTURES = {"v", "waving", "pointing_at_viewer", "pointing", "leaning_forward", "finger_to_mouth",
+                   "index_finger_raised", "hand_over_eye", "paw_pose", "outstretched_arm"}
+AT_VIEWER = {"looking_at_viewer", "eye_contact"}
 # Gestos/acciones que ya cuentan como «pose elegida» si vienen de Escena o de lo escrito.
 POSE_KEYS = ("pose", "contexto")
 LINE = r"^\s*{}\s*[·—:\-–]\s*(.+)$"
@@ -113,10 +118,13 @@ def apply(positive, entry, seed, chance_face=0.85, chance_gesture=0.5):
     tags = [norm(part) for part in parts]
     chosen = {tag for tag in tags if tag not in ficha}  # lo que vino de Escena o de lo escrito
     face_chosen = bool(chosen & OPTION_TAGS["expresion"])
+    gaze_chosen = any(GAZE_TAG.match(tag) for tag in chosen) and not chosen & AT_VIEWER
     pose_chosen = any(chosen & OPTION_TAGS[key] for key in POSE_KEYS)
     added = []
     # Lo escrito en «Expresiones ·» manda casi siempre; lo deducido del texto completa la variedad.
     face_pool = own_faces if own_faces and (not faces or rng.random() < 0.8) else faces or own_faces
+    if gaze_chosen:
+        face_pool = [tag for tag in face_pool if not GAZE_TAG.match(tag)]
     if face_pool and not face_chosen and rng.random() < chance_face:
         face = rng.choice(face_pool)
         drop = DEFAULT_EXPRESSIONS - {face}
@@ -125,6 +133,8 @@ def apply(positive, entry, seed, chance_face=0.85, chance_gesture=0.5):
         if face not in tags:
             added.append(f"({face}:1.15)")
     gesture_pool = own_gestures if own_gestures and (not gestures or rng.random() < 0.7) else gestures or own_gestures
+    if gaze_chosen:
+        gesture_pool = [tag for tag in gesture_pool if tag not in VIEWER_GESTURES and not GAZE_TAG.match(tag)]
     if gesture_pool and not pose_chosen and rng.random() < chance_gesture:
         gesture = rng.choice(gesture_pool)
         if gesture not in tags:

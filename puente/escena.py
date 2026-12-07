@@ -186,7 +186,7 @@ VIEWPOINT_WORDS = (
 )
 # Con una opción de Cámara el punto de vista no es un objeto: «upskirt» / «crotch focus» traen en Danbooru
 # cámaras y celulares escondidos, así que los dispositivos van al negativo con peso.
-CAMERA_NEGATIVE = ("(camera:1.4)", "(holding camera:1.3)", "(hidden camera:1.3)", "(phone:1.3)", "(cellphone:1.2)",
+CAMERA_NEGATIVE = ("(camera:1.5)", "(holding camera:1.3)", "(hidden camera:1.3)", "(phone:1.3)", "(cellphone:1.2)",
                    "(recording:1.2)", "(viewfinder:1.2)")
 # Desde el piso, «looking down» es mirar a la cámara: el de una Expresión o Pose pasa a «looking away».
 NADIR_LOOK_DOWN = "looking away"
@@ -271,7 +271,7 @@ RANDOM_CHOICES = {
                              "Mirada hacia abajo con una leve sonrisa", "Sonrisa leve de labios cerrados",
                              "Somnolencia bostezando", "Calma con mirada lateral", "Somnolienta", "Sonrisa cansada"),
     "Ropa interior (aleatoria)": ("Ropa interior", "Lencería sensual", "Desnuda con lencería sexy",
-                                "Ropa interior característica de Miku"),
+                                "Ropa interior característica de Miku", "Falda con bragas y bra"),
     "Escuela · lugar aleatorio": ("Aula escolar", "Patio de escuela", "Gimnasio de escuela", "Azotea de escuela",
                                  "Pasillo de escuela", "Biblioteca de escuela", "Comedor escolar",
                                  "Laboratorio de ciencias escolar", "Entrada con casilleros escolares"),
