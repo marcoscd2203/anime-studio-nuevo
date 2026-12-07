@@ -238,7 +238,7 @@ UNCENSORED_POSITIVE = ("uncensored", "explicit")
 # Desnudo de «Bañándose»: el cuerpo de la ficha (pecho, caderas, altura, piel, orejas, cola, marcas) va reforzado,
 # porque las ~40 etiquetas de la escena con peso lo tapaban y el modelo dibujaba su cuerpo genérico.
 BODY_TAG = re.compile(r"(^|_)(breasts?|flat_chest|chest|hips|thighs|waist|abs|skin|tan|tanlines|curvy|plump|petite|slim|"
-                      r"tall|short|muscular(_female|_male)?|toned|ears|tail|wings|horns|freckles|mole|moles|scar|scars|"
+                      r"tall|short|muscular(_female|_male)?|toned|legs|slender|skinny|fangs?|ears|tail|wings|horns|freckles|mole|moles|scar|scars|"
                       r"tattoo|piercing|navel_piercing|body_markings|birthmark|stomach|ass|shoulders)($|_)")
 BODY_WEIGHT = 1.2
 ANATOMY_NEGATIVE = ("bad anatomy", "bad proportions", "deformed", "extra breasts", "extra nipples", "missing nipples",
