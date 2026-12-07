@@ -193,6 +193,9 @@ CAMERA_NEGATIVE = ("(camera:1.5)", "(holding camera:1.3)", "(hidden camera:1.3)"
 # costado y de cuerpo entero, y el negativo rechaza las poses dobladas.
 LYING = {"lying", "on_stomach", "on_back", "on_side"}
 LYING_VIEW = "(from side:1.2), low angle, full body"
+# En Anima «from side» con la cámara baja giraba el cuerpo: piernas cruzadas de costado, rodillas arriba o sentada en el
+# borde de la cama. Sin él la toma queda a ras de la cama desde los pies y la pose se respeta.
+LYING_VIEW_ANIMA = "low angle, full body"
 LYING_NEGATIVE = ("(top-down bottom-up:1.4)", "(bent over:1.3)", "(all fours:1.2)", "(ass up:1.2)", "standing",
                   "upside-down", "(face down:1.2)")
 # «worm's eye view» (vista de gusano) Anima lo leía al pie de la letra y dibujaba un gusano con un ojo en el fondo:
@@ -692,8 +695,9 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     # «Cámara a ras del suelo» sí va con alguien acostado: la toma ya es a la altura del cuerpo.
     if (lying and "worm's_eye_view" in camera and not camera & user
             and "ras del suelo" not in str(choices.get("camara", ""))):
-        selected["camara"] = LYING_VIEW
-        camera = tag_set(LYING_VIEW)
+        view = LYING_VIEW_ANIMA if family == "anima" else LYING_VIEW
+        selected["camara"] = view
+        camera = tag_set(view)
     if camera & VERTICAL_ANGLES:
         for key in [key for key in selected if key not in ("camara", "fondo")]:  # el fondo cede por sus roles
             selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) not in VERTICAL_ANGLES)
