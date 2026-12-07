@@ -190,15 +190,24 @@ CAMERA_NEGATIVE = ("(camera:1.4)", "(holding camera:1.3)", "(hidden camera:1.3)"
                    "(recording:1.2)", "(viewfinder:1.2)")
 NADIR_EXPRESSION_GAZE = "looking down"  # con Expresión elegida: la cara se ve desde abajo
 GAZE_TAG = re.compile(r"^(?:looking_|eye_contact$|closed_eyes$|staring$)")
-# Tomas «bajo la falda» con una ropa de pantalón, bikini o mono (sin falda ni vestido): sale «upskirt» / «skirt»
-# (agregaban una falda encima de la ropa elegida); con shorts queda «upshorts».
+# La falda sale solo si la vestimenta la lleva: con una ropa sin falda (pantalón, ropa interior, pijama, abrigo,
+# armadura…) las tomas «bajo la falda» y la pose «falda al vuelo» pierden «upskirt» / «skirt» (agregaban una falda
+# encima de la ropa elegida) y la falda va al negativo; con shorts queda «upshorts». Un traje sin prendas
+# nombradas (aleatorio, alternativo, personalizado, «… inspired outfit») no se sabe: se deja.
 SKIRTED = re.compile(r"skirt|dress|kimono|yukata|gown|hakama|serafuku|sailor|school_uniform|tutu|cheerleader|robe|"
-                     r"miko|maid|qipao|cheongsam|hanbok|leotard_with_skirt", re.I)
+                     r"miko|maid|qipao|cheongsam|hanbok|leotard_with_skirt|dirndl|sari$|lehenga|pollera|sarafan|"
+                     r"sarong|kilt|holoku|china_poblana|hanfu|toga|kaftan|thai_clothes|idol|magical_girl|"
+                     r"tennis_uniform|santa_costume|witch|lolita|nightgown|negligee|chemise|nun|nurse|waitress|kebaya|"
+                     r"portuguese_clothes|swiss_clothes|vyshyvanka|gakti|classic_v2_outfit", re.I)
+UNKNOWN_OUTFIT = re.compile(r"^(?:official_character_outfit|alternate_outfit|custom_outfit|uniform|random_.*|"
+                            r".*-inspired_outfit|.*stage_(?:costume|outfit)|.*_costume_designed_by_.*|"
+                            r"classic_.*(?:outfit|costume)|black_and_gold_vocaloid_costume|aria_on_the_planetes_outfit)$")
 SHORTS = re.compile(r"shorts|bloomers|buruma", re.I)
 # Solo cuando la ropa nombra lo que lleva abajo: un traje sin prendas nombradas («red stage outfit») se deja.
 NO_SKIRT = re.compile(r"pants|trousers|jeans|shorts|bermuda|bloomers|buruma|bikini|swimsuit|leotard|bodysuit|"
                       r"jumpsuit|overalls|leggings|tights|nude|naked|palazzo|cargo|sweatpants|track_suit|tracksuit|"
-                      r"underwear|lingerie|panties|bra$|_bra|thong|briefs|no_pants|oversized_shirt", re.I)
+                      r"underwear|lingerie|panties|bra$|_bra|thong|briefs|no_pants|oversized_shirt|spacesuit|wetsuit|"
+                      r"rash_guard|fencing_suit|racing_suit|plugsuit|(?:^|_)suit$|ninja", re.I)
 SKIRT_NEGATIVE = ("(skirt:1.3)", "(miniskirt:1.2)")  # toma desde abajo con ropa sin falda: que no aparezca una
 # Los escenarios de desnudo traen solo el ancla «adult»: el cuerpo (pecho, caderas, altura) es el de la ficha.
 # El negativo aleja el cuerpo aniñado.
@@ -673,7 +682,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         if backdrop and backdrop not in tag_set(selected.get("fondo", "")):
             selected["camara"] = f"{selected['camara']}, {backdrop}"
     skirtless_shot = False
-    if camera & {"upskirt", "skirt"}:
+    skirt_keys = [key for key, value in selected.items() if key != "ropa" and {"upskirt", "skirt"} & tag_set(value)]
+    if skirt_keys:
         garments = {tag for tag in user if _garment(tag)}
         if garments:
             outfit = garments
@@ -681,12 +691,19 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             outfit = tag_set(selected["ropa"])
         else:
             outfit = tag_set(original_outfit)
-        if any(NO_SKIRT.search(tag) for tag in outfit) and not any(SKIRTED.search(tag) for tag in outfit):
+        known = {tag for tag in outfit if not UNKNOWN_OUTFIT.match(tag) and (_clothing(tag) or NO_SKIRT.search(tag))}
+        if known and not any(SKIRTED.search(tag) for tag in outfit):
             skirtless_shot = True
-            kept = [part for part in split(selected["camara"]) if "skirt" not in to_tag(part)]
-            if "upskirt" in camera and any(SHORTS.search(tag) for tag in outfit):
-                kept.insert(0, "upshorts")
-            selected["camara"] = ", ".join(kept) or "from below"
+            for key in skirt_keys:
+                kept = [part for part in split(selected[key]) if "skirt" not in to_tag(part)]
+                if key == "camara" and "upskirt" in camera and any(SHORTS.search(tag) for tag in outfit):
+                    kept.insert(0, "upshorts")
+                if kept:
+                    selected[key] = ", ".join(kept)
+                elif key == "camara":
+                    selected[key] = "from below"
+                else:
+                    del selected[key]
     if "fondo" in raw:  # la pose / expresión elegida o escrita le gana a la acción del fondo («posando», «cantando»)
         posed = "pose" in selected or bool(OPTION_TAGS["pose"] & user)
         faced = "expresion" in selected or bool(OPTION_TAGS["expresion"] & user)
