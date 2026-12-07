@@ -166,7 +166,21 @@ ANGLES = {"from_above", "from_below", "from_side", "from_behind", "dutch_angle",
 # Los escenarios de desnudo traen solo el ancla «adult»: el cuerpo (pecho, caderas, altura) es el de la ficha.
 # El negativo aleja el cuerpo aniñado.
 ADULT_NEGATIVE = ("loli", "child", "aged down")
-UNCENSORED_NEGATIVE = ("censored", "mosaic censoring", "bar censor", "towel", "steam censor")
+UNCENSORED_NEGATIVE = ("censored", "mosaic censoring", "bar censor", "steam censor", "convenient censoring",
+                       "censored nipples", "heart censor", "light censor", "blur censor", "novelty censor", "soap censor",
+                       "pointless censoring", "covering privates", "covering breasts", "covering nipples", "covering crotch")
+# Sin ropa elegida, tampoco toalla. Y en el positivo, «explicit» además de «uncensored»: con CFG 1 (modelos
+# destilados) el negativo no pesa y el vapor, el agua o el pelo terminaban tapando como censura.
+NUDE_NEGATIVE = ("towel",)
+UNCENSORED_POSITIVE = ("uncensored", "explicit")
+# Desnudo de «Bañándose»: el cuerpo de la ficha (pecho, caderas, altura, piel, orejas, cola, marcas) va reforzado,
+# porque las ~40 etiquetas de la escena con peso lo tapaban y el modelo dibujaba su cuerpo genérico.
+BODY_TAG = re.compile(r"(^|_)(breasts?|flat_chest|chest|hips|thighs|waist|abs|skin|tan|tanlines|curvy|plump|petite|slim|"
+                      r"tall|short|muscular(_female|_male)?|toned|ears|tail|wings|horns|freckles|mole|moles|scar|scars|"
+                      r"tattoo|piercing|navel_piercing|body_markings|birthmark|stomach|ass|shoulders)($|_)")
+BODY_WEIGHT = 1.2
+ANATOMY_NEGATIVE = ("bad anatomy", "bad proportions", "deformed", "extra breasts", "extra nipples", "missing nipples",
+                    "malformed limbs", "extra limbs", "fused fingers", "long torso")
 # Peinados atados: con «hair down» en la escena (pelo mojado y suelto al bañarse) el de la ficha sale.
 TIED_HAIR = re.compile(r"(?:^|_)(?:ponytails?|twintails|braids?|buns?|drills?|updo|topknot|odango|hair_rings|quad_tails)$"
                        r"|^(?:hair_up|two_side_up|one_side_up|tied_hair|half_updo|hair_tie|hair_bobbles|scrunchie|hair_scrunchie)$")
@@ -641,13 +655,21 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     if replace_outfit:
         loose |= {to_tag(part).replace("_", "") for part in split(original_outfit_negative)}
     negative_tags = [part for part in split(negative) if to_tag(part).replace("_", "") not in loose]
-    if "completely_nude" in asked:
-        negative_tags += [tag for tag in UNCENSORED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+    if undress_scene:  # «Bañándose»: nada de censura, también con la prenda a medio sacar
+        wanted = UNCENSORED_NEGATIVE + (NUDE_NEGATIVE if "completely_nude" in asked else ())
+        negative_tags = [tag for tag in negative_tags if to_tag(tag) not in {"uncensored", "explicit", "nipples", "pussy"}]
+        negative_tags += [tag for tag in wanted if to_tag(tag) not in map(to_tag, negative_tags)]
     if hair_down:
         negative_tags += [tag for tag in TIED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
-    if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto siempre, también con la prenda a medio sacar
-        negative_tags += [tag for tag in ADULT_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+    if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto y anatomía correcta, también con la prenda a medio sacar
+        negative_tags += [tag for tag in ADULT_NEGATIVE + ANATOMY_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+        base = [f"({to_tag(part).replace('_', ' ')}:{BODY_WEIGHT})"
+                if "(" not in part and BODY_TAG.search(to_tag(part)) and not to_tag(part).endswith("_hair") else part
+                for part in base]
     scene_parts = [part for value in selected.values() for part in split(value)]
+    if undress_scene:
+        have = {to_tag(part) for part in scene_parts}
+        scene_parts += [tag for tag in UNCENSORED_POSITIVE if tag not in have]
     if not selected and not character_text:
         return positive, ", ".join(negative_tags)
     parts = arrange(base, character_text, scene_parts)
