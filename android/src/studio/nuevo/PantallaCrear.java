@@ -121,14 +121,16 @@ final class PantallaCrear {
         col.addView(avisoGuardar, Estilo.arriba(c, 4));
         LinearLayout ver = Estilo.botonIcono(c, "ver", "Ver"), rep = Estilo.botonIcono(c, "repetir", "Repetir"),
                 var = Estilo.botonIcono(c, "variacion", "Variación"), cero = Estilo.botonIcono(c, "nuevo", "Nuevo"),
-                guardar = Estilo.botonIcono(c, "guardar", "Guardar"), compartir = Estilo.botonIcono(c, "compartir", "Compartir");
+                guardar = Estilo.botonIcono(c, "guardar", "Guardar"), compartir = Estilo.botonIcono(c, "compartir", "Compartir"),
+                copiarB = Estilo.botonIcono(c, "copiar", "Copiar");
         ver.setOnClickListener(v -> verResultado());
         rep.setOnClickListener(v -> repetir());
         var.setOnClickListener(v -> generar((long) new Random().nextInt(2147483647), -1));
         cero.setOnClickListener(v -> desdeCero());
         guardar.setOnClickListener(v -> medioActual("guardar"));
         compartir.setOnClickListener(v -> medioActual("compartir"));
-        acciones = Estilo.filaIconos(c, ver, rep, var, cero, guardar, compartir);
+        copiarB.setOnClickListener(v -> medioActual("copiar"));
+        acciones = Estilo.filaIconos(c, ver, rep, var, cero, guardar, compartir, copiarB);
         acciones.setVisibility(View.GONE);
         col.addView(acciones, Estilo.arriba(c, 8));
 
@@ -1348,6 +1350,7 @@ final class PantallaCrear {
         Runnable alTelefono = () -> e.inicio.mediosNativos(accion, EstudioNativo.obj("actual", true, "nombre", nombre, "indice", indice), r -> {
             if (r.has("error")) e.tostada(r.optString("error"));
             else if ("guardar".equals(accion)) e.tostada("Guardada en Imágenes › Kizuna Image Forge.");
+            else if ("copiar".equals(accion)) e.tostada("Imagen copiada.");
         });
         if (!"guardar".equals(accion) || t == null) { alTelefono.run(); return; }
         // Guardar primero la pasa de «Sin guardar» a la galería de la PC; después, al teléfono.

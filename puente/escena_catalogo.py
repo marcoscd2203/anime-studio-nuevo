@@ -588,7 +588,7 @@ CATALOG = {
         "Sentada en la luna": "Sitting on the moon",
         "Sentada en una rama": "Sitting on a branch",
         "Sentada abrazando las rodillas": "sitting, hugging knees",
-        "Acostada boca abajo": "Lying face down",
+        "Acostada boca abajo": "lying on stomach",
         "Flotando en el agua": "Floating in the water",
         "Buceando": "Diving",
         "Salto de alegría": "Jumping from Joy",

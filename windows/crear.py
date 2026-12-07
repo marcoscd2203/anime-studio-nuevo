@@ -2,7 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, Signal
-from PySide6.QtGui import QFontMetrics, QGuiApplication, QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtGui import QFontMetrics, QGuiApplication, QIcon, QImage, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
                                QScrollArea,
@@ -527,6 +527,7 @@ class Create(Page):
         self.open_button = button("Ver en grande", "open", "ghost", "Visor con zoom y herramientas (doble clic en la imagen)")
         self.folder_button = button("Carpeta", "folder", "ghost")
         self.gallery_button = button("Galería", "image", "ghost", "Abrir esta carpeta en Galería")
+        self.copy_image_button = button("Copiar imagen", "image", "ghost", "Copiar la imagen al portapapeles")
         self.copy_seed = button("Copiar semilla", "copy", "ghost")
         self.reuse_seed = button("Fijar semilla", "dice", "ghost", "Repetir con la misma semilla")
         # Las mismas opciones de Galería sobre la imagen lista.
@@ -545,11 +546,12 @@ class Create(Page):
         self.gallery_button.clicked.connect(lambda: self.open_gallery.emit(str(self.current_path or "")))
         self.copy_seed.clicked.connect(lambda: self.current and QGuiApplication.clipboard().setText(str(self.current.get("semilla", ""))))
         self.reuse_seed.clicked.connect(self.fix_seed)
+        self.copy_image_button.clicked.connect(self.copy_image)
         # Los botones bajan de renglón cuando el lienzo se angosta (antes se salían de la tarjeta y la desarmaban).
         self.result_actions = QWidget()
         actions = FlowLayout(self.result_actions, spacing=8)
         actions.setContentsMargins(0, 0, 0, 0)
-        for widget in (self.info, self.open_button, self.folder_button, self.gallery_button, self.copy_seed,
+        for widget in (self.info, self.open_button, self.folder_button, self.gallery_button, self.copy_image_button, self.copy_seed,
                        self.reuse_seed, self.edit_button, self.move_button, self.control_button, self.trash_button):
             actions.addWidget(widget)
         layout.addWidget(self.result_actions)
@@ -1219,6 +1221,12 @@ class Create(Page):
             self.set_result_actions(False)
             self.update_steps()
         return True
+
+    def copy_image(self):
+        if self.current_path:
+            image = QImage(str(self.current_path))
+            if not image.isNull():
+                QGuiApplication.clipboard().setImage(image)
 
     def show_in_folder(self):
         if self.current_path:

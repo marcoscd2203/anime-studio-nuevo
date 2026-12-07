@@ -2,6 +2,7 @@ package studio.nuevo;
 
 import android.app.WallpaperManager;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -63,22 +64,19 @@ final class Medios {
         return uri;
     }
 
+    /** Pone la imagen en el portapapeles como contenido (content://), lista para pegar en otras apps. */
+    static void copiar(Context context, Imagen imagen) throws IOException {
+        Uri uri = preparar(context, new Imagen[]{imagen}).get(0);
+        ClipboardManager portapapeles = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (portapapeles == null) throw new IOException("Este teléfono no tiene portapapeles disponible.");
+        portapapeles.setPrimaryClip(ClipData.newUri(context.getContentResolver(), imagen.nombre, uri));
+    }
+
     /** Copia las imágenes a la caché privada y arma el selector para compartir con permiso de lectura. */
     static Intent compartir(Context context, Imagen[] imagenes) throws IOException {
-        File carpeta = new File(context.getCacheDir(), Archivos.CARPETA);
-        File[] viejos = carpeta.listFiles();
-        if (viejos != null) for (File viejo : viejos) viejo.delete();
-        if (!carpeta.isDirectory() && !carpeta.mkdirs()) throw new IOException("No se pudo preparar la imagen.");
-        ArrayList<Uri> uris = new ArrayList<>();
+        ArrayList<Uri> uris = preparar(context, imagenes);
         String tipo = null;
-        for (Imagen imagen : imagenes) {
-            File archivo = new File(carpeta, imagen.nombre);
-            try (FileOutputStream salida = new FileOutputStream(archivo)) {
-                salida.write(imagen.datos);
-            }
-            uris.add(Archivos.uri(imagen.nombre));
-            tipo = tipo == null || tipo.equals(imagen.tipo()) ? imagen.tipo() : "image/*";
-        }
+        for (Imagen imagen : imagenes) tipo = tipo == null || tipo.equals(imagen.tipo()) ? imagen.tipo() : "image/*";
         Intent intent;
         if (uris.size() == 1) {
             intent = new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.get(0));
@@ -91,6 +89,22 @@ final class Medios {
         intent.setClipData(clip);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         return Intent.createChooser(intent, "Compartir").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** Escribe las imágenes en la caché privada (borra las anteriores) y devuelve sus content://. */
+    private static ArrayList<Uri> preparar(Context context, Imagen[] imagenes) throws IOException {
+        File carpeta = new File(context.getCacheDir(), Archivos.CARPETA);
+        File[] viejos = carpeta.listFiles();
+        if (viejos != null) for (File viejo : viejos) viejo.delete();
+        if (!carpeta.isDirectory() && !carpeta.mkdirs()) throw new IOException("No se pudo preparar la imagen.");
+        ArrayList<Uri> uris = new ArrayList<>();
+        for (Imagen imagen : imagenes) {
+            try (FileOutputStream salida = new FileOutputStream(new File(carpeta, imagen.nombre))) {
+                salida.write(imagen.datos);
+            }
+            uris.add(Archivos.uri(imagen.nombre));
+        }
+        return uris;
     }
 
     /** destino: «inicio», «bloqueo» o «ambos». */

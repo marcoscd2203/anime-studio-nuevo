@@ -188,6 +188,13 @@ VIEWPOINT_WORDS = (
 # cámaras y celulares escondidos, así que los dispositivos van al negativo con peso.
 CAMERA_NEGATIVE = ("(camera:1.5)", "(holding camera:1.3)", "(hidden camera:1.3)", "(phone:1.3)", "(cellphone:1.2)",
                    "(recording:1.2)", "(viewfinder:1.2)")
+# Acostada: una cámara desde abajo es imposible (está bajo el piso). Con «Nadir» o «Contrapicado extremo» el modelo
+# levantaba la cadera y hundía la cara («top-down bottom-up») o doblaba el cuerpo: la toma pasa a ras del piso, de
+# costado y de cuerpo entero, y el negativo rechaza las poses dobladas.
+LYING = {"lying", "on_stomach", "on_back", "on_side"}
+LYING_VIEW = "(from side:1.2), low angle, full body"
+LYING_NEGATIVE = ("(top-down bottom-up:1.4)", "(bent over:1.3)", "(all fours:1.2)", "(ass up:1.2)", "standing",
+                  "upside-down", "(face down:1.2)")
 # Desde el piso, «looking down» es mirar a la cámara: el de una Expresión o Pose pasa a «looking away».
 NADIR_LOOK_DOWN = "looking away"
 NADIR_NEGATIVE = ("(looking at viewer:1.5)", "(eye contact:1.4)", "(looking down:1.3)")
@@ -667,6 +674,12 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     written = {tag for tag in tag_set(positive) if character and tag not in character}
     user = {tag for tag in written if tag not in AGE_ANCHORS and not CHARACTER_COUNT.fullmatch(tag)}
     camera = tag_set(selected["camara"]) if "camara" in selected else set()
+    lying = bool(LYING & ({tag for key in ("pose", "contexto") for tag in tag_set(selected.get(key, ""))} | user))
+    # «Cámara a ras del suelo» sí va con alguien acostado: la toma ya es a la altura del cuerpo.
+    if (lying and "worm's_eye_view" in camera and not camera & user
+            and "ras del suelo" not in str(choices.get("camara", ""))):
+        selected["camara"] = LYING_VIEW
+        camera = tag_set(LYING_VIEW)
     if camera & VERTICAL_ANGLES:
         for key in [key for key in selected if key not in ("camara", "fondo")]:  # el fondo cede por sus roles
             selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) not in VERTICAL_ANGLES)
@@ -806,6 +819,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if "camara" in selected and not asked & CAMERA_OBJECT:
         negative_tags += [tag for tag in CAMERA_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+    if lying:
+        negative_tags += [tag for tag in LYING_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if skirtless_shot:
         negative_tags += [tag for tag in SKIRT_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if hair_down:

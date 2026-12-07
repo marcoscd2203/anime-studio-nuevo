@@ -655,6 +655,7 @@ public final class Inicio extends Activity {
                 return salida;
             case "guardar":
             case "compartir":
+            case "copiar":
             case "fondo":
                 return medios(accion, entrada, salida);
             case "actualizacion":
@@ -671,7 +672,7 @@ public final class Inicio extends Activity {
         JSONArray rutas = entrada.optJSONArray("rutas");
         if (rutas == null) rutas = new JSONArray().put(entrada.optString("ruta"));
         if (rutas.length() == 0 || rutas.length() > 30) throw new IllegalArgumentException("Elegí entre 1 y 30 imágenes.");
-        if ("fondo".equals(accion) && rutas.length() != 1) throw new IllegalArgumentException("Elegí una sola imagen.");
+        if (("fondo".equals(accion) || "copiar".equals(accion)) && rutas.length() != 1) throw new IllegalArgumentException("Elegí una sola imagen.");
         Medios.Imagen[] imagenes = new Medios.Imagen[rutas.length()];
         if (entrada.optBoolean("actual")) {
             // Última imagen generada, tal como la entrega /api/imagen.
@@ -700,6 +701,13 @@ public final class Inicio extends Activity {
                     startActivity(compartir);
                 } catch (RuntimeException ignorada) { }
             });
+            return salida;
+        }
+        if ("copiar".equals(accion)) {
+            Medios.Imagen imagen = imagenes[0];
+            java.util.concurrent.FutureTask<Void> copia = new java.util.concurrent.FutureTask<>(() -> { Medios.copiar(this, imagen); return null; });
+            principal.post(copia);
+            copia.get();
             return salida;
         }
         Medios.fondo(this, imagenes[0].datos, entrada.optString("destino", "ambos"));
