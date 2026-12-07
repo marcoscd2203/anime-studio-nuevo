@@ -379,6 +379,7 @@ CATALOG = {
         "Asombro": "astonished expression, wide eyes",
         "Tímida y sonrojada": "shy, blush, averted gaze",
         "Entusiasmo": "excited expression",
+        "Excitada": "aroused, blush, heavy breathing, half-closed eyes, parted lips, naughty face, sweat",
         "Concentración": "focused expression, furrowed brows",
         "Serenidad": "serene expression, relaxed eyes",
         "Sonrisa cálida": "A warm smile",

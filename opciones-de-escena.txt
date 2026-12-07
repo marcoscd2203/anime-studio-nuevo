@@ -283,10 +283,11 @@ Vestimenta (280)
 - Idol · uniforme escolar de escenario
 - Idol · vestido de boda de escenario
 
-Expresión (130)
+Expresión (131)
 - Asombro
 - Tímida y sonrojada
 - Entusiasmo
+- Excitada
 - Concentración
 - Serenidad
 - Sonrisa cálida
