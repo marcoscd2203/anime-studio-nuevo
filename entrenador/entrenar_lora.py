@@ -252,6 +252,12 @@ def entrenar(o):
     o.expresion = expresion_oficial([descripcion(m, o.disparador, o.base_texto) for m in muestras if referencia(m)])
     if oficiales:
         print(f"{oficiales} referencias del diseño oficial, con peso ×{PESO_REFERENCIA}.", flush=True)
+    unicas = list(dict.fromkeys(muestras))
+    frecuencia = {}
+    for muestra in unicas:
+        for etiqueta in dict.fromkeys(t.strip() for t in descripcion(muestra, o.disparador, o.base_texto).split(",")):
+            if etiqueta:
+                frecuencia[etiqueta] = frecuencia.get(etiqueta, 0) + 1
     muestras = con_peso(muestras)
     textos = [descripcion(m, o.disparador, o.base_texto) for m in muestras]
     sin_descripcion = sum(not m.with_suffix(".txt").is_file() for m in muestras)
@@ -361,6 +367,10 @@ def entrenar(o):
         "trigger_word": o.disparador,
         "training_images": str(len(muestras)),
         "training_resolution": f"presupuesto {o.resolucion}px, formato variable",
+        # Como los LoRA de kohya: el puente lee qué etiquetas tenía el dataset (traje dentro del disparador,
+        # fondos de sprite) para adaptar el LoRA a la ropa y al lugar que pida Escena.
+        "ss_tag_frequency": json.dumps({o.nombre: frecuencia}, ensure_ascii=False),
+        "ss_dataset_dirs": json.dumps({o.nombre: {"n_repeats": 1, "img_count": len(unicas)}}, ensure_ascii=False),
     })
     os.replace(temporal, salida)
     if isinstance(perdidas, dict):

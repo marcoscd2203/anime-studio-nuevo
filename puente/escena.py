@@ -564,6 +564,12 @@ ACCESSORY = re.compile(r"(^|_)(?:ribbon|bow|belt|chain|headphones|choker|necklac
 # Calzado: con la cámara pegada a la entrepierna los pies quedan fuera de cuadro.
 FOOTWEAR = re.compile(r"(^|_)(?:shoes|footwear|boots|heels|high_heels|sandals|sneakers|loafers|slippers|pumps|"
                       r"geta|zouri|okobo|mary_janes)$")
+# Medias que no llegan al muslo: con el encuadre cortado arriba de la rodilla no se ven.
+LOWER_LEGWEAR = re.compile(r"(^|_)(?:leg_warmers|socks|kneehighs|loose_socks|ankle_socks|tabi)$")
+# Encuadres que cortan antes de los pies y los que muestran el cuerpo entero.
+CROPPED_SHOT = re.compile(r"close-up|portrait|upper_body|bust|chest-up|waist-up|shoulders-up|medium_shot|"
+                          r"cowboy_shot|mid-thigh|knee-up|eye_focus|face_focus|headshot")
+WHOLE_SHOT = re.compile(r"full_body|full_length|wide|long_shot|panoramic|establishing")
 OUTFIT_PROP = re.compile(r"(^|_)(?:sword|katana|sheath|sheathed|scabbard|weapon|gun|rifle|staff|spear|polearm|shield|"
                          r"rope|shimenawa|mask|zettai_ryouiki|thighhighs|kneehighs|geta|tabi|zouri|okobo|"
                          r"sleeves|obi|sash|japanese_clothes|clothes)(_|$)")
@@ -1039,6 +1045,15 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         scene_parts = [part for part in scene_parts if to_tag(part) in written or not FOOTWEAR.search(to_tag(part))]
         if "feet_out_of_frame" not in {to_tag(part) for part in scene_parts}:
             scene_parts.append("feet out of frame")
+    elif any(CROPPED_SHOT.search(tag) for tag in camera) and not any(WHOLE_SHOT.search(tag) for tag in camera):
+        # Primer plano, retrato, busto, plano medio o americano: los pies quedan fuera de cuadro. El calzado y las
+        # polainas de la ficha («mary janes, white leg warmers» de Miku Lucky Bon Bon) obligaban al cuerpo entero y
+        # «Primer plano de ojos» salía de pies a cabeza. Sale lo que no escribiste.
+        def kept(part):
+            tag = to_tag(part)
+            return tag in written or not (FOOTWEAR.search(tag) or LOWER_LEGWEAR.search(tag))
+        base = [part for part in base if kept(part)]
+        scene_parts = [part for part in scene_parts if kept(part)]
     if nadir_away and not lying:
         # Cámara justo debajo: «looking ahead» / «gazing ahead» ponían la cara de frente al lente (Anima Turbo, con
         # cfg 1, no usa el negativo). Mirar al frente a lo lejos, visto desde abajo, es la cabeza atrás y la mirada
