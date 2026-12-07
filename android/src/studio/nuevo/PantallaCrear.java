@@ -65,7 +65,7 @@ final class PantallaCrear {
 
     // Vistas ---------------------------------------------------------------------------------------------
     private final TextView estadoResultado, datosResultado, perfil, elegidosNota, escenaResumen, cantidadValor, muestreoTexto,
-            loraNota, controlNota, mensaje, controlTitulo, avisoGuardar;
+            loraNota, controlNota, mensaje, controlTitulo, avisoGuardar, avisoSemilla;
     /** Imágenes que ya se guardaron desde acá («id:índice»), por si el sondeo todavía trae la ruta vieja. */
     private final HashSet<String> guardadas = new HashSet<>();
     private final Lienzo lienzo;
@@ -208,11 +208,20 @@ final class PantallaCrear {
         sf.addView(semillaAzar, new LinearLayout.LayoutParams(-2, -2));
         semilla = Estilo.numero(c, "Semilla", false);
         Estilo.habilitar(semilla, false);
-        semilla.addTextChangedListener(new Cambio(this::guardarSesion));
+        semilla.addTextChangedListener(new Cambio(() -> { pintarCantidad(); guardarSesion(); }));
         sf.addView(semilla, Estilo.peso(c, 10));
-        semillaAzar.setOnCheckedChangeListener((b, si) -> { Estilo.habilitar(semilla, !si); semilla.setAlpha(si ? .5f : 1f); guardarSesion(); });
+        semillaAzar.setOnCheckedChangeListener((b, si) -> { Estilo.habilitar(semilla, !si); semilla.setAlpha(si ? .5f : 1f); pintarCantidad(); guardarSesion(); });
         semilla.setAlpha(.5f);
         col.addView(sf, Estilo.arriba(c, 12));
+        // Con la semilla fija cada tanda repite las mismas imágenes (semilla, semilla+1…): se avisa siempre,
+        // también cuando la fijó «Usar ajustes» o la PC por la sesión compartida. Tocarlo vuelve al azar.
+        avisoSemilla = Estilo.texto(c, "", 12.5f, Estilo.ORO, Estilo.NORMAL);
+        avisoSemilla.setLineSpacing(0, 1.25f);
+        avisoSemilla.setPadding(dp(12), dp(9), dp(12), dp(9));
+        avisoSemilla.setBackground(Estilo.borde(Color.argb(30, 0xe3, 0xb3, 0x41), Color.argb(115, 0xe3, 0xb3, 0x41), dp(1), dp(12)));
+        avisoSemilla.setVisibility(View.GONE);
+        avisoSemilla.setOnClickListener(v -> semillaAzar.setChecked(true));
+        col.addView(avisoSemilla, Estilo.arriba(c, 8));
 
         LinearLayout mf = Estilo.fila(c);
         mf.setPadding(dp(10), dp(8), dp(8), dp(8));
@@ -289,7 +298,7 @@ final class PantallaCrear {
         pintarElegidos();
         pintarResumenEscena();
         pintarLoras();
-        e.cantidadGenerar(1);
+        pintarCantidad();
     }
 
     View vista() { return pagina; }
@@ -910,7 +919,16 @@ final class PantallaCrear {
     private void pintarCantidad() {
         int n = cantidad();
         cantidadValor.setText(String.valueOf(n));
-        e.cantidadGenerar(n);
+        boolean fija = !semillaAzar.isChecked();
+        if (fija) {
+            String s = semilla.getText().toString().trim();
+            long primera = 0;
+            if (s.matches("\\d{1,15}")) primera = Long.parseLong(s);
+            String rango = n == 1 ? String.valueOf(primera) : primera + " a " + (primera + n - 1);
+            avisoSemilla.setText("⚠ Semilla fija (" + rango + "): cada tanda repite las mismas imágenes. Tocá aquí para volver a semilla al azar.");
+        }
+        avisoSemilla.setVisibility(fija ? View.VISIBLE : View.GONE);
+        e.cantidadGenerar(n, fija);
     }
 
     void proporcionResultado() {

@@ -50,6 +50,8 @@ QLabel#badgeCyan {{ background: rgba(56, 189, 248, 0.12); color: #bae6fd; border
                     border-radius: 9px; padding: 2px 9px; font-size: 8.5pt; font-weight: 600; }}
 QLabel#error {{ color: {ERROR}; }}
 QLabel#ok {{ color: {OK}; }}
+QLabel#warning {{ background: rgba(227, 179, 65, 0.12); border: 1px solid rgba(227, 179, 65, 0.45); border-radius: 10px;
+                 padding: 8px 12px; color: #f2d48a; }}
 QLabel#code {{ font-family: "Cascadia Mono", Consolas; font-size: 15pt; font-weight: 600; color: white;
                background: {FIELD}; border: 1px solid {BORDER}; border-radius: 10px; padding: 8px 14px; }}
 QLabel#hint {{ background: {CARD_2}; border-radius: 10px; padding: 9px 12px; color: {MUTED}; }}

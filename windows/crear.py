@@ -417,12 +417,24 @@ class Create(Page):
         self.seed.setEnabled(False)
         self.random_seed.toggled.connect(lambda checked: self.seed.setEnabled(not checked))
         format_card.add(field("Semilla", row(self.seed, self.random_seed)))
+        # Con la semilla fija cada tanda repite las mismas imágenes (semilla, semilla+1…): se avisa siempre,
+        # también cuando la fijó «Fijar semilla», «Usar ajustes» o el celular por la sesión compartida.
+        self.seed_warning = QLabel()
+        self.seed_warning.setObjectName("warning")
+        self.seed_warning.setWordWrap(True)
+        self.seed_warning.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.seed_warning.setToolTip("Clic para volver a la semilla aleatoria")
+        self.seed_warning.mousePressEvent = lambda _event: self.random_seed.setChecked(True)
+        self.seed_warning.hide()
+        format_card.add(self.seed_warning)
+        self.random_seed.toggled.connect(self.update_seed_warning)
+        self.seed.valueChanged.connect(self.update_seed_warning)
         self.count = QSpinBox(minimum=1, maximum=MAX_BATCH)
         self.count.setSuffix(" imagen")
         self.count.setToolTip(f"Cuántas imágenes crear con un solo Generar (hasta {MAX_BATCH}). "
                               "Cada una usa otra semilla y sortea de nuevo lo aleatorio de la Escena.")
         self.count.valueChanged.connect(lambda value: (self.count.setSuffix(" imagen" if value == 1 else " imágenes"),
-                                                       self.update_generate_label(), self.save_session()))
+                                                       self.update_seed_warning(), self.save_session()))
         format_card.add(field("Cantidad de imágenes", self.count))
         self.sampling = label("", "faint", True)
         configure = button("Configurar", "ajustes", "ghost",
@@ -1230,7 +1242,7 @@ class Create(Page):
         self.count.setValue(max(1, min(MAX_BATCH, self.preferences.value("crear/cantidad", 1, type=int))))
         self.count.setSuffix(" imagen" if self.count.value() == 1 else " imágenes")
         self.count.blockSignals(False)
-        self.update_generate_label()
+        self.update_seed_warning()
         tamano = self.preferences.value("crear/tamano", "", type=str)
         index = next((i for i, item in enumerate(SIZES) if item[0] == tamano), -1)
         if index >= 0:
@@ -1242,10 +1254,21 @@ class Create(Page):
         self.positive.textChanged.connect(self.save_session)
 
     def update_generate_label(self):
-        """El botón dice cuántas imágenes va a crear: «Generar · 3»."""
+        """El botón dice cuántas imágenes va a crear: «Generar · 3», y avisa si la semilla está fija."""
         if hasattr(self, "generate"):
             count = self.count.value()
-            self.generate.setText(f"Generar · {count}" if count > 1 else "Generar")
+            text = f"Generar · {count}" if count > 1 else "Generar"
+            self.generate.setText(text if self.random_seed.isChecked() else f"{text} · semilla fija")
+
+    def update_seed_warning(self, *_):
+        fixed = not self.random_seed.isChecked()
+        if fixed:
+            first = self.seed.value()
+            seeds = str(first) if self.count.value() == 1 else f"{first} a {first + self.count.value() - 1}"
+            self.seed_warning.setText(f"⚠ Semilla fija ({seeds}): cada tanda repite las mismas imágenes. "
+                                      "Clic aquí para volver a «Aleatoria».")
+        self.seed_warning.setVisible(fixed)
+        self.update_generate_label()
 
     def save_session(self):
         if self.models.currentData():

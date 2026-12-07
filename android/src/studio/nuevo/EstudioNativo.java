@@ -804,7 +804,7 @@ final class EstudioNativo extends FrameLayout {
 
     void habilitarGenerarSiLibre() { if (!ocupado) Estilo.habilitarGenerar(generar, motorEncendido() && !entrenando()); }
 
-    void cantidadGenerar(int n) {
+    void cantidadGenerar(int n, boolean semillaFija) {
         cantidadGenerar = n;
         SpannableStringBuilder s = new SpannableStringBuilder("✦ Generar");
         if (n > 1) {
@@ -812,6 +812,7 @@ final class EstudioNativo extends FrameLayout {
             s.append(" · ").append(String.valueOf(n));
             s.setSpan(new StyleSpan(android.graphics.Typeface.BOLD), i, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        if (semillaFija) s.append(" · semilla fija");
         generar.setText(s);
     }
 
