@@ -167,6 +167,20 @@ FULLY_NUDE = {"completely_nude", "no_towel", "no_covering", "nipples", "areolae"
 # traen uno, el ángulo de la toma sorteada de «Bañándose» sale.
 ANGLES = {"from_above", "from_below", "from_side", "from_behind", "dutch_angle", "pov", "profile",
           "worm's_eye_view", "high_angle", "low_angle", "close-up", "straight-on"}
+# La altura de la toma elegida en Cámara manda: el «from above» de una pose («Con espada en alto») o de la ropa
+# no pelea con un contrapicado elegido, ni el «from below» con un picado.
+VERTICAL_ANGLES = {"from_above", "from_below", "worm's_eye_view", "high_angle", "low_angle", "straight-on"}
+# Contrapicado de 90° (cámara apuntando hacia arriba): detrás del personaje se ve el techo del lugar elegido si es
+# un interior, o el cielo si es al aire libre.
+UPWARD_BACKDROP = ("ceiling", "sky")
+# Tomas «bajo la falda» con una ropa de pantalón, bikini o mono (sin falda ni vestido): sale «upskirt» / «skirt»
+# (agregaban una falda encima de la ropa elegida); con shorts queda «upshorts».
+SKIRTED = re.compile(r"skirt|dress|kimono|yukata|gown|hakama|serafuku|sailor|school_uniform|tutu|cheerleader|robe|"
+                     r"miko|maid|qipao|cheongsam|hanbok|leotard_with_skirt", re.I)
+SHORTS = re.compile(r"shorts|bloomers|buruma", re.I)
+# Solo cuando la ropa nombra lo que lleva abajo: un traje sin prendas nombradas («red stage outfit») se deja.
+NO_SKIRT = re.compile(r"pants|trousers|jeans|shorts|bermuda|bloomers|buruma|bikini|swimsuit|leotard|bodysuit|"
+                      r"jumpsuit|overalls|leggings|tights|nude|naked|palazzo|cargo|sweatpants|track_suit|tracksuit", re.I)
 # Los escenarios de desnudo traen solo el ancla «adult»: el cuerpo (pecho, caderas, altura) es el de la ficha.
 # El negativo aleja el cuerpo aniñado.
 ADULT_NEGATIVE = ("loli", "child", "aged down")
@@ -608,6 +622,28 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     character = tag_set(character_text) if character_text else set()
     written = {tag for tag in tag_set(positive) if character and tag not in character}
     user = {tag for tag in written if tag not in AGE_ANCHORS and not CHARACTER_COUNT.fullmatch(tag)}
+    camera = tag_set(selected["camara"]) if "camara" in selected else set()
+    if camera & VERTICAL_ANGLES:
+        for key in [key for key in selected if key not in ("camara", "fondo")]:  # el fondo cede por sus roles
+            selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) not in VERTICAL_ANGLES)
+    if "worm's_eye_view" in camera and choices.get("fondo"):
+        place = _scene_text("fondo", choices.get("fondo"))
+        backdrop = UPWARD_BACKDROP[0] if indoor_scene(choices) else UPWARD_BACKDROP[1] if OUTDOOR.search(place) else ""
+        if backdrop and backdrop not in tag_set(selected.get("fondo", "")):
+            selected["camara"] = f"{selected['camara']}, {backdrop}"
+    if camera & {"upskirt", "skirt"}:
+        garments = {tag for tag in user if _garment(tag)}
+        if garments:
+            outfit = garments
+        elif "ropa" in selected and choices.get("ropa") not in ORIGINAL_OUTFITS:
+            outfit = tag_set(selected["ropa"])
+        else:
+            outfit = tag_set(original_outfit)
+        if any(NO_SKIRT.search(tag) for tag in outfit) and not any(SKIRTED.search(tag) for tag in outfit):
+            kept = [part for part in split(selected["camara"]) if "skirt" not in to_tag(part)]
+            if "upskirt" in camera and any(SHORTS.search(tag) for tag in outfit):
+                kept.insert(0, "upshorts")
+            selected["camara"] = ", ".join(kept) or "from below"
     if "fondo" in raw:  # la pose / expresión elegida o escrita le gana a la acción del fondo («posando», «cantando»)
         posed = "pose" in selected or bool(OPTION_TAGS["pose"] & user)
         faced = "expresion" in selected or bool(OPTION_TAGS["expresion"] & user)
