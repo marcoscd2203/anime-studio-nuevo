@@ -447,6 +447,25 @@ def identity(activation, query=""):
     return split_activation(activation, query)[0]
 
 
+def with_traits(positive, name):
+    """Activación que es solo la palabra clave («sysdeep_marin») → suma personaje, serie y rasgos de Danbooru.
+
+    Sin ellos la ficha no tiene nada que Escena pueda reemplazar o sostener y la LoRA hace lo que quiere.
+    """
+    if len(_split_tags(positive)) > 2:
+        return positive
+    try:
+        from puente import refinador
+        found = refinador.web_character(name)
+    except Exception:
+        found = None
+    if not found:
+        return positive
+    tag, series, traits = found
+    extra = [tag, series, *(t for t in traits if t not in ("1girl", "1boy"))]
+    return ", ".join(_unique(_split_tags(positive) + [t.replace("_", " ") for t in extra if t]))
+
+
 def draft(result, name="", query=""):
     """Ficha borrador: nombre, identidad, LoRA y notas con la fuente."""
     lora = [{"nombre": safe_filename(result["archivo"]), "fuerza": 0.8}] if result["tipo"] == "LORA" else []
@@ -457,5 +476,6 @@ def draft(result, name="", query=""):
         notes.append("Activación: " + _text(" ".join(result["activacion"]), 1500))
     title = query.strip().title() if query.strip() and query.strip() == query.strip().lower() else query.strip()
     positive, outfit = split_activation(result.get("activacion", []), query or name)
+    positive = with_traits(positive, query or name or result["nombre"])
     return {"nombre": _text(name or title or result["nombre"], 80), "positivo": positive, "ropa": outfit,
             "negativo": "", "ropa_negativo": "", "loras": lora, "notas": "\n".join(notes)}

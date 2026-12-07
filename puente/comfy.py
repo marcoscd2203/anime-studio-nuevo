@@ -515,12 +515,11 @@ def workflow(model, positive, negative, width, height, loras=(), options=None, c
         loras = [(loras, options["lora_fuerza"])] if loras else []
     for index, (lora, strength) in enumerate(loras):
         key = str(20 + index)
-        if model["familia"] == "anima":
-            nodes[key] = node("LoraLoaderModelOnly", model=model_link, lora_name=lora, strength_model=strength)
-        else:
-            nodes[key] = node("LoraLoader", model=model_link, clip=clip, lora_name=lora,
-                              strength_model=strength, strength_clip=strength)
-            clip = [key, 1]
+        # Anima también pasa por el clip: las LoRA entrenadas con train_llm_adapter traen
+        # capas del codificador de texto (lora_te_*) y sin ellas la palabra de activación no significa nada.
+        nodes[key] = node("LoraLoader", model=model_link, clip=clip, lora_name=lora,
+                          strength_model=strength, strength_clip=strength)
+        clip = [key, 1]
         model_link = [key, 0]
     if options["vpred"] and model["familia"] != "anima":
         nodes["11"] = node("ModelSamplingDiscrete", model=model_link, sampling="v_prediction", zsnr=True)

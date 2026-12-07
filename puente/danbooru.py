@@ -117,8 +117,10 @@ def build(name, *texts, keep_unknown=False):
     tags = [tag for text in texts for tag in split(text)]
     tags = [tag for tag in dict.fromkeys(tags) if tag not in COMPOSITION]
     known = lookup(tags + name_guesses(name))
+    triggers = set()
     if keep_unknown:
-        known.update({tag: (0, 1) for tag in tags if tag not in known})
+        triggers = {tag for tag in tags if tag not in known}
+        known.update({tag: (0, 1) for tag in triggers})
     # Las anclas de edad se conservan aunque Danbooru no las tenga como etiqueta propia.
     known.update({tag: (0, 1) for tag in tags if tag in AGE_ANCHORS and tag not in known})
     kept = [tag for tag in tags if tag in known]
@@ -133,7 +135,12 @@ def build(name, *texts, keep_unknown=False):
     ordered = characters + copyrights + (anchors or [ANCHOR]) + [tag for tag in rest if tag not in AGE_ANCHORS]
     dropped = [tag for tag in tags if tag not in known]
     weight = weights(*texts)
-    return ", ".join(_prompt(tag, weight) for tag in dict.fromkeys(ordered)), dropped
+    # Un disparador escrito con guion bajo («sysdeep_marin») es la palabra entrenada tal cual: con espacio la LoRA
+    # no lo reconoce. Las etiquetas de Danbooru sí van con espacios.
+    written = {to_tag(item): item for text in texts for item in re.split(r",(?![^()]*\))", text or "")}
+    literal = {tag for tag in triggers if "_" in written.get(tag, "")}
+    return ", ".join(tag if tag in literal and tag not in weight else _prompt(tag, weight)
+                     for tag in dict.fromkeys(ordered)), dropped
 
 
 def offline(*texts):
