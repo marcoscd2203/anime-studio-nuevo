@@ -1119,6 +1119,19 @@ CATALOG = {
         "Reparando una máquina": "repairing a machine",
         "Cosiendo un vestido": "Sewing a dress",
         "Anime Girl Masturbating": "adult, masturbation",
+        "Masturbing": ("1girl, adult woman, solo, lying on back on bed, "
+                       "knees bent, relaxed natural posture, slightly arched back, "
+                       "right hand resting on lower abdomen, "
+                       "left hand gripping bedsheets, curled toes, "
+                       "flushed cheeks, parted lips, half-closed eyes, "
+                       "subtle perspiration, expressive face, "
+                       "natural body proportions, anatomically correct hands, "
+                       "consistent limb positioning, realistic body tension, "
+                       "low-angle three-quarter view, medium full-body shot, "
+                       "natural perspective, bedroom, rumpled bedsheets, "
+                       "warm ambient lighting, soft shadows, "
+                       "cinematic composition, detailed skin shading, "
+                       "highly detailed, sharp focus, coherent anatomy"),
         "Pareja Lesbica": "2girls, lesbian couple",
         "Trio Lesbico": "3girls, lesbian trio",
         "Momento romántico": "romantic moment",
@@ -1628,4 +1641,16 @@ CATALOG = {
         "Niebla": "Mist",
         "Arcoíris": "Rainbow",
     }),
+}
+
+# Opciones que van al prompt tal cual (sin traducir a etiquetas) y su negativo propio, que se suma al de la ficha.
+VERBATIM = {("contexto", "Masturbing")}
+OPTION_NEGATIVE = {
+    ("contexto", "Masturbing"): ("bad anatomy, extra fingers, missing fingers, "
+                                 "fused fingers, malformed hands, twisted wrists, "
+                                 "dislocated joints, broken limbs, impossible pose, "
+                                 "unnatural body proportions, duplicated limbs, "
+                                 "inconsistent perspective, distorted face, "
+                                 "excessive foreshortening, blurry details, "
+                                 "inconsistent lighting, oversaturated colors"),
 }

@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from puente.danbooru import AGE_ANCHORS, name_guesses, to_tag
-from puente.escena_catalogo import CATALOG
+from puente.escena_catalogo import CATALOG, OPTION_NEGATIVE, VERBATIM
 from puente.escena_danbooru import TAGS as DANBOORU
 from puente.frases import to_tags as to_phrase_tags
 from puente.etiquetas import EXPLICIT, split
@@ -747,7 +747,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     rng = random.Random(seed)
     choices = resolve_random(choices, rng)
     raw = scene_tags(choices, rng)
-    selected = {key: to_danbooru(value, family) for key, value in raw.items()}
+    selected = {key: value if (key, choices.get(key)) in VERBATIM else to_danbooru(value, family) for key, value in raw.items()}
     if "clima" in selected and indoor_scene(choices) and OUTDOOR.search(_scene_text("clima", choices.get("clima"))):
         selected["clima"] = f"{selected['clima']}, {THROUGH_WINDOW}"
 
@@ -923,6 +923,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     if lora_bias and ("fondo" in selected or "contexto" in selected):
         negative_tags += [f"({tag}:{SPRITE_WEIGHT})" for tag in lora_bias
                           if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
+    for key, name in choices.items():  # negativo propio de la opción elegida («Masturbing»), tal cual
+        if (key, name) in OPTION_NEGATIVE:
+            have = {to_tag(tag) for tag in negative_tags}
+            negative_tags += [tag for tag in split(OPTION_NEGATIVE[key, name]) if to_tag(tag) not in have]
     if skirtless_shot:
         negative_tags += [tag for tag in SKIRT_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if hair_down:
