@@ -517,8 +517,8 @@ CATALOG = {
         "Mirando a otro lado relajada": "calm face looking away",
         "Enamorada": "lovestruck with a blush and heart-shaped pupils and a dreamy smile",
         "Distraída": "distracted with an absent-minded gaze drifting away",
-        "Mirando hacia adelante desprevenida": "caught off guard looking straight ahead past the viewer",
-        "Desprevenida": "unaware of the camera looking straight ahead",
+        "Mirando hacia adelante desprevenida": "caught off guard gazing ahead into the distance",
+        "Desprevenida": "caught off guard gazing straight ahead",
     }),
     "pose": ("Pose", {
         "Corriendo": "Running",

@@ -186,7 +186,7 @@ TIED_HAIR = re.compile(r"(?:^|_)(?:ponytails?|twintails|braids?|buns?|drills?|up
                        r"|^(?:hair_up|two_side_up|one_side_up|tied_hair|half_updo|hair_tie|hair_bobbles|scrunchie|hair_scrunchie)$")
 # Mirada fuera de cámara («Distraída»…): el «looking at viewer» de la ficha sale y va al negativo.
 GAZE_AWAY = {"looking_away", "looking_to_the_side", "looking_afar", "looking_ahead"}
-GAZE_NEGATIVE = ("looking at viewer", "eye contact")
+GAZE_NEGATIVE = ("(looking at viewer:1.3)", "(eye contact:1.3)")
 TIED_NEGATIVE = ("hair up", "ponytail", "hair bun", "twintails", "braid", "hair ribbon", "hair bow", "hair ornament")
 # Lo que ata el pelo (los moños de Miku son su «hair ornament»): con el pelo suelto también sale de la ficha.
 HAIR_TIES = {"hair_ornament", "hair_ribbon", "hair_bow", "hair_tie", "hair_bobbles", "scrunchie", "hair_scrunchie",

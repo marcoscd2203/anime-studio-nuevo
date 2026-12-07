@@ -15,6 +15,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Vestimenta «Love Live · práctica de baile de μ's (cambia por imagen)»: `VARIANTS` en `puente/escena.py` sortea al generar una de 8 variantes (una por chica, sin Nico, en el color de cada una); la vista previa muestra la genérica. «Ropa de práctica de baile de Nico Yazawa» aparte, sin etiqueta de personaje ni de Love Live. Etiquetas verificadas en Danbooru. Las dos entran en «Love Live · casual (aleatorio)».
 - [x] Los negativos automáticos (Bañándose, mirada, pelo suelto, anatomía) ya no incluyen etiquetas pedidas: salían `hair bow` con el traje de Kagamine Rin + Bañándose y `covering breasts` con «Toalla en la cintura». Combinaciones al azar: 0 casos.
 - [ ] No están en la 1.6.73 instalada: falta compilar e instalar.
+- [x] «Mirando hacia adelante desprevenida» seguía mirando a cámara: quitado `facing viewer`, ahora `looking ahead, looking away, looking afar`; el negativo de mirada va con peso `(looking at viewer:1.3), (eye contact:1.3)`.
 - [ ] Probar los trajes de Idolmaster y «Desprevenida» en el programa.
 - [x] Compilada (7/12/2026, `KizunaImageForge-Setup-1.6.73.exe`, APK 2.17, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa 1.6.73 en bandeja, motor (8188) y puente (8870) responden.
 - [ ] Subir la 1.6.73 a GitHub cuando se decida (compilada con `--sin-publicar`).
