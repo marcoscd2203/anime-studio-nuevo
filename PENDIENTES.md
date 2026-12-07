@@ -1082,3 +1082,6 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - Hecho: `Entrenador.asignar` detecta reentreno (la ficha ya tenía la misma LoRA) y no toca positivo ni ropa (antes volvía a meter `(blue_eyes:1.3)`/`deep blue eyes` y desarmaba los ojos aqua de Yuki); solo fuerza, trajes y negativo de cuerpo.
 - `CUERPO_NEGATIVO["medium_breasts"]` suma `wide_hips, thick_thighs, plump`.
 - Yuki: dataset con la imagen original del usuario a resolución completa (`referencia-original`, `-cara`, `-cuerpo`, ×3), captions con `aqua_eyes`, `slender` y una sola pulsera gruesa (`bangle, single_bangle`). Reentrenada a 800 pasos.
+- Sugerencias con serie: `with_series` en `refinador.py` agrega «(Serie)» a cada sugerencia mostrada: la de la etiqueta de Danbooru (con mayúsculas por `series_title`), la de AniList si es el mismo personaje, o el copyright más frecuente de `related_tag` (≥30 %, sin `original`/`indie_virtual_youtuber`), en paralelo con tope de 3 s y caché `_series`. Nombre total ≤ 60 (cola de Automático); serie larga se corta en « ~».
+- `web_character`: las palabras se separan también en «:» (`rem_(re:zero)`), y si con la serie no encuentra prueba el nombre solo, pero lo acepta solo si la serie coincide (evita «Yuki (Animates)» → `nagato_yuki`).
+- Falta: verlo en la APK (usa `/api/sugerencias`, mismo código).

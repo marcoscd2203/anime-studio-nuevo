@@ -613,6 +613,77 @@ def _same_name(a, b):
     return misses == 0 or (misses == 1 and len(short) >= 3)   # «Sohryu» / «Souryuu» con el resto igual
 
 
+SERIES_GENERIC = {"original", "virtual_youtuber", "indie_virtual_youtuber", "real_life"}
+SERIES_SMALL = {"no", "wo", "ni", "ga", "to", "de", "wa", "na", "e", "kara", "the", "of", "a", "an", "and", "in", "to"}
+NAME_LIMIT = 60   # lo que entra en la cola de Automático
+_series = {}   # etiqueta de Danbooru → serie («frieren» → «Sousou no Frieren»), "" si no tiene
+
+
+def series_title(tag):
+    """sousou_no_frieren → Sousou no Frieren; re:zero_kara_hajimeru… → Re:Zero kara Hajimeru…"""
+    words = tag.replace("_(series)", "").replace("_", " ").split()
+    out = []
+    for i, word in enumerate(words):
+        word = ":".join(part[:1].upper() + part[1:] for part in word.split(":"))
+        out.append(word.lower() if i and word.lower() in SERIES_SMALL else word)
+    return " ".join(out)
+
+
+def _danbooru_series(tag):
+    """La serie o franquicia del personaje: el copyright que acompaña a la mayoría de sus imágenes."""
+    if tag not in _series:
+        data = _get(f"{DANBOORU}/related_tag.json", {"query": tag, "category": "copyright", "limit": 5}, timeout=3)
+        rows = data.get("related_tags") or [] if isinstance(data, dict) else []
+        top = next((row["tag"]["name"] for row in rows if isinstance(row, dict) and row.get("tag")
+                    and row["tag"].get("name") not in SERIES_GENERIC and (row.get("frequency") or 0) >= 0.3), "")
+        _series[tag] = series_title(top) if top else ""
+    return _series[tag]
+
+
+def with_series(rows, deadline=3):
+    """Cada sugerencia con su serie entre paréntesis («Frieren (Sousou no Frieren)», «Hoshimachi Suisei
+    (Hololive)»): así la búsqueda de imágenes trae ese personaje y no otro con el mismo nombre. La serie sale del
+    nombre de Danbooru, de AniList o, si no, del copyright más común en Danbooru. Devuelve si alguna no llegó."""
+    anilist = [row for row in rows if row.get("fuente") == "anilist" and row.get("serie")]
+    pending = {}
+    for row in rows:
+        if "(" in row["nombre"]:
+            if row.get("fuente") == "danbooru":   # «Fern (sousou no frieren)» → «Fern (Sousou no Frieren)»
+                name, _, rest = row["nombre"].partition(" (")
+                row["nombre"] = name + "".join(f" ({series_title(part.rstrip(')').replace(' ', '_'))})"
+                                               for part in rest.split(" ("))
+            continue
+        twin = row if row in anilist else next((r for r in anilist if _same_name(r["nombre"], row["nombre"])), None)
+        if twin:
+            row["serie_nombre"] = twin["serie"]
+        else:
+            pending[id(row)] = row.get("etiqueta") or "_".join(plain(row["nombre"]).split())
+    missing = False
+    if pending:
+        pool = ThreadPoolExecutor(min(len(pending), 8))
+        jobs = {key: pool.submit(_danbooru_series, tag) for key, tag in pending.items() if _source_ok("danbooru")}
+        wait(jobs.values(), timeout=deadline)
+        pool.shutdown(wait=False)
+        for row in rows:
+            job = jobs.get(id(row))
+            if job is None:
+                missing = missing or id(row) in pending
+                continue
+            try:
+                row["serie_nombre"] = job.result() if job.done() else ""
+                missing = missing or not job.done()
+            except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError, AttributeError, KeyError):
+                missing = True
+    for row in rows:
+        series = row.pop("serie_nombre", "")
+        if len(row["nombre"]) + len(series) + 3 > NAME_LIMIT:
+            # «Kaguya-sama wa Kokurasetai ~Tensai-tachi…~» → «Kaguya-sama wa Kokurasetai»: la cola entra en 60
+            series = re.split(r" ~| - | \(", series)[0].strip()
+        if series and plain(series) not in plain(row["nombre"]) and len(row["nombre"]) + len(series) + 3 <= NAME_LIMIT:
+            row["nombre"] = f"{row['nombre']} ({series})"
+    return missing
+
+
 def suggestion_detail(row):
     if row.get("fuente") == "civitai":
         return "LoRA en Civitai"
@@ -627,7 +698,7 @@ def suggestion_detail(row):
 def character_suggestions(text, limit=8):
     """Personajes cuyo nombre o alias contiene las palabras escritas: los de Danbooru más conocidos primero y
     después los de AniList, los que tienen LoRA en Civitai y los que Google reconoce (que Danbooru no trae):
-    [{"etiqueta", "nombre", "posts", "fuente"}]. Sin conexión o con menos de 2 letras devuelve []."""
+    [{"etiqueta", "nombre", "posts", "fuente"}], el nombre con su serie entre paréntesis. Sin conexión o con menos de 2 letras devuelve []."""
     words = plain(text).replace(":", " ").split()
     key = " ".join(words)
     if len(key) < 2:
@@ -673,6 +744,8 @@ def character_suggestions(text, limit=8):
     reserved = reserved[:max(limit // 2 + 1, 1)]
     top = max(limit - len(reserved), 0)
     found = danbooru[:top] + reserved + danbooru[top:] + [row for row in extra if row not in reserved]
+    # la serie solo para las que se muestran: cada una es una consulta más
+    failed = with_series(found[:limit]) or failed
     if not failed:   # con una fuente caída no se guarda: al volver se pide de nuevo
         if len(_suggestions) > 500:
             _suggestions.clear()
@@ -704,7 +777,7 @@ def web_character(name):
         return None
     if key in _characters:
         return _characters[key]
-    words = key.split()
+    words = key.replace(":", " ").split()   # «Rem (Re:Zero)» → rem_(re:zero)
     found = None
     try:
         exact = lookup(name_guesses(name) + ["_".join(words)], TIMEOUT)
@@ -734,6 +807,14 @@ def web_character(name):
                                     or general in ("1girl", "1boy")):
                     traits.append(general)
             found = (tag, series, traits)
+        elif " (" in name:
+            # la serie escrita distinto que en Danbooru: con el nombre solo
+            base, _, wanted = name.partition(" (")
+            found = web_character(base)
+            wanted = set(plain(wanted).replace(":", " ").replace(")", " ").split()) - SERIES_SMALL
+            have = set(re.split(r"[_():]+", " ".join(found[:2]) if found else "")) - {""}
+            if not found or not wanted & have:   # «Yuki (Animates)» no es nagato_yuki
+                found = None
     except (DanbooruError, HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError):
         _offline()
         return None
