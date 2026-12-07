@@ -1,5 +1,6 @@
 import random
 import re
+import unicodedata
 
 from puente.danbooru import AGE_ANCHORS, name_guesses, to_tag
 from puente.escena_catalogo import CATALOG
@@ -59,7 +60,80 @@ FORMATS = {
 
 CUSTOM_OUTFIT = "Vestimenta personalizada"
 CUSTOM_KEY = "ropa_personalizada"
+# Frases de un escenario que son pose, cámara o expresión (variantes de «Bañándose»): si eliges o escribes
+# esa categoría en Escena, la frase entera sale y queda la tuya; el lugar, el desnudo y el agua siguen.
+SCENE_PART_ROLES = {
+    "sitting on the shower floor hugging her knees": "pose",
+    "seen from above in full body": "camara",
+    "looking up at the viewer with parted lips": "expresion",
+    "washing her hair with both arms up and her back to the viewer": "pose",
+    "seen from behind in a cowboy shot": "camara",
+    "looking back over her shoulder": "expresion",
+    "standing with one leg up on the ledge while leaning against the wall": "pose",
+    "seen from the side in full body": "camara",
+    "blushing with a seductive smile at the viewer": "expresion",
+    "close-up of her face and bare shoulders": "camara",
+    "looking at the viewer with parted lips and a blush": "expresion",
+    "squatting with her hands on the wet floor": "pose",
+    "seen from below in full body": "camara",
+    "looking up at the viewer with a seductive smile": "expresion",
+    "lathering shampoo with one hand in her hair": "pose",
+    "seen from the side in a cowboy shot": "camara",
+    "relaxed with half-closed eyes and a soft smile": "expresion",
+    "leaning back against the tiles with her head tilted back under the stream": "pose",
+    "seen from below in a cowboy shot": "camara",
+    "eyes closed with flushed cheeks": "expresion",
+    "standing with her back turned and her hair over one shoulder": "pose",
+    "one leg raised on the ledge while reaching for the soap": "pose",
+    "looking at the viewer with flushed cheeks and a soft smile": "expresion",
+    "running both hands through her wet hair as the water streams down": "pose",
+    "seen from above in an upper body shot": "camara",
+    "one hand on the wall with her hip cocked under the cascading water": "pose",
+    "tilted dutch angle in full body": "camara",
+    "leaning forward and wringing the water out of her hair": "pose",
+    "standing sideways with a hand on her hip and one knee bent": "pose",
+    "in profile in full body": "camara",
+    "warm bathroom light glowing through the steam": "luz",
+    "lathering shampoo with one hand in her hair and the other hand on the wall": "pose",
+    "worm's eye view from below in full body": "camara",
+    "standing with her back turned as the water runs down her spine": "pose",
+    "seen from behind in full body": "camara",
+    "tilting her head back under the stream with water on her lips": "pose",
+    "extreme close-up of her face": "camara",
+    "leaning forward into the stream squeezing the water out of her hair with droplets flying": "pose",
+    "backlit volumetric steam with soft bokeh": "luz",
+    "standing under the running water": "pose",
+    "soft cinematic warm bathroom light with a rim light on her wet skin": "luz",
+    "dynamic low angle from below with foreshortening in a cowboy shot": "camara",
+    "relaxed with half-closed eyes and parted lips in a soft smile": "expresion",
+    "leaning back against the tiles arching her back": "pose",
+    "over-the-shoulder view from behind in a cowboy shot": "camara",
+    "tilting her head back under the stream": "pose",
+}
+# «Bañándose» sortea por imagen UNA toma coherente (pose + ángulo + mirada): todas juntas se contradicen
+# (from above + from below + back view + close-up). La Pose / Cámara / Expresión elegida reemplaza su parte.
+SCENE_SHOTS = {"Bañándose": (
+    "lathering shampoo with one hand in her hair and the other hand on the wall, worm's eye view from below in full body, relaxed with half-closed eyes and parted lips in a soft smile",
+    "lathering shampoo with one hand in her hair, dynamic low angle from below with foreshortening in a cowboy shot, relaxed with half-closed eyes and parted lips in a soft smile",
+    "leaning back against the tiles with her head tilted back under the stream, seen from below in a cowboy shot, eyes closed with flushed cheeks",
+    "leaning back against the tiles arching her back, seen from below in full body, relaxed with half-closed eyes and a soft smile",
+    "standing with her back turned and her hair over one shoulder, over-the-shoulder view from behind in a cowboy shot, looking back over her shoulder",
+    "standing with her back turned as the water runs down her spine, seen from behind in full body, looking back over her shoulder",
+    "one leg raised on the ledge while reaching for the soap, tilted dutch angle in full body, looking at the viewer with flushed cheeks and a soft smile",
+    "tilting her head back under the stream with water on her lips, extreme close-up of her face, eyes closed with flushed cheeks",
+    "running both hands through her wet hair as the water streams down, seen from above in an upper body shot, looking up at the viewer with parted lips",
+    "one hand on the wall with her hip cocked under the cascading water, tilted dutch angle in full body, looking at the viewer with flushed cheeks and a soft smile",
+    "leaning forward into the stream squeezing the water out of her hair with droplets flying, seen from the side in a cowboy shot, eyes closed with flushed cheeks",
+    "leaning forward and wringing the water out of her hair, close-up of her face and bare shoulders, relaxed with half-closed eyes and parted lips in a soft smile",
+    "standing sideways with a hand on her hip and one knee bent, in profile in full body, relaxed with half-closed eyes and a soft smile",
+)}
+# Con una Vestimenta en «Bañándose»: desnuda con esa prenda a medio sacar, una de estas por imagen.
+HALF_OFF = ("clothes pull", "off shoulder", "clothes around waist")
 ORIGINAL_OUTFITS = {"Diseño oficial", "Uniforme original"}
+FULLY_NUDE = {"completely_nude", "no_towel", "no_covering", "nipples", "areolae", "pussy", "navel"}
+# Desnudo completo en la ducha: la censura y la toalla van al negativo (el modelo las ponía solo).
+UNCENSORED_NEGATIVE = ("censored", "mosaic censoring", "bar censor", "towel", "steam censor")
+NUDE_OUTFIT = re.compile(r"\b(?:nude|naked|nudity)\b", re.I)  # vestimentas que ya son desnudo
 # Trajes alternativos de la ficha («Nombre: etiquetas», uno por línea): se resuelven al generar con la ficha elegida.
 ALTERNATE_OUTFITS = ("Traje alternativo 1", "Traje alternativo 2", "Traje alternativo 3")
 ALTERNATE_RANDOM = "Traje alternativo (aleatorio)"
@@ -69,14 +143,58 @@ RANDOM_RANGES = {
     "Vestido de idol (aleatorio)": ("Idol · vestido de debut con volados", "Idol · vestido de boda de escenario"),
     "Clase extracurricular · actividad aleatoria": ("Aula de dibujo extracurricular", "Clase extracurricular de robótica"),
     "Club escolar · actividad aleatoria": ("Club escolar de música", "Club escolar de caligrafía"),
+    "En casa · casual (aleatoria)": ("Oversized hoodie y bragas", "Ropa de casa de punto"),
+    "En casa · loungewear (aleatoria)": ("Sujetador deportivo y shorts", "Camisa de dormir de botones"),
+    "En casa · lencería (aleatoria)": ("Sujetador y bragas a juego", "Toalla en la cintura"),
+    "Relajada (aleatoria)": ("Relajada · boca abajo con el mentón en las manos", "Relajada · sentada al borde de la cama inclinada"),
 }
 RANDOM_CHOICES = {
+    "Expresión relajada (aleatoria)": ("Relajada", "Sonrisa suave al espectador", "Ojos entrecerrados al espectador",
+                             "Somnolienta al espectador", "Somnolienta mirando a otro lado", "Bostezando",
+                             "Contenta", "Mirando a otro lado relajada", "Serenidad", "Serena", "Ensoñación",
+                             "Relajada con ojos cerrados", "Sonrisa cálida", "Ternura", "Mirada serena con párpados bajos",
+                             "Satisfacción con los ojos cerrados", "Tarareando con labios cerrados",
+                             "Sonrisa de alivio con ojos cerrados", "Alivio exhalando",
+                             "Mirada hacia abajo con una leve sonrisa", "Sonrisa leve de labios cerrados",
+                             "Somnolencia bostezando", "Calma con mirada lateral", "Somnolienta", "Sonrisa cansada"),
     "Ropa interior (aleatoria)": ("Ropa interior", "Lencería sensual", "Desnuda con lencería sexy",
                                 "Ropa interior característica de Miku"),
     "Escuela · lugar aleatorio": ("Aula escolar", "Patio de escuela", "Gimnasio de escuela", "Azotea de escuela",
                                  "Pasillo de escuela", "Biblioteca de escuela", "Comedor escolar",
                                  "Laboratorio de ciencias escolar", "Entrada con casilleros escolares"),
 }
+
+# Los rangos se toman del orden del catálogo (las prendas de un nivel van seguidas) y quedan como listas: después
+# las opciones se muestran en orden alfabético y el rango ya no depende de dónde cae cada una.
+for _choice, (_first, _last) in RANDOM_RANGES.items():
+    for _key, (_, _options) in SCENE_OPTIONS.items():
+        if _choice in _options:
+            _names = list(_options)
+            RANDOM_CHOICES[_choice] = tuple(_names[_names.index(_first):_names.index(_last) + 1])
+            break
+    else:
+        raise ValueError(f"Rango sin categoría: {_choice}")
+missing = [(choice, name) for choice, names in RANDOM_CHOICES.items() for name in names
+           if not any(choice in options and name in options for _, options in SCENE_OPTIONS.values())]
+if missing:
+    raise ValueError(f"Opciones aleatorias con nombres que no existen: {missing}")
+# Al principio quedan las de la ficha (Diseño oficial, trajes alternativos, personalizada); el resto, de la A a la Z
+# sin mirar tildes ni mayúsculas, para encontrar cada opción en listas de cientos.
+PINNED = ("Diseño oficial", "Uniforme original", "Traje alternativo (aleatorio)", "Traje alternativo 1",
+          "Traje alternativo 2", "Traje alternativo 3", "Vestimenta personalizada")
+
+
+def _alphabetical(name):
+    plain = unicodedata.normalize("NFKD", name.casefold())
+    plain = "".join(ch for ch in plain if not unicodedata.combining(ch))
+    # Los números se comparan como números: «15°» va antes que «135°» en la lista de cámara.
+    words = tuple((0, int(part), "") if part.isdigit() else (1, 0, part)
+                  for part in re.split(r"(\d+)", plain.lstrip("¿¡«\"' ")) if part)
+    return (PINNED.index(name) if name in PINNED else len(PINNED), words, name)
+
+
+SCENE_OPTIONS = {key: (title, dict(sorted(options.items(), key=lambda item: _alphabetical(item[0]))))
+                 for key, (title, options) in SCENE_OPTIONS.items()}
 
 ICONS = {"ropa": "👗", "expresion": "😊", "pose": "🤸", "fondo": "🏞️", "contexto": "📖", "camara": "📷",
          "luz": "💡", "paleta": "🎨", "efectos": "✨", "clima": "🌦️"}
@@ -135,7 +253,7 @@ INDOOR = re.compile(
     r"hallway|corridor|lockers?|cafeteria|dressing|backstage|attic|museum|theat(?:er|re)|opera|cinema|club|"
     r"restaurant|bakery|shop|store|supermarket|laborator(?:y|ies)|lab|workshop|gym|gymnasium|ballroom|"
     r"cathedral|hotel|cabin|carriage|wagon|train car|bus|subway|metro|airport|hangar|indoor pool|fireplace|"
-    r"projection|reading|rehearsal|greenhouse|aquarium)\b", re.I)
+    r"projection|reading|rehearsal|greenhouse|aquarium|arcade|game center|infirmary|convention|laundromat|mall|karaoke|gondola)\b", re.I)
 OUTDOOR = re.compile(
     r"\b(?:outdoors?|sky|skies|clouds?|cloudy|overcast|sun|sunlight|sunrise|sunset|sunshower|dawn|twilight|"
     r"moon|moonlight|crescent|stars?|starry|starlight|comet|eclipse|aurora|rainbow|lightning|storm|thunderstorm|"
@@ -261,7 +379,7 @@ CHARACTER_COUNT = re.compile(r"(?:\d\+?(?:girls?|boys?|others?)|multiple_(?:girl
 GROUP_POSES = {
     "Vals en pareja", "Espalda con espalda", "Besándose", "Abrazadas", "Caminando de la mano con su pareja",
     "Chocando los cinco", "Selfie en grupo", "Brindando con vasos", "Susurrándose al oído",
-    "Tomadas del brazo caminando", "Apoyadas hombro con hombro", "Formación de equipo heroica",
+    "Tomadas del brazo caminando", "Apoyadas hombro con hombro", "Formación de equipo heroica", "Cariñosas",
 }
 
 
@@ -291,15 +409,12 @@ def scene_tags(choices, rng=None):
             continue  # la ropa de la ficha queda tal cual: no hay etiqueta que la nombre
         if choice == CUSTOM_OUTFIT:
             tags[key] = choices.get(CUSTOM_KEY, "").strip() or options[choice]
-        elif rng is not None and choice in RANDOM_RANGES:
-            first, last = RANDOM_RANGES[choice]
-            names = list(options)
-            names = names[names.index(first):names.index(last) + 1]
-            tags[key] = options[rng.choice(names)]
         elif rng is not None and choice in RANDOM_CHOICES:
             tags[key] = options[rng.choice(RANDOM_CHOICES[choice])]
         else:
             tags[key] = options[choice]
+        if rng is not None and key == "fondo" and choice in SCENE_SHOTS:
+            tags[key] = f"{tags[key]}, {rng.choice(SCENE_SHOTS[choice])}"
     return tags
 
 
@@ -390,7 +505,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         positive = ", ".join(part for part in split(positive) if to_tag(part) not in foreign)
     rng = random.Random(seed)
     choices = resolve_random(choices, rng)
-    selected = {key: to_danbooru(value, family) for key, value in scene_tags(choices, rng).items()}
+    raw = scene_tags(choices, rng)
+    selected = {key: to_danbooru(value, family) for key, value in raw.items()}
     if "clima" in selected and indoor_scene(choices) and OUTDOOR.search(_scene_text("clima", choices.get("clima"))):
         selected["clima"] = f"{selected['clima']}, {THROUGH_WINDOW}"
 
@@ -400,13 +516,40 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     character = tag_set(character_text) if character_text else set()
     written = {tag for tag in tag_set(positive) if character and tag not in character}
     user = {tag for tag in written if tag not in AGE_ANCHORS and not CHARACTER_COUNT.fullmatch(tag)}
+    if "fondo" in raw:  # la pose / expresión elegida o escrita le gana a la acción del fondo («posando», «cantando»)
+        posed = "pose" in selected or bool(OPTION_TAGS["pose"] & user)
+        faced = "expresion" in selected or bool(OPTION_TAGS["expresion"] & user)
+        chosen = {"pose": posed, "expresion": faced, "camara": "camara" in selected or bool(OPTION_TAGS["camara"] & user),
+                  "luz": "luz" in selected or bool(OPTION_TAGS["luz"] & user)}
+        drop = set()
+        for phrase in split(raw["fondo"]):
+            role = SCENE_PART_ROLES.get(phrase)
+            if role:  # la frase entera es pose / cámara / expresión: cede completa ante la elegida
+                if chosen[role]:
+                    drop |= {to_tag(t) for t in split(DANBOORU.get(to_tag(phrase), ""))} | {to_tag(phrase)}
+                continue
+            action = SCENE_ACTIONS.get(phrase, set())
+            gone = action if posed else action & OPTION_TAGS["expresion"] if faced else set()
+            if gone:  # sale la acción (y su frase en Anima); los objetos —micrófono, headset— se quedan
+                drop |= gone | {to_tag(phrase)}
+        if drop:
+            selected["fondo"] = ", ".join(part for part in split(selected["fondo"]) if to_tag(part) not in drop)
+    user_outfit = any(MAIN_GARMENT.search(tag) for tag in user)  # un accesorio suelto no cambia el traje
+    undress = "fondo" in selected and "nude" in tag_set(selected["fondo"])  # «Bañándose»: sin ropa por defecto
+    if undress and (choices.get("ropa") or user_outfit):
+        # «completely nude, no towel, no covering» es para la ducha sin ropa elegida: con una toalla, una sábana o
+        # una prenda a medio sacar se contradicen con lo que pediste
+        selected["fondo"] = ", ".join(part for part in split(selected["fondo"]) if to_tag(part) not in FULLY_NUDE)
+    if undress and (choices.get("ropa") or user_outfit) and not NUDE_OUTFIT.search(_scene_text("ropa", choices.get("ropa"))):
+        # con una vestimenta elegida o escrita (o «Diseño oficial»): desnuda con esa prenda mojada a medio sacar
+        selected["fondo"] = f"{selected['fondo']}, partially undressed, wet clothes, {rng.choice(HALF_OFF)}"
+        undress = False
     required = {tag for value in selected.values() for tag in tag_set(value)}
     asked = required | written
     keys = {key for key in selected if key != "ropa"}
     keys |= {key for key, tags in OPTION_TAGS.items() if key != "ropa" and tags & user}
     replaced = set().union(*(OPTION_TAGS[key] for key in keys)) - asked - AGE_ANCHORS
-    user_outfit = any(MAIN_GARMENT.search(tag) for tag in user)  # un accesorio suelto no cambia el traje
-    replace_outfit = ("ropa" in selected and choices["ropa"] not in ORIGINAL_OUTFITS) or user_outfit
+    replace_outfit = ("ropa" in selected and choices["ropa"] not in ORIGINAL_OUTFITS) or user_outfit or undress
     original = tag_set(original_outfit) - asked if replace_outfit else set()
     user_hair = {_hair_kind(tag) for tag in user} - {None}
     has_count = any(CHARACTER_COUNT.fullmatch(tag) for tag in asked)
@@ -428,10 +571,14 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         base.append(part)
     # «pony tail» pedido tiene que ganarle a «ponytail» del negativo de la ficha: se compara sin _ ni espacios.
     loose = {tag.replace("_", "") for tag in asked}
+    if "nude" in asked:  # desnudo pedido: el «nsfw» / «nude» del negativo de la ficha lo anulaba
+        loose |= {"nsfw", "explicit", "nudity", "naked", "completelynude"}
     # Con otra vestimenta, el negativo de la ropa de la ficha («school uniform», «sneakers»…) peleaba con lo pedido.
     if replace_outfit:
         loose |= {to_tag(part).replace("_", "") for part in split(original_outfit_negative)}
     negative_tags = [part for part in split(negative) if to_tag(part).replace("_", "") not in loose]
+    if "completely_nude" in asked:
+        negative_tags += [tag for tag in UNCENSORED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
     scene_parts = [part for value in selected.values() for part in split(value)]
     if not selected and not character_text:
         return positive, ", ".join(negative_tags)
@@ -456,6 +603,14 @@ DEFAULT_EXPRESSIONS = {
     "open_mouth", ":d", ":3", ":o", ";d", "happy", "expressionless", "light_blush", "blush", "fang_out", ":p",
 }
 OPTION_TAGS["expresion"] |= DEFAULT_EXPRESSIONS
+OPTION_TAGS["pose"].add("posing")  # «posando» de la ficha o del estudio de fotografía es pose
+
+# La acción de un fondo (lo que ella hace en el lugar: «sitting», «posing», «singing»): una pose elegida la
+# reemplaza, y una expresión también cuando la acción ocupa la cara («singing»). El lugar y los objetos quedan.
+SCENE_ACTIONS = {part: {tag for tag in (to_tag(t) for t in split(DANBOORU.get(to_tag(part), "")))
+                        if re.match(r"[a-z]+ing(?:_|$)", tag)}  # verbos: sitting, singing, holding_tray…
+                 for value in CATALOG["fondo"][1].values() for part in split(value)[1:]
+                 if re.match(r"[a-z]+ing\b", part)}
 
 
 def _ficha_tags(entry):
