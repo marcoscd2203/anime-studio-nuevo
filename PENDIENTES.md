@@ -6,6 +6,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
 ### Ahora (1.6.73)
 - [x] Yuki (Animates) salía sin traje: «showed panty, skirt» escrito en Crear contaba como ropa nueva (`MAIN_GARMENT` con `skirt`) y quitaba toda la ropa de la ficha aunque Escena tuviera «Uniforme original». Ahora una prenda escrita que ya está en el traje de la ficha, o cualquier prenda con «Diseño oficial» / «Uniforme original», se suma al traje (`_garment`, `UNDRESSED` en `puente/escena.py`). Probado con la sesión real de Yuki y con Yukina (`school uniform` sin vestimenta sigue reemplazando).
+- [x] Auditoría de Escena: cada opción sola (con la ficha de Yuki) y 3000 combinaciones al azar de 2 a todas las categorías con fichas reales, Anima e Illustrious: 0 etiquetas pedidas que falten en el positivo o queden en el negativo (el fondo no se cuenta: su acción cede a propósito ante la pose). Seis frases de trajes de Love Live sin etiqueta para Illustrious mapeadas en `escena_danbooru.TAGS` (`blue_plaid_pleated_skirt`, `hoodie_tied_around_waist`, `red_and_black_idol_uniform`, `sleeveless_magician_idol_outfit`, `train_conductor_idol_uniform`, `white_and_blue_dress`), etiquetas verificadas en Danbooru.
 - [ ] Compilar e instalar la 1.6.73 en la PC.
 - [ ] Generar a Yuki con «Uniforme original» y comprobar el traje.
 

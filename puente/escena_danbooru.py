@@ -1654,4 +1654,11 @@ TAGS = {
     'tilting_her_head_back_under_the_stream_with_water_on_her_lips': 'head back, head tilt, parted lips, water drop, showering',
     'extreme_close-up_of_her_face': 'close-up, portrait, face',
     'leaning_forward_into_the_stream_squeezing_the_water_out_of_her_hair_with_droplets_flying': 'leaning forward, wringing hair, hand in own hair, water drop, splashing',
+    # Partes de trajes de Love Live que no son etiquetas de Danbooru (Illustrious las recibía como frase)
+    'blue_plaid_pleated_skirt': 'blue skirt, plaid skirt, pleated skirt',
+    'hoodie_tied_around_waist': 'hoodie, clothes around waist',
+    'red_and_black_idol_uniform': 'red dress, black dress, two-tone dress',
+    'sleeveless_magician_idol_outfit': 'sleeveless, magician, top hat',
+    'train_conductor_idol_uniform': 'train conductor',
+    'white_and_blue_dress': 'white dress, blue dress, two-tone dress',
 }
