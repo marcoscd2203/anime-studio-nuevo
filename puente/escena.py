@@ -546,6 +546,9 @@ ACCESSORY = re.compile(r"(^|_)(?:ribbon|bow|belt|chain|headphones|choker|necklac
                        r"collar|tie|zettai_ryouiki)(_|$)")
 # Utilería y prendas sueltas del traje que una ficha vieja (o una LoRA entrenada antes de 1.6.56) dejó en el
 # positivo: con otra vestimenta de Escena se van con la ropa (Ayame seguía con la espada y la cuerda en la playa).
+# Calzado: con la cámara pegada a la entrepierna los pies quedan fuera de cuadro.
+FOOTWEAR = re.compile(r"(^|_)(?:shoes|footwear|boots|heels|high_heels|sandals|sneakers|loafers|slippers|pumps|"
+                      r"geta|zouri|okobo|mary_janes)$")
 OUTFIT_PROP = re.compile(r"(^|_)(?:sword|katana|sheath|sheathed|scabbard|weapon|gun|rifle|staff|spear|polearm|shield|"
                          r"rope|shimenawa|mask|zettai_ryouiki|thighhighs|kneehighs|geta|tabi|zouri|okobo|"
                          r"sleeves|obi|sash|japanese_clothes|clothes)(_|$)")
@@ -985,6 +988,14 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         negative_tags += [tag for tag in WORMS_EYE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
         if family == "anima":
             scene_parts = list(dict.fromkeys(WORMS_EYE.sub(WORMS_EYE_ANIMA, part) for part in scene_parts))
+    if "crotch_focus" in camera and not lying:
+        # «90° · Contrapicado extremo» de pie: la cámara va pegada a la entrepierna y los pies quedan fuera de cuadro.
+        # Con el calzado de la ficha («blue shoes, high heels» de Lucky Orb) el modelo metía los pies en la toma y
+        # estiraba las piernas hasta deformarlas. Sale el calzado que no escribiste.
+        base = [part for part in base if to_tag(part) in written or not FOOTWEAR.search(to_tag(part))]
+        scene_parts = [part for part in scene_parts if to_tag(part) in written or not FOOTWEAR.search(to_tag(part))]
+        if "feet_out_of_frame" not in {to_tag(part) for part in scene_parts}:
+            scene_parts.append("feet out of frame")
     if not selected and not character_text:
         return positive, ", ".join(negative_tags)
     parts = arrange(base, character_text, scene_parts)
