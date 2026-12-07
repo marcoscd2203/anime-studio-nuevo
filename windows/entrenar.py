@@ -80,7 +80,9 @@ class TrainPage(Page):
         card = Card("Automático", "Escribí el nombre de un personaje conocido y el programa hace todo: busca su ficha "
                     "oficial en internet, la corrobora con cientos de ilustraciones, descarga imágenes fieles al diseño "
                     "original con su descripción, entrena la LoRA y la deja en la ficha del personaje (la crea si no "
-                    "existe). Podés sumar varios: se entrenan uno tras otro.", icon="spark")
+                    "existe). O pegá el enlace de un video: arma el dataset con los fotogramas donde aparece el "
+                    "personaje (ideal para un traje de un video musical). Podés sumar varios: se entrenan uno tras "
+                    "otro.", icon="spark")
         self.auto_name = QLineEdit()
         self.auto_name.setPlaceholderText("Ej.: Suisei, Korone, Frieren, Rem")
         self.auto_name.returnPressed.connect(self.start_auto)
@@ -98,6 +100,20 @@ class TrainPage(Page):
                                            "Opcional: la imagen que queda como retrato de la ficha al terminar")
         self.auto_portrait_button.clicked.connect(lambda: self.pick_portrait("auto"))
         card.add(row(self.auto_name, self.auto_count, self.auto_portrait_button, self.auto_button, grow=0))
+        # Desde un video: fotogramas del personaje, recortados y descritos solos; el nombre de arriba es opcional
+        # (decide la ficha; vacío, se usa el personaje que se reconozca con «(video)»).
+        self.video_url = QLineEdit()
+        self.video_url.setPlaceholderText("Desde un video: pegá el enlace (YouTube, etc.) o elegí un archivo")
+        self.video_url.setToolTip("Baja el video, toma los fotogramas donde aparece el personaje, los recorta, los "
+                                  "describe con un etiquetador de anime (rasgos, traje, escote, encuadre, fondo) y "
+                                  "entrena. El nombre de arriba es opcional: decide la ficha. Ej.: «Miku Lucky Bon Bon».")
+        self.video_url.returnPressed.connect(self.start_video)
+        video_file = button("", "folder", tip="Elegir un archivo de video de esta PC")
+        video_file.clicked.connect(self.pick_video)
+        self.video_button = button("Crear desde video", "play", "accent",
+                                   "Bajar el video, armar el dataset con sus fotogramas, entrenar y crear la ficha")
+        self.video_button.clicked.connect(self.start_video)
+        card.add(row(self.video_url, video_file, self.video_button, grow=0))
         self.auto_status = label("", "muted", True)
         card.add(self.auto_status)
         return card
@@ -114,6 +130,28 @@ class TrainPage(Page):
             return
         self.auto_name.clear()
         self.set_portrait("auto", "")  # cada personaje de la cola lleva el suyo
+        self.refresh()
+
+    def pick_video(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Video del personaje", "",
+                                              "Videos (*.mp4 *.mkv *.webm *.mov *.avi *.m4v)")
+        if path:
+            self.video_url.setText(path)
+
+    def start_video(self):
+        video = self.video_url.text().strip()
+        if not video:
+            self.video_url.setFocus()
+            return
+        name = " ".join(self.auto_name.text().split())
+        try:
+            self.trainer.encolar(name, 60, "pc", self.auto_portrait, video=video)
+        except ValueError as error:
+            QMessageBox.warning(self, "Crear desde video", str(error))
+            return
+        self.auto_name.clear()
+        self.video_url.clear()
+        self.set_portrait("auto", "")
         self.refresh()
 
     # Retrato elegido antes de entrenar: queda en la ficha en vez de una imagen del dataset.

@@ -106,11 +106,15 @@ final class PantallaEntrenar {
         LinearLayout auto = Estilo.tarjeta(c);
         auto.addView(Estilo.texto(c, "✨ Automático", 15, Estilo.TEXTO, Estilo.FUERTE));
         auto.addView(Estilo.nota(c, "Escribí el nombre de un personaje conocido: la PC busca su ficha oficial, descarga "
-                + "imágenes fieles al diseño original, entrena la LoRA y la deja en su ficha. Podés sumar varios."), Estilo.arriba(c, 4));
+                + "imágenes fieles al diseño original, entrena la LoRA y la deja en su ficha. O pegá el enlace de un video (ideal para el traje de un "
+                + "video musical): arma el dataset con los fotogramas donde aparece el personaje. Podés sumar varios."), Estilo.arriba(c, 4));
         TextView crearAuto = Estilo.botonChico(c, "✨ Crear LoRA de un personaje");
         crearAuto.setOnClickListener(v -> e.capas.pedirTexto("Personaje (ej.: Suisei, Korone, Frieren)", "", "Crear", null,
                 campo -> Sugerencias.enganchar(e, campo, null), this::encolarAuto));
         auto.addView(crearAuto, Estilo.margen(c, -2, -2, 10, 0));
+        TextView crearVideo = Estilo.botonChico(c, "🎬 Crear LoRA desde un video");
+        crearVideo.setOnClickListener(v -> pedirVideo());
+        auto.addView(crearVideo, Estilo.margen(c, -2, -2, 6, 0));
         botonRetratoAuto = Estilo.botonChico(c, "");
         botonRetratoAuto.setOnClickListener(v -> elegirRetrato(true));
         auto.addView(botonRetratoAuto, Estilo.margen(c, -2, -2, 6, 0));
@@ -285,6 +289,38 @@ final class PantallaEntrenar {
             pintarRetratos();
             pintarAuto(r);
             e.tostada("La PC se encarga: busca, descarga, entrena y crea la ficha.");
+        });
+    }
+
+    private static final String ENLACE = "https?://\\S+";
+
+    /** Desde un video: el enlace (se completa con el copiado, si es uno) y después el nombre, que es opcional. */
+    private void pedirVideo() {
+        String copiado = "";
+        android.content.ClipboardManager portapapeles =
+                (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (portapapeles != null && portapapeles.hasPrimaryClip() && portapapeles.getPrimaryClip().getItemCount() > 0) {
+            CharSequence t = portapapeles.getPrimaryClip().getItemAt(0).getText();
+            if (t != null && t.toString().trim().matches(ENLACE)) copiado = t.toString().trim();
+        }
+        e.capas.pedirTexto("Enlace del video (YouTube, etc.)", copiado, "Siguiente", null, enlace -> {
+            if (enlace == null || !enlace.matches(ENLACE)) {
+                if (enlace != null && !enlace.isEmpty()) e.tostada("Pegá el enlace completo del video (https://…).");
+                return;
+            }
+            e.capas.pedirTexto("Nombre del personaje (opcional)", "", "Crear", null,
+                    campo -> Sugerencias.enganchar(e, campo, null), nombre -> encolarVideo(enlace, nombre));
+        });
+    }
+
+    private void encolarVideo(String enlace, String nombre) {
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", nombre == null ? "" : nombre.trim(), "cantidad", 60,
+                "retrato", retratoAuto, "video", enlace), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            retratoAuto = "";
+            pintarRetratos();
+            pintarAuto(r);
+            e.tostada("La PC se encarga: baja el video, toma los fotogramas, entrena y crea la ficha.");
         });
     }
 

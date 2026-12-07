@@ -194,7 +194,15 @@ def etiquetas_comunes(textos, disparador, oficiales=()):
     con_largo = any(t in largos for t in comunes)  # dos largos de pelo se contradicen: manda el del dataset
     extra = [t for t in _mayoria(oficiales, disparador)
              if t not in comunes and not (con_largo and t in largos)] if oficiales else []
-    return comunes + extra[:30]
+    # El escote del traje se ve en pocos cuadros (la capa, el pelo o el encuadre lo tapan): con uno de cada siete
+    # ya es del diseño (Miku Lucky Bon Bon lo tiene en ~1/5 de los fotogramas del video).
+    cuenta = Counter(t for texto in textos for t in dict.fromkeys(x.strip().lower() for x in texto.split(",")) if t)
+    escote = [t for t, n in cuenta.most_common() if ESCOTE.search(t) and n * 7 >= len(textos)
+              and t not in comunes and t not in extra]
+    return comunes + extra[:30] + escote[:4]
+
+
+ESCOTE = re.compile(r"(^|_)(cleavage|cutout|neckline)($|_)")
 
 
 def sin_memoria(error):
@@ -415,7 +423,9 @@ ROPA = re.compile(r"(^|[_ ])(dress|shirt|skirt|shorts|pants|jacket|coat|cape|clo
                   r"wristband|garter|harness|epaulettes|sash|obi|shawl|stole|corset|lace|trim|brooch|chain|print|thighhigh|kneehigh|"
                   # armas y utilería del traje: con otra escena tienen que irse con la ropa, no quedar fijas en la cara
                   r"sword|katana|sheath|sheathed|scabbard|weapon|gun|rifle|staff|spear|polearm|bow_\(weapon\)|shield|"
-                  r"rope|shimenawa|mask|zettai|geta|tabi|okobo|zouri|holding)($|[_ ])")
+                  r"rope|shimenawa|mask|zettai|geta|tabi|okobo|zouri|holding|"
+                  # el escote es del traje (Miku Lucky Bon Bon): con otra ropa no tiene que quedar
+                  r"cleavage|cutout|neckline|plunging)($|[_ ])")
 SUJETOS = {"1girl", "1boy", "1other", "girl", "boy", "woman", "man", "adult", "solo"}
 # Escenas de calibración tomadas de las opciones de escena: la LoRA tiene que aguantar el traje propio, otro traje
 # y otro fondo/luz. Si quema en cualquiera, no sirve para las opciones de escena ni para un prompt nuevo.

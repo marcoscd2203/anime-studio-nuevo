@@ -19,6 +19,7 @@ from puente.procesos import entrenamiento_activo, marca_entrenamiento, progreso_
 from windows.deteccion import models_folder
 
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
+VIDEOS = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v")
 BASE = "anima-turbo-v1.1.safetensors"  # las LoRA se entrenan para Anima Turbo v1.1
 MINIMO = 4
 RANGOS = (4, 8, 16, 32)
@@ -65,9 +66,16 @@ class Existe(ValueError):
     """La LoRA ya existe: hace falta confirmar el reemplazo."""
 
 
-def script_entrenador():
+def script_entrenador(nombre="entrenar_lora.py"):
     raiz = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
-    return raiz / "entrenador" / "entrenar_lora.py"
+    return raiz / "entrenador" / nombre
+
+
+def es_video(texto):
+    """Un enlace http(s) o un archivo de video de esta PC."""
+    texto = str(texto or "").strip()
+    return bool(re.match(r"https?://\S+$", texto)) or (len(texto) > 3 and Path(texto).is_file()
+                                                       and Path(texto).suffix.lower() in VIDEOS)
 
 
 def nombre_archivo(nombre):
@@ -363,10 +371,16 @@ class Entrenador:
             return info
 
     # Automático: del nombre del personaje a la LoRA y la ficha -------------------------------------
-    def encolar(self, consulta, cantidad=40, origen="pc", retrato=""):
+    def encolar(self, consulta, cantidad=40, origen="pc", retrato="", video=""):
         """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
+        Con video (enlace o archivo), el dataset sale de sus fotogramas y el nombre es opcional.
         Devuelve el estado automático; ValueError con el motivo si no se puede."""
         consulta = " ".join(str(consulta or "").replace("_", " ").split())[:60]
+        video = str(video or "").strip()
+        if video and not es_video(video):
+            raise ValueError("Pegá el enlace del video (https://…) o elegí un archivo de video.")
+        if video and not consulta:
+            consulta = "Video " + time.strftime("%H:%M:%S")   # el nombre sale del personaje que reconozca
         if len(consulta) < 2:
             raise ValueError("Escribí el nombre del personaje.")
         problema = self.problema_motor()
@@ -376,11 +390,13 @@ class Entrenador:
             cantidad = max(15, min(80, int(cantidad or 40)))
         except (TypeError, ValueError):
             cantidad = 40
+        if video and not script_entrenador("video_dataset.py").is_file():
+            raise ValueError("Falta el módulo de video del entrenador. Reinstalá Kizuna Image Forge.")
         with self.lock:
             pedidos = [c["consulta"].lower() for c in self.cola] + ([self.auto["consulta"].lower()] if self.auto else [])
             if consulta.lower() in pedidos:
                 raise ValueError(f"«{consulta}» ya está en la cola.")
-            self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen,
+            self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen, "video": video,
                               "retrato": self.retrato(retrato) and Path(str(retrato)).name or ""})
             if not (self.hilo and self.hilo.is_alive()):
                 self.hilo = threading.Thread(target=self._trabajar_cola, name="lora-automatica", daemon=True)
@@ -395,7 +411,9 @@ class Entrenador:
     def estado_auto(self):
         with self.lock:
             return {"actual": dict(self.auto) if self.auto else None,
-                    "cola": [c["consulta"] + (" (con retrato)" if c.get("retrato") else "") for c in self.cola], "ultimo": self.auto_ultimo}
+                    "cola": [c["consulta"] + (" (del video)" if c.get("video") else "")
+                             + (" (con retrato)" if c.get("retrato") else "") for c in self.cola],
+                    "ultimo": self.auto_ultimo}
 
     def _revisar(self):
         if self.cancelar_auto:
@@ -441,6 +459,8 @@ class Entrenador:
             raise ValueError(f"No se pudo descargar {BASE}: {error}") from None
 
     def _automatico(self, tarea):
+        if tarea.get("video"):
+            return self._desde_video(tarea)
         from puente.imagenes_web import WebImagesError, base_description, save_outfits, search_images
         consulta = tarea["consulta"]
         self.asegurar_modelo()
@@ -472,6 +492,69 @@ class Entrenador:
         cantidad = len(imagenes(carpeta))
         if cantidad < 12:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}»; hacen falta 12.")
+        self._entrenar_auto(tarea, carpeta, nombre, info["descripcion"], info.get("negativo") or "", cantidad)
+        return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
+
+    def _desde_video(self, tarea):
+        """Del video al dataset (entrenador/video_dataset.py, con el Python del motor) y de ahí al entrenamiento,
+        igual que el automático por nombre."""
+        self.asegurar_modelo()
+        pedido = tarea["consulta"] if not tarea["consulta"].startswith("Video ") else ""
+        provisorio = self.datasets / f"_video-{uuid.uuid4().hex[:8]}"
+        python = self.paths()[0]
+        args = [python, "-s", "-X", "utf8", "-u", str(script_entrenador("video_dataset.py")),
+                "--url", tarea["video"], "--salida", str(provisorio),
+                "--herramientas", str(self.jobs.parent / "herramientas"), "--personaje", pedido,
+                "--cantidad", str(max(30, min(80, tarea.get("cantidad") or 60)))]
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        self._etapa("Preparando el video…")
+        resultado, registro = None, []
+        try:
+            proceso = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, env=env, text=True, encoding="utf-8",
+                                       errors="replace",
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except OSError as error:
+            raise ValueError(f"No se pudo abrir el video. {error}") from None
+        try:
+            for linea in proceso.stdout:
+                linea = linea.strip()
+                if self.cancelar_auto:
+                    terminar(proceso.pid, 5)
+                    raise Cancelado()
+                if linea.startswith("ETAPA: "):
+                    self._etapa(linea[7:])
+                elif linea.startswith("RESULTADO "):
+                    resultado = json.loads(linea[10:])
+                elif linea:
+                    registro = (registro + [linea])[-6:]
+            proceso.wait()
+            if not resultado or not resultado.get("ok"):
+                motivo = (resultado or {}).get("error") or " ".join(registro[-2:]) or "falló la preparación"
+                raise ValueError(f"Video: {motivo}")
+            # Sin nombre escrito, el personaje que reconoció el etiquetador con «(video)»: así no pisa la LoRA ni
+            # la ficha que ya tenga ese personaje con su traje de siempre.
+            if pedido:
+                nombre = pedido
+            elif resultado.get("personaje"):
+                nombre = nombre_personaje(resultado["personaje"]) + " (video)"
+            else:
+                nombre = (resultado.get("titulo") or "Personaje del video")[:60]
+            self._etapa(f"{resultado.get('cantidad')} fotogramas de «{nombre}» listos.", nombre=nombre)
+            carpeta = self.datasets / ((re.sub(r"[^\w .()-]+", "", nombre).strip(" .")[:60] or "personaje")
+                                       + ("" if nombre.endswith("(video)") else " (video)"))
+            if carpeta.exists():
+                shutil.rmtree(carpeta)
+            provisorio.rename(carpeta)
+        finally:
+            if provisorio.exists():
+                shutil.rmtree(provisorio, ignore_errors=True)
+        cantidad = len(imagenes(carpeta))
+        self._entrenar_auto(tarea, carpeta, nombre, resultado.get("base") or "1girl, solo", "", cantidad)
+        return f"«{nombre}»: {cantidad} fotogramas del video, entrenamiento iniciado."
+
+    def _entrenar_auto(self, tarea, carpeta, nombre, base, negativo, cantidad):
+        """Espera la GPU, respalda la LoRA anterior y entrena con la ficha automática del personaje."""
         # La GPU: espera a que termine el entrenamiento o la generación en curso y a que se asigne su ficha.
         desde = time.time()
         while True:
@@ -497,10 +580,9 @@ class Entrenador:
         self._etapa(f"Entrenando «{nombre}»…")
         with self.lock:
             self._revisar()   # cancelado justo antes de arrancar: no entrena
-            self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": info["descripcion"],
-                          "ficha": "auto:" + nombre, "negativo": info.get("negativo") or "",
+            self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
+                          "ficha": "auto:" + nombre, "negativo": negativo,
                           "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or ""})
-        return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
 
     def detener(self):
         with self.lock:

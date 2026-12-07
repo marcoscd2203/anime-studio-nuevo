@@ -486,9 +486,9 @@ class Handler(BaseHTTPRequestHandler):
                 save_outfits(trainer.carpeta(ident), result.get("trajes"))
                 self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
             elif action == "auto":
-                # Automático: del nombre del personaje a la LoRA entrenada y su ficha, en cola.
+                # Automático: del nombre del personaje (o del enlace de un video) a la LoRA entrenada y su ficha, en cola.
                 self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular",
-                                                  str(body.get("retrato", ""))))
+                                                  str(body.get("retrato", "")), video=str(body.get("video", ""))))
             elif action == "quitar":
                 self.respond(200, trainer.quitar_de_cola(body.get("consulta", "")))
             elif action == "rasgos":
