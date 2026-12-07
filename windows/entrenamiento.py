@@ -662,23 +662,28 @@ class Entrenador:
             if not entry:
                 return "La ficha elegida ya no existe."
             previa = dict(entry)
+            # reentreno de la misma LoRA: la ficha ya está ajustada a mano (ojos, joyas, traje); solo cambia
+            # la fuerza calibrada, se suman trajes y el negativo del cuerpo. Rehacer el positivo la desarmaba.
+            reentreno = any(item["nombre"] == lora["nombre"] for item in entry["loras"])
             loras = [item for item in entry["loras"] if item["nombre"] != lora["nombre"]]
             entry["loras"] = (loras + [lora])[-4:]
             # misma regla que la ficha nueva: cara y pelo fijos en el positivo, el traje solo en «ropa» (Escena
             # la reemplaza). Sin esto una ficha vieja deja el traje oficial pegado en cualquier escena.
-            del_traje = {t.strip().lower() for t in info.get("ropa") or []}
+            del_traje = set() if reentreno else {t.strip().lower() for t in info.get("ropa") or []}
             tags = [t.strip() for t in str(entry.get("positivo") or "").split(",") if t.strip()]
             sacadas = [t for t in tags if t.lower() in del_traje]
             tags = [t for t in tags if t.lower() not in del_traje]
             # «(blue_eyes:1.3)» del entrenador reemplaza al «blue_eyes» suelto que ya tenía la ficha
             reforzadas = {r.strip("()").rsplit(":", 1)[0].lower() for r in info.get("rasgos") or [] if r.startswith("(")}
-            tags = [t for t in tags if t.lower() not in reforzadas]
+            if not reentreno:
+                tags = [t for t in tags if t.lower() not in reforzadas]
             vistos = {t.lower() for t in tags}
             if trigger.lower() not in vistos:
                 tags.insert(0, trigger)
-            tags += [t for t in info.get("rasgos") or [] if t.lower() not in vistos and t.lower() != trigger.lower()]
+            if not reentreno:
+                tags += [t for t in info.get("rasgos") or [] if t.lower() not in vistos and t.lower() != trigger.lower()]
             from puente.escena import DEFAULT_EXPRESSIONS
-            if not any(t.lower().replace(" ", "_") in DEFAULT_EXPRESSIONS for t in tags):
+            if not reentreno and not any(t.lower().replace(" ", "_") in DEFAULT_EXPRESSIONS for t in tags):
                 tags += info.get("expresion") or []  # sin expresión propia, la del arte oficial
             entry["positivo"] = ", ".join(dict.fromkeys(tags))
             if sacadas:

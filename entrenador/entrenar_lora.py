@@ -452,7 +452,8 @@ def sin_colores_repetidos(rasgos):
 CUERPO_NEGATIVO = {
     "flat_chest": "large_breasts, huge_breasts, gigantic_breasts, curvy, wide_hips, thick_thighs",
     "small_breasts": "large_breasts, huge_breasts, gigantic_breasts, curvy, wide_hips, thick_thighs",
-    "medium_breasts": "huge_breasts, gigantic_breasts",
+    # sin muslos ni caderas en el negativo, Anima engordaba las piernas en tomas desde abajo
+    "medium_breasts": "huge_breasts, gigantic_breasts, wide_hips, thick_thighs, plump",
     "large_breasts": "flat_chest, small_breasts",
 }
 

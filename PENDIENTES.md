@@ -1078,3 +1078,7 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - Pendiente: probar en el celular los dos botones con un personaje automático en cola.
 - Ojo al probar: `detener()` usa la marca global de entrenamiento activo, así que una prueba con un `Entrenador` de mentira corta el entrenamiento real.
 
+## 1.6.68 — reentreno que respeta la ficha
+- Hecho: `Entrenador.asignar` detecta reentreno (la ficha ya tenía la misma LoRA) y no toca positivo ni ropa (antes volvía a meter `(blue_eyes:1.3)`/`deep blue eyes` y desarmaba los ojos aqua de Yuki); solo fuerza, trajes y negativo de cuerpo.
+- `CUERPO_NEGATIVO["medium_breasts"]` suma `wide_hips, thick_thighs, plump`.
+- Yuki: dataset con la imagen original del usuario a resolución completa (`referencia-original`, `-cara`, `-cuerpo`, ×3), captions con `aqua_eyes`, `slender` y una sola pulsera gruesa (`bangle, single_bangle`). Reentrenada a 800 pasos.
