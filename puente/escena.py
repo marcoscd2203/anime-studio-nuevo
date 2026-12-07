@@ -603,7 +603,11 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         drop -= kept  # lo que también trae el lugar («in bathtub», «partially submerged») no se va con la toma
         if drop:
             selected["fondo"] = ", ".join(part for part in split(selected["fondo"]) if to_tag(part) not in drop)
-    user_outfit = any(MAIN_GARMENT.search(tag) for tag in user)  # un accesorio suelto no cambia el traje
+    # Una prenda escrita cambia el traje (un accesorio suelto no). Pero si ya es del traje de la ficha («skirt» con
+    # su falda de dos tonos) o Escena pide «Diseño oficial» / «Uniforme original», se suma al traje y no lo quita.
+    user_garments = {_garment(tag) for tag in user} - {None}
+    official = choices.get("ropa") in ORIGINAL_OUTFITS and not user_garments & UNDRESSED
+    user_outfit = bool(user_garments) and not official and not user_garments <= {_garment(tag) for tag in tag_set(original_outfit)}
     undress = "fondo" in selected and "nude" in tag_set(selected["fondo"])  # «Bañándose»: sin ropa por defecto
     undress_scene = undress
     if undress and (choices.get("ropa") or user_outfit):
@@ -689,6 +693,15 @@ def _loose_hair(parts):
     while at < len(rest) and (to_tag(rest[at]).endswith("_hair") or HAIRSTYLE.match(to_tag(rest[at]))):
         at += 1
     return rest[:at] + loose + rest[at:]
+
+
+UNDRESSED = {"nude", "naked", "topless", "bottomless"}
+
+
+def _garment(tag):
+    """Qué prenda principal nombra la etiqueta («two-tone_skirt» → «skirt»), o None."""
+    found = MAIN_GARMENT.search(tag)
+    return found.group(0).strip("_") if found else None
 
 
 def _clothing(tag):
