@@ -212,6 +212,14 @@ LYING_STOMACH_CROTCH_VIEW_ANIMA = ("from behind, (upskirt:1.3), (between legs:1.
 # Boca abajo con una cámara de piso: en Anima la toma baja desde los pies la ponía de costado o sentada en la cama.
 # Desde arriba la espalda queda a la vista y la pose se respeta (la cámara «desde abajo» estaría bajo la cama).
 LYING_STOMACH_VIEW_ANIMA = "from above, full body"
+# En cuatro («En 4 sobre la cama») con «Nadir» o «Contrapicado extremo»: la cámara justo debajo quedaba bajo su
+# vientre y el modelo la ponía de cabeza (pino, puente) con la cara entre las manos. La toma pasa desde atrás y
+# abajo, hacia la cola, con la mirada sobre el hombro: la pose en cuatro de perfil trasero.
+ALL_FOURS = {"all_fours", "on_hands_and_knees", "on_all_fours", "hands_and_knees"}
+ALL_FOURS_VIEW = "(from behind:1.3), from below, low angle, (ass focus:1.2), (looking back:1.2), thighs"
+ALL_FOURS_CROTCH_VIEW = ("(from behind:1.3), from below, low angle, (upskirt:1.2), (ass focus:1.3), "
+                         "(looking back:1.2), thighs")
+ALL_FOURS_TAGS = {"ass_focus", "looking_back"}
 # Anima Turbo genera con cfg 1: el negativo no actúa y la pose acostada (boca abajo, de costado bajo la manta, la
 # rodilla arriba) se perdía. Sus etiquetas van reforzadas en el positivo.
 TURBO_POSE = {"lying", "on_back", "on_stomach", "on_side", "supine", "prone", "lying_on_back", "lying_on_stomach",
@@ -809,6 +817,18 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
                 else LYING_VIEW_ANIMA)
         selected["camara"] = view
         camera = tag_set(view)
+    posed = {tag for key in ("pose", "contexto") for tag in tag_set(selected.get(key, ""))} | user
+    if (not lying and posed & ALL_FOURS and "worm's_eye_view" in camera and not camera & user
+            and "ras del suelo" not in str(choices.get("camara", ""))):
+        view = ALL_FOURS_CROTCH_VIEW if "crotch_focus" in camera else ALL_FOURS_VIEW
+        selected["camara"] = view
+        camera = tag_set(view)
+    if camera & ({"from_side", "profile", "from_behind", "pov", "straight-on"} | ALL_FOURS_TAGS):
+        # La toma de lado / de frente elegida en Cámara manda sobre el «from behind» de la pose («En 4 sobre la
+        # cama»), y lo que la cámara ya trae no se repite en la pose.
+        for key in [key for key in selected if key not in ("camara", "fondo")]:
+            selected[key] = ", ".join(part for part in split(selected[key])
+                                      if to_tag(part) not in camera and to_tag(part) != "from_behind")
     if camera & VERTICAL_ANGLES:
         for key in [key for key in selected if key not in ("camara", "fondo")]:  # el fondo cede por sus roles
             selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) not in VERTICAL_ANGLES)

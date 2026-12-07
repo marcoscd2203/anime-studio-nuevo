@@ -624,7 +624,7 @@ CATALOG = {
         "Agachada de espaldas a cámara": "crouching with back to camera",
         "Acostada en la cama con las piernas separadas": "Lying in bed with legs apart",
         "En cuatro apoyos sobre la cama": "on hands and knees on the bed",
-        "En 4 sobre la cama": "on hands and knees on the bed",
+        "En 4 sobre la cama": "on hands and knees on the bed, from behind, ass, looking back",
         "Sentada de frente en la cama": "sitting on the bed facing the camera",
         "Sentada en la cama con las piernas cruzadas": "sitting on bed, crossed legs",
         "Recostada contra la cabecera": "reclining against the headboard",
