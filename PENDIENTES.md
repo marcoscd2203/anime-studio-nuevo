@@ -8,6 +8,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Aviso de semilla fija en Crear (PC y APK 2.17): aviso amarillo con el rango de semillas, toque/clic vuelve a aleatoria, botón «Generar · semilla fija». APK compilada sin errores; aviso de la PC probado sin ventanas.
 - [ ] Compilar e instalar la 1.6.72 en la PC y subir a GitHub cuando se decida.
 - [ ] Probar el aviso en la PC y en el celular (también llegando por la sesión compartida).
+- [x] Expresión «Mirando hacia adelante desprevenida» (`looking ahead, facing viewer, parted lips, expressionless`; verificadas en Danbooru; `unaware`, `candid` y `looking_forward` no existen). Prompt probado en Anima e Illustrious.
+- [ ] Probar «Mirando hacia adelante desprevenida» en el programa.
 - [ ] Ficha de Dia Kurosawa: la ropa está vacía, así que «Diseño oficial» no agrega traje (cargar el uniforme de Uranohoshi).
 
 ### Ahora (1.6.71)
