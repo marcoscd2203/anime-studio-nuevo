@@ -196,6 +196,8 @@ TAGS = {
     'camel-colored_coat': 'brown coat',
     'camera_at_water_level': 'from below',
     'camera_below_skirt': 'from below, upskirt, skirt',
+    'camera_centered_on_the_crotch': 'crotch focus, upskirt',
+    'view_up_between_her_legs': 'legs apart, thighs',
     'camera_pointing_straight_up': "from below, worm's eye view, foreshortening",
     'camping_under_the_stars': 'camping, starry sky, night',
     'canals_of_venice': 'canal, gondola',
