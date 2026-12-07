@@ -339,6 +339,7 @@ CATALOG = {
         "Love Live · uniforme de Hasunosora": "hasu no sora school uniform, love live! hasu no sora jogakuin school idol club, brown sailor dress, white sailor collar, neckerchief, long sleeves",
         "Love Live · jersey de práctica de Otonokizaka": "otonokizaka track jacket, love live!, track jacket, gym uniform, t-shirt, shorts, sneakers",
         "Love Live · ropa de práctica de baile": "love live!, dance practice clothes, oversized t-shirt, tank top, track shorts, sneakers, sweatband",
+        "Love Live · práctica en la azotea (μ's)": "muse rooftop practice outfit, love live! school idol project, t-shirt, short sleeves, layered clothes, tank top, short shorts, wristband, ankle socks, sneakers, towel around neck, scrunchie",
         "Love Live · casual de invierno en Akihabara": "love live!, casual, winter clothes, duffel coat, scarf, knit sweater, plaid skirt, black pantyhose, boots",
         "Love Live · casual de verano en Numazu": "love live! sunshine!!, casual, summer, sleeveless sundress, straw hat, sandals, seaside town",
         "Love Live · casual de playa de Uchiura": "love live! sunshine!!, casual, t-shirt, denim shorts, hoodie tied around waist, sneakers, seaside",

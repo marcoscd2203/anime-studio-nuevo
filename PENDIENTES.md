@@ -12,6 +12,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [ ] Probar «Distraída» en el programa.
 - [x] Trajes de Idolmaster en Vestimenta: 15 de escenario + 8 uniforme/práctica/casual, aleatorios en `RANDOM_RANGES`; etiquetas verificadas con `danbooru.lookup` (descartadas `ballgown`, `flowers`, `white_elbow_gloves`, `*_production`); la frase de cada traje de escenario va a `idol clothes` para Illustrious.
 - [x] Expresión «Desprevenida» (`looking ahead, looking away, expressionless, parted lips`); `looking_ahead` entra en `GAZE_AWAY`, así que también «Mirando hacia adelante desprevenida» manda `looking at viewer` al negativo.
+- [x] Vestimenta «Love Live · práctica en la azotea (μ's)» (`love live! school idol project, t-shirt, layered clothes, tank top, short shorts, wristband, ankle socks, sneakers, towel around neck, scrunchie`; la frase va a `sportswear`); etiquetas verificadas en Danbooru; entra en «Love Live · casual (aleatorio)». No está en la 1.6.73 instalada: falta compilar.
 - [ ] Probar los trajes de Idolmaster y «Desprevenida» en el programa.
 - [x] Compilada (7/12/2026, `KizunaImageForge-Setup-1.6.73.exe`, APK 2.17, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa 1.6.73 en bandeja, motor (8188) y puente (8870) responden.
 - [ ] Subir la 1.6.73 a GitHub cuando se decida (compilada con `--sin-publicar`).
