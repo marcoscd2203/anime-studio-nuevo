@@ -95,7 +95,7 @@ def preparar_modelos(carpeta):
         etapa("Descargando el detector de caras anime…")
         with urllib.request.urlopen(CARAS_XML, timeout=60) as respuesta:
             datos = respuesta.read()
-        if b"<opencv_storage>" not in datos[:400]:
+        if b"<opencv_storage>" not in datos[:4096]:   # va después del comentario con la licencia (~1 KB)
             raise RuntimeError("No se pudo descargar el detector de caras.")
         caras.write_bytes(datos)
     return modelo, tags, caras
