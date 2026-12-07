@@ -255,6 +255,9 @@ NO_SKIRT = re.compile(r"pants|trousers|jeans|shorts|bermuda|bloomers|buruma|biki
                       r"jumpsuit|overalls|leggings|tights|nude|naked|palazzo|cargo|sweatpants|track_suit|tracksuit|"
                       r"underwear|lingerie|panties|bra$|_bra|thong|briefs|no_pants|oversized_shirt|spacesuit|wetsuit|"
                       r"rash_guard|fencing_suit|racing_suit|plugsuit|(?:^|_)suit$|ninja", re.I)
+UNDERWEAR_SHOWN = re.compile(r"pant(?:y|ies)|underwear|lingerie|thong|g-string|bloomers|briefs|nude|naked|"
+                             r"pussy|leotard|swimsuit|bikini|shorts", re.I)
+PANTYSHOT = ("(pantyshot:1.2)", "(panties:1.2)")
 SKIRT_NEGATIVE = ("(skirt:1.3)", "(miniskirt:1.2)")  # toma desde abajo con ropa sin falda: que no aparezca una
 # Los escenarios de desnudo traen solo el ancla «adult»: el cuerpo (pecho, caderas, altura) es el de la ficha.
 # El negativo aleja el cuerpo aniñado.
@@ -860,6 +863,12 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
                     selected[key] = "from below"
                 else:
                     del selected[key]
+    if "upskirt" in camera and not skirtless_shot and not lying and "camara" in selected:
+        # Bajo la falda, «upskirt» solo dejaba la entrepierna en sombra (Yuki): sin nombrar la ropa interior el
+        # modelo no la dibuja. Salvo que la ropa interior ya venga escrita o elegida (o «no panties» / desnudo).
+        chosen = user | {tag for key, value in selected.items() for tag in tag_set(value)} | tag_set(original_outfit)
+        if not any(UNDERWEAR_SHOWN.search(tag) for tag in chosen):
+            selected["camara"] = f"{selected['camara']}, {', '.join(PANTYSHOT)}"
     if "fondo" in raw:  # la pose / expresión elegida o escrita le gana a la acción del fondo («posando», «cantando»)
         posed = "pose" in selected or bool(OPTION_TAGS["pose"] & user)
         faced = "expresion" in selected or bool(OPTION_TAGS["expresion"] & user)
