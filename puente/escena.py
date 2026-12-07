@@ -394,6 +394,28 @@ def outfit_list(entry):
     return out
 
 
+# Expresiones que con dos o más personajes le llegaban a uno solo (el otro quedaba con su cara de siempre, p. ej. Kokoro
+# sonriendo con «Excitada»): con varias personas sus etiquetas suben a 1.3 y Anima recibe además la frase en plural.
+GROUP_EXPRESSION = {
+    "Excitada": "{all} of them have the same expression: {all} are aroused, blushing and breathing heavily with "
+                "half-closed eyes and parted lips",
+}
+GROUP_EXPRESSION_WEIGHT = 1.3
+
+
+def shared_expression(positive, choices, count, family="anima"):
+    """La expresión de Escena para todos los personajes de la imagen (count = cantidad de fichas elegidas)."""
+    name = (choices or {}).get("expresion")
+    if count < 2 or name not in GROUP_EXPRESSION:
+        return positive
+    wanted = tag_set_of(to_danbooru(SCENE_OPTIONS["expresion"][1].get(name, ""), family))
+    parts = [f"({to_tag(part).replace('_', ' ')}:{GROUP_EXPRESSION_WEIGHT})" if to_tag(part) in wanted else part
+             for part in split(positive)]
+    if family == "anima":
+        parts.append(GROUP_EXPRESSION[name].format(all="both" if count == 2 else "all"))
+    return ", ".join(parts)
+
+
 def resolve_alternate(choices, entries, rng):
     """«Traje alternativo N» → la vestimenta N de cada ficha elegida (como vestimenta personalizada).
     Sin trajes cargados en la ficha queda el diseño oficial: nunca una etiqueta vacía que borre la ropa."""

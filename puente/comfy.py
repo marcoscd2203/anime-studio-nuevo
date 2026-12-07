@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from puente.biblioteca import UNSAVED
 from puente.danbooru import to_tag
 from puente.anticlon import chosen, gender, no_clones
-from puente.escena import FORMATS, condition_scene, resolve_alternate, valid_scene
+from puente.escena import FORMATS, condition_scene, resolve_alternate, shared_expression, valid_scene
 from puente.etiquetas import split
 from puente.loras import compatible, family_of, training_bias
 from puente.refinador import character_prompt, needs_refining, refine
@@ -328,6 +328,7 @@ class Comfy:
                 each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
                 pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
                                            family, outfit_negative, bias, each["cfg"])
+                pos = shared_expression(pos, each_scene, len(picked), family)   # «Excitada» para todos, no para uno
                 # La personalidad de la ficha: expresión y gesto propios si Escena / lo escrito no los eligieron.
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
                     pos = with_personality(pos, picked[0], randbits(31) if fixed else seed + 7)
