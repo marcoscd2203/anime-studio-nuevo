@@ -1058,3 +1058,8 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 - Lugares reservados: hasta 2 de Civitai, 2 de Google y 2 de AniList, con tope `limit // 2 + 1`.
 - Probado con el bucle real de Qt: «yuki animates» → Yuki (Animates) · LoRA en Civitai en 0,95 s; «ayase» → 10 filas con Danbooru, Civitai, Google y AniList en 0,86 s.
 - Falta: probar en el celular cuando la PC tenga la 1.6.64.
+
+## Iluminación «Luz dinámica» — 1.6.65
+
+- Pedido: «Agrega Luz dinámicas a las opciones de iluminación».
+- `escena_catalogo.CATALOG["luz"]`: «Luz dinámica» → `dynamic lighting` (sale con peso 1.15 como el resto de la luz). La APK la recibe por `/api/escena`, sin APK nueva.

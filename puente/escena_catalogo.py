@@ -1350,6 +1350,7 @@ CATALOG = {
         "Luces de escenario": "stage lighting, spotlights",
         "Velas": "candlelight",
         "Dramática": "dramatic lighting",
+        "Luz dinámica": "dynamic lighting",
     }),
     "paleta": ("Paleta de color", {
         "Tonos pastel": "pastel color palette",
