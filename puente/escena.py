@@ -185,6 +185,8 @@ RANDOM_RANGES = {
     "Outfit de moda (aleatorio)": ("Balletcore", "Estilo costero"),
     "Traje del mundo (aleatorio)": ("Del mundo · Hanbok (Corea)", "Del mundo · Hanfu de la dinastía Tang (China)"),
     "Vestido de idol (aleatorio)": ("Idol · vestido de debut con volados", "Idol · vestido de boda de escenario"),
+    "Love Live · traje idol (aleatorio)": ("Love Live · Start:Dash!!", "Love Live · Tiny Stars"),
+    "Love Live · casual (aleatorio)": ("Love Live · uniforme de Otonokizaka", "Love Live · yukata de festival"),
     "Clase extracurricular · actividad aleatoria": ("Aula de dibujo extracurricular", "Clase extracurricular de robótica"),
     "Club escolar · actividad aleatoria": ("Club escolar de música", "Club escolar de caligrafía"),
     "En casa · casual (aleatoria)": ("Oversized hoodie y bragas", "Ropa de casa de punto"),
