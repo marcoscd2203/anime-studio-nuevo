@@ -1,5 +1,43 @@
 # Pendientes de desarrollo
 
+## Lo que falta (resumen al 7 de diciembre de 2026)
+
+Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
+
+### Ahora (1.6.71)
+- [ ] Compilar la 1.6.71 con `compilar.py setup --sin-publicar` (se detuvo a pedido al empezar; en `dist/windows/` quedó solo una carpeta `1.6.71` a medio armar) e instalarla en esta PC.
+- [ ] Subir a GitHub cuando el usuario lo decida: `main` tiene hasta c357758 (1.6.70); faltan 7b46196 y 2a61354 en adelante. El release v1.6.70 quedó como borrador: publicarlo o borrarlo y salir directo con la 1.6.71.
+- [ ] Probar en el programa: Expresión «Distraída»; «Bañándose» y «Bañándose en bañera» sin censura y con el cuerpo de la ficha (busto, caderas, orejas, cola, tatuajes); las 5 opciones corregidas (Enamorada, Maga elegante, Luz Rembrandt, Idol de concierto, Descansando); Tohka con los ojos nuevos en las dos fichas (se recomienda «Yatogami Tohka2»).
+
+### Probar en el programa de la PC
+- [ ] Kitagawa Marin con varias escenas; revisar otras LoRA Anima de Civitai con capas de texto.
+- [ ] Render de los trajes Love Live.
+- [ ] Escena (1.6.60): playas nuevas, estudio de fotografía, habitación de streamer, los 11 escenarios nuevos, las 13 tomas y 5 variantes de «Bañándose», orden alfabético en PC y APK, poses Acostada boca arriba / de lado y Cariñosas, vestimentas de casa, pose Relajada en Anima e Illustrious, parejas con una y dos fichas, Descansando, Durmiendo juntas y Enamorada.
+- [ ] Traje alternativo desde Escena → Vestimenta con Teto SV2.
+- [ ] Entrenar una LoRA real de punta a punta desde la página (y sin retrato); automatización con el entrenamiento real de Romelia.
+- [ ] **Salir** tocando el icono de la bandeja.
+- [ ] Confirmar en la PC la notificación, la franja y el «se actualizó» al pasar de versión.
+- [ ] Setup completo en una PC limpia o una cuenta de Windows nueva.
+
+### Probar en el celular
+- [ ] Aviso «Imagen sin guardar» del visor (APK 2.10); sugerencias y entrenamiento sin retrato (APK 2.14); los dos botones con un personaje automático en cola.
+- [ ] Entrenar una LoRA real desde el celular con la GPU.
+- [ ] Refinador, «De internet» y anticlones; que la descripción se complete; aviso de Crear y selector de Ajustes.
+- [ ] Recomendada «★» de Personaje express desde el celular.
+- [ ] Borrar todas, borrar desde Crear/lote/Galería, restaurar desde la papelera (no vuelve a Crear hasta reiniciar), lotes de 2 y 4.
+- [ ] Actualización sola de la APK (en casa y con datos móviles), canal oculto e ícono, animación del motor, carga rápida de la galería.
+- [ ] Lista de validación general de la APK nativa (abajo, sección de la 1.48): grilla de fichas, galería, visor, teclado, vinculación, reconexión, avisos, Tailscale/Funnel.
+
+### Mejoras de código
+- [ ] `express.split_activation` no separa dos trajes en una sola parte si no dicen «outfit» (ej. fluxis de Tohka: vestido acorazado + uniforme).
+- [ ] Refinador: colores sueltos después de un objeto quedan sin traducir («paraguas rojo» → `umbrella, rojo.`).
+- [ ] ~1300 frases en inglés natural del catálogo de Escena que no son etiquetas Danbooru exactas: pulirlas de a poco (ojo con las comas: parten la opción).
+- [ ] Opcional: reentrenar Ayame con descripciones que incluyan fondos.
+
+### Del usuario
+- [ ] Google Search Console (verificar con el archivo de Google en `docs/`, enviar `sitemap.xml`, pedir indexación), Social preview con `docs/img/og.jpg`, difusión (Reddit, Civitai, X, YouTube).
+- [ ] Borrar la carpeta vacía `F:\Anime Studio Nuevo\.git`.
+
 ## Seguimiento
 
 - 7 de diciembre de 2026 · PC 1.6.71 (commit 7b46196 local, pasado a la carpeta principal; NO subido a GitHub, NO compilada ni instalada: la compilación con `--sin-publicar` se detuvo a pedido al empezar. Falta compilar, instalar y, cuando se decida, subir. En GitHub quedó el borrador del release v1.6.70 y el commit c357758 ya está en main): Expresión «Distraída» (`distracted, looking away, looking afar, parted lips, head tilt`). Opciones de Escena con comas en el texto se partían y no tomaban su mapeo de `escena_danbooru.TAGS`: corregidas Enamorada, Maga elegante, Luz Rembrandt, Idol de concierto y Descansando. «Bañándose»: `UNCENSORED_NEGATIVE` (todas las censuras y `covering_*`), `towel` si está desnuda, `uncensored, explicit` en el positivo, se quitan de la ficha los negativos `nipples/pussy/uncensored`; anatomía: `ANATOMY_NEGATIVE` y los rasgos de cuerpo de la ficha (`BODY_TAG`) a peso 1.2. Tohka: ojos `(gradient eyes:1.1), sparkling eyes`, iris índigo→violeta rosado con brillos de gema, en las dos fichas. Ficha recomendada: «Yatogami Tohka2» (LoRA de fluxis 0.8).
