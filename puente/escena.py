@@ -184,6 +184,9 @@ ANATOMY_NEGATIVE = ("bad anatomy", "bad proportions", "deformed", "extra breasts
 # Peinados atados: con «hair down» en la escena (pelo mojado y suelto al bañarse) el de la ficha sale.
 TIED_HAIR = re.compile(r"(?:^|_)(?:ponytails?|twintails|braids?|buns?|drills?|updo|topknot|odango|hair_rings|quad_tails)$"
                        r"|^(?:hair_up|two_side_up|one_side_up|tied_hair|half_updo|hair_tie|hair_bobbles|scrunchie|hair_scrunchie)$")
+# Mirada fuera de cámara («Distraída»…): el «looking at viewer» de la ficha sale y va al negativo.
+GAZE_AWAY = {"looking_away", "looking_to_the_side", "looking_afar"}
+GAZE_NEGATIVE = ("looking at viewer", "eye contact")
 TIED_NEGATIVE = ("hair up", "ponytail", "hair bun", "twintails", "braid", "hair ribbon", "hair bow", "hair ornament")
 # Lo que ata el pelo (los moños de Miku son su «hair ornament»): con el pelo suelto también sale de la ficha.
 HAIR_TIES = {"hair_ornament", "hair_ribbon", "hair_bow", "hair_tie", "hair_bobbles", "scrunchie", "hair_scrunchie",
@@ -632,6 +635,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) != "hair_down")
         required.discard("hair_down")
     hair_down = "hair_down" in required
+    gaze_away = bool(required & GAZE_AWAY) and not {to_tag(tag) for tag in GAZE_NEGATIVE} & asked
     has_count = any(CHARACTER_COUNT.fullmatch(tag) for tag in asked)
     group_pose = choices.get("pose") in GROUP_POSES
     base = []
@@ -646,6 +650,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
                 continue
             if _hair_kind(tag) in user_hair:
                 continue  # el usuario pidió otro peinado / color: el de la ficha sale
+            if gaze_away and tag in {"looking_at_viewer", "eye_contact"}:
+                continue  # mira hacia otro lado: nada de mirar a cámara
             if hair_down and (TIED_HAIR.search(tag) or tag in HAIR_TIES):
                 continue  # bañándose: pelo mojado y suelto, sin la coleta / moño / trenzas de la ficha
             if (has_count and CHARACTER_COUNT.fullmatch(tag) and tag not in asked) or (group_pose and tag in {"solo", "solo_focus"}):
@@ -663,6 +669,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         wanted = UNCENSORED_NEGATIVE + (NUDE_NEGATIVE if "completely_nude" in asked else ())
         negative_tags = [tag for tag in negative_tags if to_tag(tag) not in {"uncensored", "explicit", "nipples", "pussy"}]
         negative_tags += [tag for tag in wanted if to_tag(tag) not in map(to_tag, negative_tags)]
+    if gaze_away:
+        negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
     if hair_down:
         negative_tags += [tag for tag in TIED_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
     if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto y anatomía correcta, también con la prenda a medio sacar

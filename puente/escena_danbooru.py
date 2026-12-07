@@ -1628,7 +1628,7 @@ TAGS = {
     'yuri_couple': 'yuri, couple',
     'yuri_trio': 'yuri, 3girls',
     'zen_garden': 'rock garden',
-    'distracted_with_an_absent-minded_gaze_drifting_away': 'distracted, looking away, looking afar, parted lips, head tilt',
+    'distracted_with_an_absent-minded_gaze_drifting_away': 'distracted, looking away, looking to the side, looking afar, parted lips, head tilt',
     'caught_off_guard_looking_straight_ahead_past_the_viewer': 'looking ahead, facing viewer, parted lips, expressionless',
     'lovestruck_with_a_blush_and_heart-shaped_pupils_and_a_dreamy_smile': 'lovestruck, blush, heart-shaped pupils, light smile, half-closed eyes, looking at viewer',
     'resting_at_home_and_lounging_and_relaxing': 'resting, lounging, relaxing, indoors',
