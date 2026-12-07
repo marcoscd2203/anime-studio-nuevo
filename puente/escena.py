@@ -175,7 +175,7 @@ VERTICAL_ANGLES = {"from_above", "from_below", "worm's_eye_view", "high_angle", 
 UPWARD_BACKDROP = ("ceiling", "sky")
 # Con la cámara en el piso y sin Expresión el personaje no mira a cámara: «looking ahead» activa GAZE_AWAY
 # (saca el «looking at viewer» de la ficha y lo pone en el negativo).
-NADIR_GAZE = "looking ahead"
+NADIR_GAZE = "(looking ahead:1.3)"
 # La palabra «camera» en una frase de Anima dibujaba una cámara de fotos en la imagen.
 CAMERA_OBJECT = {"camera", "holding_camera", "photo_shoot", "taking_picture", "video_camera", "tripod", "photographer",
                  "phone", "cellphone", "smartphone", "holding_phone", "selfie", "recording", "hidden_camera"}
@@ -188,7 +188,9 @@ VIEWPOINT_WORDS = (
 # cámaras y celulares escondidos, así que los dispositivos van al negativo con peso.
 CAMERA_NEGATIVE = ("(camera:1.4)", "(holding camera:1.3)", "(hidden camera:1.3)", "(phone:1.3)", "(cellphone:1.2)",
                    "(recording:1.2)", "(viewfinder:1.2)")
-NADIR_EXPRESSION_GAZE = "looking down"  # con Expresión elegida: la cara se ve desde abajo
+# Desde el piso, «looking down» es mirar a la cámara: el de una Expresión o Pose pasa a «looking away».
+NADIR_LOOK_DOWN = "looking away"
+NADIR_NEGATIVE = ("(looking at viewer:1.5)", "(eye contact:1.4)", "(looking down:1.3)")
 GAZE_TAG = re.compile(r"^(?:looking_|eye_contact$|closed_eyes$|staring$)")
 # La falda sale solo si la vestimenta la lleva: con una ropa sin falda (pantalón, ropa interior, pijama, abrigo,
 # armadura…) las tomas «bajo la falda» y la pose «falda al vuelo» pierden «upskirt» / «skirt» (agregaban una falda
@@ -669,18 +671,25 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         for key in [key for key in selected if key not in ("camara", "fondo")]:  # el fondo cede por sus roles
             selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) not in VERTICAL_ANGLES)
     if "worm's_eye_view" in camera:
-        # cámara en el piso mirando hacia arriba. Sin Expresión elegida, por defecto el personaje mira al frente
-        # y no a la cámara. Con Expresión, manda la expresión: si dice adónde mira se respeta, y si no, baja la
-        # cara hacia la cámara para que la expresión se vea desde abajo. Lo escrito en Crear gana siempre.
+        # cámara en el piso mirando hacia arriba: el personaje no mira a cámara. Sin mirada en la Expresión /
+        # Pose mira al frente; si la Expresión mira hacia abajo (que desde el piso es mirar a la cámara) pasa a
+        # mirar a un costado. Solo mira a cámara si la Expresión lo dice («… al espectador») o lo escribiste.
+        if not any(to_tag(tag).startswith("looking_down") for tag in user):
+            for key in [key for key in selected if key != "camara"]:
+                parts = [NADIR_LOOK_DOWN if to_tag(part).startswith("looking_down") else part for part in split(selected[key])]
+                selected[key] = ", ".join(dict.fromkeys(parts))
         gazes = {tag for key, value in selected.items() if key != "camara" for tag in tag_set(value)} | user
         if not any(GAZE_TAG.match(tag) for tag in gazes):
-            gaze = NADIR_EXPRESSION_GAZE if choices.get("expresion") else NADIR_GAZE
-            selected["camara"] = f"{selected['camara']}, {gaze}"
+            selected["camara"] = f"{selected['camara']}, {NADIR_GAZE}"
+            gazes.add(to_tag(NADIR_GAZE))
+        nadir_away = not gazes & {"looking_at_viewer", "eye_contact"}
     if "worm's_eye_view" in camera and choices.get("fondo"):
         place = _scene_text("fondo", choices.get("fondo"))
         backdrop = UPWARD_BACKDROP[0] if indoor_scene(choices) else UPWARD_BACKDROP[1] if OUTDOOR.search(place) else ""
         if backdrop and backdrop not in tag_set(selected.get("fondo", "")):
             selected["camara"] = f"{selected['camara']}, {backdrop}"
+    if "worm's_eye_view" not in camera:
+        nadir_away = False
     skirtless_shot = False
     skirt_keys = [key for key, value in selected.items() if key != "ropa" and {"upskirt", "skirt"} & tag_set(value)]
     if skirt_keys:
@@ -757,7 +766,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             selected[key] = ", ".join(part for part in split(selected[key]) if to_tag(part) != "hair_down")
         required.discard("hair_down")
     hair_down = "hair_down" in required
-    gaze_away = bool(required & GAZE_AWAY) and not {to_tag(tag) for tag in GAZE_NEGATIVE} & asked
+    gaze_away = (bool(required & GAZE_AWAY) or nadir_away) and not {to_tag(tag) for tag in GAZE_NEGATIVE} & asked
     has_count = any(CHARACTER_COUNT.fullmatch(tag) for tag in asked)
     group_pose = choices.get("pose") in GROUP_POSES
     base = []
@@ -791,6 +800,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         wanted = UNCENSORED_NEGATIVE + (NUDE_NEGATIVE if "completely_nude" in asked else ())
         negative_tags = [tag for tag in negative_tags if to_tag(tag) not in {"uncensored", "explicit", "nipples", "pussy"}]
         negative_tags += [tag for tag in wanted if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
+    if nadir_away:  # va antes que GAZE_NEGATIVE: desde el piso la mirada a cámara se rechaza con más peso
+        negative_tags += [tag for tag in NADIR_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if gaze_away:
         negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if "camara" in selected and not asked & CAMERA_OBJECT:
