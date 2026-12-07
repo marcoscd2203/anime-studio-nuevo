@@ -6,7 +6,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
 ### Ahora (1.6.72)
 - [x] Aviso de semilla fija en Crear (PC y APK 2.17): aviso amarillo con el rango de semillas, toque/clic vuelve a aleatoria, botón «Generar · semilla fija». APK compilada sin errores; aviso de la PC probado sin ventanas.
-- [ ] Compilar e instalar la 1.6.72 en la PC y subir a GitHub cuando se decida.
+- [x] Compilada (7/12/2026 06:58, `KizunaImageForge-Setup-1.6.72.exe`, 189 MB, APK 2.17 código 217, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa en bandeja, motor (8188) y puente (8870) responden.
+- [ ] Subir la 1.6.72 a GitHub cuando se decida (compilada con `--sin-publicar`).
 - [ ] Probar el aviso en la PC y en el celular (también llegando por la sesión compartida).
 - [x] Expresión «Mirando hacia adelante desprevenida» (`looking ahead, facing viewer, parted lips, expressionless`; verificadas en Danbooru; `unaware`, `candid` y `looking_forward` no existen). Prompt probado en Anima e Illustrious.
 - [ ] Probar «Mirando hacia adelante desprevenida» en el programa.
