@@ -177,13 +177,17 @@ UPWARD_BACKDROP = ("ceiling", "sky")
 # (saca el «looking at viewer» de la ficha y lo pone en el negativo).
 NADIR_GAZE = "looking ahead"
 # La palabra «camera» en una frase de Anima dibujaba una cámara de fotos en la imagen.
-CAMERA_OBJECT = {"camera", "holding_camera", "photo_shoot", "taking_picture", "video_camera", "tripod", "photographer"}
+CAMERA_OBJECT = {"camera", "holding_camera", "photo_shoot", "taking_picture", "video_camera", "tripod", "photographer",
+                 "phone", "cellphone", "smartphone", "holding_phone", "selfie", "recording", "hidden_camera"}
 VIEWPOINT_WORDS = (
     (re.compile(r"\b(the|to) camera\b", re.I), lambda m: f"{m.group(1)} viewer"),
     (re.compile(r"\bcamera angle\b", re.I), "angle"),
     (re.compile(r"\bcamera\b", re.I), "view"),
 )
-CAMERA_NEGATIVE = "(camera:1.2)"  # con una opción de Cámara: el punto de vista no es un objeto en la imagen
+# Con una opción de Cámara el punto de vista no es un objeto: «upskirt» / «crotch focus» traen en Danbooru
+# cámaras y celulares escondidos, así que los dispositivos van al negativo con peso.
+CAMERA_NEGATIVE = ("(camera:1.4)", "(holding camera:1.3)", "(hidden camera:1.3)", "(phone:1.3)", "(cellphone:1.2)",
+                   "(recording:1.2)", "(viewfinder:1.2)")
 NADIR_EXPRESSION_GAZE = "looking down"  # con Expresión elegida: la cara se ve desde abajo
 GAZE_TAG = re.compile(r"^(?:looking_|eye_contact$|closed_eyes$|staring$)")
 # Tomas «bajo la falda» con una ropa de pantalón, bikini o mono (sin falda ni vestido): sale «upskirt» / «skirt»
@@ -193,7 +197,9 @@ SKIRTED = re.compile(r"skirt|dress|kimono|yukata|gown|hakama|serafuku|sailor|sch
 SHORTS = re.compile(r"shorts|bloomers|buruma", re.I)
 # Solo cuando la ropa nombra lo que lleva abajo: un traje sin prendas nombradas («red stage outfit») se deja.
 NO_SKIRT = re.compile(r"pants|trousers|jeans|shorts|bermuda|bloomers|buruma|bikini|swimsuit|leotard|bodysuit|"
-                      r"jumpsuit|overalls|leggings|tights|nude|naked|palazzo|cargo|sweatpants|track_suit|tracksuit", re.I)
+                      r"jumpsuit|overalls|leggings|tights|nude|naked|palazzo|cargo|sweatpants|track_suit|tracksuit|"
+                      r"underwear|lingerie|panties|bra$|_bra|thong|briefs|no_pants|oversized_shirt", re.I)
+SKIRT_NEGATIVE = ("(skirt:1.3)", "(miniskirt:1.2)")  # toma desde abajo con ropa sin falda: que no aparezca una
 # Los escenarios de desnudo traen solo el ancla «adult»: el cuerpo (pecho, caderas, altura) es el de la ficha.
 # El negativo aleja el cuerpo aniñado.
 ADULT_NEGATIVE = ("loli", "child", "aged down")
@@ -666,6 +672,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         backdrop = UPWARD_BACKDROP[0] if indoor_scene(choices) else UPWARD_BACKDROP[1] if OUTDOOR.search(place) else ""
         if backdrop and backdrop not in tag_set(selected.get("fondo", "")):
             selected["camara"] = f"{selected['camara']}, {backdrop}"
+    skirtless_shot = False
     if camera & {"upskirt", "skirt"}:
         garments = {tag for tag in user if _garment(tag)}
         if garments:
@@ -675,6 +682,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         else:
             outfit = tag_set(original_outfit)
         if any(NO_SKIRT.search(tag) for tag in outfit) and not any(SKIRTED.search(tag) for tag in outfit):
+            skirtless_shot = True
             kept = [part for part in split(selected["camara"]) if "skirt" not in to_tag(part)]
             if "upskirt" in camera and any(SHORTS.search(tag) for tag in outfit):
                 kept.insert(0, "upshorts")
@@ -768,8 +776,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         negative_tags += [tag for tag in wanted if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if gaze_away:
         negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
-    if "camara" in selected and not asked & CAMERA_OBJECT and "camera" not in {to_tag(tag) for tag in negative_tags}:
-        negative_tags.append(CAMERA_NEGATIVE)
+    if "camara" in selected and not asked & CAMERA_OBJECT:
+        negative_tags += [tag for tag in CAMERA_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
+    if skirtless_shot:
+        negative_tags += [tag for tag in SKIRT_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if hair_down:
         negative_tags += [tag for tag in TIED_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto y anatomía correcta, también con la prenda a medio sacar
