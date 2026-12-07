@@ -176,6 +176,10 @@ UPWARD_BACKDROP = ("ceiling", "sky")
 # Con la cámara en el piso y sin Expresión el personaje no mira a cámara: «looking ahead» activa GAZE_AWAY
 # (saca el «looking at viewer» de la ficha y lo pone en el negativo).
 NADIR_GAZE = "(looking ahead:1.3)"
+# Con la cámara justo debajo, «looking ahead» seguía mirando al lente: cabeza atrás, mirada hacia arriba y a un
+# costado (probado con Lucky Orb en Anima Turbo, 3 de 3 semillas sin mirar a cámara).
+NADIR_AWAY = ("(head back:1.3)", "(looking up:1.4)", "(chin up:1.2)", "(looking away:1.3)", "(looking to the side:1.2)")
+NADIR_AWAY_TAGS = {"head_back", "looking_up", "chin_up", "looking_away", "looking_to_the_side"}
 # La palabra «camera» en una frase de Anima dibujaba una cámara de fotos en la imagen.
 CAMERA_OBJECT = {"camera", "holding_camera", "photo_shoot", "taking_picture", "video_camera", "tripod", "photographer",
                  "phone", "cellphone", "smartphone", "holding_phone", "selfie", "recording", "hidden_camera"}
@@ -996,6 +1000,19 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         scene_parts = [part for part in scene_parts if to_tag(part) in written or not FOOTWEAR.search(to_tag(part))]
         if "feet_out_of_frame" not in {to_tag(part) for part in scene_parts}:
             scene_parts.append("feet out of frame")
+    if nadir_away and not lying:
+        # Cámara justo debajo: «looking ahead» / «gazing ahead» ponían la cara de frente al lente (Anima Turbo, con
+        # cfg 1, no usa el negativo). Mirar al frente a lo lejos, visto desde abajo, es la cabeza atrás y la mirada
+        # hacia arriba y a un costado.
+        kept = []
+        for part in scene_parts:
+            tag = to_tag(part)
+            if tag in {"looking_ahead", "looking_straight_ahead"} or tag in NADIR_AWAY_TAGS:
+                continue
+            if "gazing" in tag and "ahead" in tag:
+                part = re.sub(r"\s*gazing\b.*$", "", part).strip(" ,") or "caught off guard"
+            kept.append(part)
+        scene_parts = list(dict.fromkeys(kept + list(NADIR_AWAY)))
     if not selected and not character_text:
         return positive, ", ".join(negative_tags)
     parts = arrange(base, character_text, scene_parts)
