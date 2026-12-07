@@ -840,7 +840,9 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     skirtless_shot = False
     skirt_keys = [key for key, value in selected.items() if key != "ropa" and {"upskirt", "skirt"} & tag_set(value)]
     if skirt_keys:
-        garments = {tag for tag in user if _garment(tag)}
+        # La ropa interior escrita («panties» para la toma bajo la falda) va debajo del traje: no dice que no haya
+        # falda. Antes contaba como la prenda de abajo, la falda iba al negativo y salía partida (Setsuna).
+        garments = {tag for tag in user if _garment(tag) and not UNDERWEAR_SHOWN.search(tag)}
         if garments:
             outfit = garments
         elif "ropa" in selected and choices.get("ropa") not in ORIGINAL_OUTFITS:
@@ -869,6 +871,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         chosen = user | {tag for key, value in selected.items() for tag in tag_set(value)} | tag_set(original_outfit)
         if not any(UNDERWEAR_SHOWN.search(tag) for tag in chosen):
             selected["camara"] = f"{selected['camara']}, {', '.join(PANTYSHOT)}"
+    if "from_directly_below" in camera and "luz" in selected:
+        # «dynamic lighting» con la toma extrema dibuja líneas de velocidad y de impacto (Setsuna); la luz
+        # cinematográfica da el mismo contraste sin ese efecto de manga.
+        selected["luz"] = re.sub(r"dynamic lighting", "cinematic lighting", selected["luz"], flags=re.I)
     if "fondo" in raw:  # la pose / expresión elegida o escrita le gana a la acción del fondo («posando», «cantando»)
         posed = "pose" in selected or bool(OPTION_TAGS["pose"] & user)
         faced = "expresion" in selected or bool(OPTION_TAGS["expresion"] & user)
