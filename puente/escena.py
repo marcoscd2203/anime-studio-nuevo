@@ -185,7 +185,7 @@ ANATOMY_NEGATIVE = ("bad anatomy", "bad proportions", "deformed", "extra breasts
 TIED_HAIR = re.compile(r"(?:^|_)(?:ponytails?|twintails|braids?|buns?|drills?|updo|topknot|odango|hair_rings|quad_tails)$"
                        r"|^(?:hair_up|two_side_up|one_side_up|tied_hair|half_updo|hair_tie|hair_bobbles|scrunchie|hair_scrunchie)$")
 # Mirada fuera de cámara («Distraída»…): el «looking at viewer» de la ficha sale y va al negativo.
-GAZE_AWAY = {"looking_away", "looking_to_the_side", "looking_afar"}
+GAZE_AWAY = {"looking_away", "looking_to_the_side", "looking_afar", "looking_ahead"}
 GAZE_NEGATIVE = ("looking at viewer", "eye contact")
 TIED_NEGATIVE = ("hair up", "ponytail", "hair bun", "twintails", "braid", "hair ribbon", "hair bow", "hair ornament")
 # Lo que ata el pelo (los moños de Miku son su «hair ornament»): con el pelo suelto también sale de la ficha.
@@ -204,6 +204,8 @@ RANDOM_RANGES = {
     "Vestido de idol (aleatorio)": ("Idol · vestido de debut con volados", "Idol · vestido de boda de escenario"),
     "Love Live · traje idol (aleatorio)": ("Love Live · Start:Dash!!", "Love Live · Tiny Stars"),
     "Love Live · casual (aleatorio)": ("Love Live · uniforme de Otonokizaka", "Love Live · yukata de festival"),
+    "Idolmaster · traje idol (aleatorio)": ("Idolmaster · vestido de princesa de Cinderella Girls", "Idolmaster · Navidad de escenario"),
+    "Idolmaster · uniforme y casual (aleatorio)": ("Idolmaster · uniforme de Hatsuboshi Gakuen", "Idolmaster · yukata de festival"),
     "Clase extracurricular · actividad aleatoria": ("Aula de dibujo extracurricular", "Clase extracurricular de robótica"),
     "Club escolar · actividad aleatoria": ("Club escolar de música", "Club escolar de caligrafía"),
     "En casa · casual (aleatoria)": ("Oversized hoodie y bragas", "Ropa de casa de punto"),

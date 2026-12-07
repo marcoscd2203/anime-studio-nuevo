@@ -10,6 +10,9 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Love Live en Anima: `to_danbooru` ya le pasa a Anima la frase más las etiquetas mapeadas, así que los seis trajes nuevos también le llegan con etiquetas (comprobado con Happy Party Train).
 - [x] «Distraída» no mira a cámara: suma `looking to the side`; con `GAZE_AWAY` (`looking_away`, `looking_to_the_side`, `looking_afar`) pedido sale `looking_at_viewer` / `eye_contact` de la ficha y van al negativo (salvo que los escribas). Probado en Anima e Illustrious; auditoría sin errores.
 - [ ] Probar «Distraída» en el programa.
+- [x] Trajes de Idolmaster en Vestimenta: 15 de escenario + 8 uniforme/práctica/casual, aleatorios en `RANDOM_RANGES`; etiquetas verificadas con `danbooru.lookup` (descartadas `ballgown`, `flowers`, `white_elbow_gloves`, `*_production`); la frase de cada traje de escenario va a `idol clothes` para Illustrious.
+- [x] Expresión «Desprevenida» (`looking ahead, looking away, expressionless, parted lips`); `looking_ahead` entra en `GAZE_AWAY`, así que también «Mirando hacia adelante desprevenida» manda `looking at viewer` al negativo.
+- [ ] Probar los trajes de Idolmaster y «Desprevenida» en el programa.
 - [ ] Compilar e instalar la 1.6.73 en la PC.
 - [ ] Generar a Yuki con «Uniforme original» y comprobar el traje.
 
