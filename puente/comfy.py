@@ -15,7 +15,7 @@ from puente.danbooru import to_tag
 from puente.anticlon import chosen, gender, no_clones
 from puente.escena import FORMATS, condition_scene, resolve_alternate, valid_scene
 from puente.etiquetas import split
-from puente.loras import compatible, family_of
+from puente.loras import compatible, family_of, training_bias
 from puente.refinador import character_prompt, needs_refining, refine
 from puente.etiquetas import for_model
 from puente.personalidad import apply as with_personality
@@ -292,6 +292,9 @@ class Comfy:
                 positive, character_text, negative, chain = self.refine_prompt(
                     positive, character_text, negative, chain, family, fichas, available)
             picked = chosen(character_text, fichas, lambda e: character_prompt(e, family))
+            # LoRA entrenados con sprites (fondo gris liso, «character sprite»): con fondo de Escena eso va al negativo.
+            folder = self.loras_folder() if callable(getattr(self, "loras_folder", None)) else None
+            bias = tuple(dict.fromkeys(tag for lora_name, _ in chain for tag in training_bias(folder, lora_name)))
             genders = [gender(entry) for entry in picked]
             fixed = parameters.get("semilla") is not None
             # Desde el celular: queda en «Sin guardar» hasta que se toca Guardar (visor, galería o Crear).
@@ -309,7 +312,7 @@ class Comfy:
                 # «Traje alternativo» de Escena: la vestimenta cargada en la ficha (cada imagen sortea de nuevo).
                 each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
                 pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
-                                           family, outfit_negative)
+                                           family, outfit_negative, bias)
                 # La personalidad de la ficha: expresión y gesto propios si Escena / lo escrito no los eligieron.
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
                     pos = with_personality(pos, picked[0], randbits(31) if fixed else seed + 7)

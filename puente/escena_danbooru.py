@@ -799,7 +799,7 @@ TAGS = {
     'lying_down': 'lying',
     'lying_face_down': 'on stomach, lying',
     'lying_on_stomach': 'on stomach, lying',
-    'lying_in_bed_with_legs_apart': 'lying, on bed, legs apart',
+    'lying_in_bed_with_legs_apart': 'lying, on back, on bed, legs apart',
     'lying_on_a_chair_reading': 'lying, on chair, reading',
     'lying_on_back': 'on back, lying',
     'lying_on_back_in_bed': 'on back, lying, on bed',

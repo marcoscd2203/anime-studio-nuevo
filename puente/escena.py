@@ -198,6 +198,13 @@ LYING_NEGATIVE = ("(top-down bottom-up:1.4)", "(bent over:1.3)", "(all fours:1.2
 # «worm's eye view» (vista de gusano) Anima lo leía al pie de la letra y dibujaba un gusano con un ojo en el fondo:
 # en Anima pasa a «extreme low angle», y con cualquier toma desde el piso las criaturas y ojos sueltos van al
 # negativo (también en Illustrious, que conoce la etiqueta pero igual puede colar bichos).
+# Boca arriba / boca abajo: un LoRA entrenado de pie (sprites) daba vuelta la pose pedida; la contraria va al negativo.
+ON_BACK = {"on_back", "supine", "lying_on_back"}
+ON_STOMACH = {"on_stomach", "prone", "lying_on_stomach"}
+ON_BACK_NEGATIVE = ("(on stomach:1.3)", "(lying on stomach:1.3)", "(prone:1.2)", "(on side:1.1)")
+ON_STOMACH_NEGATIVE = ("(on back:1.3)", "(lying on back:1.2)", "(supine:1.2)")
+# Fondo o lugar de Escena con un LoRA de sprites: su fondo liso y su estilo de ficha van al negativo con peso.
+SPRITE_WEIGHT = 1.3
 WORMS_EYE = re.compile(r"worm'?s[ _-]+eye[ _-]+view", re.I)
 WORMS_EYE_ANIMA = "extreme low angle"
 WORMS_EYE_NEGATIVE = ("(worm:1.4)", "(eyeball:1.4)", "(extra eyes:1.3)", "(creature:1.3)", "(monster:1.2)",
@@ -653,7 +660,7 @@ def to_danbooru(value, family="anima"):
 
 
 def condition_scene(positive, negative, choices, seed, original_outfit="", character_text="", fichas=None,
-                    family="anima", original_outfit_negative=""):
+                    family="anima", original_outfit_negative="", lora_bias=()):
     """Escena y lo escrito en Crear mandan sobre la ficha, al pie de la letra.
 
     - Lo que el usuario escribió (todo lo que no viene de la ficha) nunca se quita y va reforzado.
@@ -828,6 +835,12 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         negative_tags += [tag for tag in CAMERA_NEGATIVE if to_tag(tag) not in map(to_tag, negative_tags)]
     if lying:
         negative_tags += [tag for tag in LYING_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
+        facing = (ON_BACK_NEGATIVE if asked & ON_BACK and not asked & ON_STOMACH
+                  else ON_STOMACH_NEGATIVE if asked & ON_STOMACH and not asked & ON_BACK else ())
+        negative_tags += [tag for tag in facing if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
+    if lora_bias and ("fondo" in selected or "contexto" in selected):
+        negative_tags += [f"({tag}:{SPRITE_WEIGHT})" for tag in lora_bias
+                          if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if skirtless_shot:
         negative_tags += [tag for tag in SKIRT_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if hair_down:

@@ -56,5 +56,43 @@ def family_of(folder, name):
     return family
 
 
+# Etiquetas de presentación que un LoRA entrenado con sprites o fichas de personaje trae en casi todas sus imágenes
+# (fondo gris liso, «character sprite»): con un fondo o lugar de Escena empujan a un sprite de pie sobre gris.
+PRESENTATION = {"simple background", "grey background", "gray background", "white background", "transparent background",
+                "gradient background", "character sprite", "game character art", "reference sheet", "turnaround",
+                "character sheet", "multiple views", "official art", "promotional art"}
+_bias = {}
+
+
+def training_bias(folder, name, share=0.8):
+    """Etiquetas de PRESENTATION presentes en al menos el 80 % de las imágenes de entrenamiento del LoRA."""
+    path = Path(folder) / name if folder else None
+    if path is None or not path.is_file() or path.suffix.lower() != ".safetensors":
+        return ()
+    key, stamp = str(path).lower(), path.stat().st_mtime
+    if key in _bias and _bias[key][0] == stamp:
+        return _bias[key][1]
+    found = ()
+    try:
+        with open(path, "rb") as file:
+            size = struct.unpack("<Q", file.read(8))[0]
+            if size < 50_000_000:
+                meta = json.loads(file.read(size)).get("__metadata__", {})
+                folders = json.loads(meta.get("ss_tag_frequency") or "{}")
+                total = sum(int(info.get("img_count", 0)) for info in json.loads(meta.get("ss_dataset_dirs") or "{}").values())
+                counts = {}
+                for tags in folders.values():
+                    for tag, count in tags.items():
+                        tag = tag.strip().lower().replace("_", " ")
+                        counts[tag] = counts.get(tag, 0) + int(count)
+                total = total or max(counts.values(), default=0)
+                if total:
+                    found = tuple(sorted(tag for tag, count in counts.items() if tag in PRESENTATION and count >= share * total))
+    except (OSError, ValueError, TypeError, AttributeError, struct.error):
+        found = ()
+    _bias[key] = (stamp, found)
+    return found
+
+
 def compatible(family, model_family):
     return family in ("", model_family)
