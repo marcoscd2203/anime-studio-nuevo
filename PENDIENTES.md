@@ -5,8 +5,8 @@
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
 ### Ahora (1.6.71)
-- [ ] Compilar la 1.6.71 con `compilar.py setup --sin-publicar` (se detuvo a pedido al empezar; en `dist/windows/` quedó solo una carpeta `1.6.71` a medio armar) e instalarla en esta PC.
-- [ ] Subir a GitHub cuando el usuario lo decida: `main` tiene hasta c357758 (1.6.70); faltan 7b46196 y 2a61354 en adelante. El release v1.6.70 quedó como borrador: publicarlo o borrarlo y salir directo con la 1.6.71.
+- [x] Compilada (7/12/2026 03:33, `KizunaImageForge-Setup-1.6.71.exe`, 189 MB, APK 2.16 código 216, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa en bandeja, motor (8188) y puente (8870) responden.
+- [ ] Subir a GitHub cuando el usuario lo decida (`python compilar.py publicar` sube lo ya compilado): `main` tiene hasta c357758 (1.6.70); faltan 7b46196 en adelante. El release v1.6.70 quedó como borrador: publicarlo o borrarlo y salir directo con la 1.6.71.
 - [ ] Probar en el programa: Expresión «Distraída»; «Bañándose» y «Bañándose en bañera» sin censura y con el cuerpo de la ficha (busto, caderas, orejas, cola, tatuajes); las 5 opciones corregidas (Enamorada, Maga elegante, Luz Rembrandt, Idol de concierto, Descansando); Tohka con los ojos nuevos en las dos fichas (se recomienda «Yatogami Tohka2»).
 
 ### Probar en el programa de la PC
