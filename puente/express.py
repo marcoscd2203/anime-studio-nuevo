@@ -5,6 +5,7 @@ Los textos de las fuentes son datos de terceros: la interfaz los muestra siempre
 """
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -139,6 +140,7 @@ def _civitai_results(model, kind, family, source="civitai"):
             "activacion": [_text(word, 6000) for word in version.get("trainedWords") or [] if _text(word)],
             "imagenes": images[:12],
             "descargas": int((model.get("stats") or {}).get("downloadCount") or 0),
+            "valoracion": int((model.get("stats") or {}).get("thumbsUpCount") or 0),
         })
     return results
 
@@ -286,7 +288,71 @@ def search(query, sources=("civitai",), kind="LORA", family="", key=""):
             if item["id"] not in seen:
                 seen.add(item["id"])
                 results.append(item)
-    return results, errors
+    return recommend(results, query), errors
+
+
+# Recomendación -----------------------------------------------------------------------
+PACK = re.compile(r"\b(pack|collection|characters|girls|multi|all)\b|\bx\d+\b")
+VARIANT = {"inverse", "inverted", "alter", "alt", "lingerie", "swimsuit", "bikini", "collabo", "nsfw", "nude",
+           "cosplay", "genderswap", "older", "younger", "child", "loli", "chibi", "pregnant", "maid"}
+
+
+def _score(result, name, series):
+    """Qué tan fiel y confiable promete ser la LoRA para ese personaje. Devuelve (puntaje, motivos)."""
+    title = _words(f"{result['nombre']} {result.get('version', '')}")
+    activation = _words(" ".join(result.get("activacion") or []))
+    score, reasons = 0.0, []
+    if name and name <= title:
+        score += 4
+        reasons.append("es ese personaje")
+    elif name and name <= activation:
+        score += 2
+        reasons.append("lo nombra en la activación")
+    elif name & (title | activation):
+        score += 1
+    elif name:
+        score -= 4
+    if series and series & title:
+        score += 0.5
+    if PACK.search(result["nombre"].casefold()):
+        score -= 3          # paquete de varios personajes: cada uno sale menos parecido
+    if (title & VARIANT) - name - series:
+        score -= 1.5        # variante (traje de baño, versión inversa, colaboración): no es el diseño base
+    if result.get("familia") == "anima":
+        score += 2
+        reasons.append("hecha para Anima")
+    tags = [tag for chunk in result.get("activacion") or [] for tag in chunk.split(",") if tag.strip()]
+    if len(tags) >= 4:
+        score += 1
+        reasons.append("trae rasgos y traje")
+    elif tags:
+        score += 0.5
+    if result["fuente"] == "huggingface":
+        score -= 1          # sin vistas previas ni estadísticas comparables
+    downloads, likes = result.get("descargas", 0), result.get("valoracion", 0)
+    score += math.log10(downloads + 1) + 0.7 * math.log10(likes + 1)
+    if downloads:
+        reasons.append(f"{downloads:,} descargas".replace(",", "."))
+    return score, reasons
+
+
+def recommend(results, query):
+    """Ordena de la más recomendada a la menos y marca la primera («recomendada» y su «motivo»)."""
+    query = str(query or "")
+    base, _, rest = query.partition("(")
+    name, series = _words(base), _words(rest)
+    scored = []
+    for result in results:
+        score, reasons = _score(result, name, series)
+        result["puntaje"] = round(score, 2)
+        result["recomendada"] = False
+        result["motivo"] = ", ".join(reasons)
+        scored.append((score, result))
+    scored.sort(key=lambda item: -item[0])
+    ordered = [result for _score_, result in scored]
+    if ordered and ordered[0]["puntaje"] > 0:
+        ordered[0]["recomendada"] = True
+    return ordered
 
 
 # Descargas ---------------------------------------------------------------------------
@@ -447,23 +513,52 @@ def identity(activation, query=""):
     return split_activation(activation, query)[0]
 
 
-def with_traits(positive, name):
-    """Activación que es solo la palabra clave («sysdeep_marin») → suma personaje, serie y rasgos de Danbooru.
+COLORS = ("aqua|black|blonde|blue|brown|green|grey|gray|light_blue|light_brown|light_green|light_purple|orange|"
+          "pink|purple|red|silver|white|yellow|dark_blue|dark_green|dark_red")
+TRAIT_GROUPS = (re.compile(rf"^({COLORS})_hair$"), re.compile(rf"^({COLORS})_eyes$"),
+                re.compile(r"^(very_long|long|medium|short|very_short|absurdly_long)_hair$"),
+                re.compile(r"^(ponytail|high_ponytail|side_ponytail|twintails|low_twintails|single_braid|twin_braids|"
+                           r"braid|hair_bun|double_bun|bob_cut)$"))
 
-    Sin ellos la ficha no tiene nada que Escena pueda reemplazar o sostener y la LoRA hace lo que quiere.
+
+def _tag(text):
+    return re.sub(r"[\s_]+", "_", re.sub(r"^\(|:[\d.]+\)$|\)$", "", text.strip())).casefold()
+
+
+def with_traits(positive, name):
+    """Suma siempre a la identidad las etiquetas de Danbooru del personaje: su etiqueta, la serie y los rasgos
+    de pelo y ojos que más se repiten. Lo que la página de la LoRA ya trae manda: un rasgo de Danbooru no entra
+    si la activación ya dice otro del mismo tipo (otro color de pelo, otro largo, otro peinado).
+
+    Sin ellas, una activación que es solo la palabra clave («sysdeep_marin») no le da a Escena nada que
+    reemplazar o sostener y la LoRA hace lo que quiere. También se asegura el sujeto y el ancla de edad adulta.
     """
-    if len(_split_tags(positive)) > 2:
-        return positive
+    tags = _split_tags(positive)
     try:
         from puente import refinador
         found = refinador.web_character(name)
     except Exception:
         found = None
-    if not found:
+    extra = []
+    if found:
+        tag, series, traits = found
+        have = {_tag(t) for t in tags}
+        subject = [t for t in traits if t in ("1girl", "1boy")]
+        extra = subject[:1] if not have & {"1girl", "1boy", "1other"} else []
+        extra += [t for t in (tag, series) if t]
+        for trait in traits:
+            if trait in ("1girl", "1boy"):
+                continue
+            group = next((g for g in TRAIT_GROUPS if g.match(trait)), None)
+            if group and any(group.match(h) for h in have):
+                continue
+            extra.append(trait)
+    words = {_tag(t) for t in tags + extra}
+    if not words & {"adult", "mature_female", "mature_male"}:
+        extra.append("adult")
+    if not tags and not found:
         return positive
-    tag, series, traits = found
-    extra = [tag, series, *(t for t in traits if t not in ("1girl", "1boy"))]
-    return ", ".join(_unique(_split_tags(positive) + [t.replace("_", " ") for t in extra if t]))
+    return ", ".join(_unique(tags + [t.replace("_", " ") for t in extra]))
 
 
 def draft(result, name="", query=""):
@@ -477,5 +572,9 @@ def draft(result, name="", query=""):
     title = query.strip().title() if query.strip() and query.strip() == query.strip().lower() else query.strip()
     positive, outfit = split_activation(result.get("activacion", []), query or name)
     positive = with_traits(positive, query or name or result["nombre"])
+    # La ropa es solo el traje: lo que repite la identidad (palabra clave, color de pelo y ojos) se queda arriba.
+    have = {_tag(tag) for tag in _split_tags(positive)}
+    outfit = ", ".join(tag for tag in _split_tags(outfit)
+                       if _tag(tag) not in have and not any(group.match(_tag(tag)) for group in TRAIT_GROUPS[:2]))
     return {"nombre": _text(name or title or result["nombre"], 80), "positivo": positive, "ropa": outfit,
             "negativo": "", "ropa_negativo": "", "loras": lora, "notas": "\n".join(notes)}

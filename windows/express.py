@@ -218,7 +218,8 @@ class ExpressDialog(QDialog):
         for result in results:
             mark = "✓ Instalada · " if self.installed(result) else ""
             downloads = f" · {result['descargas']:,} descargas".replace(",", ".") if result.get("descargas") else ""
-            item = QListWidgetItem(f"{result['nombre']}\n{mark}{FAMILY_NAMES[result['familia']]} ({result['base']}) · "
+            star = "★ Recomendada · " if result.get("recomendada") else ""
+            item = QListWidgetItem(f"{star}{result['nombre']}\n{mark}{FAMILY_NAMES[result['familia']]} ({result['base']}) · "
                                    f"{express.SOURCES[result['fuente']]} · {size_text(result['tamano'])}{downloads}")
             item.setSizeHint(QSize(0, RESULT_ICON + 10))
             item.setIcon(glyph_icon(ICONS["image"], "#6b6b80", RESULT_ICON))
@@ -276,6 +277,9 @@ class ExpressDialog(QDialog):
                  + (f" · autor {result['autor']}" if result["autor"] else ""),
                  f"Archivo {result['archivo']} · {size_text(result['tamano'])}"
                  + (" · ya instalado" if place else "")]
+        if result.get("recomendada"):
+            lines.insert(0, "★ Recomendada: la versión más fiel del personaje"
+                         + (f" ({result['motivo']})" if result.get("motivo") else "") + ".")
         self.info.setText("\n".join(lines))
         self.activation.setPlainText("\n".join(result["activacion"]) or "La fuente no publica palabras de activación.")
         self.update_buttons()

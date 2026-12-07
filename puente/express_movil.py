@@ -45,6 +45,10 @@ class ExpressMovil:
         data["fuente_nombre"] = express.SOURCES.get(result["fuente"], result["fuente"])
         data["activacion"] = express._text(" ".join(result.get("activacion") or []), 600)
         data["instalada"] = installed
+        data["recomendada"] = bool(result.get("recomendada"))
+        data["motivo"] = result.get("motivo", "")
+        if data["recomendada"]:
+            data["nombre"] = f"★ Recomendada · {data['nombre']}"   # la APK muestra el nombre tal cual
         return data
 
     # Búsqueda ------------------------------------------------------------------------
