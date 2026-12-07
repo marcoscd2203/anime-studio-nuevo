@@ -14,9 +14,9 @@ from uuid import UUID, uuid4
 from puente.biblioteca import UNSAVED
 from puente.danbooru import to_tag
 from puente.anticlon import chosen, gender, no_clones
-from puente.escena import FORMATS, condition_scene, resolve_alternate, shared_expression, valid_scene
+from puente.escena import FORMATS, ORIGINAL_OUTFITS, condition_scene, resolve_alternate, shared_expression, valid_scene
 from puente.etiquetas import split
-from puente.loras import compatible, family_of, training_bias
+from puente.loras import baked_outfit, compatible, family_of, training_bias
 from puente.refinador import character_prompt, needs_refining, refine
 from puente.etiquetas import for_model
 from puente.personalidad import apply as with_personality
@@ -34,6 +34,9 @@ class EngineError(Exception):
 
 
 GALLERY = "AnimeStudioNuevo"
+BAKED_OUTFIT_STRENGTH = 0.7  # LoRA con el traje en el trigger cuando Escena pide otra vestimenta
+SPRITE_STRENGTH = 0.85  # LoRA de sprites (de pie, cuerpo entero, fondo gris) con pose / cámara / lugar de Escena
+SPRITE_KEYS = ("pose", "camara", "fondo", "contexto")
 
 
 def file_name(picked):
@@ -308,6 +311,10 @@ class Comfy:
             # LoRA entrenados con sprites (fondo gris liso, «character sprite»): con fondo de Escena eso va al negativo.
             folder = self.loras_folder() if callable(getattr(self, "loras_folder", None)) else None
             bias = tuple(dict.fromkeys(tag for lora_name, _ in chain for tag in training_bias(folder, lora_name)))
+            # LoRA con el traje dentro del trigger (ninguna prenda en sus etiquetas): con otra vestimenta de Escena
+            # va con menos fuerza, si no dibuja su traje encima de lo pedido (Miku Magical Mirai 2025 desnuda).
+            baked = {lora_name for lora_name, _ in chain if baked_outfit(folder, lora_name)}
+            sprites = {lora_name for lora_name, _ in chain if training_bias(folder, lora_name)}
             genders = [gender(entry) for entry in picked]
             fixed = parameters.get("semilla") is not None
             # Desde el celular: queda en «Sin guardar» hasta que se toca Guardar (visor, galería o Crear).
@@ -326,8 +333,13 @@ class Comfy:
                 # cada tanda repetía la misma escena. Para repetir una imagen exacta, su prompt ya trae la escena.
                 # «Traje alternativo» de Escena: la vestimenta cargada en la ficha (cada imagen sortea de nuevo).
                 each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
+                swapped = bool(each_scene.get("ropa")) and each_scene.get("ropa") not in ORIGINAL_OUTFITS
+                staged = any(each_scene.get(key) for key in SPRITE_KEYS)
+                each_chain = [(lora_name, round(strength * (BAKED_OUTFIT_STRENGTH if swapped and lora_name in baked
+                                                            else SPRITE_STRENGTH if staged and lora_name in sprites else 1), 2))
+                              for lora_name, strength in chain]
                 pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
-                                           family, outfit_negative, bias, each["cfg"])
+                                           family, outfit_negative, bias, each["cfg"], baked_outfit=swapped and bool(baked))
                 pos = shared_expression(pos, each_scene, len(picked), family, randbits(31) if fixed else seed + 11)  # para todos
                 # La personalidad de la ficha: expresión y gesto propios si Escena / lo escrito no los eligieron.
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
@@ -337,7 +349,7 @@ class Comfy:
                     pos = with_quality(pos, PROFILES[model["perfil"]])
                 pos = for_model(pos, family, rating=parameters.get("clasificacion", True) is not False)
                 neg = for_model(neg, family, order=False)
-                graph = workflow(model, pos, neg, width, height, chain, each, control, prefix)
+                graph = workflow(model, pos, neg, width, height, each_chain, each, control, prefix)
                 # ComfyUI a veces tarda en aceptar el siguiente prompt (terminando o cargando el modelo): se reintenta
                 # antes de dar el lote por cortado, para no quedarse en silencio con una sola imagen.
                 identifier = None

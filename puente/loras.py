@@ -1,5 +1,6 @@
 """Familia de cada LoRA según sus metadatos: Civitai (.civitai.json) o la cabecera del safetensors."""
 import json
+import re
 import struct
 from pathlib import Path
 
@@ -61,18 +62,18 @@ def family_of(folder, name):
 PRESENTATION = {"simple background", "grey background", "gray background", "white background", "transparent background",
                 "gradient background", "character sprite", "game character art", "reference sheet", "turnaround",
                 "character sheet", "multiple views", "official art", "promotional art"}
-_bias = {}
+_counts = {}
 
 
-def training_bias(folder, name, share=0.8):
-    """Etiquetas de PRESENTATION presentes en al menos el 80 % de las imágenes de entrenamiento del LoRA."""
+def _tag_counts(folder, name):
+    """(imágenes, {etiqueta: veces}) del entrenamiento del LoRA según su ss_tag_frequency; (0, {}) sin datos."""
     path = Path(folder) / name if folder else None
     if path is None or not path.is_file() or path.suffix.lower() != ".safetensors":
-        return ()
+        return 0, {}
     key, stamp = str(path).lower(), path.stat().st_mtime
-    if key in _bias and _bias[key][0] == stamp:
-        return _bias[key][1]
-    found = ()
+    if key in _counts and _counts[key][0] == stamp:
+        return _counts[key][1]
+    found = (0, {})
     try:
         with open(path, "rb") as file:
             size = struct.unpack("<Q", file.read(8))[0]
@@ -85,13 +86,35 @@ def training_bias(folder, name, share=0.8):
                     for tag, count in tags.items():
                         tag = tag.strip().lower().replace("_", " ")
                         counts[tag] = counts.get(tag, 0) + int(count)
-                total = total or max(counts.values(), default=0)
-                if total:
-                    found = tuple(sorted(tag for tag, count in counts.items() if tag in PRESENTATION and count >= share * total))
+                found = (total or max(counts.values(), default=0), counts)
     except (OSError, ValueError, TypeError, AttributeError, struct.error):
-        found = ()
-    _bias[key] = (stamp, found)
+        found = (0, {})
+    _counts[key] = (stamp, found)
     return found
+
+
+def training_bias(folder, name, share=0.8):
+    """Etiquetas de PRESENTATION presentes en al menos el 80 % de las imágenes de entrenamiento del LoRA."""
+    total, counts = _tag_counts(folder, name)
+    if not total:
+        return ()
+    return tuple(sorted(tag for tag, count in counts.items() if tag in PRESENTATION and count >= share * total))
+
+
+# Ropa en las etiquetas de entrenamiento: si casi ninguna imagen la nombra, el traje quedó dentro del trigger
+# («mkmm25» = Miku con el traje de Magical Mirai 2025) y el LoRA lo dibuja aunque Escena pida otra ropa o desnuda.
+CLOTHING = re.compile(r"\b(?:dress|skirt|shirt|t-shirt|jacket|coat|uniform|sleeves?|gloves?|boots?|shoes?|socks?|"
+                      r"thighhighs|pantyhose|legwear|shorts|pants|bikini|swimsuit|leotard|bodysuit|kimono|hoodie|"
+                      r"sweater|vest|necktie|bowtie|collar|bra|panties|armor|cape|hat|headwear|clothes|outfit|"
+                      r"costume|apron|nude|naked)\b")
+
+
+def baked_outfit(folder, name, share=0.3):
+    """True si el LoRA se entrenó sin nombrar la ropa (ninguna prenda en el 30 % de sus imágenes)."""
+    total, counts = _tag_counts(folder, name)
+    if not total or not counts:
+        return False
+    return not any(count >= share * total and CLOTHING.search(tag) for tag, count in counts.items())
 
 
 def compatible(family, model_family):

@@ -262,6 +262,13 @@ UNCENSORED_NEGATIVE = ("censored", "mosaic censoring", "bar censor", "steam cens
 # destilados) el negativo no pesa y el vapor, el agua o el pelo terminaban tapando como censura.
 NUDE_NEGATIVE = ("towel",)
 UNCENSORED_POSITIVE = ("uncensored", "explicit")
+# Vestimenta elegida para una ficha sin «Ropa» (el traje viene del nombre o del trigger del LoRA, «mkmm25»): con
+# CFG 1 el negativo no actúa y el traje del trigger le ganaba a «(nude:1.15)». La ropa pedida va con más peso y el
+# desnudo completo nombra el cuerpo descubierto; el negativo de prendas sirve en los modelos con CFG > 1.
+OUTFIT_OVERRIDE_WEIGHT = 1.4
+NUDE_BODY = ("nipples", "navel", "collarbone", "bare shoulders", "bare arms", "bare legs")
+NUDE_CLOTHES_NEGATIVE = ("(clothes:1.3)", "(dress:1.2)", "(skirt:1.2)", "(shirt:1.2)", "(detached sleeves:1.2)",
+                         "(thighhighs:1.1)", "(gloves:1.1)", "(boots:1.1)", "(costume:1.2)")
 # Desnudo de «Bañándose»: el cuerpo de la ficha (pecho, caderas, altura, piel, orejas, cola, marcas) va reforzado,
 # porque las ~40 etiquetas de la escena con peso lo tapaban y el modelo dibujaba su cuerpo genérico.
 BODY_TAG = re.compile(r"(^|_)(breasts?|flat_chest|chest|hips|thighs|waist|abs|skin|tan|tanlines|curvy|plump|petite|slim|"
@@ -731,7 +738,7 @@ def to_danbooru(value, family="anima"):
 
 
 def condition_scene(positive, negative, choices, seed, original_outfit="", character_text="", fichas=None,
-                    family="anima", original_outfit_negative="", lora_bias=(), guidance=None):
+                    family="anima", original_outfit_negative="", lora_bias=(), guidance=None, baked_outfit=False):
     """Escena y lo escrito en Crear mandan sobre la ficha, al pie de la letra.
 
     - Lo que el usuario escribió (todo lo que no viene de la ficha) nunca se quita y va reforzado.
@@ -957,6 +964,16 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         base = [f"({to_tag(part).replace('_', ' ')}:{BODY_WEIGHT})"
                 if "(" not in part and BODY_TAG.search(to_tag(part)) and not to_tag(part).endswith("_hair") else part
                 for part in base]
+    if "ropa" in selected and replace_outfit and character_text and (baked_outfit or not original_outfit.strip()):
+        outfit_tags = tag_set(selected["ropa"])
+        boosted = [f"({to_tag(part).replace('_', ' ')}:{OUTFIT_OVERRIDE_WEIGHT})"
+                   if not part.startswith(("(", "[", "<")) and len(part.split()) <= 6 else part
+                   for part in split(selected["ropa"])]
+        if "completely_nude" in outfit_tags:
+            boosted += [f"({tag}:{BODY_WEIGHT})" for tag in NUDE_BODY if to_tag(tag) not in asked]
+            have = {to_tag(tag) for tag in negative_tags} | asked
+            negative_tags += [tag for tag in NUDE_CLOTHES_NEGATIVE if to_tag(tag) not in have]
+        selected["ropa"] = ", ".join(boosted)
     scene_parts = [part for value in selected.values() for part in split(value)]
     if undress_scene:
         have = {to_tag(part) for part in scene_parts}
