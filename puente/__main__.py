@@ -16,7 +16,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from puente.biblioteca import Library, LibraryError, image_kind
 from puente.comfy import Comfy, EngineError
-from puente.escena import FORMATS, ICONS as SCENE_ICONS, RANDOM_ANY, SCENE_OPTIONS, valid_scene
+from puente.escena import (FORMATS, ICONS as SCENE_ICONS, LOCKED_OPTIONS, RANDOM_ANY, SCENE_OPTIONS, custom_summary,
+                           delete_option, option_kind, refresh_custom, restore_options, save_option, valid_scene)
 from puente.express import ExpressError
 from puente.express_movil import ExpressMovil
 from puente import danbooru
@@ -116,11 +117,16 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/api/controlnet":
             self.respond(200, {"modelos": engine.controlnets()})
         elif route == "/api/escena":
+            refresh_custom()
+            summary = custom_summary()
             self.respond(200, {"formatos": [{"id": key, "nombre": name} for key, name in FORMATS.items()],
                                "aleatorio": RANDOM_ANY,
                                "opciones": [{"id": key, "nombre": label, "icono": SCENE_ICONS.get(key, "•"),
                                              "valores": list(options),
-                                             "etiquetas": list(options.values())}
+                                             "etiquetas": list(options.values()),
+                                             "propias": [name for name in options if option_kind(key, name)],
+                                             "fijas": [name for name in options if name in LOCKED_OPTIONS],
+                                             "cambiadas": summary.get(key, {}).get("cambiadas", 0)}
                                             for key, (label, options) in SCENE_OPTIONS.items()]})
         elif route == "/api/perfiles":
             self.respond(200, {"perfiles": PROFILES, "samplers": SAMPLERS, "schedulers": SCHEDULERS,
@@ -227,6 +233,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(400, {"error": str(error)})
         except OSError:
             self.respond(500, {"error": "No se pudo guardar en la PC."})
+        except ValueError as error:  # opciones de Escena inválidas (nombre repetido, vacío…)
+            self.respond(400, {"error": str(error)})
 
     def handle_post(self, route):
         server = self.server
@@ -363,6 +371,18 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {"ok": True})
         elif route == "/api/movil/escena":
             self.respond(200, {"escena": library.save_scene(self.read_settings(), valid_scene)})
+        elif route == "/api/escena/opcion":
+            body = self.read_settings()
+            name = save_option(str(body.get("categoria", "")), body.get("nombre"), body.get("texto"),
+                               body.get("anterior") or "")
+            self.respond(200, {"nombre": name})
+        elif route == "/api/escena/opcion/borrar":
+            body = self.read_settings()
+            delete_option(str(body.get("categoria", "")), str(body.get("nombre", "")))
+            self.respond(200, {"ok": True})
+        elif route == "/api/escena/restaurar":
+            restore_options(str(self.read_settings().get("categoria", "")))
+            self.respond(200, {"ok": True})
         elif route == "/api/movil/escena/borrar":
             library.delete_scene(str(self.read_settings().get("id", "")))
             self.respond(200, {"ok": True})

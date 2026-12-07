@@ -1,6 +1,10 @@
+import json
 import random
 import re
+import threading
 import unicodedata
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from puente.danbooru import AGE_ANCHORS, name_guesses, to_tag
 from puente.escena_catalogo import CATALOG
@@ -466,6 +470,7 @@ GROUP_POSES = {
 
 
 def valid_scene(choices):
+    refresh_custom()
     if not isinstance(choices, dict) or choices.keys() - (SCENE_OPTIONS.keys() | {CUSTOM_KEY}):
         return False
     custom = choices.get(CUSTOM_KEY, "")
@@ -480,11 +485,12 @@ def scene_tags(choices, rng=None):
         raise ValueError("Opción de escena inválida.")
     tags = {}
     for key, (_, options) in SCENE_OPTIONS.items():
+        mine = CUSTOM_STATE["data"].get(key, {})  # lo editado o agregado por el usuario se usa tal cual
         choice = choices.get(key)
         if not choice:
             continue
         if choice == RANDOM_ANY:
-            if rng is None:
+            if rng is None or not RANDOM_POOL[key]:
                 continue        # vista previa: se sortea al generar
             choice = rng.choice(RANDOM_POOL[key])
         if key == "ropa" and (choice in ORIGINAL_OUTFITS or choice in (*ALTERNATE_OUTFITS, ALTERNATE_RANDOM)):
@@ -492,9 +498,11 @@ def scene_tags(choices, rng=None):
         if choice == CUSTOM_OUTFIT:
             tags[key] = choices.get(CUSTOM_KEY, "").strip() or options[choice]
         else:
-            name = rng.choice(RANDOM_CHOICES[choice]) if rng is not None and choice in RANDOM_CHOICES else choice
-            tags[key] = rng.choice(VARIANTS[name]) if rng is not None and name in VARIANTS else options[name]
-        if rng is not None and key == "fondo" and choice in SCENE_SHOTS:
+            pool = [name for name in RANDOM_CHOICES.get(choice, ()) if name in options] if choice not in mine else []
+            name = rng.choice(pool) if rng is not None and pool else choice
+            tags[key] = (rng.choice(VARIANTS[name]) if rng is not None and name in VARIANTS and name not in mine
+                         else options[name])
+        if rng is not None and key == "fondo" and choice in SCENE_SHOTS and choice not in mine:
             tags[key] = f"{tags[key]}, {rng.choice(SCENE_SHOTS[choice])}"
     return tags
 
@@ -736,19 +744,23 @@ def _clothing(tag):
 
 # Por categoría: qué etiquetas de la ficha reemplaza una elección de Escena. Una pose o cámara que
 # nombra una prenda («skirt flaring out») no le quita la falda a la ficha: eso solo lo hace «ropa».
-OPTION_TAGS = {
-    key: {tag for value in options.values() for part in split(to_danbooru(value))
-          if (tag := to_tag(part)) and (key == "ropa" or not _clothing(tag))}
-    for key, (_, options) in SCENE_OPTIONS.items()
-}
+def _option_tags(key, options):
+    tags = {tag for value in options.values() for part in split(to_danbooru(value))
+            if (tag := to_tag(part)) and (key == "ropa" or not _clothing(tag))}
+    if key == "expresion":
+        tags |= DEFAULT_EXPRESSIONS
+    if key == "pose":
+        tags.add("posing")  # «posando» de la ficha o del estudio de fotografía es pose
+    return tags
+
+
 # La expresión por defecto de la ficha (la que trae una LoRA entrenada: «light_smile, closed_mouth») también la
 # reemplaza la expresión elegida en Escena; si no, la «Riendo» o la «Enojada» peleaban con la boca cerrada fija.
 DEFAULT_EXPRESSIONS = {
     "light_smile", "closed_mouth", "smile", "grin", "smirk", "smug", "teeth", "upper_teeth_only", "parted_lips",
     "open_mouth", ":d", ":3", ":o", ";d", "happy", "expressionless", "light_blush", "blush", "fang_out", ":p",
 }
-OPTION_TAGS["expresion"] |= DEFAULT_EXPRESSIONS
-OPTION_TAGS["pose"].add("posing")  # «posando» de la ficha o del estudio de fotografía es pose
+OPTION_TAGS = {key: _option_tags(key, options) for key, (_, options) in SCENE_OPTIONS.items()}
 
 # La acción de un fondo (lo que ella hace en el lugar: «sitting», «posing», «singing»): una pose elegida la
 # reemplaza, y una expresión también cuando la acción ocupa la cara («singing»). El lugar y los objetos quedan.
@@ -806,3 +818,214 @@ def foreign_character_tags(positive, fichas, character_text):
         if stuck:
             foreign |= specific & present
     return foreign
+
+
+# Opciones de Escena del usuario: editar, agregar y eliminar. Se guardan en la carpeta de datos
+# (escena_personal.json), no en el código, así una actualización no las pisa.
+# Formato: {categoría: {nombre: texto en inglés | None}}; None = opción del catálogo eliminada.
+BASE_OPTIONS = {key: dict(options) for key, (_, options) in SCENE_OPTIONS.items()}
+LOCKED_OPTIONS = {CUSTOM_OUTFIT, *ORIGINAL_OUTFITS, *ALTERNATE_OUTFITS, ALTERNATE_RANDOM}
+RESERVED_NAMES = {"sin seleccion", "sin selección", "aleatorio", RANDOM_ANY.casefold()}
+NAME_LIMIT = 80
+TEXT_LIMIT = 600
+CUSTOM_STATE = {"path": None, "stamp": None, "data": {}, "phrases": set()}
+_custom_lock = threading.RLock()
+
+
+def _clean_custom(data):
+    out = {}
+    if not isinstance(data, dict):
+        return out
+    for key, changes in data.items():
+        if key not in BASE_OPTIONS or not isinstance(changes, dict):
+            continue
+        kept = {}
+        for name, text in changes.items():
+            if not isinstance(name, str) or not name.strip() or name in LOCKED_OPTIONS:
+                continue
+            if text is None and name in BASE_OPTIONS[key]:
+                kept[name] = None
+            elif isinstance(text, str) and text.strip():
+                kept[name] = text.strip()[:TEXT_LIMIT]
+        if kept:
+            out[key] = kept
+    return out
+
+
+def _random_pool(options):
+    return [name for name, value in options.items()
+            if name not in (CUSTOM_OUTFIT, *RANDOM_RANGES, *RANDOM_CHOICES, *ALTERNATE_OUTFITS, ALTERNATE_RANDOM)
+            and not EXPLICIT.search(value.lower())]
+
+
+def _apply_custom(data):
+    """Rearma las opciones con los cambios del usuario. Cada categoría se reemplaza entera (nunca se modifica
+    un diccionario en uso): una generación que corre en otro hilo sigue con la lista que ya tenía."""
+    for phrase in CUSTOM_STATE["phrases"]:
+        DANBOORU.pop(phrase, None)
+    CUSTOM_STATE["phrases"] = set()
+    # Frases propias (4 palabras o más) sin traducción: se les buscan etiquetas, como a lo escrito en Crear,
+    # para que Illustrious/NoobAI también las entienda.
+    for changes in data.values():
+        for text in changes.values():
+            for part in split(text or ""):
+                key = to_tag(part)
+                if key in DANBOORU or len(part.split()) < 4 or part.startswith(("(", "[", "<")):
+                    continue
+                found = [tag.replace("_", " ") for tag in to_phrase_tags(part)]
+                if found:
+                    DANBOORU[key] = ", ".join(dict.fromkeys(found))
+                    CUSTOM_STATE["phrases"].add(key)
+    CUSTOM_STATE["data"] = data
+    for key, (title, _) in list(SCENE_OPTIONS.items()):
+        changes = data.get(key, {})
+        merged = {name: changes.get(name, value) for name, value in BASE_OPTIONS[key].items()}
+        merged.update({name: text for name, text in changes.items() if name not in merged})
+        options = dict(sorted(((name, text) for name, text in merged.items() if text),
+                              key=lambda item: _alphabetical(item[0])))
+        SCENE_OPTIONS[key] = (title, options)
+        RANDOM_POOL[key] = _random_pool(options)
+        OPTION_TAGS[key] = _option_tags(key, options)
+
+
+def _stamp(path):
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def refresh_custom():
+    """Vuelve a leer escena_personal.json si cambió (otro proceso, o la PC mientras el celular edita)."""
+    path = CUSTOM_STATE["path"]
+    if path is None:
+        return
+    with _custom_lock:
+        stamp = _stamp(path)
+        if stamp == CUSTOM_STATE["stamp"]:
+            return
+        CUSTOM_STATE["stamp"] = stamp
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if stamp is not None else {}
+        except (OSError, ValueError):
+            data = {}
+        _apply_custom(_clean_custom(data))
+
+
+def use_custom_file(path):
+    with _custom_lock:
+        CUSTOM_STATE["path"] = Path(path)
+        CUSTOM_STATE["stamp"] = object()  # fuerza la lectura
+    refresh_custom()
+
+
+def _write_custom(data):
+    path = CUSTOM_STATE["path"]
+    if path is None:
+        raise ValueError("No hay carpeta de datos para guardar las opciones de Escena.")
+    data = _clean_custom(data)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8", suffix=".tmp") as file:
+        temp = Path(file.name)
+        json.dump(data, file, ensure_ascii=False, indent=1)
+    try:
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
+    CUSTOM_STATE["stamp"] = _stamp(path)
+    _apply_custom(data)
+
+
+def _changes_copy():
+    return {key: dict(changes) for key, changes in CUSTOM_STATE["data"].items()}
+
+
+def _category(key):
+    if key not in SCENE_OPTIONS:
+        raise ValueError("Esa categoría de Escena no existe.")
+    return SCENE_OPTIONS[key][1]
+
+
+def save_option(key, name, text, previous=""):
+    """Agrega una opción (sin «previous») o edita una existente: cambia su nombre, su texto o ambos."""
+    with _custom_lock:
+        refresh_custom()
+        options = _category(key)
+        name, text, previous = str(name or "").strip(), str(text or "").strip(), str(previous or "").strip()
+        if not name or len(name) > NAME_LIMIT:
+            raise ValueError(f"El nombre debe tener entre 1 y {NAME_LIMIT} caracteres.")
+        if name.casefold() in RESERVED_NAMES or name.startswith("🎲"):
+            raise ValueError("Ese nombre está reservado.")
+        if not text or len(text) > TEXT_LIMIT:
+            raise ValueError(f"El prompt debe tener entre 1 y {TEXT_LIMIT} caracteres.")
+        if previous and previous not in options:
+            raise ValueError("Esa opción ya no existe.")
+        if name in LOCKED_OPTIONS or previous in LOCKED_OPTIONS:
+            raise ValueError("Esa opción la arma el programa con la ficha: no se puede editar.")
+        if name != previous and any(other.casefold() == name.casefold() for other in options if other != previous):
+            raise ValueError("Ya hay una opción con ese nombre en esta categoría.")
+        data = _changes_copy()
+        changes = data.setdefault(key, {})
+        base = BASE_OPTIONS[key]
+        if previous and previous != name:
+            if previous in base:
+                changes[previous] = None
+            else:
+                changes.pop(previous, None)
+        if base.get(name) == text:
+            changes.pop(name, None)  # quedó igual que el original
+        else:
+            changes[name] = text
+        _write_custom(data)
+        return name
+
+
+def delete_option(key, name):
+    with _custom_lock:
+        refresh_custom()
+        options = _category(key)
+        if name not in options:
+            raise ValueError("Esa opción ya no existe.")
+        if name in LOCKED_OPTIONS:
+            raise ValueError("Esa opción la arma el programa con la ficha: no se puede eliminar.")
+        data = _changes_copy()
+        changes = data.setdefault(key, {})
+        if name in BASE_OPTIONS[key]:
+            changes[name] = None
+        else:
+            changes.pop(name, None)
+        _write_custom(data)
+
+
+def restore_options(key):
+    """Devuelve las opciones originales de la categoría (las eliminadas vuelven y las editadas quedan como
+    venían). Las que agregó el usuario se quedan."""
+    with _custom_lock:
+        refresh_custom()
+        _category(key)
+        data = _changes_copy()
+        changes = {name: text for name, text in data.get(key, {}).items() if name not in BASE_OPTIONS[key]}
+        if changes:
+            data[key] = changes
+        else:
+            data.pop(key, None)
+        _write_custom(data)
+
+
+def custom_summary():
+    """Por categoría: opciones propias (agregadas o editadas) y cuántas del catálogo se eliminaron o editaron."""
+    refresh_custom()
+    out = {}
+    for key, changes in CUSTOM_STATE["data"].items():
+        out[key] = {"propias": sorted((name for name, text in changes.items() if text), key=_alphabetical),
+                    "eliminadas": sum(text is None for text in changes.values()),
+                    "cambiadas": sum(name in BASE_OPTIONS[key] for name in changes)}
+    return out
+
+
+def option_kind(key, name):
+    """«agregada», «editada» o «" (del catálogo, sin tocar)."""
+    text = CUSTOM_STATE["data"].get(key, {}).get(name)
+    if not text:
+        return ""
+    return "editada" if name in BASE_OPTIONS.get(key, {}) else "agregada"

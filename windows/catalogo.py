@@ -7,10 +7,12 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit,
-                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QVBoxLayout,
+                               QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QToolButton, QVBoxLayout,
                                QWidget)
 
-from puente.escena import CUSTOM_KEY, CUSTOM_OUTFIT, ICONS as SCENE_ICONS, RANDOM_ANY, SCENE_OPTIONS, scene_prompt
+from puente.escena import (CUSTOM_KEY, CUSTOM_OUTFIT, ICONS as SCENE_ICONS, LOCKED_OPTIONS, NAME_LIMIT, RANDOM_ANY,
+                           SCENE_OPTIONS, TEXT_LIMIT, delete_option, option_kind, refresh_custom, restore_options,
+                           save_option, scene_prompt)
 from puente import danbooru
 from puente.biblioteca import Library, LibraryError, normalize
 from windows.disposicion import Paneles
@@ -860,6 +862,37 @@ class Catalog(Page):
                                     f"Imágenes sin ficha con ese nombre: {unused}")
 
 
+class SceneOptionDialog(QDialog):
+    """Agregar o editar una opción de Escena: nombre visible y prompt en inglés."""
+
+    def __init__(self, parent, title, name="", text=""):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.resize(560, 300)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 18)
+        layout.setSpacing(10)
+        self.name = QLineEdit(name, placeholderText="Nombre que se ve en la lista")
+        self.name.setMaxLength(NAME_LIMIT)
+        self.text = QPlainTextEdit(text, placeholderText="Prompt en inglés, separado por comas "
+                                                         "(ej.: sitting on a park bench, autumn leaves)")
+        self.text.setFixedHeight(120)
+        layout.addWidget(label("Nombre", "muted"))
+        layout.addWidget(self.name)
+        layout.addWidget(label("Prompt (en inglés)", "muted"))
+        layout.addWidget(self.text)
+        layout.addWidget(label("Se guarda en tu carpeta de datos: las actualizaciones no lo pisan.", "faint", True))
+        cancel = button("Cancelar")
+        accept = button("Guardar", "save", "accent")
+        cancel.clicked.connect(self.reject)
+        accept.clicked.connect(self.accept)
+        accept.setDefault(True)
+        layout.addLayout(row(None, cancel, accept))
+
+    def values(self):
+        return self.name.text().strip(), self.text.toPlainText().strip()[:TEXT_LIMIT]
+
+
 class Scene(Page):
     """Composición de la escena con selectores buscables."""
     changed = Signal()
@@ -876,7 +909,8 @@ class Scene(Page):
         clear.clicked.connect(self.clear)
         self.layout_.addLayout(page_header("Escena", "Hacé clic en una categoría para ver todas sus opciones o escribí para "
                                                      "buscar. «Sin selección» la "
-                                                     "deja libre y «🎲 Aleatorio» sortea una opción en cada imagen.",
+                                                     "deja libre y «🎲 Aleatorio» sortea una opción en cada imagen. "
+                                                     "Con ✎ agregás, editás o eliminás opciones.",
                                            clear, shuffle, all_random))
         self.preview = label("", "hint", True)
         self.preview.setTextFormat(Qt.TextFormat.PlainText)
@@ -890,6 +924,7 @@ class Scene(Page):
         grid.setColumnStretch(1, 1)
         self.groups = {}
         self._combo_of_edit = {}
+        self._shown_options = {}
         self.custom = QLineEdit(settings.value("escena/" + CUSTOM_KEY, "", type=str))
         self.custom.setPlaceholderText("Indumentaria en inglés, separada por comas")
         self.custom.setMaxLength(600)
@@ -899,21 +934,23 @@ class Scene(Page):
             group.setEditable(True)
             group.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
             group.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-            group.addItem("Sin selección", "")
-            group.addItem(f"{RANDOM_ANY} (cada imagen)", RANDOM_ANY)
-            for name in values:
-                group.addItem(name, name)
+            self.fill(key, group, settings.value("escena/" + key, "", type=str))
             group.setMaxVisibleItems(18)
-            group.setToolTip(f"{title}: {len(values)} opciones. Hacé clic para ver la lista o escribí para buscar.")
             group.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             group.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
             # Clic en el texto: despliega la lista completa (escribir sigue buscando).
             group.lineEdit().installEventFilter(self)
             self._combo_of_edit[group.lineEdit()] = group
-            group.setCurrentIndex(max(0, group.findData(settings.value("escena/" + key, "", type=str))))
             group.lineEdit().editingFinished.connect(
                 lambda group=group: group.setEditText(group.itemText(group.currentIndex())))
             group.currentIndexChanged.connect(lambda _, key=key, group=group: self.store(key, group.currentData()))
+            manage = QToolButton()
+            manage.setText("✎")
+            manage.setToolTip(f"Agregar, editar o eliminar opciones de {title}")
+            manage.setCursor(Qt.CursorShape.PointingHandCursor)
+            manage.setAutoRaise(True)
+            manage.clicked.connect(lambda _=False, key=key, manage=manage: self.manage(key, manage))
+            card.header.addWidget(manage)
             card.add(group)
             if key == "ropa":
                 card.add(self.custom)
@@ -923,6 +960,110 @@ class Scene(Page):
         grid.setRowStretch(grid.rowCount(), 1)
         self.layout_.addWidget(scroll(content), 1)
         self.update_preview()
+
+    def fill(self, key, group, selected):
+        """Arma la lista de la categoría con las opciones vigentes (incluidas las tuyas) y conserva la elección."""
+        title, values = SCENE_OPTIONS[key]
+        group.blockSignals(True)
+        group.clear()
+        group.addItem("Sin selección", "")
+        group.addItem(f"{RANDOM_ANY} (cada imagen)", RANDOM_ANY)
+        for name in values:
+            kind = option_kind(key, name)
+            group.addItem(f"{name}  ✎" if kind else name, name)
+            if kind:
+                group.setItemData(group.count() - 1, f"Opción {kind} por vos: {values[name]}", Qt.ItemDataRole.ToolTipRole)
+        group.setToolTip(f"{title}: {len(values)} opciones. Hacé clic para ver la lista o escribí para buscar.")
+        group.setCurrentIndex(max(0, group.findData(selected)))
+        group.setEditText(group.itemText(group.currentIndex()))
+        group.blockSignals(False)
+        self._shown_options[key] = values
+
+    def reload_options(self, selections=None):
+        """Vuelve a armar las categorías que cambiaron (desde acá, desde el celular o a mano en el archivo)."""
+        refresh_custom()
+        selections = selections or {}
+        changed = False
+        for key, group in self.groups.items():
+            values = SCENE_OPTIONS[key][1]
+            if values is self._shown_options.get(key) and key not in selections:
+                continue
+            previous = selections.get(key, group.currentData())
+            self.fill(key, group, previous)
+            if group.currentData() != previous:
+                self.settings.setValue("escena/" + key, group.currentData())
+            changed = True
+        if changed:
+            self.update_preview()
+            self.changed.emit()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.reload_options()
+
+    def manage(self, key, anchor):
+        group = self.groups[key]
+        title, values = SCENE_OPTIONS[key]
+        current = group.currentData()
+        editable = current if current in values and current not in LOCKED_OPTIONS else ""
+        menu = QMenu(anchor)
+        menu.addAction("Agregar opción…", lambda: self.edit_option(key))
+        edit = menu.addAction(f"Editar «{editable}»…" if editable else "Editar la opción elegida…",
+                              lambda: self.edit_option(key, editable))
+        remove = menu.addAction(f"Eliminar «{editable}»" if editable else "Eliminar la opción elegida",
+                                lambda: self.remove_option(key, editable))
+        edit.setEnabled(bool(editable))
+        remove.setEnabled(bool(editable))
+        menu.addSeparator()
+        menu.addAction("Restaurar las opciones originales", lambda: self.restore(key))
+        if not editable:
+            hint = menu.addAction("Elegí una opción en la lista para editarla o eliminarla")
+            hint.setEnabled(False)
+        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+
+    def edit_option(self, key, name=""):
+        title, values = SCENE_OPTIONS[key]
+        dialog = SceneOptionDialog(self, f"{title}: {'editar opción' if name else 'agregar opción'}",
+                                   name, values.get(name, "") if name else "")
+        while dialog.exec() == QDialog.DialogCode.Accepted:
+            new_name, text = dialog.values()
+            try:
+                saved = save_option(key, new_name, text, name)
+            except (ValueError, OSError) as error:
+                QMessageBox.warning(self, "Escena", str(error) if isinstance(error, ValueError)
+                                    else "No se pudo guardar el archivo de opciones.")
+                continue
+            self.reload_options({key: saved if not name or self.groups[key].currentData() == name
+                                 else self.groups[key].currentData()})
+            return
+
+    def remove_option(self, key, name):
+        title = SCENE_OPTIONS[key][0]
+        if QMessageBox.question(self, "Escena", f"¿Eliminar «{name}» de {title}?\n\n"
+                                "Si es del catálogo, la recuperás con «Restaurar las opciones originales».") != \
+                QMessageBox.StandardButton.Yes:
+            return
+        try:
+            delete_option(key, name)
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(self, "Escena", str(error) if isinstance(error, ValueError)
+                                else "No se pudo guardar el archivo de opciones.")
+            return
+        self.reload_options({key: ""})
+
+    def restore(self, key):
+        title = SCENE_OPTIONS[key][0]
+        if QMessageBox.question(self, "Escena", f"¿Restaurar las opciones originales de {title}?\n\n"
+                                "Vuelven las eliminadas y las editadas quedan como venían. Las que agregaste se quedan.") != \
+                QMessageBox.StandardButton.Yes:
+            return
+        try:
+            restore_options(key)
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(self, "Escena", str(error) if isinstance(error, ValueError)
+                                else "No se pudo guardar el archivo de opciones.")
+            return
+        self.reload_options()
 
     def eventFilter(self, watched, event):
         group = self._combo_of_edit.get(watched)

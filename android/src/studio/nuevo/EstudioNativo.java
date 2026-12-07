@@ -499,6 +499,11 @@ final class EstudioNativo extends FrameLayout {
             if (t != null) for (int i = 0; i < t.length(); i++) if (t.optJSONObject(i) != null) tamanos.add(t.optJSONObject(i));
             espera.listo();
         });
+        cargarEscena(espera::listo);
+    }
+
+    /** Lee las categorías de Escena (con las opciones agregadas, editadas o eliminadas por el usuario). */
+    void cargarEscena(Runnable despues) {
         api.get("/api/escena", (r, b, e) -> {
             if (e == null) {
                 escenaDef.clear();
@@ -506,7 +511,7 @@ final class EstudioNativo extends FrameLayout {
                 if (o != null) for (int i = 0; i < o.length(); i++) if (o.optJSONObject(i) != null) escenaDef.add(o.optJSONObject(i));
                 aleatorio = r.optString("aleatorio", "🎲 Aleatorio");
             }
-            espera.listo();
+            if (despues != null) despues.run();
         });
     }
 

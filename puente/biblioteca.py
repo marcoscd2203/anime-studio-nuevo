@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from threading import RLock
 
+from puente.escena import use_custom_file
 from puente.png import metadata, size
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
@@ -177,6 +178,7 @@ def image_kind(data):
 class Library:
     def __init__(self, data_dir, gallery=lambda: None, thumbnail=None):
         self.data_dir = Path(data_dir)
+        use_custom_file(self.data_dir / "escena_personal.json")  # opciones de Escena editadas por el usuario
         self.gallery_folder = gallery
         self.thumbnailer = thumbnail
         self.lock = RLock()

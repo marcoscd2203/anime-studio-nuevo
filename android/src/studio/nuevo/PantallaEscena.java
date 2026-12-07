@@ -172,11 +172,22 @@ final class PantallaEscena {
         fijas.addView(azar);
         fijas.setPadding(0, 0, 0, dp(10));
         fijas.setBackground(new Estilo.Linea(Estilo.BORDE, dp(1)));
+        TextView agregar = Estilo.chip(c, "➕ Agregar opción", false);
+        agregar.setOnClickListener(v -> editarOpcion(g, ""));
+        fijas.addView(agregar);
         Capas.Flujo lista = new Capas.Flujo(c, dp(8));
         ArrayList<TextView> chips = new ArrayList<>();
         ArrayList<String> claves = new ArrayList<>();
+        ArrayList<String> propias = valores(g, "propias"), bloqueadas = valores(g, "fijas");
         for (String v : vals) {
-            TextView ch = chip(v, v, actual, g);
+            TextView ch = chip(v, propias.contains(v) ? v + "  ✎" : v, actual, g);
+            ch.setOnLongClickListener(x -> {
+                if (bloqueadas.contains(v)) { e.tostada("Esa opción la arma el programa con la ficha: no se edita."); return true; }
+                e.capas.menu(v, new String[]{"Editar", "Eliminar"}, new boolean[]{false, true}, n -> {
+                    if (n == 0) editarOpcion(g, v); else eliminarOpcion(g, v);
+                });
+                return true;
+            });
             chips.add(ch);
             claves.add(normalizar(v));
             lista.addView(ch);
@@ -193,7 +204,17 @@ final class PantallaEscena {
             }
             vacio.setVisibility(hay > 0 ? View.GONE : View.VISIBLE);
         }));
-        e.capas.hoja(cab, e.capas.espacio(10), buscar, e.capas.espacio(10), fijas, e.capas.espacio(10), lista, vacio);
+        TextView ayuda = Estilo.nota(c, "Mantené apretada una opción para editarla o eliminarla.");
+        TextView restaurar = null;
+        if (g.optInt("cambiadas") > 0) {
+            restaurar = Estilo.secundarioChico(c, "Restaurar las opciones originales");
+            restaurar.setOnClickListener(v -> e.capas.confirmar("Restaurar " + g.optString("nombre"),
+                    "Vuelven las opciones eliminadas y las editadas quedan como venían. Las que agregaste se quedan.",
+                    "Restaurar", false, () -> enviar("/api/escena/restaurar", EstudioNativo.obj("categoria", g.optString("id")),
+                            g, null, "Opciones originales restauradas.")));
+        }
+        e.capas.hoja(cab, e.capas.espacio(10), buscar, e.capas.espacio(10), fijas, e.capas.espacio(10), lista, vacio,
+                e.capas.espacio(12), ayuda, restaurar == null ? null : e.capas.espacio(8), restaurar);
         int i = vals.indexOf(actual);
         if (i >= 0) {
             TextView activa = chips.get(i);
@@ -208,6 +229,64 @@ final class PantallaEscena {
                 }
             });
         }
+    }
+
+    /** Hoja para agregar (anterior vacío) o editar una opción: nombre visible y prompt en inglés. */
+    private void editarOpcion(JSONObject g, String anterior) {
+        ArrayList<String> vals = valores(g, "valores"), textos = valores(g, "etiquetas");
+        int i = vals.indexOf(anterior);
+        TextView t = Estilo.texto(c, (anterior.isEmpty() ? "Agregar a " : "Editar en ") + g.optString("nombre"), 18, Estilo.TEXTO, Estilo.NEGRITA);
+        EditText nombre = Estilo.campo(c, "Nombre que se ve en la lista", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        nombre.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+        nombre.setText(anterior);
+        EditText prompt = Estilo.campo(c, "Prompt en inglés, separado por comas",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        prompt.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(600)});
+        prompt.setSingleLine(false);
+        prompt.setMinLines(3);
+        prompt.setGravity(Gravity.TOP | Gravity.START);
+        prompt.setText(i >= 0 && i < textos.size() ? textos.get(i) : "");
+        TextView nota = Estilo.nota(c, "Se guarda en la PC, en tu carpeta de datos: las actualizaciones no lo pisan.");
+        LinearLayout botones = Estilo.fila(c);
+        TextView ok = Estilo.boton(c, "Guardar"), no = Estilo.secundario(c, "Cancelar");
+        botones.addView(ok, new LinearLayout.LayoutParams(-2, -2));
+        botones.addView(no, Estilo.margen(c, -2, -2, 0, 8));
+        no.setOnClickListener(v -> e.capas.cerrarHoja());
+        ok.setOnClickListener(v -> {
+            String n = nombre.getText().toString().trim(), p = prompt.getText().toString().trim();
+            if (n.isEmpty() || p.isEmpty()) { e.tostada("Completá el nombre y el prompt."); return; }
+            enviar("/api/escena/opcion", EstudioNativo.obj("categoria", g.optString("id"), "nombre", n, "texto", p, "anterior", anterior),
+                    g, anterior.isEmpty() ? null : anterior, anterior.isEmpty() ? "Opción agregada." : "Opción guardada.");
+        });
+        e.capas.hoja(t, e.capas.espacio(10), nombre, e.capas.espacio(8), prompt, e.capas.espacio(6), nota, e.capas.espacio(12), botones);
+    }
+
+    private void eliminarOpcion(JSONObject g, String nombre) {
+        e.capas.confirmar("Eliminar «" + nombre + "»", "Si es del catálogo, la recuperás con «Restaurar las opciones originales».",
+                "Eliminar", true, () -> enviar("/api/escena/opcion/borrar", EstudioNativo.obj("categoria", g.optString("id"), "nombre", nombre),
+                        g, nombre, "Opción eliminada."));
+    }
+
+    /** Manda el cambio a la PC, recarga las categorías y vuelve a abrir la lista. {@code anterior}: opción que cambió de
+     * nombre o desapareció (si estaba elegida, la elección sigue al nombre nuevo o queda libre). */
+    private void enviar(String ruta, JSONObject datos, JSONObject g, String anterior, String aviso) {
+        String id = g.optString("id");
+        e.api.post(ruta, datos, (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            e.cargarEscena(() -> {
+                e.capas.cerrarHojas();
+                JSONObject nuevo = null;
+                for (JSONObject d : e.escenaDef) if (id.equals(d.optString("id"))) nuevo = d;
+                String elegida = e.crear.escena.optString(id, "");
+                if (nuevo != null && !elegida.isEmpty() && !elegida.equals(e.aleatorio)) {
+                    if (anterior != null && anterior.equals(elegida)) fijar(nuevo, r == null ? "" : r.optString("nombre", ""));
+                    else if (!valores(nuevo, "valores").contains(elegida)) fijar(nuevo, "");
+                    else e.crear.escenaCambiada();
+                } else e.crear.escenaCambiada();
+                e.tostada(aviso);
+                if (nuevo != null) elegir(nuevo);
+            });
+        });
     }
 
     private TextView chip(String valor, String texto, String actual, JSONObject g) {
