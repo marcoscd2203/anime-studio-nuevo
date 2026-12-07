@@ -13,7 +13,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Trajes de Idolmaster en Vestimenta: 15 de escenario + 8 uniforme/práctica/casual, aleatorios en `RANDOM_RANGES`; etiquetas verificadas con `danbooru.lookup` (descartadas `ballgown`, `flowers`, `white_elbow_gloves`, `*_production`); la frase de cada traje de escenario va a `idol clothes` para Illustrious.
 - [x] Expresión «Desprevenida» (`looking ahead, looking away, expressionless, parted lips`); `looking_ahead` entra en `GAZE_AWAY`, así que también «Mirando hacia adelante desprevenida» manda `looking at viewer` al negativo.
 - [ ] Probar los trajes de Idolmaster y «Desprevenida» en el programa.
-- [ ] Compilar e instalar la 1.6.73 en la PC.
+- [x] Compilada (7/12/2026, `KizunaImageForge-Setup-1.6.73.exe`, APK 2.17, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa 1.6.73 en bandeja, motor (8188) y puente (8870) responden.
+- [ ] Subir la 1.6.73 a GitHub cuando se decida (compilada con `--sin-publicar`).
 - [ ] Generar a Yuki con «Uniforme original» y comprobar el traje.
 
 ### Ahora (1.6.72)
