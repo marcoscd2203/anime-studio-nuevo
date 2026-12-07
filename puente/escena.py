@@ -901,6 +901,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         undress = False
     required = {tag for value in selected.values() for tag in tag_set(value)}
     asked = required | written
+    # Desnudo elegido en «Vestimenta» («Desnuda totalmente») sin «Bañándose»: la misma anti-censura. Con CFG 1 y
+    # «shy» el modelo se tapaba la entrepierna con la mano o le ponía encima una cinta del traje (Miku MM2025).
+    if "ropa" in selected and NUDE_OUTFIT.search(selected["ropa"]):
+        undress_scene = True
     keys = {key for key in selected if key != "ropa"}
     keys |= {key for key, tags in OPTION_TAGS.items() if key != "ropa" and tags & user}
     replaced = set().union(*(OPTION_TAGS[key] for key in keys)) - asked - AGE_ANCHORS
