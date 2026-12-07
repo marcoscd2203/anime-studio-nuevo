@@ -1063,3 +1063,11 @@ A las 16:15 el teléfono mostró «No se pudo actualizar — INSTALL_FAILED_ABOR
 
 - Pedido: «Agrega Luz dinámicas a las opciones de iluminación».
 - `escena_catalogo.CATALOG["luz"]`: «Luz dinámica» → `dynamic lighting` (sale con peso 1.15 como el resto de la luz). La APK la recibe por `/api/escena`, sin APK nueva.
+
+## Retrato en Editar ficha y menú al mantener presionado (APK 2.15) — 1.6.66
+
+- Pedido: «En editar personajes necesito qué me deje cambiar también los retratos de los personajes. También, cuando uno mantiene presionado el retrato de un personaje, qué salga un menú desplegable y te de opciones».
+- En la PC el diálogo de edición ya tenía «Elegir retrato…»; el cambio es en la APK (`PantallaPersonajes`).
+- `editar`: siempre muestra el retrato (foto nueva en bytes, URL de express o `retratoUrl` actual) con «Cambiar retrato…». La foto del teléfono se sube con `/api/personajes/retrato` después de guardar; la galería de la PC guarda primero (`guardarFicha` con `despues`) y abre `galeria.elegir` → `/api/personajes/retrato-galeria`.
+- `menuFicha` (long-press con vibración en la `Celda` de la grilla, el retrato del detalle y «Ver retrato»): ver ficha, ver retrato, editar, retrato del teléfono / de la galería, agregar o quitar de Crear, usar solo este, duplicar, borrar. `duplicar`/`borrar`/`retratoDelTelefono` quedaron como métodos compartidos con el detalle.
+- Probado: compila (APK 2.15). Falta probarlo en el celular.

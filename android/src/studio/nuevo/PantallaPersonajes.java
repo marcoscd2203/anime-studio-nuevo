@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -22,6 +23,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /** Pestaña Personajes: grilla de fichas, detalle, editor, Personaje express y el selector «+» de Crear. */
 final class PantallaPersonajes {
@@ -99,6 +101,7 @@ final class PantallaPersonajes {
             for (JSONObject x : e.fichas) {
                 Celda celda = new Celda(x, false);
                 celda.setOnClickListener(v -> detalle(x));
+                celda.setOnLongClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuFicha(x); return true; });
                 celdas.add(celda);
                 rejilla.addView(celda);
             }
@@ -332,6 +335,7 @@ final class PantallaPersonajes {
             r.setMinimumHeight(dp(200));
             r.setMaxHeight(Math.round(c.getResources().getDisplayMetrics().heightPixels * .5f));
             e.img.en(r, e.retratoUrl(f, false), 1024, () -> r.setMinimumHeight(0));
+            r.setOnLongClickListener(x -> { x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuFicha(f); return true; });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
             r.setLayoutParams(p);
             v.add(r);
@@ -356,19 +360,10 @@ final class PantallaPersonajes {
         TextView retrato = Estilo.secundarioChico(c, "Retrato…");
         retrato.setOnClickListener(x -> menuRetrato(f));
         TextView duplicar = Estilo.secundarioChico(c, "Duplicar");
-        duplicar.setOnClickListener(x -> e.api.post("/api/personajes/duplicar", EstudioNativo.obj("id", f.optString("id")), (r, b, err) -> {
-            if (err != null) { e.error(err); return; }
-            e.capas.cerrarHojas();
-            e.cargarPersonajes(() -> e.tostada("Ficha duplicada."));
-        }));
+        duplicar.setOnClickListener(x -> duplicar(f));
         TextView borrar = Estilo.secundarioChico(c, "Borrar");
         borrar.setTextColor(Estilo.PELIGRO_TEXTO);
-        borrar.setOnClickListener(x -> e.capas.confirmar("Borrar ficha", "Se borra «" + f.optString("nombre") + "» y su retrato.", "Borrar", true,
-                () -> e.api.post("/api/personajes/borrar", EstudioNativo.obj("id", f.optString("id")), (r, b, err) -> {
-                    if (err != null) { e.error(err); return; }
-                    e.capas.cerrarHojas();
-                    e.cargarPersonajes(() -> e.tostada("Ficha borrada."));
-                })));
+        borrar.setOnClickListener(x -> borrar(f));
         for (TextView t : new TextView[]{alternar, solo, editar, retrato, duplicar, borrar}) botones.addView(t);
         v.add(e.capas.espacio(14));
         v.add(botones);
@@ -389,22 +384,90 @@ final class PantallaPersonajes {
 
     private void menuRetrato(JSONObject f) {
         e.capas.menu("Retrato de " + f.optString("nombre"), new String[]{"📷 Foto del teléfono", "🖼 Desde la galería de la PC"}, null, i -> {
-            if (i == 0) {
-                e.inicio.elegirImagenNativa(datos -> {
-                    if (datos == null) return;
-                    byte[] jpeg = PantallaCrear.reducir(datos, 1024);
-                    if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
-                    e.api.postBytes("/api/personajes/retrato?id=" + EstudioNativo.enc(f.optString("id")), jpeg, "image/jpeg", (r, b, err) -> {
-                        if (err != null) { e.error(err); return; }
-                        e.capas.cerrarHojas();
-                        e.cargarPersonajes(() -> e.tostada("Retrato actualizado."));
-                    });
-                });
-            } else {
-                e.capas.cerrarHojas();
-                e.galeria.elegir("Elegí el retrato de " + f.optString("nombre"), item -> retratoDeGaleria(f, item.optString("ruta"), true));
+            if (i == 0) retratoDelTelefono(f);
+            else retratoDesdeGaleria(f);
+        });
+    }
+
+    /** Foto del teléfono → retrato de la ficha (reducida a 1024 px). */
+    private void retratoDelTelefono(JSONObject f) {
+        elegirFoto(jpeg -> subirRetrato(f.optString("id"), jpeg, () -> { e.capas.cerrarHojas(); e.tostada("Retrato actualizado."); }));
+    }
+
+    private void retratoDesdeGaleria(JSONObject f) {
+        e.capas.cerrarHojas();
+        e.galeria.elegir("Elegí el retrato de " + f.optString("nombre"), item -> retratoDeGaleria(f, item.optString("ruta"), true));
+    }
+
+    private void elegirFoto(Consumer<byte[]> listo) {
+        e.inicio.elegirImagenNativa(datos -> {
+            if (datos == null) return;
+            byte[] jpeg = PantallaCrear.reducir(datos, 1024);
+            if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
+            listo.accept(jpeg);
+        });
+    }
+
+    private void subirRetrato(String id, byte[] jpeg, Runnable listo) {
+        e.api.postBytes("/api/personajes/retrato?id=" + EstudioNativo.enc(id), jpeg, "image/jpeg", (r, b, err) -> {
+            if (err != null) { e.error(err); return; }
+            e.cargarPersonajes(listo);
+        });
+    }
+
+    private void duplicar(JSONObject f) {
+        e.api.post("/api/personajes/duplicar", EstudioNativo.obj("id", f.optString("id")), (r, b, err) -> {
+            if (err != null) { e.error(err); return; }
+            e.capas.cerrarHojas();
+            e.cargarPersonajes(() -> e.tostada("Ficha duplicada."));
+        });
+    }
+
+    private void borrar(JSONObject f) {
+        e.capas.confirmar("Borrar ficha", "Se borra «" + f.optString("nombre") + "» y su retrato.", "Borrar", true,
+                () -> e.api.post("/api/personajes/borrar", EstudioNativo.obj("id", f.optString("id")), (r, b, err) -> {
+                    if (err != null) { e.error(err); return; }
+                    e.capas.cerrarHojas();
+                    e.cargarPersonajes(() -> e.tostada("Ficha borrada."));
+                }));
+    }
+
+    /** Mantener presionado el retrato de una ficha (grilla o detalle): todas sus acciones en un menú. */
+    private void menuFicha(JSONObject f) {
+        boolean dentro = e.crear.enCrear(f), con = f.optInt("retrato_v") > 0;
+        String[] textos = {"👤 Ver ficha", con ? "🔍 Ver retrato" : null, "✏️ Editar", "📷 Cambiar retrato: foto del teléfono",
+                "🖼 Cambiar retrato: galería de la PC", dentro ? "➖ Quitar de Crear" : "➕ Agregar a Crear", "⭐ Usar solo este",
+                "⧉ Duplicar", "🗑 Borrar"};
+        boolean[] peligro = new boolean[textos.length];
+        peligro[8] = true;
+        e.capas.menu(f.optString("nombre"), textos, peligro, i -> {
+            e.capas.cerrarHoja();
+            switch (i) {
+                case 0: detalle(f); break;
+                case 1: verRetrato(f); break;
+                case 2: editar(f, null, null); break;
+                case 3: retratoDelTelefono(f); break;
+                case 4: retratoDesdeGaleria(f); break;
+                case 5: { boolean agregar = !e.crear.enCrear(f); if (e.crear.alternar(f) && agregar) { e.capas.cerrarHojas(); e.mostrarVista("crear"); } break; }
+                case 6: e.crear.usarSolo(f); break;
+                case 7: duplicar(f); break;
+                default: borrar(f);
             }
         });
+    }
+
+    private void verRetrato(JSONObject f) {
+        ImageView r = new ImageView(c);
+        r.setAdjustViewBounds(true);
+        r.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        r.setClipToOutline(true);
+        r.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(14)));
+        r.setMinimumHeight(dp(200));
+        r.setMaxHeight(Math.round(c.getResources().getDisplayMetrics().heightPixels * .7f));
+        r.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        e.img.en(r, e.retratoUrl(f, false), 1024, () -> r.setMinimumHeight(0));
+        r.setOnLongClickListener(x -> { x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuFicha(f); return true; });
+        e.capas.hoja(Estilo.texto(c, f.optString("nombre"), 18, Estilo.TEXTO, Estilo.NEGRITA), e.capas.espacio(10), r);
     }
 
     private void retratoDeGaleria(JSONObject f, String ruta, boolean volver) {
@@ -458,24 +521,42 @@ final class PantallaPersonajes {
             if (fichaExpress != null) for (Iterator<String> k = fichaExpress.keys(); k.hasNext(); ) { String n = k.next(); EstudioNativo.poner(ficha, n, fichaExpress.opt(n)); }
         }
         final ArrayList<JSONObject> loras = new ArrayList<>(EstudioNativo.lista(ficha.optJSONArray("loras")));
+        // retrato nuevo: URL de Personaje express o foto del teléfono (se aplica al guardar)
         final String[] retrato = {retratoInicial == null ? "" : retratoInicial};
+        final byte[][] foto = {null};
+        final boolean conRetrato = f != null && f.optInt("retrato_v") > 0;
         LinearLayout vistaRetrato = Estilo.columna(c);
         Runnable[] pintarRetrato = new Runnable[1];
+        Runnable[] menuEditor = new Runnable[1];
         pintarRetrato[0] = () -> {
             vistaRetrato.removeAllViews();
-            if (retrato[0].isEmpty()) return;
+            boolean nuevo = foto[0] != null || !retrato[0].isEmpty();
             LinearLayout r = Estilo.fila(c);
             ImageView iv = new ImageView(c);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setClipToOutline(true);
             iv.setBackground(Estilo.redondo(Estilo.ITEM, dp(8)));
-            e.img.en(iv, imagenExpress(retrato[0], 160), dp(84), null);
+            if (foto[0] != null) iv.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(foto[0], 0, foto[0].length));
+            else if (!retrato[0].isEmpty()) e.img.en(iv, imagenExpress(retrato[0], 160), dp(84), null);
+            else if (conRetrato) e.img.en(iv, e.retratoUrl(f, true), dp(84), null);
+            iv.setContentDescription("Cambiar retrato");
+            iv.setOnClickListener(x -> menuEditor[0].run());
+            iv.setOnLongClickListener(x -> { x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuEditor[0].run(); return true; });
             r.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(84)));
-            r.addView(Estilo.nota(c, f != null && f.optInt("retrato_v") > 0 ? "Reemplaza el retrato actual al guardar." : "Retrato elegido en Personaje express."), Estilo.peso(c, 10));
-            TextView quitar = Estilo.chico(c, "✕");
-            quitar.setContentDescription("Quitar retrato");
-            quitar.setOnClickListener(v -> { retrato[0] = ""; pintarRetrato[0].run(); });
-            r.addView(quitar, Estilo.margen(c, -2, -2, 0, 10));
+            LinearLayout textos = Estilo.columna(c);
+            textos.addView(Estilo.nota(c, foto[0] != null ? (conRetrato ? "Foto nueva: reemplaza el retrato actual al guardar." : "Foto nueva: queda de retrato al guardar.")
+                    : nuevo ? (conRetrato ? "Reemplaza el retrato actual al guardar." : "Retrato elegido en Personaje express.")
+                    : conRetrato ? "Retrato actual." : "Sin retrato."));
+            TextView cambiar = Estilo.secundarioChico(c, conRetrato || nuevo ? "Cambiar retrato…" : "Elegir retrato…");
+            cambiar.setOnClickListener(x -> menuEditor[0].run());
+            textos.addView(cambiar, Estilo.margen(c, -2, -2, 6, 0));
+            r.addView(textos, Estilo.peso(c, 10));
+            if (nuevo) {
+                TextView quitar = Estilo.chico(c, "✕");
+                quitar.setContentDescription("Descartar el retrato nuevo");
+                quitar.setOnClickListener(v -> { retrato[0] = ""; foto[0] = null; pintarRetrato[0].run(); });
+                r.addView(quitar, Estilo.margen(c, -2, -2, 0, 10));
+            }
             LinearLayout.LayoutParams p = Estilo.arriba(c, 4);
             p.bottomMargin = dp(8);
             vistaRetrato.addView(r, p);
@@ -576,7 +657,8 @@ final class PantallaPersonajes {
             pintarRetrato[0].run();
         }, true));
         cancelar.setOnClickListener(x -> e.capas.cerrarHoja());
-        guardar.setOnClickListener(x -> {
+        // después(ficha guardada): lo que sigue al guardar (abrir la galería para elegir el retrato)
+        Consumer<Consumer<JSONObject>> guardarFicha = despues -> {
             for (java.util.Map.Entry<String, EditText> k : campos.entrySet()) EstudioNativo.poner(ficha, k.getKey(), k.getValue().getText().toString());
             JSONArray l = new JSONArray();
             for (JSONObject y : loras) if (!y.optString("nombre").isEmpty()) l.put(y);
@@ -584,15 +666,38 @@ final class PantallaPersonajes {
             Estilo.habilitar(guardar, false);
             e.api.post("/api/personajes/guardar", EstudioNativo.obj("ficha", ficha), (r, b, err) -> {
                 if (err != null) { Estilo.habilitar(guardar, true); mensaje.setText(err.getMessage()); return; }
-                Runnable fin = () -> { e.capas.cerrarHojas(); e.cargarPersonajes(null); };
-                if (retrato[0].isEmpty()) { fin.run(); e.tostada("Ficha guardada."); return; }
                 JSONObject guardada = r.optJSONObject("ficha");
-                e.api.post("/api/express/retrato", EstudioNativo.obj("id", guardada == null ? "" : guardada.optString("id"), "url", retrato[0]), (r2, b2, err2) -> {
-                    fin.run();
-                    e.capas.tostada(err2 == null ? "Ficha guardada." : "Ficha guardada sin retrato: " + err2.getMessage(), 4000);
-                });
+                String id = guardada == null ? f == null ? "" : f.optString("id") : guardada.optString("id");
+                Runnable fin = () -> {
+                    e.capas.cerrarHojas();
+                    if (despues != null && guardada != null) e.cargarPersonajes(() -> despues.accept(guardada));
+                    else e.cargarPersonajes(null);
+                };
+                if (foto[0] != null) {
+                    e.api.postBytes("/api/personajes/retrato?id=" + EstudioNativo.enc(id), foto[0], "image/jpeg", (r2, b2, err2) -> {
+                        fin.run();
+                        e.capas.tostada(err2 == null ? "Ficha guardada con el retrato nuevo." : "Ficha guardada sin retrato: " + err2.getMessage(), 4000);
+                    });
+                } else if (!retrato[0].isEmpty()) {
+                    e.api.post("/api/express/retrato", EstudioNativo.obj("id", id, "url", retrato[0]), (r2, b2, err2) -> {
+                        fin.run();
+                        e.capas.tostada(err2 == null ? "Ficha guardada." : "Ficha guardada sin retrato: " + err2.getMessage(), 4000);
+                    });
+                } else { fin.run(); if (despues == null) e.tostada("Ficha guardada."); }
             });
-        });
+        };
+        guardar.setOnClickListener(x -> guardarFicha.accept(null));
+        menuEditor[0] = () -> {
+            boolean nuevo = foto[0] != null || !retrato[0].isEmpty();
+            e.capas.menu("Retrato", new String[]{"📷 Foto del teléfono", "🖼 Desde la galería de la PC (guarda la ficha primero)",
+                    nuevo ? "↺ Descartar el retrato nuevo" : null}, null, i -> {
+                e.capas.cerrarHoja();
+                if (i == 0) elegirFoto(jpeg -> { foto[0] = jpeg; retrato[0] = ""; pintarRetrato[0].run(); });
+                else if (i == 1) guardarFicha.accept(guardada -> e.galeria.elegir("Elegí el retrato de " + guardada.optString("nombre"),
+                        item -> retratoDeGaleria(guardada, item.optString("ruta"), true)));
+                else { foto[0] = null; retrato[0] = ""; pintarRetrato[0].run(); }
+            });
+        };
         e.capas.hoja(v.toArray(new View[0]));
     }
 
