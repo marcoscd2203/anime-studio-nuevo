@@ -172,6 +172,32 @@ def tipo_imagen(datos):
     return None
 
 
+def recorte_retrato(path, lado=512):
+    """PNG cuadrado de la parte de arriba de una imagen vertical (cabeza y torso), como el retrato de una ficha.
+    b"" si no se puede leer."""
+    from PySide6.QtCore import QBuffer, QIODevice, QRect, QSize, Qt
+    from PySide6.QtGui import QImageReader
+    reader = QImageReader(str(path))
+    reader.setAutoTransform(True)
+    size = reader.size()
+    if not size.isValid():
+        return b""
+    ancho, alto = size.width(), size.height()
+    if alto > ancho * 1.15:   # de cuerpo entero: el cuadrado de arriba, con un margen sobre la cabeza
+        lado_recorte = ancho
+        reader.setClipRect(QRect(0, min(int(alto * 0.02), alto - lado_recorte), lado_recorte, lado_recorte))
+        size = QSize(lado_recorte, lado_recorte)
+    if size.width() > lado or size.height() > lado:
+        reader.setScaledSize(size.scaled(QSize(lado, lado), Qt.AspectRatioMode.KeepAspectRatio))
+    image = reader.read()
+    if image.isNull():
+        return b""
+    buffer = QBuffer()
+    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(buffer, "PNG")
+    return bytes(buffer.data())
+
+
 class Entrenador:
     def __init__(self, paths, busy, data_dir, carpeta_pc=lambda: ""):
         self.paths = paths            # () -> (python, main); se puede llamar desde cualquier hilo
@@ -551,6 +577,21 @@ class Entrenador:
         return True
 
     @staticmethod
+    def retrato_automatico(library, ident, info):
+        """Sin retrato elegido: la muestra que generó la LoRA recién entrenada (o, si no hubo muestra, la primera
+        foto del dataset), recortada a la parte de arriba para que se vea la cara. True si lo puso."""
+        muestra = Path(info.get("trabajo_dir", "")) / "muestra.png"
+        fotos = [muestra] if muestra.is_file() else (imagenes(info.get("carpeta", "")) if info.get("carpeta") else [])
+        for foto in fotos[:3]:
+            try:
+                datos = recorte_retrato(foto) or library.thumbnail(foto, 512, "png")
+                library.save_portrait(ident, datos)
+                return True
+            except Exception:  # noqa: BLE001 — imagen dañada: se prueba la siguiente
+                continue
+        return False
+
+    @staticmethod
     def asignar(info, library, load_catalog):
         load_catalog()
         target = info.get("ficha")
@@ -582,12 +623,8 @@ class Entrenador:
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")}
                 entry["danbooru"] = prompt_danbooru(entry)
                 entry = library.save_character(entry)
-                # el retrato elegido antes de entrenar; si no hay, la muestra o la primera foto del dataset
-                muestra = Path(info.get("trabajo_dir", "")) / "muestra.png"
-                fotos = [muestra] if muestra.is_file() else (
-                    imagenes(info.get("carpeta", "")) if info.get("carpeta") else [])
-                if not Entrenador.poner_retrato(library, entry["id"], info) and fotos:
-                    library.save_portrait(entry["id"], library.thumbnail(fotos[0], 256, "png"))
+                if not Entrenador.poner_retrato(library, entry["id"], info):
+                    Entrenador.retrato_automatico(library, entry["id"], info)
                 return f"Ficha nueva «{entry['nombre']}» creada."
             entry = library.character(target)
             if not entry:
@@ -626,7 +663,9 @@ class Entrenador:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
             entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
-            Entrenador.poner_retrato(library, entry["id"], info)   # si elegiste uno antes de entrenar
+            # el que elegiste antes de entrenar; una ficha que no tenía retrato recibe el automático
+            if not Entrenador.poner_retrato(library, entry["id"], info) and not library.portrait_path(entry):
+                Entrenador.retrato_automatico(library, entry["id"], info)
             return f"Asignada a la ficha «{entry['nombre']}»."
         except Exception as error:  # noqa: BLE001 — la LoRA ya está guardada; solo falló la ficha
             return f"No se pudo asignar a la ficha: {error}"

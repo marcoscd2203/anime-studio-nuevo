@@ -170,7 +170,13 @@ UNCENSORED_NEGATIVE = ("censored", "mosaic censoring", "bar censor", "towel", "s
 # Peinados atados: con «hair down» en la escena (pelo mojado y suelto al bañarse) el de la ficha sale.
 TIED_HAIR = re.compile(r"(?:^|_)(?:ponytails?|twintails|braids?|buns?|drills?|updo|topknot|odango|hair_rings|quad_tails)$"
                        r"|^(?:hair_up|two_side_up|one_side_up|tied_hair|half_updo|hair_tie|hair_bobbles|scrunchie|hair_scrunchie)$")
-TIED_NEGATIVE = ("hair up", "ponytail", "hair bun", "twintails")
+TIED_NEGATIVE = ("hair up", "ponytail", "hair bun", "twintails", "braid", "hair ribbon", "hair bow", "hair ornament")
+# Lo que ata el pelo (los moños de Miku son su «hair ornament»): con el pelo suelto también sale de la ficha.
+HAIR_TIES = {"hair_ornament", "hair_ribbon", "hair_bow", "hair_tie", "hair_bobbles", "scrunchie", "hair_scrunchie",
+             "hair_rings", "hair_ornaments", "hairclip", "hair_tubes", "hair_bell", "hair_beads"}
+# Pelo mojado y suelto al bañarse: va pegado al pelo de la ficha y pesa más que el peinado que trae
+# el nombre del personaje o su LoRA (Miku sin coletas).
+LOOSE_HAIR = {"hair_down": 1.4, "wet_hair": 1.3}
 NUDE_OUTFIT = re.compile(r"\b(?:nude|naked|nudity)\b", re.I)  # vestimentas que ya son desnudo
 # Trajes alternativos de la ficha («Nombre: etiquetas», uno por línea): se resuelven al generar con la ficha elegida.
 ALTERNATE_OUTFITS = ("Traje alternativo 1", "Traje alternativo 2", "Traje alternativo 3")
@@ -620,7 +626,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
                 continue
             if _hair_kind(tag) in user_hair:
                 continue  # el usuario pidió otro peinado / color: el de la ficha sale
-            if hair_down and TIED_HAIR.search(tag):
+            if hair_down and (TIED_HAIR.search(tag) or tag in HAIR_TIES):
                 continue  # bañándose: pelo mojado y suelto, sin la coleta / moño / trenzas de la ficha
             if (has_count and CHARACTER_COUNT.fullmatch(tag) and tag not in asked) or (group_pose and tag in {"solo", "solo_focus"}):
                 continue
@@ -642,7 +648,23 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     scene_parts = [part for value in selected.values() for part in split(value)]
     if not selected and not character_text:
         return positive, ", ".join(negative_tags)
-    return ", ".join(arrange(base, character_text, scene_parts)), ", ".join(negative_tags)
+    parts = arrange(base, character_text, scene_parts)
+    if hair_down:
+        parts = _loose_hair(parts)
+    return ", ".join(parts), ", ".join(negative_tags)
+
+
+def _loose_hair(parts):
+    """«hair down» y «wet hair» de la escena van justo detrás del pelo de la ficha, con más peso."""
+    loose = [f"({to_tag(part).replace('_', ' ')}:{LOOSE_HAIR[to_tag(part)]})" for part in parts
+             if to_tag(part) in LOOSE_HAIR]
+    rest = [part for part in parts if to_tag(part) not in LOOSE_HAIR]
+    hair = [index for index, part in enumerate(rest) if to_tag(part).endswith("_hair") or HAIRSTYLE.match(to_tag(part))]
+    at = hair[0] + 1 if hair else next((i for i, part in enumerate(rest) if to_tag(part) not in AGE_ANCHORS
+                                        and not CHARACTER_COUNT.fullmatch(to_tag(part))), len(rest))
+    while at < len(rest) and (to_tag(rest[at]).endswith("_hair") or HAIRSTYLE.match(to_tag(rest[at]))):
+        at += 1
+    return rest[:at] + loose + rest[at:]
 
 
 def _clothing(tag):

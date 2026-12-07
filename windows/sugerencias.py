@@ -1,5 +1,5 @@
 """Autocompletado de nombres de personaje: las fichas propias al instante y, si se pide, los personajes de Danbooru
-más conocidos y los que tienen LoRA en Civitai que coinciden con lo escrito (en segundo plano, sin trabar la ventana)."""
+más conocidos, los de AniList y los que tienen LoRA en Civitai que coinciden con lo escrito (en segundo plano, sin trabar la ventana)."""
 import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
@@ -85,7 +85,10 @@ class NameSuggestions(QObject):
                 seen.add(plain(row["nombre"]))
                 self.add(row["nombre"], suggestion_detail(row))
         count = min(self.model.rowCount(), MAXIMO)
-        if not count or not self.edit.hasFocus():
+        # con la lista abierta el foco puede figurar en la lista y no en el campo: si no, se cerraba al llegar
+        # los resultados de internet
+        if not count or not (self.edit.hasFocus() or self.completer.popup().isVisible()
+                             or self.edit.window().isActiveWindow()):
             self.completer.popup().hide()
             return
         self.completer.setCompletionPrefix("")

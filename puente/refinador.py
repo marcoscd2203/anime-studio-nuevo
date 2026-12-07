@@ -15,7 +15,8 @@ import json
 import re
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
+from difflib import SequenceMatcher
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -487,7 +488,7 @@ CIVITAI = "https://civitai.com/api/v1/models"
 # «Ayame (Kabaneri…) / 菖蒲 [Pony | IL]» → «Ayame»: el nombre del personaje es lo que va antes de la serie o el modelo.
 CIVITAI_MODEL = re.compile(r"\b(?:XL|SDXL|SD\s?1\.5|1\.5|Pony|IL|Illustrious|NoobAI|Anima|LoRA|LyCORIS|Flux|"
                            r"v\d+(?:\.\d+)?)\b|&|\+", re.I)
-CIVITAI_CUT = re.compile(r"[(\[|/【（「:：,]|\s[-–—~]\s|\s-|[^\x00-\u024f\s]")
+CIVITAI_CUT = re.compile(r"[(\[|/【（「:：,]|\s[-–—~]\s|\s-|-\s|[^\x00-\u024f\s]")
 _suggest_retry = {}   # por fuente: hasta cuándo no reintentar tras una falla (no depende del traductor ni de otras)
 
 
@@ -533,15 +534,58 @@ def _civitai_suggestions(words):
     return found
 
 
+ANILIST = "https://graphql.anilist.co"
+SUGGESTIONS_DEADLINE = 5   # segundos para juntar las sugerencias de todas las fuentes
+ANILIST_QUERY = ("query($s:String){Page(perPage:15){characters(search:$s,sort:[FAVOURITES_DESC]){"
+                 "name{full} favourites media(perPage:1,sort:POPULARITY_DESC){nodes{title{romaji}}}}}}")
+
+
+def _anilist_suggestions(words):
+    """Personajes de anime, manga y juegos de AniList (la base más completa con nombres y series)."""
+    body = json.dumps({"query": ANILIST_QUERY, "variables": {"s": " ".join(words)}}).encode()
+    request = Request(ANILIST, data=body, headers={"User-Agent": AGENT, "Content-Type": "application/json",
+                                                   "Accept": "application/json"})
+    with urlopen(request, timeout=4) as response:
+        data = json.loads(response.read(2_000_000))
+    found = []
+    for item in ((data.get("data") or {}).get("Page") or {}).get("characters") or []:
+        name = " ".join(str((item.get("name") or {}).get("full") or "").split())
+        key = plain(name)
+        # AniList también encuentra por la serie («suis» → Suletta, de «Suisei no Majo»): solo los que se llaman así
+        # y cada palabra escrita es el comienzo de una del nombre («rem» no trae a «Fremy»)
+        if not key or (item.get("favourites") or 0) < 30 or not all(
+                any(part.startswith(word) for part in key.split()) for word in words):
+            continue
+        media = ((item.get("media") or {}).get("nodes") or [{}])[0] or {}
+        series = str((media.get("title") or {}).get("romaji") or "")
+        found.append({"etiqueta": "", "nombre": name, "posts": item.get("favourites") or 0,
+                      "fuente": "anilist", "serie": series})
+    return found
+
+
+def _same_name(a, b):
+    """«Kuroko Shirai» = «Shirai Kuroko», «Kuroko Shira» ≈ «Shirai Kuroko», «Asuka Langley Soryu» ≈
+    «Souryuu Asuka Langley»: mismas palabras en cualquier orden, con diferencias de romanización."""
+    short, long_ = sorted((plain(a.partition(" (")[0]).split(), plain(b.partition(" (")[0]).split()), key=len)
+    if not short or (len(short) == 1 and len(long_) > 1 and short[0] not in long_):
+        return False
+    misses = sum(not any(x == y or (len(x) >= 3 and (y.startswith(x) or x.startswith(y)))
+                         or SequenceMatcher(None, x, y).ratio() >= 0.8 for y in long_) for x in short)
+    return misses == 0 or (misses == 1 and len(short) >= 3)   # «Sohryu» / «Souryuu» con el resto igual
+
+
 def suggestion_detail(row):
     if row.get("fuente") == "civitai":
         return "LoRA en Civitai"
+    if row.get("fuente") == "anilist":
+        series = row.get("serie") or ""
+        return "AniList" + (f" · {series[:28]}…" if len(series) > 30 else f" · {series}" if series else "")
     return f"{row['posts']:,} imágenes".replace(",", ".")
 
 
 def character_suggestions(text, limit=8):
     """Personajes cuyo nombre o alias contiene las palabras escritas: los de Danbooru más conocidos primero y
-    los que tienen LoRA en Civitai (que Danbooru no trae) al final:
+    después los de AniList y los que tienen LoRA en Civitai (que Danbooru no trae):
     [{"etiqueta", "nombre", "posts", "fuente"}]. Sin conexión o con menos de 2 letras devuelve []."""
     words = plain(text).replace(":", " ").split()
     key = " ".join(words)
@@ -549,25 +593,43 @@ def character_suggestions(text, limit=8):
         return []
     if key in _suggestions:
         return _suggestions[key][:limit]
-    sources = {"danbooru": _danbooru_suggestions, "civitai": _civitai_suggestions}
+    sources = {"danbooru": _danbooru_suggestions, "anilist": _anilist_suggestions, "civitai": _civitai_suggestions}
     results, failed = {}, False
-    with ThreadPoolExecutor(len(sources)) as pool:   # las dos a la vez: tarda lo que la más lenta
-        jobs = {name: pool.submit(fetch, words) for name, fetch in sources.items() if _source_ok(name)}
-        for name, job in jobs.items():
-            try:
-                results[name] = job.result()
-            except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError, AttributeError):
-                _source_failed(name)
-                failed = True
-    danbooru, civitai = results.get("danbooru", []), results.get("civitai", [])
+    # todas a la vez y con tope total: una fuente lenta no deja la lista esperando (lo suyo se ignora esta vez)
+    pool = ThreadPoolExecutor(len(sources))
+    jobs = {name: pool.submit(fetch, words) for name, fetch in sources.items() if _source_ok(name)}
+    wait(jobs.values(), timeout=SUGGESTIONS_DEADLINE)
+    pool.shutdown(wait=False)
+    for name, job in jobs.items():
+        if not job.done():
+            failed = True
+            continue
+        try:
+            results[name] = job.result()
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError, TypeError, AttributeError):
+            _source_failed(name)
+            failed = True
+    danbooru = results.get("danbooru", [])
     # «Ayame Nakiri» de Civitai es «Nakiri Ayame» de Danbooru: mismo personaje si tiene las mismas palabras
-    # y «Miku» ya está en «Hatsune Miku»; «Sousou no Frieren» es la serie de «Fern (sousou no frieren)».
-    known = [set(plain(row["nombre"].partition(" (")[0]).split()) for row in danbooru]
+    # (aunque cambie la romanización) y «Miku» ya está en «Hatsune Miku»; «Sousou no Frieren» es la serie de
+    # «Fern (sousou no frieren)». Danbooru va primero porque su nombre sirve tal cual como etiqueta.
     series = {plain(part.rstrip(")")) for row in danbooru for part in row["nombre"].split(" (")[1:]}
-    civitai = [row for row in civitai if plain(row["nombre"]) not in series
-               and not any(set(plain(row["nombre"]).split()) <= words_ for words_ in known)]
-    room = min(len(civitai), 3)   # siempre lugar para unos de Civitai, el resto Danbooru
-    found = danbooru[:max(limit - room, 0)] + civitai[:room] + danbooru[max(limit - room, 0):] + civitai[room:]
+    found = list(danbooru)
+    extra = []
+    for source, room in (("anilist", 3), ("civitai", 2)):
+        added = 0
+        for row in results.get(source, []):
+            if plain(row["nombre"]) in series or any(_same_name(row["nombre"], other["nombre"]) for other in found + extra):
+                continue
+            extra.append(row)
+            added += 1
+            if added >= room + limit:
+                break
+    # lugar asegurado para los de AniList y Civitai (hasta 3 y 2); el resto, Danbooru
+    reserved = [row for row in extra if row["fuente"] == "anilist"][:3] + [row for row in extra if row["fuente"] == "civitai"][:2]
+    reserved = reserved[:max(limit // 2, 1)]
+    top = max(limit - len(reserved), 0)
+    found = danbooru[:top] + reserved + danbooru[top:] + [row for row in extra if row not in reserved]
     if not failed:   # con una fuente caída no se guarda: al volver se pide de nuevo
         if len(_suggestions) > 500:
             _suggestions.clear()
