@@ -176,6 +176,14 @@ UPWARD_BACKDROP = ("ceiling", "sky")
 # Con la cámara en el piso y sin Expresión el personaje no mira a cámara: «looking ahead» activa GAZE_AWAY
 # (saca el «looking at viewer» de la ficha y lo pone en el negativo).
 NADIR_GAZE = "looking ahead"
+# La palabra «camera» en una frase de Anima dibujaba una cámara de fotos en la imagen.
+CAMERA_OBJECT = {"camera", "holding_camera", "photo_shoot", "taking_picture", "video_camera", "tripod", "photographer"}
+VIEWPOINT_WORDS = (
+    (re.compile(r"\b(the|to) camera\b", re.I), lambda m: f"{m.group(1)} viewer"),
+    (re.compile(r"\bcamera angle\b", re.I), "angle"),
+    (re.compile(r"\bcamera\b", re.I), "view"),
+)
+CAMERA_NEGATIVE = "(camera:1.2)"  # con una opción de Cámara: el punto de vista no es un objeto en la imagen
 NADIR_EXPRESSION_GAZE = "looking down"  # con Expresión elegida: la cara se ve desde abajo
 GAZE_TAG = re.compile(r"^(?:looking_|eye_contact$|closed_eyes$|staring$)")
 # Tomas «bajo la falda» con una ropa de pantalón, bikini o mono (sin falda ni vestido): sale «upskirt» / «skirt»
@@ -582,6 +590,20 @@ def phrases_to_tags(positive, character_text=""):
     return ", ".join(dict.fromkeys(out))
 
 
+def _viewpoint(phrase, tags):
+    """«camera» como punto de vista («camera centered on the crotch») hacía que Anima dibujara una cámara de fotos:
+    pasa a «view» / «viewer». Si la opción pide una cámara de verdad («holding camera») la frase queda igual."""
+    if tag_set_of(tags) & CAMERA_OBJECT:
+        return phrase
+    for pattern, repl in VIEWPOINT_WORDS:
+        phrase = pattern.sub(repl, phrase)
+    return phrase
+
+
+def tag_set_of(text):
+    return {to_tag(part) for part in split(text or "")}
+
+
 def to_danbooru(value, family="anima"):
     """Frase del catálogo → etiquetas reales de Danbooru.
 
@@ -594,7 +616,7 @@ def to_danbooru(value, family="anima"):
             out.append(part)  # ya es una etiqueta de Danbooru
             continue
         if family == "anima" or not tags:
-            out.append(part)
+            out.append(_viewpoint(part, tags))
         out.extend(split(tags))
     return ", ".join({to_tag(part): part for part in reversed(out)}[key] for key in dict.fromkeys(map(to_tag, out)))
 
@@ -746,6 +768,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         negative_tags += [tag for tag in wanted if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if gaze_away:
         negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
+    if "camara" in selected and not asked & CAMERA_OBJECT and "camera" not in {to_tag(tag) for tag in negative_tags}:
+        negative_tags.append(CAMERA_NEGATIVE)
     if hair_down:
         negative_tags += [tag for tag in TIED_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if undress_scene:  # desnudo de «Bañándose»: cuerpo adulto y anatomía correcta, también con la prenda a medio sacar
