@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDoubleSpinBox,
 
 from puente.escena import CUSTOM_KEY, CUSTOM_OUTFIT, ICONS as SCENE_ICONS, RANDOM_ANY, SCENE_OPTIONS, scene_prompt
 from puente import danbooru
-from puente.biblioteca import Library, normalize
+from puente.biblioteca import Library, LibraryError, normalize
 from windows.disposicion import Paneles
 from windows.express import ExpressDialog
 from windows.importar import import_old_library, import_portraits, save_portrait
@@ -375,6 +375,9 @@ class Catalog(Page):
         self.grid.viewport().installEventFilter(self)
         self.grid.currentItemChanged.connect(lambda item, _: self.select(item))
         self.grid.itemDoubleClicked.connect(lambda item: self.apply())
+        # Clic derecho: el mismo menú que al mantener presionada una ficha en el celular.
+        self.grid.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.grid.customContextMenuRequested.connect(self.grid_menu)
         self.empty = label("Todavía no hay fichas.\nCreá una o importalas desde el programa anterior.", "empty")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         grid_card.add(self.grid, 1)
@@ -385,6 +388,9 @@ class Catalog(Page):
         detail.setFixedWidth(370)
         self.portrait = ImageView("")
         self.portrait.setFixedHeight(250)
+        self.portrait.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.portrait.customContextMenuRequested.connect(
+            lambda point: self.entry_menu(self.portrait.mapToGlobal(point)))
         detail.add(self.portrait)
         self.name = label("", "h1", True)
         self.lora_badges = label("", "faint", True)
@@ -634,6 +640,103 @@ class Catalog(Page):
         self.tags.setPlainText(text)
         self.notes.setPlainText(entry["notas"])
         self.update_add_button()
+
+    # Menú contextual ------------------------------------------------------------
+    def grid_menu(self, point):
+        item = self.grid.itemAt(point)
+        if item is None:
+            return
+        self.grid.setCurrentItem(item)
+        self.select(item)
+        self.entry_menu(self.grid.viewport().mapToGlobal(point))
+
+    def entry_menu(self, where):
+        """Acciones de la ficha elegida: ver o cambiar el retrato, editar, Crear, duplicar y eliminar."""
+        if not 0 <= self.current < len(self.entries):
+            return None
+        entry = self.entries[self.current]
+        path = self.portrait_path(entry)
+        inside = entry.get("id") in self.selected_ids
+        menu = QMenu(self)
+        title = menu.addAction(entry["nombre"])
+        title.setEnabled(False)
+        menu.addSeparator()
+        view = menu.addAction("Ver retrato") if path and path.is_file() else None
+        edit = menu.addAction("Editar…")
+        from_file = menu.addAction("Cambiar retrato: imagen de la PC…")
+        from_gallery = menu.addAction("Cambiar retrato: imagen de la galería…")
+        menu.addSeparator()
+        toggle = menu.addAction("Quitar de Crear" if inside else "Agregar a Crear")
+        toggle.setEnabled(inside or len(self.selected_ids) < 10)
+        use = menu.addAction("Usar solo este")
+        menu.addSeparator()
+        duplicate = menu.addAction("Duplicar")
+        delete = menu.addAction("Eliminar…")
+        self._menu = menu  # las pruebas lo leen sin abrirlo
+        actions = {view: self.view_portrait, edit: self.edit_current,
+                   from_file: lambda: self.change_portrait(gallery=False),
+                   from_gallery: lambda: self.change_portrait(gallery=True),
+                   toggle: lambda: self.toggled.emit(entry), use: self.apply,
+                   duplicate: self.copy, delete: self.remove}
+        actions.pop(None, None)
+        if where is None:
+            return menu
+        chosen = menu.exec(where)
+        if chosen in actions:
+            actions[chosen]()
+        return None
+
+    def view_portrait(self):
+        if not 0 <= self.current < len(self.entries):
+            return
+        entry = self.entries[self.current]
+        path = self.portrait_path(entry)
+        if not path or not path.is_file():
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(entry["nombre"])
+        layout = QVBoxLayout(dialog)
+        view = ImageView("")
+        view.set_pixmap(QPixmap(str(path)))
+        layout.addWidget(view)
+        screen = self.screen().availableGeometry() if self.screen() else None
+        side = int(min(screen.width(), screen.height()) * 0.8) if screen else 800
+        dialog.resize(int(side * 0.8), side)
+        dialog.exec()
+
+    def change_portrait(self, gallery=False, path=None):
+        """Cambia el retrato de la ficha elegida por una imagen de la PC o de la galería del programa."""
+        if not 0 <= self.current < len(self.entries):
+            return False
+        if path is None:
+            start = ""
+            if gallery:
+                try:
+                    start = str(self.library.root() or "")
+                except (LibraryError, OSError, TypeError):
+                    start = ""
+            path, _ = QFileDialog.getOpenFileName(self, "Galería" if gallery else "Retrato", start,
+                                                  "Imágenes (*.png *.jpg *.jpeg *.webp)")
+            if not path:
+                return False
+        image = QImage(str(path))
+        if image.isNull():
+            QMessageBox.warning(self, "Retrato", "No se pudo abrir esa imagen.")
+            return False
+        entries = [dict(item) for item in self.entries]
+        entry = entries[self.current]
+        old = self.portrait_path(entry)
+        saved = save_portrait(image, self.data_dir / "retratos", entry["id"])
+        if not saved:
+            QMessageBox.warning(self, "Retrato", "No se pudo guardar el retrato.")
+            return False
+        if old and old.name != saved:
+            old.unlink(missing_ok=True)
+        entry["retrato"] = saved
+        if not self.write(entries):
+            return False
+        self.refresh(entry["id"])
+        return True
 
     # Acciones -------------------------------------------------------------------
     def available_loras(self):
