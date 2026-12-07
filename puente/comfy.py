@@ -328,7 +328,7 @@ class Comfy:
                 each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
                 pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
                                            family, outfit_negative, bias, each["cfg"])
-                pos = shared_expression(pos, each_scene, len(picked), family)   # «Excitada» para todos, no para uno
+                pos = shared_expression(pos, each_scene, len(picked), family, randbits(31) if fixed else seed + 11)  # para todos
                 # La personalidad de la ficha: expresión y gesto propios si Escena / lo escrito no los eligieron.
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
                     pos = with_personality(pos, picked[0], randbits(31) if fixed else seed + 7)

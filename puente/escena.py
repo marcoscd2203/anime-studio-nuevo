@@ -394,25 +394,53 @@ def outfit_list(entry):
     return out
 
 
-# Expresiones que con dos o más personajes le llegaban a uno solo (el otro quedaba con su cara de siempre, p. ej. Kokoro
-# sonriendo con «Excitada»): con varias personas sus etiquetas suben a 1.3 y Anima recibe además la frase en plural.
-GROUP_EXPRESSION = {
-    "Excitada": "{all} of them have the same expression: {all} are aroused, blushing and breathing heavily with "
-                "half-closed eyes and parted lips",
-}
-GROUP_EXPRESSION_WEIGHT = 1.3
+# La expresión de Escena con dos o más personajes le llegaba a uno solo (el otro quedaba con su cara de siempre, p. ej.
+# Kokoro sonriendo con «Excitada»): con varias personas sus etiquetas suben de peso y Anima recibe además la frase en
+# plural. «Excitada» además no es una sola cara: cada imagen sortea expresiones de placer, una distinta por personaje.
+GROUP_EXPRESSION_WEIGHT = 1.2
+AROUSED_BASE = ("aroused", "blush", "heavy_breathing", "sweat", "naughty_face")
+AROUSED_WEIGHT = 1.3
+PLEASURE = (  # (etiquetas, frase para Anima)
+    ("moaning, closed eyes, open mouth", "moaning with her eyes closed and her mouth open"),
+    ("biting own lip, half-closed eyes", "biting her lower lip with half-closed eyes"),
+    ("rolling eyes, tongue out, drooling", "rolling her eyes back with her tongue out, drooling"),
+    ("trembling, teary eyes, open mouth", "trembling with teary eyes and an open mouth"),
+    ("head back, closed eyes, parted lips", "throwing her head back in ecstasy with her eyes closed"),
+    ("torogao, half-closed eyes, drooling", "melting with a dazed, blissful face and half-closed eyes"),
+    ("half-closed eyes, parted lips, looking at viewer", "gazing at the viewer with half-closed eyes and parted lips"),
+)
+ORDINAL = ("one of them is", "the other is", "the third is", "the fourth is", "the fifth is")
 
 
-def shared_expression(positive, choices, count, family="anima"):
-    """La expresión de Escena para todos los personajes de la imagen (count = cantidad de fichas elegidas)."""
+def _expression_name(choices):
     name = (choices or {}).get("expresion")
-    if count < 2 or name not in GROUP_EXPRESSION:
+    return name if name in SCENE_OPTIONS["expresion"][1] and name not in RANDOM_CHOICES else None
+
+
+def shared_expression(positive, choices, count, family="anima", seed=None):
+    """La expresión de Escena para todos los personajes de la imagen (count = cantidad de fichas elegidas)."""
+    name = _expression_name(choices)
+    if not name or (count < 2 and name != "Excitada"):
         return positive
-    wanted = tag_set_of(to_danbooru(SCENE_OPTIONS["expresion"][1].get(name, ""), family))
+    text = to_danbooru(SCENE_OPTIONS["expresion"][1][name], family)
+    if name == "Excitada":
+        faces = random.Random(seed).sample(PLEASURE, min(max(count, 1), len(PLEASURE)))
+        drop = tag_set_of(text) - set(AROUSED_BASE)  # los ojos y la boca los pone cada expresión de placer
+        parts = [f"({to_tag(part).replace('_', ' ')}:{AROUSED_WEIGHT})" if to_tag(part) in AROUSED_BASE else part
+                 for part in split(positive) if to_tag(part) not in drop]
+        have = {to_tag(part) for part in parts}
+        parts += [tag for tags, _ in faces for tag in split(tags) if to_tag(tag) not in have and not have.add(to_tag(tag))]
+        if family == "anima" and count >= 2:
+            each = "; ".join(f"{ORDINAL[min(i, len(ORDINAL) - 1)]} {phrase}" for i, (_, phrase) in enumerate(faces))
+            parts.append(f"{'both' if count == 2 else 'all'} of them are aroused, blushing, sweating and breathing heavily, "
+                         f"each with a different expression of pleasure: {each}")
+        return ", ".join(parts)
+    wanted = tag_set_of(text)
     parts = [f"({to_tag(part).replace('_', ' ')}:{GROUP_EXPRESSION_WEIGHT})" if to_tag(part) in wanted else part
              for part in split(positive)]
     if family == "anima":
-        parts.append(GROUP_EXPRESSION[name].format(all="both" if count == 2 else "all"))
+        parts.append(f"{'both' if count == 2 else 'all'} of them have the same expression: "
+                     f"{text.replace('_', ' ').lower()}")
     return ", ".join(parts)
 
 
