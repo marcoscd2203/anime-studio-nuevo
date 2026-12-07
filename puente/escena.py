@@ -837,7 +837,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             outfit = tag_set(selected["ropa"])
         else:
             outfit = tag_set(original_outfit)
-        known = {tag for tag in outfit if not UNKNOWN_OUTFIT.match(tag) and (_clothing(tag) or NO_SKIRT.search(tag))}
+        # Solo una prenda de abajo sin falda (pantalón, short, bodysuit…) dice que no hay falda: una «Ropa» con
+        # accesorios sueltos («headset, headphones») o solo la parte de arriba no la quitaba de la toma y la falda
+        # iba al negativo, así que el modelo inventaba otro traje.
+        known = {tag for tag in outfit if not UNKNOWN_OUTFIT.match(tag) and NO_SKIRT.search(tag)}
         if known and not any(SKIRTED.search(tag) for tag in outfit):
             skirtless_shot = True
             for key in skirt_keys:
