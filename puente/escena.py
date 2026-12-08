@@ -295,6 +295,16 @@ BODY_TAG = re.compile(r"(^|_)(breasts?|flat_chest|chest|hips|thighs|waist|abs|sk
                       r"tall|short|muscular(_female|_male)?|toned|legs|slender|skinny|fangs?|ears|tail|wings|horns|freckles|mole|moles|scar|scars|"
                       r"tattoo|piercing|navel_piercing|body_markings|birthmark|stomach|ass|shoulders)($|_)")
 BODY_WEIGHT = 1.2
+# Figura de la ficha (tamaño de pecho, menuda, curvas, músculos): con otra vestimenta el LoRA baja de fuerza y el
+# modelo dibujaba el cuerpo que sugiere la ropa nueva (bikini → pecho grande). Va reforzada y los tamaños de pecho
+# lejanos al de la ficha van al negativo.
+FIGURE_TAG = re.compile(r"^(?:flat_chest|(?:small|medium|large|huge|gigantic)_breasts|petite|curvy|wide_hips|thick_thighs|"
+                        r"muscular(?:_female)?|toned|abs|slender|skinny|slim|plump|tall|tall_female|short|narrow_waist|"
+                        r"slim_waist)$")
+BREAST_SIZES = ("flat_chest", "small_breasts", "medium_breasts", "large_breasts", "huge_breasts", "gigantic_breasts")
+FIGURE_WEIGHT = 1.15
+SMALL_FIGURE = {"flat_chest", "small_breasts", "petite", "short"}
+ADULT_WEIGHT = 1.3
 ANATOMY_NEGATIVE = ("bad anatomy", "bad proportions", "deformed", "extra breasts", "extra nipples", "missing nipples",
                     "malformed limbs", "extra limbs", "fused fingers", "long torso")
 # Peinados atados: con «hair down» en la escena (pelo mojado y suelto al bañarse) el de la ficha sale.
@@ -1121,6 +1131,20 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         base = [f"({to_tag(part).replace('_', ' ')}:{BODY_WEIGHT})"
                 if "(" not in part and BODY_TAG.search(to_tag(part)) and not to_tag(part).endswith("_hair") else part
                 for part in base]
+    if replace_outfit and character_text:
+        figure = {to_tag(part) for part in base if FIGURE_TAG.match(to_tag(part))}
+        base = [f"({to_tag(part).replace('_', ' ')}:{FIGURE_WEIGHT})"
+                if "(" not in part and to_tag(part) in figure and to_tag(part) not in written else part for part in base]
+        if figure & SMALL_FIGURE and "adult" in {to_tag(part) for part in base}:
+            # Reforzar la figura menuda aniñaba la cara: el ancla de edad va más fuerte que la figura.
+            base = [f"(adult:{ADULT_WEIGHT}), (mature female:{FIGURE_WEIGHT})" if to_tag(part) == "adult" else part
+                    for part in base]
+            negative_tags += [tag for tag in ("child", "loli") if tag not in {to_tag(t) for t in negative_tags}]
+        sizes = [BREAST_SIZES.index(tag) for tag in figure if tag in BREAST_SIZES]
+        if sizes:
+            have = {to_tag(tag) for tag in negative_tags} | asked
+            negative_tags += [tag.replace("_", " ") for i, tag in enumerate(BREAST_SIZES)
+                              if all(abs(i - size) >= 2 for size in sizes) and tag not in have]
     if "ropa" in selected and replace_outfit and character_text and (baked_outfit or not original_outfit.strip()):
         outfit_tags = tag_set(selected["ropa"])
         boosted = [f"({to_tag(part).replace('_', ' ')}:{OUTFIT_OVERRIDE_WEIGHT})"
