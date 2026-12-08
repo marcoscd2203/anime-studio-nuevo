@@ -232,6 +232,48 @@ class Entrenador:
         self.auto_ultimo = None  # cómo terminó el último pedido automático
         self.hilo = None
         self.cancelar_auto = False  # pide cortar la preparación del personaje automático en curso
+        self.tarea = None        # el pedido en preparación, hasta que arranca su entrenamiento (va a cola.json)
+        self.archivo_cola = self.jobs / "cola.json"
+        self.retomar_cola()
+
+    # Cola guardada: una actualización o un reinicio del programa no pierde los pedidos ni el último mensaje ---
+    def guardar_cola(self):
+        """Escribe en entrenamientos/cola.json el pedido en preparación (si todavía no arrancó su entrenamiento
+        ni se canceló), los que esperan y cómo terminó el último. Se llama con cada cambio."""
+        with self.lock:
+            pendientes = ([self.tarea] if self.tarea and not self.cancelar_auto else []) + self.cola
+            datos = {"pendientes": copy.deepcopy(pendientes), "ultimo": copy.deepcopy(self.auto_ultimo)}
+        try:
+            self.jobs.mkdir(parents=True, exist_ok=True)
+            temporal = self.archivo_cola.with_suffix(".tmp")
+            escribir_json(temporal, datos)
+            os.replace(temporal, self.archivo_cola)
+        except OSError:
+            pass   # sin disco no se frena la cola: solo no queda guardada
+
+    def retomar_cola(self):
+        """Al arrancar: vuelve a encolar lo que quedó pendiente (el que se estaba preparando, primero, desde el
+        principio) y recupera el último mensaje. Borra las carpetas de video a medio armar."""
+        datos = leer_json(self.archivo_cola) or {}
+        for resto in self.datasets.glob("_video-*") if self.datasets.is_dir() else ():
+            shutil.rmtree(resto, ignore_errors=True)
+        pendientes = [t for t in datos.get("pendientes") or []
+                      if isinstance(t, dict) and str(t.get("consulta") or "").strip()]
+        with self.lock:
+            if isinstance(datos.get("ultimo"), dict):
+                self.auto_ultimo = datos["ultimo"]
+            vistos = set()
+            for tarea in pendientes:
+                clave = tarea["consulta"].lower()
+                if clave in vistos:
+                    continue
+                vistos.add(clave)
+                self.cola.append({"consulta": tarea["consulta"], "cantidad": tarea.get("cantidad") or 40,
+                                  "origen": tarea.get("origen") or "pc", "video": tarea.get("video") or "",
+                                  "retrato": tarea.get("retrato") or "", "retomada": True})
+            if self.cola:
+                self.hilo = threading.Thread(target=self._trabajar_cola, name="lora-automatica", daemon=True)
+                self.hilo.start()
 
     # Retrato elegido antes de entrenar: la ficha se crea (o se actualiza) con esa imagen ------------
     def guardar_retrato(self, datos):
@@ -408,11 +450,13 @@ class Entrenador:
             if not (self.hilo and self.hilo.is_alive()):
                 self.hilo = threading.Thread(target=self._trabajar_cola, name="lora-automatica", daemon=True)
                 self.hilo.start()
+            self.guardar_cola()
             return self.estado_auto()
 
     def quitar_de_cola(self, consulta):
         with self.lock:
             self.cola = [c for c in self.cola if c["consulta"].lower() != str(consulta or "").lower()]
+            self.guardar_cola()
             return self.estado_auto()
 
     def estado_auto(self):
@@ -487,10 +531,16 @@ class Entrenador:
             with self.lock:
                 if not self.cola:
                     self.auto = None
+                    self.tarea = None
+                    self.guardar_cola()
                     return
                 tarea = self.cola.pop(0)
                 self.cancelar_auto = False
-                self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"], "etapa": "Empezando…"}
+                self.tarea = {k: v for k, v in tarea.items() if k != "retomada"}
+                self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"],
+                             "etapa": ("Retomado después de reiniciar el programa…" if tarea.get("retomada")
+                                       else "Empezando…")}
+                self.guardar_cola()
                 if tarea.get("video"):
                     origen = tarea["video"] if tarea["video"].lower().startswith("http") else Path(tarea["video"]).name
                     self.auto["video"] = {"fase": 1, "pct": 0, "restante": None, "inicio": time.time(),
@@ -503,12 +553,14 @@ class Entrenador:
             except Exception as error:  # noqa: BLE001 — se informa y la cola sigue con el próximo
                 ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": str(error) or type(error).__name__}
             with self.lock:
+                self.tarea = None
                 self.auto_ultimo = {**ultimo, "hora": time.time()}
                 if self.auto and self.auto.get("video"):
                     video = self.auto["video"]
                     if not ultimo["ok"]:
                         self._linea(video, ("✗ " + ultimo["mensaje"]))
                     self.auto_ultimo.update(nombre=self.auto.get("nombre"), video=video)
+                self.guardar_cola()
 
     def asegurar_modelo(self):
         """Descarga Anima Turbo v1.1 (el modelo para el que se entrenan las LoRA) si el motor no lo tiene."""
@@ -662,6 +714,9 @@ class Entrenador:
             self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
                           "ficha": "auto:" + nombre, "negativo": negativo,
                           "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or ""})
+            # Desde acá el entrenamiento se recuerda en actual.json: si el programa se reinicia no se repite.
+            self.tarea = None
+            self.guardar_cola()
 
     def detener(self):
         with self.lock:
@@ -696,6 +751,7 @@ class Entrenador:
             if preparacion:
                 self.cancelar_auto = True
                 self.auto["etapa"] = "Cancelando…"
+            self.guardar_cola()
             return {"ok": bool(detenido or preparacion or quitados), "detenido": detenido,
                     "preparacion": preparacion, "quitados": quitados, "automatico": self.estado_auto()}
 
