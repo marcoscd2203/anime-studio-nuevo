@@ -342,7 +342,8 @@ RANDOM_CHOICES = {
                                 "Ropa interior característica de Miku", "Falda con bragas y bra"),
     "Escuela · lugar aleatorio": ("Aula escolar", "Patio de escuela", "Gimnasio de escuela", "Azotea de escuela",
                                  "Pasillo de escuela", "Biblioteca de escuela", "Comedor escolar",
-                                 "Laboratorio de ciencias escolar", "Entrada con casilleros escolares"),
+                                 "Laboratorio de ciencias escolar", "Entrada con casilleros escolares",
+                                 "Escenario de auditorio escolar"),
 }
 
 # Una opción que cambia de prenda en cada imagen: el catálogo trae la versión genérica (vista previa) y al generar

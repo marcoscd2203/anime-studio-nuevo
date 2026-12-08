@@ -663,11 +663,12 @@ Pose (236)
 - Atrapando una hoja que cae
 - Sentada en la hierba con un picnic
 
-Escenario (216)
+Escenario (217)
 - Cascada
 - Escuela
 - Patio de escuela
 - Gimnasio de escuela
+- Escenario de auditorio escolar
 - Hotel
 - Habitación de hotel
 - Sex hotel

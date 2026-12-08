@@ -814,6 +814,7 @@ CATALOG = {
         "Escuela": "school",
         "Patio de escuela": "schoolyard",
         "Gimnasio de escuela": "school gymnasium",
+        "Escenario de auditorio escolar": "school auditorium stage with red curtains and rows of seats",
         "Hotel": "hotel lobby",
         "Habitación de hotel": "hotel room",
         "Sex hotel": "love hotel room",

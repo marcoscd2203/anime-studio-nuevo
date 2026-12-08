@@ -1153,6 +1153,7 @@ TAGS = {
     'school_dining_room': 'cafeteria',
     'school_gardening_club': 'school, garden, watering can',
     'school_gymnasium': 'school gym',
+    'school_auditorium_stage_with_red_curtains_and_rows_of_seats': 'stage, stage curtains, stage lights, spotlight, auditorium, indoors, wooden floor, school',
     'school_hallway': 'school, hallway',
     'school_infirmary': 'infirmary, school, indoors, bed, curtains, first aid kit, window',
     'school_library': 'school, library',
