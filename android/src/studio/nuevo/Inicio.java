@@ -691,8 +691,27 @@ public final class Inicio extends Activity {
             imagenes[i] = new Medios.Imagen(ruta.substring(ruta.lastIndexOf('/') + 1), datos);
         }
         if ("guardar".equals(accion)) {
-            for (Medios.Imagen imagen : imagenes) Medios.guardar(this, imagen);
-            return salida.put("guardadas", imagenes.length);
+            // Ya guardada en el teléfono: sin «si_existe» no se guarda nada y se avisa cuántas están repetidas,
+            // para que la pantalla pregunte Reemplazar / Hacer una copia / Cancelar.
+            String siExiste = entrada.optString("si_existe");
+            android.net.Uri[] previas = new android.net.Uri[imagenes.length];
+            int repetidas = 0;
+            for (int i = 0; i < imagenes.length; i++) {
+                previas[i] = Medios.yaGuardada(this, imagenes[i]);
+                if (previas[i] != null) repetidas++;
+            }
+            if (repetidas > 0 && !"reemplazar".equals(siExiste) && !"copia".equals(siExiste))
+                return salida.put("repetidas", repetidas).put("total", imagenes.length);
+            for (int i = 0; i < imagenes.length; i++) {
+                if (previas[i] == null) { Medios.guardar(this, imagenes[i]); continue; }
+                if ("reemplazar".equals(siExiste)) {
+                    Medios.borrar(this, previas[i]);
+                    Medios.guardar(this, imagenes[i]);
+                } else {
+                    Medios.guardar(this, Medios.copia(this, imagenes[i]));
+                }
+            }
+            return salida.put("guardadas", imagenes.length).put("repetidas", repetidas).put("si_existe", siExiste);
         }
         if ("compartir".equals(accion)) {
             Intent compartir = Medios.compartir(this, imagenes);

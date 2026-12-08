@@ -449,6 +449,35 @@ final class EstudioNativo extends FrameLayout {
 
     void tostada(String texto) { capas.tostada(texto); }
 
+    /** Guarda en Imágenes › Kizuna Image Forge del teléfono. Si alguna ya estaba guardada, pregunta antes:
+     *  Reemplazar, Hacer una copia o Cancelar. */
+    void guardarEnTelefono(JSONObject datos) {
+        inicio.mediosNativos("guardar", datos, r -> {
+            if (r.has("error")) { tostada(r.optString("error")); return; }
+            int repetidas = r.optInt("repetidas"), total = Math.max(1, r.optInt("total", 1));
+            if (!r.has("guardadas")) {
+                String titulo = total == 1 ? "Ya guardaste esta imagen en el teléfono"
+                        : repetidas == total ? "Ya guardaste estas " + total + " imágenes en el teléfono"
+                        : "Ya guardaste " + repetidas + " de estas " + total + " imágenes en el teléfono";
+                capas.menu(titulo, new String[]{"Reemplazar", "Hacer una copia", "Cancelar"}, null, i -> {
+                    capas.cerrarHoja();
+                    if (i == 2) return;
+                    poner(datos, "si_existe", i == 0 ? "reemplazar" : "copia");
+                    guardarEnTelefono(datos);
+                });
+                return;
+            }
+            int guardadas = r.optInt("guardadas");
+            String donde = " en Imágenes › Kizuna Image Forge.";
+            String modo = r.optString("si_existe");
+            if (guardadas == 1 && repetidas == 1) tostada(("reemplazar".equals(modo) ? "Reemplazada" : "Copia guardada") + donde);
+            else if (guardadas == 1) tostada("Guardada" + donde);
+            else if (repetidas > 0) tostada(guardadas + " guardadas" + donde + " " + repetidas
+                    + ("reemplazar".equals(modo) ? (repetidas == 1 ? " reemplazada." : " reemplazadas.") : (repetidas == 1 ? " como copia." : " como copias.")));
+            else tostada(guardadas + " guardadas" + donde);
+        });
+    }
+
     void error(Exception e) {
         String m = e == null ? null : e.getMessage();
         if (e instanceof org.json.JSONException) m = "La PC respondió algo inesperado.";

@@ -1378,19 +1378,26 @@ final class PantallaCrear {
         String nombre = sem instanceof Number ? String.valueOf(((Number) sem).longValue()) : String.valueOf(System.currentTimeMillis());
         Runnable alTelefono = () -> e.inicio.mediosNativos(accion, EstudioNativo.obj("actual", true, "nombre", nombre, "indice", indice), r -> {
             if (r.has("error")) e.tostada(r.optString("error"));
-            else if ("guardar".equals(accion)) e.tostada("Guardada en Imágenes › Kizuna Image Forge.");
             else if ("copiar".equals(accion)) e.tostada("Imagen copiada.");
         });
-        if (!"guardar".equals(accion) || t == null) { alTelefono.run(); return; }
+        if (!"guardar".equals(accion)) { alTelefono.run(); return; }
+        if (t == null) { e.guardarEnTelefono(EstudioNativo.obj("actual", true, "nombre", nombre, "indice", indice)); return; }
         // Guardar primero la pasa de «Sin guardar» a la galería de la PC; después, al teléfono.
         e.api.post("/api/galeria/guardar", EstudioNativo.obj("id", t.optString("id"), "indice", indice >= 0 ? indice : JSONObject.NULL),
                 (r, b, x) -> {
+                    String ruta = "";
                     if (x == null) {
                         e.galeria.sucia();
                         guardadas.add(t.optString("id") + ":" + indice);
                         avisoSinGuardar();
+                        JSONArray rutas = r == null ? null : r.optJSONArray("rutas");
+                        ruta = rutas == null ? "" : rutas.optString(0, "");
                     }
-                    alTelefono.run();
+                    // Con la ruta de la galería de la PC el archivo del teléfono lleva el mismo nombre que desde la
+                    // Galería o el visor, así se reconoce si ya estaba guardada.
+                    e.guardarEnTelefono(ruta.isEmpty()
+                            ? EstudioNativo.obj("actual", true, "nombre", nombre, "indice", indice)
+                            : EstudioNativo.obj("ruta", ruta));
                 });
     }
 

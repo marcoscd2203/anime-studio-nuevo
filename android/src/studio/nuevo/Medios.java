@@ -4,9 +4,11 @@ import android.app.WallpaperManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Environment;
 import android.provider.MediaStore;
@@ -15,6 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -41,6 +44,61 @@ final class Medios {
     }
 
     private Medios() { }
+
+    /** La misma imagen (mismo nombre y mismos bytes) ya guardada en Imágenes › Kizuna Image Forge, o null. */
+    static Uri yaGuardada(Context context, Imagen imagen) {
+        ContentResolver resolver = context.getContentResolver();
+        Uri tabla = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String[] columnas = {MediaStore.Images.Media._ID, MediaStore.Images.Media.SIZE};
+        try (Cursor fila = resolver.query(tabla, columnas, MediaStore.Images.Media.DISPLAY_NAME + "=? AND "
+                + MediaStore.Images.Media.RELATIVE_PATH + "=?", new String[]{imagen.nombre, CARPETA + "/"}, null)) {
+            while (fila != null && fila.moveToNext()) {
+                if (fila.getLong(1) != imagen.datos.length) continue;
+                Uri uri = ContentUris.withAppendedId(tabla, fila.getLong(0));
+                if (iguales(resolver, uri, imagen.datos)) return uri;
+            }
+        } catch (RuntimeException ignorada) { }
+        return null;
+    }
+
+    private static boolean iguales(ContentResolver resolver, Uri uri, byte[] datos) {
+        try (InputStream entrada = resolver.openInputStream(uri)) {
+            if (entrada == null) return false;
+            byte[] bloque = new byte[64 * 1024];
+            int hecho = 0;
+            for (int leidos; (leidos = entrada.read(bloque)) > 0; hecho += leidos) {
+                if (hecho + leidos > datos.length) return false;
+                for (int i = 0; i < leidos; i++) if (bloque[i] != datos[hecho + i]) return false;
+            }
+            return hecho == datos.length;
+        } catch (IOException | RuntimeException error) {
+            return false;
+        }
+    }
+
+    /** «Hacer una copia»: el mismo archivo con «-copia» (o «-copia-2», «-copia-3»…) antes de la extensión. */
+    static Imagen copia(Context context, Imagen imagen) {
+        int punto = imagen.nombre.lastIndexOf('.');
+        String base = punto > 0 ? imagen.nombre.substring(0, punto) : imagen.nombre;
+        String extension = punto > 0 ? imagen.nombre.substring(punto) : "";
+        ContentResolver resolver = context.getContentResolver();
+        Uri tabla = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        for (int n = 1; ; n++) {
+            String nombre = base + (n == 1 ? "-copia" : "-copia-" + n) + extension;
+            try (Cursor fila = resolver.query(tabla, new String[]{MediaStore.Images.Media._ID},
+                    MediaStore.Images.Media.DISPLAY_NAME + "=? AND " + MediaStore.Images.Media.RELATIVE_PATH + "=?",
+                    new String[]{nombre, CARPETA + "/"}, null)) {
+                if (fila == null || !fila.moveToFirst() || n >= 999) return new Imagen(nombre, imagen.datos);
+            } catch (RuntimeException ignorada) {
+                return new Imagen(nombre, imagen.datos);
+            }
+        }
+    }
+
+    static void borrar(Context context, Uri uri) {
+        try { context.getContentResolver().delete(uri, null, null); }
+        catch (RuntimeException ignorada) { }
+    }
 
     static Uri guardar(Context context, Imagen imagen) throws IOException {
         ContentResolver resolver = context.getContentResolver();

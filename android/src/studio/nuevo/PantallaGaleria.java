@@ -529,10 +529,7 @@ final class PantallaGaleria {
                 conservar(lista, guardadas -> {
                     JSONArray hasta30 = new JSONArray();
                     for (int i = 0; i < Math.min(30, guardadas.length()); i++) hasta30.put(guardadas.optString(i));
-                    e.inicio.mediosNativos("guardar", EstudioNativo.obj("rutas", hasta30), r -> {
-                        if (r.has("error")) e.tostada(r.optString("error"));
-                        else e.tostada(rutas.size() + " guardadas en Imágenes › Kizuna Image Forge.");
-                    });
+                    e.guardarEnTelefono(EstudioNativo.obj("rutas", hasta30));
                     if (SIN_GUARDAR.equals(carpetaElegida)) { salirSeleccion(); cargar(true, null); }
                 });
                 break;

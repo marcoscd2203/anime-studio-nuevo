@@ -991,7 +991,7 @@ final class Visor extends FrameLayout {
                 EstudioNativo.poner(item, "carpeta", barra < 0 ? "" : nueva.substring(0, barra));
                 if (item == item()) pintar();
             }
-            medio("guardar", item);
+            e.guardarEnTelefono(EstudioNativo.obj("ruta", nueva));
         });
     }
 
