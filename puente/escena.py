@@ -173,6 +173,9 @@ VERTICAL_ANGLES = {"from_above", "from_below", "worm's_eye_view", "high_angle", 
 # Contrapicado de 90° (cámara apuntando hacia arriba): detrás del personaje se ve el techo del lugar elegido si es
 # un interior, o el cielo si es al aire libre.
 UPWARD_BACKDROP = ("ceiling", "sky")
+STRIDE = {"walking", "running", "walking_towards_viewer", "mid-stride"}
+STRIDE_LEGS = ("(mid-stride:1.3)", "leg lift")
+STRIDE_NEGATIVE = ("(standing:1.3)", "(legs together:1.2)")
 # Con la cámara en el piso y sin Expresión el personaje no mira a cámara: «looking ahead» activa GAZE_AWAY
 # (saca el «looking at viewer» de la ficha y lo pone en el negativo).
 NADIR_GAZE = "(looking ahead:1.3)"
@@ -356,6 +359,19 @@ VARIANTS = {
         MUSE + "green shirt, t-shirt, white shorts, white socks, sneakers",
         MUSE + "blue tank top, white shirt, layered clothes, black shorts, black leggings, sneakers",
         MUSE + "purple shirt, off-shoulder shirt, black tank top, layered clothes, purple shorts, sneakers",
+    ),
+    # «Desprevenida»: un momento cualquiera de su día, sin saber que la miran. Era siempre la misma cara seria;
+    # ahora cada imagen sortea un gesto cotidiano, todos con la mirada fuera de cámara.
+    "Desprevenida": (
+        "looking ahead, looking away, expressionless, parted lips",
+        "light smile, closed mouth, looking afar, looking away, thinking",
+        "serious, closed mouth, looking ahead, looking away, holding book, book stack",
+        "light smile, looking to the side, looking away, humming, earphones, listening to music",
+        "yawning, covering own mouth, half-closed eyes, looking away",
+        "light smile, closed mouth, looking to the side, looking away, tucking hair",
+        "half-closed eyes, looking away, holding cup, drinking",
+        "smile, closed mouth, looking afar, looking away, shoulder bag",
+        "light smile, looking away, eating, holding food",
     ),
 }
 
@@ -1086,6 +1102,16 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         negative_tags += [tag for tag in WORMS_EYE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
         if family == "anima":
             scene_parts = list(dict.fromkeys(WORMS_EYE.sub(WORMS_EYE_ANIMA, part) for part in scene_parts))
+    if (stride := STRIDE & {to_tag(part) for part in scene_parts}) and not lying and (
+            "crotch_focus" in camera or "from_directly_below" in camera
+            or any(WORMS_EYE.search(part) for part in scene_parts)):
+        # «Caminando» con la cámara pegada al piso o a la entrepierna: el modelo dibujaba las piernas quietas y
+        # rectas, parada. Las piernas van en pleno paso (una adelante y levantada) y «standing» al negativo.
+        scene_parts = [f"({to_tag(part).replace('_', ' ')}:1.4)" if to_tag(part) in stride else part
+                       for part in scene_parts]
+        have = {to_tag(part) for part in scene_parts}
+        scene_parts += [tag for tag in STRIDE_LEGS if to_tag(tag) not in have]
+        negative_tags += [tag for tag in STRIDE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if "crotch_focus" in camera and not lying:
         # «90° · Contrapicado extremo» de pie: la cámara va pegada a la entrepierna y los pies quedan fuera de cuadro.
         # Con el calzado de la ficha («blue shoes, high heels» de Lucky Orb) el modelo metía los pies en la toma y
@@ -1113,7 +1139,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             if tag in {"looking_ahead", "looking_straight_ahead"} or tag in NADIR_AWAY_TAGS:
                 continue
             if "gazing" in tag and "ahead" in tag:
-                part = re.sub(r"\s*gazing\b.*$", "", part).strip(" ,") or "caught off guard"
+                # Sin tocar el peso: «(caught off guard gazing …:1.3)» quedaba con el paréntesis abierto.
+                part = re.sub(r"\s*gazing\b[^:()]*", "", part).strip(" ,")
+                if not to_tag(part):
+                    part = "caught off guard"
             kept.append(part)
         scene_parts = list(dict.fromkeys(kept + list(NADIR_AWAY)))
     if not selected and not character_text:
