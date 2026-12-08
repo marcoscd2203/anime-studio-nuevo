@@ -243,6 +243,43 @@ class Entrenador:
         self.auto_ultimo = None  # cómo terminó el último pedido automático
         self.hilo = None
         self.cancelar_auto = False  # pide cortar la preparación del personaje automático en curso
+        self.tarea = None           # el pedido de self.auto tal como se encoló, para guardarlo
+        # La cola se guarda en disco: una actualización o un reinicio del programa no la pierde. El pedido que se
+        # estaba preparando vuelve al principio (el dataset ya descargado se reutiliza); si ya arrancó a entrenar,
+        # terminó como pedido y lo sigue el entrenamiento.
+        self.archivo_cola = self.jobs / "cola.json"
+        self._retomar_cola()
+
+    def _guardar_cola(self):
+        with self.lock:
+            pendientes = ([self.tarea] if self.tarea else []) + self.cola
+            ultimo = {k: v for k, v in (self.auto_ultimo or {}).items() if k != "video"} or None
+            try:
+                if pendientes or ultimo:
+                    self.archivo_cola.parent.mkdir(parents=True, exist_ok=True)
+                    escribir_json(self.archivo_cola, {"pendientes": pendientes, "ultimo": ultimo})
+                elif self.archivo_cola.exists():
+                    self.archivo_cola.unlink()
+            except OSError:
+                pass
+
+    def _retomar_cola(self):
+        guardado = leer_json(self.archivo_cola) or {}
+        pendientes = [t for t in guardado.get("pendientes") or []
+                      if isinstance(t, dict) and str(t.get("consulta") or "").strip()]
+        if isinstance(guardado.get("ultimo"), dict):
+            self.auto_ultimo = guardado["ultimo"]
+        if not pendientes:
+            return
+        for tarea in pendientes:
+            tarea.setdefault("cantidad", 40)
+            tarea.setdefault("origen", "pc")
+            tarea["retomado"] = True
+        self.cola = pendientes
+        # unos segundos para que arranquen el motor y el puente antes de buscar y descargar
+        self.hilo = threading.Timer(20, self._trabajar_cola)
+        self.hilo.name, self.hilo.daemon = "lora-automatica", True
+        self.hilo.start()
 
     # Retrato elegido antes de entrenar: la ficha se crea (o se actualiza) con esa imagen ------------
     def guardar_retrato(self, datos):
@@ -416,6 +453,7 @@ class Entrenador:
                 raise ValueError(f"«{consulta}» ya está en la cola.")
             self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen, "video": video,
                               "retrato": self.retrato(retrato) and Path(str(retrato)).name or ""})
+            self._guardar_cola()
             if not (self.hilo and self.hilo.is_alive()):
                 self.hilo = threading.Thread(target=self._trabajar_cola, name="lora-automatica", daemon=True)
                 self.hilo.start()
@@ -424,6 +462,7 @@ class Entrenador:
     def quitar_de_cola(self, consulta):
         with self.lock:
             self.cola = [c for c in self.cola if c["consulta"].lower() != str(consulta or "").lower()]
+            self._guardar_cola()
             return self.estado_auto()
 
     def estado_auto(self):
@@ -497,11 +536,14 @@ class Entrenador:
         while True:
             with self.lock:
                 if not self.cola:
-                    self.auto = None
+                    self.auto = self.tarea = None
+                    self._guardar_cola()
                     return
-                tarea = self.cola.pop(0)
+                tarea = self.tarea = self.cola.pop(0)
                 self.cancelar_auto = False
-                self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"], "etapa": "Empezando…"}
+                self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"],
+                             "etapa": "Retomando después del reinicio del programa…" if tarea.get("retomado")
+                             else "Empezando…"}
                 if tarea.get("video"):
                     origen = tarea["video"] if tarea["video"].lower().startswith("http") else Path(tarea["video"]).name
                     self.auto["video"] = {"fase": 1, "pct": 0, "restante": None, "inicio": time.time(),
@@ -520,6 +562,8 @@ class Entrenador:
                     if not ultimo["ok"]:
                         self._linea(video, ("✗ " + ultimo["mensaje"]))
                     self.auto_ultimo.update(nombre=self.auto.get("nombre"), video=video)
+                self.tarea = None
+                self._guardar_cola()
 
     def asegurar_modelo(self):
         """Descarga Anima Turbo v1.1 (el modelo para el que se entrenan las LoRA) si el motor no lo tiene."""
@@ -702,6 +746,7 @@ class Entrenador:
             quitados = len(self.cola) if todos else 0
             if todos:
                 self.cola = []
+                self._guardar_cola()
             detenido = self.detener()
             preparacion = self.auto is not None and (todos or not detenido)
             if preparacion:
