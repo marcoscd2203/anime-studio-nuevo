@@ -123,7 +123,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
 ### Mejoras de código
 - [ ] `express.split_activation` no separa dos trajes en una sola parte si no dicen «outfit» (ej. fluxis de Tohka: vestido acorazado + uniforme).
-- [ ] Refinador: colores sueltos después de un objeto quedan sin traducir («paraguas rojo» → `umbrella, rojo.`).
+- [x] Refinador: color después de un objeto («paraguas rojo» → `red umbrella`; «sosteniendo un paraguas azul» → `holding umbrella, blue umbrella`, la opción de Escena cede ante el color).
 - [ ] ~1300 frases en inglés natural del catálogo de Escena que no son etiquetas Danbooru exactas: pulirlas de a poco (ojo con las comas: parten la opción).
 - [ ] Opcional: reentrenar Ayame con descripciones que incluyan fondos.
 
@@ -339,7 +339,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Probado: «Romelia y Miku en un café» elige las 2 fichas; «Romelia en la playa, upper body, looking at viewer» sin duplicados; «white dress» no elige ninguna ficha; el ejemplo de Romelia del instructivo no vuelve a refinarse (`needs_refining` = False).
 - [x] El botón de la PC pasó a «Refinar idea» debajo del positivo, con una ayuda al lado (en la cabecera quedaba cortado). APK: chip «✨ Refinar idea». Los placeholders de ambos muestran un ejemplo en español.
 - [x] Instructivo: sección «Escribí la idea y el programa arma el prompt» (`#refinador`, en Crear) con 3 pasos, captura de antes y después con marcas 1–5 (`pc_refinar.jpg`), tabla de qué entendió cada parte, la imagen generada (`pc_refinar_resultado.jpg`, Romelia sola), un mockup del celular y consejos. La leyenda numerada es una lista que no se corta.
-- [ ] Refinador: los colores sueltos después de un objeto quedan sin traducir («paraguas rojo» → `umbrella, rojo.`).
+- [x] Refinador: los colores sueltos después de un objeto (hecho el 08-12-2026).
 - [x] Un solo setup (`instalador/AnimeStudioNuevo.iss` → `AnimeStudioNuevo-Setup-X.exe`): programa, APK, 106 fichas con retrato, LoRA de Romelia e instructivo (con acceso directo). El setup «completo» se eliminó (`.iss` y exe viejos a la papelera); `compilar.py setup` (o «completo», sinónimo) lo arma y copia el instructivo de la versión a `dist/windows`.
 - [x] «Sin guardar» ya no se borra a las 12 h: borrado automático opcional, **apagado por defecto** (Nunca / 12 h / 24 h / 3 días / 7 días), guardado en `sin_guardar.json` de los datos. Ajuste en PC (Ajustes → General → Carpeta de imágenes) y celular (Ajustes → Imágenes sin guardar); ruta `/api/galeria/sin_guardar_borrado` y `sin_guardar_horas` en `/api/info`. Probado: apagado no borra; 24 h borra lo viejo.
 - [x] APK Crear: aviso «⏳ Sin guardar: tocá Guardar…» debajo de la imagen (nunca encima); dice cuándo se borra solo si el borrado está activo y desaparece al Guardar. Galería: texto vacío actualizado.
