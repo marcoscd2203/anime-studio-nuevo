@@ -629,17 +629,25 @@ final class PantallaEntrenar {
         });
     }
 
-    /** Dataset desde cero con imágenes de internet (Danbooru) y su descripción. */
+    /** Dataset desde cero con imágenes de internet y su descripción: Danbooru y, si no alcanza, Safebooru, Konachan,
+     *  Yande.re, la web y Pinterest (la PC las etiqueta: puede tardar unos minutos). */
     private void buscarWeb(String consulta) {
         consulta = consulta == null ? "" : consulta.trim();
         if (consulta.isEmpty()) return;
         e.tostada("Buscando imágenes de «" + consulta + "»…");
-        e.api.post("/api/entrenar/web", EstudioNativo.obj("consulta", consulta, "cantidad", 30), (r, b, x) -> {
+        e.api.postLargo("/api/entrenar/web", EstudioNativo.obj("consulta", consulta, "cantidad", 30), 900_000, (r, b, x) -> {
             if (x != null) { e.error(x); return; }
             actualizarDatasets(r);
             elegirDataset(r.optString("id"));
             buscarBase(r.optString("personaje"));
-            mostrarFuentes(r, r.optInt("agregadas") + " referencias incorporadas al dataset.");
+            JSONArray otras = r.optJSONArray("otras_fuentes");
+            String extra = "";
+            if (otras != null && otras.length() > 0) {
+                StringBuilder nombres = new StringBuilder();
+                for (int i = 0; i < otras.length(); i++) nombres.append(i == 0 ? "" : ", ").append(otras.optString(i));
+                extra = " También se buscó en " + nombres + ".";
+            }
+            mostrarFuentes(r, r.optInt("agregadas") + " referencias incorporadas al dataset." + extra);
             e.tostada(r.optInt("agregadas") + " imágenes de " + r.optString("personaje").replace('_', ' ')
                     + ". Revisalas antes de entrenar.");
             abrirDataset();

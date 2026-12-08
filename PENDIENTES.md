@@ -4,6 +4,12 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### Ahora (1.6.101)
+- [x] Buscador de imágenes del entrenador («De internet» y Automático, PC y celular): si Danbooru no encuentra al personaje o trae pocas imágenes (menos de la mitad de lo pedido), busca también en Safebooru, Konachan y Yande.re (`puente/fuentes_extra.py`: tag por autocompletado / `tag.json`, el nombre en los dos órdenes y los alternativos de AniList), en la web (búsqueda de imágenes de Bing) y en Pinterest (sus pines llegan por la búsqueda de imágenes: la API de Pinterest da 403). Google no se consulta directo: bloquea las búsquedas automáticas y su API pide clave paga. `entrenador/imagenes_dataset.py` (Python del motor) baja, etiqueta con wd-vit-tagger-v3 y descarta cómics, fotos, cosplay, varios personajes, otro personaje, otro pelo u ojos y repetidas; escribe la descripción sin el nombre. Si Danbooru tampoco tiene ficha, la descripción base sale de las etiquetas comunes. Probado: «Kotori Minami» 15 de 5 fuentes; «Ruri Hoshino Nadesico» (Danbooru no lo encuentra) 8 de web y Pinterest por la API del programa instalado, en 25 s. Gelbooru (pide clave) y Zerochan (bloquea bots) quedan afuera.
+- [x] 1.6.101 / APK 2.24 compilada desde `origin/main` (worktree `F:\kif-fuentes`, rama `fuentes-extra`) e instalada con el setup silencioso; programa y puente responden.
+- [ ] La carpeta `F:\Kizuna Image Forge` estaba 32 commits atrás de `origin/main` y con cambios sin commit ajenos a esto (`entrenador/video_dataset.py` con recortes de retrato y filtro de pantalla, fichas, retratos, `referencias/`). Ponerla al día sin perder esos cambios.
+- [ ] Probar «De internet» en el celular con un personaje que Danbooru no tenga (espera hasta 15 minutos).
+
 ### Ahora (1.6.73)
 - [x] Contexto «Masturbing»: el prompt va tal cual al positivo (sin pasar a etiquetas, `VERBATIM` en `puente/escena_catalogo.py`) y su negativo propio se suma al de la ficha (`OPTION_NEGATIVE`). Probado en Illustrious.
 - [x] «Masturbing» respeta las demás opciones de Escena (`VERBATIM_ROLES`): con Pose, Cámara, Expresión, Lugar o Luz elegida (o escrita en Crear) sale su parte de esa categoría y manda la elegida; con una pose de pareja/grupo o «2girls» salen `1girl`, `solo`. Lo escrito cuenta para una sola categoría (`WRITTEN_ROLE_ORDER`: cámara, expresión, pose, luz, fondo). 800 combinaciones al azar en Anima e Illustrious sin errores.

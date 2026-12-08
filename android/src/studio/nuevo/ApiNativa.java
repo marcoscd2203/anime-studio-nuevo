@@ -35,6 +35,12 @@ final class ApiNativa {
         pedir(ruta, datos == null ? new JSONObject() : datos, callback);
     }
 
+    /** POST que puede tardar minutos (espera en ms). */
+    void postLargo(String ruta, JSONObject datos, int espera, Respuesta callback) {
+        byte[] cuerpo = (datos == null ? new JSONObject() : datos).toString().getBytes(StandardCharsets.UTF_8);
+        ejecutar(ruta, cuerpo, "application/json; charset=utf-8", espera, callback);
+    }
+
     void postBytes(String ruta, byte[] datos, String tipo, Respuesta callback) {
         ejecutar(ruta, datos, tipo == null ? "application/octet-stream" : tipo, callback);
     }
@@ -56,9 +62,13 @@ final class ApiNativa {
     }
 
     private void ejecutar(String ruta, byte[] cuerpo, String tipo, Respuesta callback) {
+        ejecutar(ruta, cuerpo, tipo, 30000, callback);
+    }
+
+    private void ejecutar(String ruta, byte[] cuerpo, String tipo, int espera, Respuesta callback) {
         trabajos.execute(() -> {
             try {
-                byte[] bytes = conexion.pedir(ruta, cuerpo, tipo, 4_000_000);
+                byte[] bytes = conexion.pedir(ruta, cuerpo, tipo, 4_000_000, espera);
                 JSONObject json = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
                 principal.post(() -> callback.terminar(json, null, null));
             } catch (JSONException | IOException error) {

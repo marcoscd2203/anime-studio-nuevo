@@ -219,7 +219,7 @@ class Etiquetador:
         self.nombres = [f["name"] for f in filas]
         self.categorias = [int(f["category"]) for f in filas]
 
-    def __call__(self, rgb):
+    def probabilidades(self, rgb):
         import cv2
         import numpy as np
         alto, ancho = rgb.shape[:2]
@@ -228,7 +228,10 @@ class Etiquetador:
         lienzo[(lado - alto) // 2:(lado - alto) // 2 + alto, (lado - ancho) // 2:(lado - ancho) // 2 + ancho] = rgb
         lienzo = cv2.resize(lienzo, (self.lado, self.lado), interpolation=cv2.INTER_AREA)
         entrada = lienzo[:, :, ::-1].astype(np.float32)[None]   # BGR, 0-255, como lo entrenaron
-        probs = self.sesion.run(None, {self.entrada.name: entrada})[0][0]
+        return self.sesion.run(None, {self.entrada.name: entrada})[0][0]
+
+    def __call__(self, rgb):
+        probs = self.probabilidades(rgb)
         generales, personajes = {}, {}
         for nombre, categoria, p in zip(self.nombres, self.categorias, probs):
             if categoria == 4 and p >= UMBRAL_PERSONAJE:

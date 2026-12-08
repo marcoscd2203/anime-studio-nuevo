@@ -588,16 +588,15 @@ class Entrenador:
         self._etapa(f"Buscando en internet la ficha oficial de «{consulta}»…")
         try:
             info = base_description(consulta)
-        except WebImagesError as error:
-            raise ValueError(str(error)) from None
-        if not info.get("descripcion"):
-            raise ValueError(f"No hay suficientes imágenes del diseño original de «{consulta}» para entrenar.")
-        nombre = nombre_personaje(info["personaje"])
-        self._etapa(f"Descargando imágenes del diseño original de «{nombre}»…", nombre=nombre)
+        except WebImagesError:
+            info = {}   # Danbooru no lo encuentra: se busca en las otras fuentes
+        nombre = nombre_personaje(info["personaje"]) if info.get("descripcion") else consulta
         carpeta = self.datasets / (re.sub(r"[^\w .()-]+", "", nombre).strip(" .")[:60] or "personaje")
         carpeta.mkdir(parents=True, exist_ok=True)
         actuales = imagenes(carpeta)
-        if len(actuales) < tarea["cantidad"]:
+        if info.get("descripcion") and len(actuales) < tarea["cantidad"]:
+            self._etapa(f"Descargando imágenes del diseño original de «{nombre}»…", nombre=nombre)
+
             def agregar(archivo, datos, texto):
                 self._revisar()
                 guardado = self.agregar(carpeta.name, archivo, datos)
@@ -607,14 +606,94 @@ class Entrenador:
                 hallado = search_images(consulta, tarea["cantidad"] - len(actuales), agregar,
                                         [p.name for p in actuales])
                 save_outfits(carpeta, hallado.get("trajes"))
-            except WebImagesError as error:
-                raise ValueError(str(error)) from None
+            except WebImagesError:
+                pass
         self._revisar()
         cantidad = len(imagenes(carpeta))
+        base = info.get("descripcion") or ""
+        if cantidad < max(12, tarea["cantidad"] // 2):
+            # Pocas o ninguna en Danbooru: Safebooru, Konachan, Yande.re, la web y Pinterest, etiquetadas con WD
+            self._etapa(f"Pocas imágenes en Danbooru: buscando «{nombre}» en otras fuentes…", nombre=nombre)
+            extra = self.otras_fuentes(consulta, carpeta, tarea["cantidad"] - cantidad,
+                                       info.get("personaje", ""), info.get("serie", ""), avisar=self._etapa,
+                                       automatico=True)
+            base = base or extra.get("base") or ""
+            if not info.get("descripcion") and extra.get("personaje"):
+                nombre = nombre_personaje(extra["personaje"])
+            cantidad = len(imagenes(carpeta))
         if cantidad < 12:
-            raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}»; hacen falta 12.")
-        self._entrenar_auto(tarea, carpeta, nombre, info["descripcion"], info.get("negativo") or "", cantidad)
+            raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
+                             "Konachan, Yande.re, la web y Pinterest; hacen falta 12.")
+        self._entrenar_auto(tarea, carpeta, nombre, base or "1girl, adult, solo", info.get("negativo") or "",
+                            cantidad)
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
+
+    def otras_fuentes(self, consulta, carpeta, cantidad, personaje="", serie="", avisar=None, automatico=False):
+        """Suma a la carpeta imágenes de Safebooru, Konachan, Yande.re, la web (Bing) y Pinterest, etiquetadas y
+        filtradas por el etiquetador WD (entrenador/imagenes_dataset.py, con el Python del motor).
+
+        personaje/serie: lo que encontró Danbooru, si encontró algo. Devuelve {'cantidad', 'archivos',
+        'personaje', 'fuentes', 'base'}."""
+        from puente import fuentes_extra
+        avisar = avisar or (lambda texto: None)
+        carpeta = Path(carpeta)
+        if not personaje:
+            hallado = fuentes_extra.booru_tag(consulta)
+            personaje = hallado[0] if hallado else ""
+        avisar(f"Buscando «{consulta}» en Safebooru, Konachan, Yande.re, la web y Pinterest…")
+        urls, usadas = fuentes_extra.image_urls(consulta, personaje, serie, max(10, cantidad))
+        if not urls:
+            raise ValueError(f"No encontré imágenes de «{consulta}» en ninguna fuente (o no hay conexión a internet).")
+        python = self.paths()[0]
+        if not python or not Path(python).is_file():
+            raise ValueError("Para buscar en otras fuentes hace falta el motor instalado (el etiquetador corre ahí).")
+        pedido = self.jobs / f"pedido-imagenes-{uuid.uuid4().hex[:8]}.json"
+        self.jobs.mkdir(parents=True, exist_ok=True)
+        pedido.write_text(json.dumps({"urls": urls, "personaje": personaje, "consulta": consulta,
+                                      "cantidad": cantidad, "existentes": [p.name for p in imagenes(carpeta)]},
+                                     ensure_ascii=False), encoding="utf-8")
+        args = [python, "-s", "-X", "utf8", "-u", str(script_entrenador("imagenes_dataset.py")),
+                "--pedido", str(pedido), "--salida", str(carpeta),
+                "--herramientas", str(self.jobs.parent / "herramientas")]
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        resultado, registro = None, []
+        try:
+            proceso = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.STDOUT, env=env, text=True, encoding="utf-8",
+                                       errors="replace",
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            etapa = ""
+            for linea in proceso.stdout:
+                linea = linea.strip()
+                if automatico and self.cancelar_auto:
+                    terminar(proceso.pid, 5)
+                    raise Cancelado()
+                if linea.startswith("ETAPA: "):
+                    etapa = linea[7:]
+                    avisar(etapa)
+                elif linea.startswith("AVANCE "):
+                    try:
+                        avisar(f"{etapa} ({int(json.loads(linea[7:])['pct'])}%)")
+                    except (ValueError, KeyError, TypeError):
+                        pass
+                elif linea.startswith("RESULTADO "):
+                    resultado = json.loads(linea[10:])
+                elif linea and not linea.startswith("DETALLE: "):
+                    registro = (registro + [linea])[-6:]
+            proceso.wait()
+        except OSError as error:
+            raise ValueError(f"No se pudo abrir el etiquetador. {error}") from None
+        finally:
+            pedido.unlink(missing_ok=True)
+        if not resultado or not resultado.get("ok"):
+            motivo = (resultado or {}).get("error") or " ".join(registro[-2:]) or "falló el etiquetado"
+            raise ValueError(f"Otras fuentes: {motivo}")
+        nombres = {"safebooru": "Safebooru", "konachan": "Konachan", "yandere": "Yande.re", "web": "Web (Bing)",
+                   "pinterest": "Pinterest"}
+        resultado["fuentes"] = [f"{nombres.get(f, f)}: {n} imagen{'' if n == 1 else 'es'}" for f, n in resultado.get("fuentes", {}).items()]
+        resultado["consultadas"] = usadas
+        resultado["etiqueta"] = personaje
+        return resultado
 
     def _desde_video(self, tarea):
         """Del video al dataset (entrenador/video_dataset.py, con el Python del motor) y de ahí al entrenamiento,

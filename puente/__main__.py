@@ -25,7 +25,7 @@ from puente.loras import family_of
 from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, SIZES
 from puente.procesos import entrenamiento_activo, progreso_entrenamiento
 from puente.refinador import character_suggestions, plain, refine, suggestion_detail
-from puente.imagenes_web import WebImagesError, base_description, save_outfits, search_images
+from puente.imagenes_web import WebImagesError, base_description, reference_links, save_outfits, search_images
 mimetypes.add_type("image/webp", ".webp")
 
 JSON_LIMIT = 262_144
@@ -479,11 +479,33 @@ class Handler(BaseHTTPRequestHandler):
                     saved = trainer.agregar(ident, name, data)
                     guardar_texto(trainer.imagen(ident, saved), text)
                     return saved
+                query = body.get("consulta", "") or ident
+                wanted = max(1, min(80, int(body.get("cantidad", 30) or 30)))
                 try:
-                    result = search_images(body.get("consulta", "") or ident, body.get("cantidad", 30), add, existing)
+                    result = search_images(query, wanted, add, existing)
+                    save_outfits(trainer.carpeta(ident), result.get("trajes"))
                 except WebImagesError as error:
-                    raise EngineError(str(error), 400) from error
-                save_outfits(trainer.carpeta(ident), result.get("trajes"))
+                    result, missing = None, error
+                # Danbooru no lo encuentra o da pocas: Safebooru, Konachan, Yande.re, la web y Pinterest
+                if result is None or result.get("agregadas", 0) < max(10, wanted // 2):
+                    have = result.get("agregadas", 0) if result else 0
+                    try:
+                        extra = trainer.otras_fuentes(query, trainer.carpeta(ident), wanted - have,
+                                                      (result or {}).get("personaje", ""),
+                                                      (result or {}).get("serie", ""))
+                    except ValueError as error:
+                        if result is None:
+                            raise EngineError(f"{missing} Tampoco en otras fuentes: {error}", 400) from error
+                        extra = None
+                    if extra:
+                        base = result or {"personaje": extra.get("personaje") or extra.get("etiqueta") or query,
+                                          "serie": "", "omitidas": 0, "disponibles": 0, "traje": "",
+                                          "fuentes": [], "trajes": [], "archivos": [],
+                                          **reference_links(extra.get("etiqueta") or query, "")}
+                        result = {**base, "agregadas": have + extra.get("cantidad", 0),
+                                  "archivos": [*base.get("archivos", []), *extra.get("archivos", [])],
+                                  "fuentes": [*base.get("fuentes", []), *extra.get("fuentes", [])],
+                                  "otras_fuentes": extra.get("consultadas", [])}
                 self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
             elif action == "auto":
                 # Automático: del nombre del personaje (o del enlace de un video) a la LoRA entrenada y su ficha, en cola.

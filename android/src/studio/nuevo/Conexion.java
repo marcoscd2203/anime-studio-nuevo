@@ -145,13 +145,18 @@ final class Conexion {
 
     /** Pide algo al puente con el código guardado. */
     byte[] pedir(String ruta, byte[] cuerpo, String tipo, int limite) throws IOException {
+        return pedir(ruta, cuerpo, tipo, limite, 30000);
+    }
+
+    /** Igual, esperando la respuesta hasta «espera» ms (la búsqueda en otras fuentes etiqueta cada imagen). */
+    byte[] pedir(String ruta, byte[] cuerpo, String tipo, int limite, int espera) throws IOException {
         String base = base();
         if (base.isEmpty()) throw new IOException("Sin conexión con la PC.");
         HttpURLConnection conexion = (HttpURLConnection) new URL(base + ruta).openConnection();
         conexion.setInstanceFollowRedirects(false);
         if (cuerpo != null) conexion.setUseCaches(false);
         conexion.setConnectTimeout(4000);
-        conexion.setReadTimeout(30000);
+        conexion.setReadTimeout(espera);
         conexion.setRequestProperty("X-Studio-Key", codigo());
         conexion.setRequestProperty("Accept-Encoding", "gzip");
         try {

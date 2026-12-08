@@ -289,7 +289,8 @@ class TrainPage(Page):
             QUrl.fromLocalFile(self.folder.text())))
         phone = button("Del celular", "phone", tip="Datasets que subiste desde el celular")
         phone.clicked.connect(lambda: self.phone_menu(phone))
-        self.web_button = button("De internet", "download", tip="Busca imágenes del personaje en internet (Danbooru) "
+        self.web_button = button("De internet", "download", tip="Busca imágenes del personaje en internet (Danbooru; si no alcanza, también en Safebooru, "
+                                 "Konachan, Yande.re, la web y Pinterest) "
                                  "y arma un dataset nuevo con su descripción, listo para entrenar desde cero")
         self.web_button.clicked.connect(self.web_dataset)
         official = button("Referencias", "spark", tip="Suma imágenes del diseño oficial (ficha, arte oficial). Pesan "
@@ -614,13 +615,15 @@ class TrainPage(Page):
             self.show_web_sources(data)
             self.fetch_base(name)
             serie = f" ({data['serie'].replace('_', ' ')})" if data.get("serie") else ""
+            extra = (" También se buscó en " + ", ".join(data["otras_fuentes"]) + "."
+                     if data.get("otras_fuentes") else "")
             QMessageBox.information(self, "Imágenes de internet",
                                     f"Personaje: {data['personaje'].replace('_', ' ')}{serie}. "
                                     f"Se agregaron {data['agregadas']} imágenes con su descripción al dataset "
-                                    f"«{data['id']}». Revisalas y borrá las que no sirvan antes de entrenar; "
+                                    f"«{data['id']}».{extra} Revisalas y borrá las que no sirvan antes de entrenar; "
                                     "podés volver a buscar para sumar más.")
 
-        self.studio.request("/api/entrenar/web", done, {"consulta": name, "cantidad": count}, timeout=60_000)
+        self.studio.request("/api/entrenar/web", done, {"consulta": name, "cantidad": count}, timeout=900_000)
 
     def show_web_sources(self, data):
         from html import escape

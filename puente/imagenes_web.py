@@ -159,7 +159,15 @@ def character_source(query):
         return ROMELIA_TAG, ROMELIA_SERIES, ()
     if plain(query) in {"pekora", "usada pekora", "usada pekota", "pekora usada"}:
         return PEKORA_TAG, "hololive", ()
-    return web_character(query)
+    found = web_character(query)
+    if not found:
+        # escrito distinto que en Danbooru (orden japonés, apodo, otro idioma): los nombres de AniList
+        from puente.fuentes_extra import guesses
+        for name in guesses(query):
+            found = web_character(name)
+            if found:
+                break
+    return found
 
 
 def reference_links(character, series):
