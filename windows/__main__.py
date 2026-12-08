@@ -16,7 +16,8 @@ from puente.__main__ import bridge
 from puente.biblioteca import Library
 from puente.comfy import Comfy, EngineError
 from puente.motor import ManagedMotor
-from puente.procesos import cerrar_descendientes
+from puente.procesos import cerrar_descendientes, entrenamiento_activo, terminar
+
 from windows import ayuda
 from windows import actualizador
 from windows import disposicion
@@ -438,6 +439,9 @@ class StudioWindow(QMainWindow):
         instalaciones en curso y cualquier otro proceso que haya abierto el programa. El puente móvil vive
         dentro de este proceso: se va con él salvo que keep_bridge pida dejarlo solo.
         """
+        if getattr(self, "shutting_down", False):
+            return   # ya se está apagando (p. ej. desde la barra y desde el celular a la vez)
+        self.shutting_down = True
         pending = {"motor": True, "color": True}
 
         def done(part):
@@ -827,9 +831,10 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
         if action == "iniciar" and engine.configured():
             engine.start()
         elif action == "apagar":
-            # Apagar desde el celular cierra el programa de PC (y con él ComfyUI); el puente queda atendiendo.
-            # La demora deja salir la respuesta al teléfono antes de cerrar el servidor.
-            QTimer.singleShot(400, lambda: window.exit_studio(keep_bridge=True))
+            # El botón de encendido de la APK es el mismo que el de la barra: cierra todos los procesos de la app y
+            # libera la memoria, con la misma animación en la PC. Desde el celular el puente siempre queda, para
+            # poder volver a encender todo desde ahí. La demora deja salir la respuesta al teléfono.
+            QTimer.singleShot(400, lambda: window.shutdown_softly(keep_bridge=True))
 
     desktop.motor_requested.connect(phone_motor)
     create.open_motor.connect(lambda: stack.setCurrentWidget(motor_page))
@@ -1010,6 +1015,13 @@ def launch_self(*args):
         pass
 
 
+def stop_training():
+    """Corta un entrenamiento de LoRA que siga corriendo aunque lo haya empezado otra copia del programa."""
+    active = entrenamiento_activo()
+    if active and int(active.get("pid") or 0):
+        terminar(int(active["pid"]), 10)
+
+
 def launch_bridge_only(funnel=""):
     """Modo puente: sin ventana ni icono; el celular puede volver a abrir el programa desde ahí."""
     launch_self("--solo-puente", *(["--funnel", funnel] if funnel else []))
@@ -1062,7 +1074,14 @@ class BridgeOnly:
 
     def motor_request(self, action):
         if action == "apagar":
-            self.motor.stop()
+            # Mismo apagado que el botón de la barra: con el programa de PC ya cerrado solo puede quedar ComfyUI
+            # (propio o suelto) o un entrenamiento; el puente sigue para volver a encender desde el celular.
+            for action_ in (self.motor.stop, self.motor.stop_external, stop_training,
+                            lambda: cerrar_descendientes(os.getpid(), ("explorer.exe", "kizunaimageforge.exe"))):
+                try:
+                    action_()
+                except Exception:
+                    pass
             return
         # Encender desde el celular vuelve a abrir el programa de PC (en la bandeja), que inicia ComfyUI.
         self.open_desktop(start_motor=True)

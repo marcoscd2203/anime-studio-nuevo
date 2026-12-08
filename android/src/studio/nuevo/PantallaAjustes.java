@@ -176,7 +176,7 @@ final class PantallaAjustes {
         TextView iniciar = Estilo.secundarioChico(c, "Iniciar motor"), apagar = Estilo.secundarioChico(c, "Apagar motor");
         apagar.setTextColor(Estilo.PELIGRO_TEXTO);
         iniciar.setOnClickListener(v -> e.motor("iniciar"));
-        apagar.setOnClickListener(v -> e.capas.confirmar("Apagar motor", "Se cierran el programa de PC y ComfyUI, y se cancela lo que esté generando. El puente queda activo para volver a encenderlos desde acá.", "Apagar", true,
+        apagar.setOnClickListener(v -> e.capas.confirmar("Apagar motor", EstudioNativo.AVISO_APAGAR, "Apagar", true,
                 () -> e.motor("apagar")));
         motorBotones.addView(iniciar);
         motorBotones.addView(apagar, Estilo.margen(c, -2, -2, 0, 8));
