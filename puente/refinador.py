@@ -449,10 +449,10 @@ def _build_lexicon():
     # Lo escrito tal cual gana a una variante: «chica» (1girl) no la pisa la variante femenina de «chico» (1boy).
     lexicon.update(variants)
     lexicon.update(exact)
-    return lexicon
+    return lexicon, set(lexicon) - set(variants) - set(exact)
 
 
-LEXICON = _build_lexicon()
+LEXICON, SCENE_FORMS = _build_lexicon()
 # Palabras comunes de las etiquetas del léxico («dress», «white»…): no nombran a una ficha aunque estén en su nombre.
 # Solo las escritas en minúscula: «Hatsune Miku-inspired outfit» no convierte a «miku» en palabra común.
 TAG_WORDS = {word for _, tags in LEXICON.values() for word in re.findall(r"\b[a-z]+\b", tags)}
@@ -924,6 +924,10 @@ def _parse(words, result, original_words):
         match = None
         for n in range(min(MAX_WORDS, len(words) - i), 0, -1):
             phrase = " ".join(words[i:i + n])
+            # una opción de Escena seguida de un color («sosteniendo un paraguas azul») cede ante el diccionario,
+            # que sabe ponerle el color al objeto
+            if phrase in SCENE_FORMS and i + n < len(words) and words[i + n] in COLORS:
+                continue
             if phrase in LEXICON and not (n == 1 and phrase in STOP):
                 match = (n, *LEXICON[phrase])
                 break
@@ -970,8 +974,10 @@ def _parse(words, result, original_words):
         if tags == "HOLD":
             pending_hold = True
             continue
-        # prenda + color: «vestido rojo» → red dress (solo prendas de una palabra; «school uniform» no admite color)
-        if category in ("ropa", "otro") and len(tags.split(",")) == 1 and len(tags.split()) == 1 and i < len(words):
+        # prenda u objeto + color: «vestido rojo» → red dress, «paraguas rojo» → red umbrella (solo de una palabra;
+        # «school uniform» no admite color; de las poses solo los objetos, no los verbos como «sitting»)
+        objeto = category == "pose" and not tags.strip().endswith("ing")
+        if (category in ("ropa", "otro") or objeto) and len(tags.split(",")) == 1 and len(tags.split()) == 1 and i < len(words):
             j = i + (1 if words[i] in ("de", "color") else 0)
             j += 1 if j < len(words) and words[j] == "color" else 0
             two = " ".join(words[j:j + 2])
@@ -983,8 +989,10 @@ def _parse(words, result, original_words):
                 i = j + step
         if pending_hold and category in ("pose", "otro") and tags not in ("HOLD",):
             first = split(tags)[0]
-            if len(split(tags)) == 1 and " " not in first.strip() and category == "pose":
-                tags = f"holding {first}, {first}"
+            # «sosteniendo un paraguas azul» → holding umbrella, blue umbrella
+            objeto_con_color = len(first.split()) == 2 and first.split()[0] in COLORS.values()
+            if len(split(tags)) == 1 and (" " not in first.strip() or objeto_con_color) and category == "pose":
+                tags = f"holding {first.split()[-1]}, {first}"
             pending_hold = False
         if category != "pose":
             pending_hold = False
