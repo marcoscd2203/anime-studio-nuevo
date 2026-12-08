@@ -347,8 +347,9 @@ RANDOM_CHOICES = {
 
 # Una opción que cambia de prenda en cada imagen: el catálogo trae la versión genérica (vista previa) y al generar
 # se sortea una de estas. La ropa de práctica de baile de μ's: una por chica, en el color de cada una (la de Nico
-# es una opción aparte, sin nombre de personaje, para usarla con cualquier ficha).
-MUSE = "muse dance practice clothes, love live! school idol project, "
+# es una opción aparte, sin nombre de personaje, para usarla con cualquier ficha). Solo etiquetas de ropa: el nombre
+# de la serie y «dance practice clothes» deformaban el cuerpo y escribían texto en la remera.
+MUSE = "sportswear, "
 VARIANTS = {
     "Love Live · práctica de baile de μ's (cambia por imagen)": (
         MUSE + "orange shirt, t-shirt, short sleeves, black shorts, white socks, sneakers",
