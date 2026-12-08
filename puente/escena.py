@@ -453,6 +453,10 @@ def shared_expression(positive, choices, count, family="anima", seed=None):
         parts = [f"({to_tag(part).replace('_', ' ')}:{AROUSED_WEIGHT})" if to_tag(part) in AROUSED_BASE else part
                  for part in split(positive) if to_tag(part) not in drop]
         have = {to_tag(part) for part in parts}
+        # La cámara / pose ya fijó la mirada (de espaldas, mirando a un lado): la cara de placer no mira a cámara.
+        if "from_behind" in have or any(GAZE_TAG.match(tag) and tag not in {"looking_at_viewer", "eye_contact"}
+                                        and tag != "closed_eyes" for tag in have):
+            have |= {"looking_at_viewer", "eye_contact"}
         parts += [tag for tags, _ in faces for tag in split(tags) if to_tag(tag) not in have and not have.add(to_tag(tag))]
         if family == "anima" and count >= 2:
             each = "; ".join(f"{ORDINAL[min(i, len(ORDINAL) - 1)]} {phrase}" for i, (_, phrase) in enumerate(faces))
@@ -813,8 +817,12 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         # dibujaba nieve por la ventana. La prenda queda («school uniform, long sleeves»), la estación sale.
         wanted = SEASON_WORD.findall(_scene_text("clima", choices.get("clima")).lower())
         if wanted:
-            selected["ropa"] = ", ".join(part for part in split(selected["ropa"])
-                                         if not set(SEASON_WORD.findall(part.lower())) - set(wanted))
+            def off_season(part):  # «winter coat» con «Verano» → «coat»: sale la palabra, la prenda queda
+                if not set(SEASON_WORD.findall(part.lower())) - set(wanted):
+                    return part
+                return re.sub(r"\s{2,}", " ", SEASON_WORD.sub("", part)).replace("( ", "(").strip()
+            selected["ropa"] = ", ".join(kept for kept in map(off_season, split(selected["ropa"]))
+                                         if kept and to_tag(kept) not in {"", "uniform"})
 
     def tag_set(text):
         return {to_tag(part) for part in split(text)}
@@ -875,15 +883,18 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         # cámara en el piso mirando hacia arriba: el personaje no mira a cámara. Sin mirada en la Expresión /
         # Pose mira al frente; si la Expresión mira hacia abajo (que desde el piso es mirar a la cámara) pasa a
         # mirar a un costado. Solo mira a cámara si la Expresión lo dice («… al espectador») o lo escribiste.
+        # La Expresión elegida con mirada baja («Sonrisa nostálgica con mirada baja») se respeta tal cual.
         if not any(to_tag(tag).startswith("looking_down") for tag in user):
-            for key in [key for key in selected if key != "camara"]:
+            for key in [key for key in selected if key not in ("camara", "expresion")]:
                 parts = [NADIR_LOOK_DOWN if to_tag(part).startswith("looking_down") else part for part in split(selected[key])]
                 selected[key] = ", ".join(dict.fromkeys(parts))
         gazes = {tag for key, value in selected.items() if key != "camara" for tag in tag_set(value)} | user
         if not any(GAZE_TAG.match(tag) for tag in gazes):
             selected["camara"] = f"{selected['camara']}, {NADIR_GAZE}"
             gazes.add(to_tag(NADIR_GAZE))
-        nadir_away = not gazes & {"looking_at_viewer", "eye_contact"}
+        # Mirada baja elegida en la Expresión: se dibuja tal cual, sin la cabeza atrás ni el negativo que la tapan.
+        nadir_away = not gazes & {"looking_at_viewer", "eye_contact"} and not any(
+            tag.startswith("looking_down") for tag in tag_set(selected.get("expresion", "")))
     if "worm's_eye_view" in camera and choices.get("fondo"):
         place = _scene_text("fondo", choices.get("fondo"))
         backdrop = UPWARD_BACKDROP[0] if indoor_scene(choices) else UPWARD_BACKDROP[1] if OUTDOOR.search(place) else ""

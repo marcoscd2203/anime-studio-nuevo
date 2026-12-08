@@ -107,7 +107,7 @@ def has_personality(entry):
     return bool(own_faces or own_gestures or faces or gestures)
 
 
-def apply(positive, entry, seed, chance_face=0.85, chance_gesture=0.5):
+def apply(positive, entry, seed, chance_face=0.85, chance_gesture=0.5, scene=None):
     """Positivo con la expresión y, a veces, el gesto del carácter del personaje. Lo elegido manda."""
     _, own_faces, own_gestures, faces, gestures = profile(entry)
     if not (own_faces or own_gestures or faces or gestures):
@@ -120,6 +120,10 @@ def apply(positive, entry, seed, chance_face=0.85, chance_gesture=0.5):
     face_chosen = bool(chosen & OPTION_TAGS["expresion"])
     gaze_chosen = any(GAZE_TAG.match(tag) for tag in chosen) and not chosen & AT_VIEWER
     pose_chosen = any(chosen & OPTION_TAGS[key] for key in POSE_KEYS)
+    # Lo elegido en Escena manda aunque sus tags no estén en la lista (poses escritas como frase, «Excitada»).
+    scene = scene or {}
+    face_chosen = face_chosen or bool(scene.get("expresion"))
+    pose_chosen = pose_chosen or any(scene.get(key) for key in POSE_KEYS)
     added = []
     # Lo escrito en «Expresiones ·» manda casi siempre; lo deducido del texto completa la variedad.
     face_pool = own_faces if own_faces and (not faces or rng.random() < 0.8) else faces or own_faces
