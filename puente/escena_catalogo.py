@@ -336,7 +336,7 @@ CATALOG = {
         "Love Live · traje idol (aleatorio)": "random love live! idol costume",
         "Love Live · Start:Dash!!": "idol clothes, frilled dress, detached sleeves, bow, white thighhighs, ribbons, pastel idol dress",
         "Love Live · Snow Halation": "idol clothes, winter idol costume, fur-trimmed coat, fur trim, fur hat, white gloves, pleated skirt",
-        "Love Live · Bokura wa Ima no Naka de": "idol clothes, red and black idol uniform, fingerless gloves, red gloves, half-skirt, suspenders, bow, black thighhighs, navel",
+        "Love Live · Bokura wa Ima no Naka de": "idol clothes, white shirt, frilled shirt, center frills, puffy short sleeves, frilled sleeves, cropped shirt, midriff, navel, pink bow, bowtie, red choker, red suspenders, suspender skirt, red skirt, plaid skirt, layered skirt, frilled skirt, miniskirt, black overskirt, black frills, side bow, large bow, black bow, red gloves, fingerless gloves, heart cutout, red thighhighs, frilled thighhighs",
         "Love Live · Korekara no Someday": "idol clothes, rabbit ears, sleeveless magician idol outfit, white gloves, shorts, bow, thighhighs, earrings",
         "Love Live · Wonderful Rush": "idol clothes, mini hat, necktie, fingerless gloves, white gloves, colorful jacket, skirt, earrings",
         "Love Live · Music S.T.A.R.T!!": "idol clothes, tiara, crop top, midriff, navel, frilled skirt, belt, bracelet, short sleeves",
