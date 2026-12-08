@@ -315,6 +315,7 @@ RANDOM_RANGES = {
     "Traje del mundo (aleatorio)": ("Del mundo · Hanbok (Corea)", "Del mundo · Hanfu de la dinastía Tang (China)"),
     "Vestido de idol (aleatorio)": ("Idol · vestido de debut con volados", "Idol · vestido de boda de escenario"),
     "Love Live · traje idol (aleatorio)": ("Love Live · Start:Dash!!", "Love Live · Tiny Stars"),
+    "BanG Dream · traje de banda (aleatorio)": ("BanG Dream · Poppin'Party", "BanG Dream · Ikka Dumb Rock!"),
     "Love Live · casual (aleatorio)": ("Love Live · uniforme de Otonokizaka", "Love Live · yukata de festival"),
     "Idolmaster · traje idol (aleatorio)": ("Idolmaster · vestido de princesa de Cinderella Girls", "Idolmaster · Navidad de escenario"),
     "Idolmaster · uniforme y casual (aleatorio)": ("Idolmaster · uniforme de Hatsuboshi Gakuen", "Idolmaster · yukata de festival"),
@@ -467,10 +468,33 @@ def shared_expression(positive, choices, count, family="anima", seed=None):
     return ", ".join(parts)
 
 
+# Otonokizaka: el moño va por año (1.º celeste, 2.º rojo, 3.º verde) y lo elige la ficha, no una opción por año.
+SCHOOL_BOWS = ("Love Live · uniforme de Otonokizaka", "Love Live · uniforme de verano de Otonokizaka")
+FIRST_YEAR_BOW = "blue bowtie, light blue bow with diagonal dark navy stripes"
+YEAR_BOWS = (
+    (re.compile(r"\b(?:honoka|kousaka|umi|sonoda|kotori|minami)\b", re.I), "red bowtie, red bow with diagonal dark red stripes"),
+    (re.compile(r"\b(?:eli|ayase|nozomi|toujou|tojo|nico|yazawa)\b", re.I), "green bowtie, green bow with diagonal dark green stripes"),
+)
+
+
+def school_bow(choices, entries):
+    """Uniforme de Otonokizaka con el moño del año de las fichas elegidas (si todas comparten año)."""
+    bows = set()
+    for entry in entries or []:
+        text = " ".join(str((entry or {}).get(key, "")) for key in ("nombre", "danbooru", "personaje"))
+        bows.add(next((bow for pattern, bow in YEAR_BOWS if pattern.search(text)), FIRST_YEAR_BOW))
+    if len(bows) != 1 or FIRST_YEAR_BOW in bows:
+        return choices
+    text = SCENE_OPTIONS["ropa"][1][choices["ropa"]].replace(FIRST_YEAR_BOW, bows.pop())
+    return {**{k: v for k, v in choices.items() if k != CUSTOM_KEY}, "ropa": CUSTOM_OUTFIT, CUSTOM_KEY: text}
+
+
 def resolve_alternate(choices, entries, rng):
     """«Traje alternativo N» → la vestimenta N de cada ficha elegida (como vestimenta personalizada).
     Sin trajes cargados en la ficha queda el diseño oficial: nunca una etiqueta vacía que borre la ropa."""
     choice = choices.get("ropa")
+    if choice in SCHOOL_BOWS:
+        return school_bow(choices, entries)
     if choice not in (*ALTERNATE_OUTFITS, ALTERNATE_RANDOM):
         return choices
     picked = []
