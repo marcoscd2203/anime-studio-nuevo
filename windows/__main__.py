@@ -336,15 +336,17 @@ def build_sidebar(window, stack):
     toggle.setStyleSheet("font-size: 13pt; font-weight: 700;")
     # Apagar arriba, en la fila del «, como el ícono de encendido de la cabecera de la APK: siempre a la vista
     # y lejos de las páginas. Cierra el programa y ComfyUI; el puente queda salvo con el check del diálogo.
-    power = QPushButton()
+    power = QPushButton("Apagar")
     power.setObjectName("power")
-    power.setIcon(glyph_icon(ICONS["power"], "#f87171"))
-    power.setIconSize(QSize(16, 16))
-    power.setFixedSize(32, 28)
+    power.setIcon(glyph_icon(ICONS["power"], "#ffffff"))
+    power.setIconSize(QSize(17, 17))
+    power.setFixedHeight(32)
+    power.setMinimumWidth(40)
     power.setCursor(Qt.CursorShape.PointingHandCursor)
     power.setToolTip("Apagar el programa y ComfyUI (el puente móvil puede quedar activo)")
-    power.setStyleSheet("QPushButton#power { background: rgba(248, 113, 113, 0.10); border: 1px solid rgba(248, 113, 113, 0.35);"
-                        " border-radius: 9px; padding: 0; } QPushButton#power:hover { background: rgba(248, 113, 113, 0.24); }")
+    power.setStyleSheet("QPushButton#power { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #dc2626, stop:1 #ef4444);"
+                        " border: 1px solid #fca5a5; border-radius: 10px; padding: 0 12px; color: white; font-weight: 700; }"
+                        " QPushButton#power:hover { background: #f87171; }")
     power.clicked.connect(window.ask_shutdown)
     top = QBoxLayout(QBoxLayout.Direction.LeftToRight)
     top.setContentsMargins(0, 0, 0, 0)
@@ -426,8 +428,13 @@ def build_sidebar(window, stack):
     layout.addWidget(phone)
     window.sidebar_mode = Barra(window, sidebar, toggle, texts,
                                 [logo, brand, window.motor_title, window.motor_detail, title, window.phone_detail],
-                                changed=lambda compact: top.setDirection(
-                                    QBoxLayout.Direction.TopToBottom if compact else QBoxLayout.Direction.LeftToRight))
+                                changed=lambda compact: (
+                                    top.setDirection(QBoxLayout.Direction.TopToBottom if compact
+                                                     else QBoxLayout.Direction.LeftToRight),
+                                    power.setText("" if compact else "Apagar"),
+                                    power.setStyleSheet(power.styleSheet().replace(
+                                        "padding: 0 12px" if compact else "padding: 0px", 
+                                        "padding: 0px" if compact else "padding: 0 12px"))))
     return sidebar
 
 
