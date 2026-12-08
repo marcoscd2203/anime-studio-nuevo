@@ -663,7 +663,7 @@ Pose (236)
 - Atrapando una hoja que cae
 - Sentada en la hierba con un picnic
 
-Escenario (217)
+Escenario (219)
 - Cascada
 - Escuela
 - Patio de escuela
@@ -708,6 +708,8 @@ Escenario (217)
 - Campo de lavanda
 - Campo de girasoles
 - Salón de baile
+- Salón de prácticas de baile
+- Salón de prácticas de baile sin espejos
 - Laboratorio futurista
 - Nave espacial
 - Planeta alienígena

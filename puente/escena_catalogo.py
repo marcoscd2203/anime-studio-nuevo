@@ -938,6 +938,7 @@ CATALOG = {
         "Habitación de Streamer": "Streamer's bedroom, livestreaming at her desk with a headset and microphone",
         "Maid café": "Maid café, serving customers with a tray in hand",
         "Sala de karaoke": "Karaoke room, singing into a karaoke microphone",
+        "Salón de prácticas de baile sin espejos": "Dance practice studio with plain white walls, large windows and a wooden floor",
         "Salón de prácticas de baile": "Dance practice studio with a wall of mirrors and a wooden floor, the mirror behind her reflects her back doing the identical pose",
         "Sala de juegos arcade": "Arcade game center, playing an arcade machine",
         "Konbini de noche": "Convenience store at night, browsing the brightly lit shelves",

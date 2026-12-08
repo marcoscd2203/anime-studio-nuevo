@@ -955,6 +955,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             selected["camara"] = f"{selected['camara']}, {backdrop}"
     if "worm's_eye_view" not in camera:
         nadir_away = False
+    if "sin espejos" in str(choices.get("fondo", "")):
+        mirror_shot = True  # el salón de baile sin espejos: espejo y reflejo al negativo
     if lying and guidance is not None and guidance <= 1:
         for key in [key for key in ("pose", "contexto") if key in selected]:
             selected[key] = ", ".join(f"({part.replace('_', ' ')}:{TURBO_POSE_WEIGHT})"
