@@ -313,7 +313,8 @@ HAIR_TIES = {"hair_ornament", "hair_ribbon", "hair_bow", "hair_tie", "hair_bobbl
 LOOSE_HAIR = {"hair_down": 1.4, "wet_hair": 1.3}
 NUDE_OUTFIT = re.compile(r"\b(?:nude|naked|nudity)\b", re.I)  # vestimentas que ya son desnudo
 # Trajes alternativos de la ficha («Nombre: etiquetas», uno por línea): se resuelven al generar con la ficha elegida.
-ALTERNATE_OUTFITS = ("Traje alternativo 1", "Traje alternativo 2", "Traje alternativo 3")
+# Diez trajes de la ficha elegibles uno por uno (Mutsumi tiene nueve); si la ficha tiene menos, queda el último.
+ALTERNATE_OUTFITS = tuple(f"Traje alternativo {n}" for n in range(1, 11))
 ALTERNATE_RANDOM = "Traje alternativo (aleatorio)"
 RANDOM_RANGES = {
     "Outfit de moda (aleatorio)": ("Balletcore", "Estilo costero"),
@@ -418,8 +419,8 @@ if missing:
     raise ValueError(f"Opciones aleatorias con nombres que no existen: {missing}")
 # Al principio quedan las de la ficha (Diseño oficial, trajes alternativos, personalizada); el resto, de la A a la Z
 # sin mirar tildes ni mayúsculas, para encontrar cada opción en listas de cientos.
-PINNED = ("Diseño oficial", "Uniforme original", "Traje alternativo (aleatorio)", "Traje alternativo 1",
-          "Traje alternativo 2", "Traje alternativo 3", "Vestimenta personalizada")
+PINNED = ("Diseño oficial", "Uniforme original", "Traje alternativo (aleatorio)", *ALTERNATE_OUTFITS,
+          "Vestimenta personalizada")
 
 
 def _alphabetical(name):
