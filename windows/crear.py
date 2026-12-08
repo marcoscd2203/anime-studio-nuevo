@@ -13,7 +13,7 @@ from puente.comfy import MAX_BATCH, MAX_SEED
 import json
 
 from puente.danbooru import to_tag
-from puente.escena import foreign_character_tags
+from puente.escena import foreign_character_tags, is_trait
 from puente.etiquetas import split
 from puente.perfiles import PROFILES, SIZES
 from puente.png import metadata
@@ -834,10 +834,14 @@ class Create(Page):
         current = self.positive.toPlainText()
         # Restos de otro personaje (de «usar ajustes», un prompt guardado o una ficha anterior): afuera.
         foreign = foreign_character_tags(current, self.catalog.entries, new) if new else set()
+        # Pelo, ojos, pupilas o cuerpo escritos para el personaje anterior no pasan al nuevo: son de aquel.
+        switched = bool(new) and new != (previous or "")
         extras = []
         for tag in split(current):
             key = tag.lower()
             if key in old or key in taken or (new and key in COUNT_TAGS) or to_tag(tag) in foreign:
+                continue
+            if switched and is_trait(tag):
                 continue
             taken.add(key)
             extras.append(tag)

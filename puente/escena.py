@@ -1186,6 +1186,38 @@ def _ficha_names(entry, shared):
     return set(names)
 
 
+# Rasgos de identidad (pelo, ojos, pupilas, cuerpo): al cambiar de personaje no pasan al nuevo.
+TRAIT = re.compile(r"\b(hair|hairs|eyes|eye|pupils|ahoge|bangs|sidelocks|intakes|twintails|ponytail|braid|braids"
+                   r"|drills|hair bun|double bun|skin|ears|tail|horns|halo|freckles|mole|eyelashes|eyebrows|fang|fangs"
+                   r"|heterochromia|breasts)\b")
+NOT_TRAIT = re.compile(r"\b(closed|open|contact|covering|rolling|hand|hands|playing|adjusting|floating|blowing|flowing"
+                       r"|holding|grabbing|pulling|tucking|looking|wet|wiping|rubbing|glowing|tears|touching|own|grab"
+                       r"|wink|shading|focus|lift|lifted|out|press|pressed|squeeze|rest|resting|between|on)\b")
+TRAIT_COLOR = re.compile(r"^(?:(?:light|dark|platinum|pale)\s)?(black|white|blonde|brown|red|blue|green|pink|purple|orange"
+                         r"|grey|gray|silver|aqua|yellow|lavender|violet|teal|cyan|golden|gold)\s(hair|eyes)$")
+
+
+def is_trait(tag):
+    """Pelo, ojos, pupilas o cuerpo del personaje («star-shaped pupils», «blue hair», «hair intakes»).
+    No cuenta lo que es gesto o expresión («closed eyes», «hand in own hair»)."""
+    tag = to_tag(tag).replace("_", " ")
+    return bool(TRAIT.search(tag)) and not NOT_TRAIT.search(tag)
+
+
+def clashing_colors(positive, character_text):
+    """Color de pelo u ojos que contradice a la ficha elegida: un resto de otro personaje («blue hair» con
+    una ficha de pelo rosa). La ficha manda en la identidad; si la ficha no tiene color de pelo, no se toca."""
+    keep = {to_tag(part) for part in split(character_text)}
+    has = {match.group(2) for tag in keep if (match := TRAIT_COLOR.match(tag.replace("_", " ")))}
+    out = set()
+    for part in split(positive):
+        tag = to_tag(part)
+        match = TRAIT_COLOR.match(tag.replace("_", " "))
+        if match and match.group(2) in has and tag not in keep:
+            out.add(tag)
+    return out
+
+
 def foreign_character_tags(positive, fichas, character_text):
     """Tags de un personaje NO elegido que quedaron pegados en el prompt (de una ficha anterior,
     de «usar ajustes» de otra imagen o de un prompt guardado).
@@ -1214,7 +1246,9 @@ def foreign_character_tags(positive, fichas, character_text):
         stuck = names & present or (len(specific) >= 4 and len(specific & present) * 2 > len(specific))
         if stuck:
             foreign |= specific & present
-    return foreign
+    # Rasgo que es sello de otra ficha (está en una o dos fichas, ninguna elegida): «star in eye» de Suisei.
+    signature = {tag for tag in present - keep if is_trait(tag) and 0 < shared.get(tag, 0) <= 2}
+    return foreign | signature | clashing_colors(positive, character_text)
 
 
 # Opciones de Escena del usuario: editar, agregar y eliminar. Se guardan en la carpeta de datos

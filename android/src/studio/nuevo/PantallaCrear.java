@@ -680,10 +680,13 @@ final class PantallaCrear {
         for (String t : partesSimples(texto)) usadas.add(t.toLowerCase(Locale.ROOT));
         String actual = positivo.getText().toString();
         HashSet<String> ajenas = texto == null ? new HashSet<>() : etiquetasAjenas(actual, texto);
+        // Pelo, ojos, pupilas o cuerpo escritos para el personaje anterior no pasan al nuevo: son de aquel.
+        boolean cambio = texto != null && !texto.isEmpty() && !texto.equals(antes == null ? "" : antes);
         ArrayList<String> extras = new ArrayList<>();
         for (String t : partesSimples(actual)) {
             String k = t.toLowerCase(Locale.ROOT);
             if (viejas.contains(k) || usadas.contains(k) || (texto != null && ETIQUETAS_CANTIDAD.contains(k)) || ajenas.contains(clave(t))) continue;
+            if (cambio && esRasgo(t)) continue;
             usadas.add(k);
             extras.add(t);
         }
@@ -698,6 +701,23 @@ final class PantallaCrear {
         String k = t.trim().toLowerCase(Locale.ROOT).replace('_', ' ');
         if (k.startsWith("(") && k.endsWith(")") && k.contains(":")) k = k.substring(1, k.lastIndexOf(':'));
         return k.replaceAll("\\s+", " ").trim();
+    }
+
+    private static final java.util.regex.Pattern RASGO = java.util.regex.Pattern.compile("\\b(hair|hairs|eyes|eye|pupils|ahoge|bangs"
+            + "|sidelocks|intakes|twintails|ponytail|braid|braids|drills|hair bun|double bun|skin|ears|tail|horns|halo|freckles|mole"
+            + "|eyelashes|eyebrows|fang|fangs|heterochromia|breasts)\\b");
+    private static final java.util.regex.Pattern NO_RASGO = java.util.regex.Pattern.compile("\\b(closed|open|contact|covering|rolling"
+            + "|hand|hands|playing|adjusting|floating|blowing|flowing|holding|grabbing|pulling|tucking|looking|wet|wiping|rubbing"
+            + "|glowing|tears|touching|own|grab|wink|shading|focus|lift|lifted|out|press|pressed|squeeze|rest|resting|between|on)\\b");
+    private static final java.util.regex.Pattern COLOR_RASGO = java.util.regex.Pattern.compile("^(?:(?:light|dark|platinum|pale) )?(black"
+            + "|white|blonde|brown|red|blue|green|pink|purple|orange|grey|gray|silver|aqua|yellow|lavender|violet|teal|cyan|golden|gold)"
+            + " (hair|eyes)$");
+
+    /** Pelo, ojos, pupilas o cuerpo del personaje («star-shaped pupils», «blue hair»); no gestos ni expresiones
+     *  («closed eyes», «hand in own hair»). Lo mismo que is_trait del puente. */
+    private static boolean esRasgo(String t) {
+        String k = clave(t);
+        return RASGO.matcher(k).find() && !NO_RASGO.matcher(k).find();
     }
 
     private static final Set<String> ANCLAS_EDAD = new HashSet<>(Arrays.asList("adult", "mature female", "mature male",
@@ -740,6 +760,15 @@ final class PantallaCrear {
             for (String k : propias) if (hay.contains(k)) presentes++;
             if (pegada || (propias.size() >= 4 && presentes * 2 > propias.size()))
                 for (String k : propias) if (hay.contains(k)) ajenas.add(k);
+        }
+        // Rasgo que es sello de otra ficha (está en una o dos fichas, ninguna elegida): «star in eye» de Suisei.
+        for (String k : hay) { int n = veces.getOrDefault(k, 0); if (n > 0 && n <= 2 && !quedan.contains(k) && esRasgo(k)) ajenas.add(k); }
+        // Color de pelo u ojos que contradice a la ficha elegida: resto de otro personaje (la ficha manda).
+        HashSet<String> colores = new HashSet<>();
+        for (String k : quedan) { java.util.regex.Matcher m = COLOR_RASGO.matcher(k); if (m.matches()) colores.add(m.group(2)); }
+        for (String k : hay) {
+            java.util.regex.Matcher m = COLOR_RASGO.matcher(k);
+            if (m.matches() && colores.contains(m.group(2)) && !quedan.contains(k)) ajenas.add(k);
         }
         return ajenas;
     }
