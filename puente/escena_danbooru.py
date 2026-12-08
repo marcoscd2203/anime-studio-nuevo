@@ -325,6 +325,7 @@ TAGS = {
     'cycling': 'riding bicycle',
     'dancing_training': 'dancing',
     'dancing_with_a_ribbon': 'dancing, ribbon',
+    'practicing_a_dance_routine': 'dancing, outstretched arm, arm up, standing on one leg, sweat',
     'dandelion_seeds': 'dandelion seed',
     'dappled_light_through_a_vine_trellis': 'dappled sunlight',
     'dark_ambient_lighting': 'dark',

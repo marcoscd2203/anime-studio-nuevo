@@ -731,6 +731,7 @@ CATALOG = {
         "Apartando una cortina": "drawing a curtain aside",
         "Sacudiéndose la nieve del abrigo": "shaking snow off a coat",
         "Bailando con una cinta": "dancing with a ribbon",
+        "Práctica de baile": "practicing a dance routine",
         "Saltando de lado sobre un charco": "jumping sideways over a puddle",
         "Frenando con patines en línea": "Braking with inline skates",
         "Remando de rodillas sobre una tabla": "kneeling on a paddleboard and paddling",
