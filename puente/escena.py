@@ -174,7 +174,7 @@ VERTICAL_ANGLES = {"from_above", "from_below", "worm's_eye_view", "high_angle", 
 # un interior, o el cielo si es al aire libre.
 UPWARD_BACKDROP = ("ceiling", "sky")
 STRIDE = {"walking", "running", "walking_towards_viewer", "mid-stride"}
-STRIDE_LEGS = ("(mid-stride:1.3)", "leg lift")
+STRIDE_LEGS = ("(mid-stride:1.2)",)
 STRIDE_NEGATIVE = ("(standing:1.3)", "(legs together:1.2)")
 # Con la cámara en el piso y sin Expresión el personaje no mira a cámara: «looking ahead» activa GAZE_AWAY
 # (saca el «looking at viewer» de la ficha y lo pone en el negativo).
@@ -360,20 +360,38 @@ VARIANTS = {
         MUSE + "blue tank top, white shirt, layered clothes, black shorts, black leggings, sneakers",
         MUSE + "purple shirt, off-shoulder shirt, black tank top, layered clothes, purple shorts, sneakers",
     ),
-    # «Desprevenida»: un momento cualquiera de su día, sin saber que la miran. Era siempre la misma cara seria;
-    # ahora cada imagen sortea un gesto cotidiano, todos con la mirada fuera de cámara.
-    "Desprevenida": (
-        "looking ahead, looking away, expressionless, parted lips",
-        "light smile, closed mouth, looking afar, looking away, thinking",
-        "serious, closed mouth, looking ahead, looking away, holding book, book stack",
-        "light smile, looking to the side, looking away, humming, earphones, listening to music",
-        "yawning, covering own mouth, half-closed eyes, looking away",
-        "light smile, closed mouth, looking to the side, looking away, tucking hair",
-        "half-closed eyes, looking away, holding cup, drinking",
-        "smile, closed mouth, looking afar, looking away, shoulder bag",
-        "light smile, looking away, eating, holding food",
-    ),
 }
+
+# «Desprevenida»: un momento cualquiera de su día, sin saber que la miran. Cada imagen sortea una cara y algo que
+# está haciendo de su rutina: la de la ficha (línea «Rutina · guitar case, walking | holding bread, apron | …» en las
+# notas) o, si la ficha no tiene, una de todos los días. Era siempre la misma cara seria mirando al frente.
+CANDID = "Desprevenida"
+CANDID_FACES = ("light smile, closed mouth", "serious, closed mouth", "expressionless, parted lips",
+                "smile, closed mouth", "light smile, half-closed eyes")
+CANDID_GAZES = ("looking ahead", "looking afar", "looking to the side")
+DAILY_ROUTINE = ("holding book, book stack", "earphones, listening to music", "holding cup, drinking",
+                 "shoulder bag", "school bag", "eating, holding food", "yawning, covering own mouth",
+                 "tucking hair", "drinking straw, bubble tea", "paper bag, shopping")
+CANDID_FACE_WORDS = re.compile(r"(^|_)(?:smile|grin|serious|expressionless|yawning|humming|singing|open_mouth|"
+                               r"closed_mouth|parted_lips|closed_eyes|half-closed_eyes|frown|pout|blush)($|_)")
+ROUTINE_LINE = re.compile(r"^\s*rutina\s*[·—:\-–]\s*(.+)$", re.I | re.M)
+
+
+def routine_of(entry):
+    """Rutina de una ficha: las actividades de su día, separadas por «|» en la línea «Rutina · …» de sus notas."""
+    found = ROUTINE_LINE.search(str((entry or {}).get("notas", "")))
+    return tuple(item.strip(" ,") for item in found.group(1).split("|") if item.strip(" ,")) if found else ()
+
+
+def candid_moment(rng, routine=()):
+    """Cara + mirada fuera de cámara + algo de su rutina (o de todos los días)."""
+    activity = rng.choice(tuple(routine) or DAILY_ROUTINE)
+    parts = [activity]
+    if not any(CANDID_FACE_WORDS.search(to_tag(part)) for part in split(activity)):
+        parts.insert(0, rng.choice(CANDID_FACES))
+    parts.append(f"{rng.choice(CANDID_GAZES)}, looking away")
+    return ", ".join(parts)
+
 
 # Los rangos se toman del orden del catálogo (las prendas de un nivel van seguidas) y quedan como listas: después
 # las opciones se muestran en orden alfabético y el rango ya no depende de dónde cae cada una.
@@ -691,7 +709,7 @@ def valid_scene(choices):
                     for key, value in choices.items() if key != CUSTOM_KEY))
 
 
-def scene_tags(choices, rng=None):
+def scene_tags(choices, rng=None, routine=()):
     if not valid_scene(choices):
         raise ValueError("Opción de escena inválida.")
     tags = {}
@@ -712,6 +730,7 @@ def scene_tags(choices, rng=None):
             pool = [name for name in RANDOM_CHOICES.get(choice, ()) if name in options] if choice not in mine else []
             name = rng.choice(pool) if rng is not None and pool else choice
             tags[key] = (rng.choice(VARIANTS[name]) if rng is not None and name in VARIANTS and name not in mine
+                         else candid_moment(rng, routine) if rng is not None and name == CANDID and name not in mine
                          else options[name])
         if rng is not None and key == "fondo" and choice in SCENE_SHOTS and choice not in mine:
             tags[key] = f"{tags[key]}, {rng.choice(SCENE_SHOTS[choice])}"
@@ -808,7 +827,8 @@ def to_danbooru(value, family="anima"):
 
 
 def condition_scene(positive, negative, choices, seed, original_outfit="", character_text="", fichas=None,
-                    family="anima", original_outfit_negative="", lora_bias=(), guidance=None, baked_outfit=False):
+                    family="anima", original_outfit_negative="", lora_bias=(), guidance=None, baked_outfit=False,
+                    routine=()):
     """Escena y lo escrito en Crear mandan sobre la ficha, al pie de la letra.
 
     - Lo que el usuario escribió (todo lo que no viene de la ficha) nunca se quita y va reforzado.
@@ -824,7 +844,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         positive = ", ".join(part for part in split(positive) if to_tag(part) not in foreign)
     rng = random.Random(seed)
     choices = resolve_random(choices, rng)
-    raw = scene_tags(choices, rng)
+    raw = scene_tags(choices, rng, routine)
     selected = {key: value if (key, choices.get(key)) in VERBATIM else to_danbooru(value, family) for key, value in raw.items()}
     if "clima" in selected and indoor_scene(choices) and OUTDOOR.search(_scene_text("clima", choices.get("clima"))):
         selected["clima"] = f"{selected['clima']}, {THROUGH_WINDOW}"
@@ -1106,7 +1126,7 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             "crotch_focus" in camera or "from_directly_below" in camera
             or any(WORMS_EYE.search(part) for part in scene_parts)):
         # «Caminando» con la cámara pegada al piso o a la entrepierna: el modelo dibujaba las piernas quietas y
-        # rectas, parada. Las piernas van en pleno paso (una adelante y levantada) y «standing» al negativo.
+        # rectas, parada. Las piernas van en un paso normal (una adelante, sin levantarla) y «standing» al negativo.
         scene_parts = [f"({to_tag(part).replace('_', ' ')}:1.4)" if to_tag(part) in stride else part
                        for part in scene_parts]
         have = {to_tag(part) for part in scene_parts}
