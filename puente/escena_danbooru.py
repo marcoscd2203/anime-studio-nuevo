@@ -1699,4 +1699,17 @@ TAGS = {
     'random_idolmaster_casual_outfit': 'idolmaster, casual',
     'muse_dance_practice_clothes': 'sportswear',
     'pink_idol_dance_practice_clothes': 'sportswear',
+    # Nombres de banda de BanG Dream como los escribe Danbooru (sin el sufijo, Illustrious no los reconocía)
+    "poppin'party": "poppin'party (bang dream!)",
+    'afterglow': 'afterglow (bang dream!)',
+    'pastel＊palettes': 'pastel palettes (bang dream!)',
+    'roselia': 'roselia (bang dream!)',
+    'hello_happy_world!': 'hello happy world! (bang dream!)',
+    'morfonica': 'morfonica (bang dream!)',
+    'raise_a_suilen': 'raise a suilen (bang dream!)',
+    'mygo!!!!!': 'mygo!!!!! (bang dream!)',
+    'ave_mujica': 'ave mujica (bang dream!)',
+    'mugendai_mewtype': 'mugendai mewtype (bang dream!)',
+    'millsage': 'millsage (bang dream!)',
+    'ikka_dumb_rock!': 'ikka dumb rock! (bang dream!)',
 }

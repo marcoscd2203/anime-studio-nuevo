@@ -1,6 +1,6 @@
 Opciones de escena de Shana2203
 
-Vestimenta (280)
+Vestimenta (296)
 - Ropa casual
 - Outfit de moda (aleatorio)
 - Balletcore
@@ -96,6 +96,22 @@ Vestimenta (280)
 - BanG Dream · Ave Mujica
 - BanG Dream · Mugendai MewType
 - BanG Dream · millsage
+- BanG Dream · uniforme de Hanasakigawa
+- BanG Dream · uniforme de Haneoka
+- BanG Dream · uniforme de Tsukinomori
+- BanG Dream · camiseta de banda en el ensayo
+- BanG Dream · Navidad de banda
+- BanG Dream · Halloween de banda
+- BanG Dream · yukata de festival
+- BanG Dream · traje de baño de verano
+- BanG Dream · Roselia · vestido azul de rosas
+- BanG Dream · Afterglow · uniforme de escenario rojo
+- BanG Dream · Pastel＊Palettes · idol tropical
+- BanG Dream · Hello, Happy World! · pirata
+- BanG Dream · Morfonica · violín de gala
+- BanG Dream · RAISE A SUILEN · chaqueta neón
+- BanG Dream · MyGO!!!!! · escenario blanco
+- BanG Dream · Ave Mujica · máscara dorada
 - BanG Dream · Ikka Dumb Rock!
 - Vocaloid · Hatsune Miku · Clásico V2
 - Vocaloid · Hatsune Miku · V6 (LAM)
