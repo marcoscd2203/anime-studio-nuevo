@@ -140,8 +140,9 @@ class Barra:
     """Barra lateral compacta (solo íconos) en ventanas angostas o cuando el usuario la achica."""
     COMPACT_BELOW = 1040
 
-    def __init__(self, window, sidebar, toggle, texts, hide_when_compact, full=232, compact=68):
+    def __init__(self, window, sidebar, toggle, texts, hide_when_compact, full=232, compact=68, changed=None):
         self.window, self.sidebar, self.toggle = window, sidebar, toggle
+        self.changed = changed
         self.texts, self.hidden = texts, hide_when_compact
         self.full, self.compact = full, compact
         self.state = None
@@ -182,6 +183,8 @@ class Barra:
         for widget in self.hidden:
             widget.setVisible(not compact)
         self.toggle.setText("»" if compact else "«")
+        if self.changed:
+            self.changed(compact)
         self.toggle.setToolTip("Mostrar la barra completa" if compact else "Achicar la barra a íconos")
 
 

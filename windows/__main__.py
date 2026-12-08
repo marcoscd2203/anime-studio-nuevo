@@ -37,7 +37,7 @@ from windows.version import VERSION
 from PySide6.QtCore import QBuffer, QCoreApplication, QIODevice, QObject, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QImage, QImageReader
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
+from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -184,24 +184,47 @@ class StudioWindow(QMainWindow):
         QApplication.instance().quit()
 
     def ask_shutdown(self):
-        """Botón Apagar de la barra (como el de la APK): cierra todo menos el puente, o también el puente con el check."""
+        """Botón Apagar de la barra (como el de la APK): cierra todo menos el puente, o también el puente con el check.
+        Diálogo propio y no QMessageBox: en Windows ese reproduce el sonido del sistema al abrirse."""
         preferences = self.context.preferences
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("Apagar Kizuna Image Forge")
-        box.setText("Se cierran el programa de PC y ComfyUI, y se cancela lo que esté generando.")
-        box.setInformativeText("El puente móvil queda activo para volver a encenderlos desde el celular.")
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Apagar Kizuna Image Forge")
+        box = QVBoxLayout(dialog)
+        box.setContentsMargins(22, 20, 22, 18)
+        box.setSpacing(12)
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        head.addWidget(glyph("power", 18, "#f87171"), 0, Qt.AlignmentFlag.AlignTop)
+        main_text = label("Se cierran el programa de PC y ComfyUI, y se cancela lo que esté generando.", None)
+        main_text.setStyleSheet("font-weight: 650;")
+        main_text.setWordWrap(True)
+        head.addWidget(main_text, 1)
+        box.addLayout(head)
+        detail = label("", "muted")
+        detail.setWordWrap(True)
+        box.addWidget(detail)
         check = QCheckBox("Apagar también el puente móvil")
+        box.addWidget(check)
+
+        def describe(on):
+            detail.setText("El celular no va a poder conectarse ni volver a encenderlo hasta que abras el programa en la PC."
+                           if on else "El puente móvil queda activo para volver a encenderlos desde el celular.")
+
+        check.toggled.connect(describe)
         check.setChecked(preferences.value("apagar/puente_tambien", False, type=bool))
-        check.toggled.connect(lambda on: box.setInformativeText(
-            "El celular no va a poder conectarse ni volver a encenderlo hasta que abras el programa en la PC." if on
-            else "El puente móvil queda activo para volver a encenderlos desde el celular."))
-        box.setCheckBox(check)
-        shutdown = box.addButton("Apagar", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
-        box.setDefaultButton(shutdown)
-        box.exec()
-        if box.clickedButton() is not shutdown:
+        describe(check.isChecked())
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        cancel = button("Cancelar", None, "ghost")
+        shutdown = button("Apagar", "power", "danger")
+        cancel.clicked.connect(dialog.reject)
+        shutdown.clicked.connect(dialog.accept)
+        buttons.addWidget(cancel)
+        buttons.addWidget(shutdown)
+        box.addLayout(buttons)
+        shutdown.setDefault(True)
+        dialog.setFixedWidth(440)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         preferences.setValue("apagar/puente_tambien", check.isChecked())
         preferences.sync()
@@ -311,7 +334,24 @@ def build_sidebar(window, stack):
     toggle.setCursor(Qt.CursorShape.PointingHandCursor)
     toggle.setFixedHeight(28)
     toggle.setStyleSheet("font-size: 13pt; font-weight: 700;")
-    layout.addWidget(toggle)
+    # Apagar arriba, en la fila del «, como el ícono de encendido de la cabecera de la APK: siempre a la vista
+    # y lejos de las páginas. Cierra el programa y ComfyUI; el puente queda salvo con el check del diálogo.
+    power = QPushButton()
+    power.setObjectName("power")
+    power.setIcon(glyph_icon(ICONS["power"], "#f87171"))
+    power.setIconSize(QSize(16, 16))
+    power.setFixedSize(32, 28)
+    power.setCursor(Qt.CursorShape.PointingHandCursor)
+    power.setToolTip("Apagar el programa y ComfyUI (el puente móvil puede quedar activo)")
+    power.setStyleSheet("QPushButton#power { background: rgba(248, 113, 113, 0.10); border: 1px solid rgba(248, 113, 113, 0.35);"
+                        " border-radius: 9px; padding: 0; } QPushButton#power:hover { background: rgba(248, 113, 113, 0.24); }")
+    power.clicked.connect(window.ask_shutdown)
+    top = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+    top.setContentsMargins(0, 0, 0, 0)
+    top.setSpacing(6)
+    top.addWidget(toggle, 1)
+    top.addWidget(power, 0, Qt.AlignmentFlag.AlignHCenter)
+    layout.addLayout(top)
     logo = QLabel()
     logo.setPixmap(avatar(76))
     layout.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -384,19 +424,10 @@ def build_sidebar(window, stack):
     phone.setMinimumHeight(58)
     phone.clicked.connect(lambda: stack.setCurrentIndex(nav_index("ajustes")))
     layout.addWidget(phone)
-    layout.addSpacing(6)
-    # Apagar (como el botón de encendido de la APK): cierra el programa y ComfyUI; el puente queda salvo con el check.
-    power = QPushButton("  Apagar")
-    power.setObjectName("nav")
-    power.setIcon(glyph_icon(ICONS["power"], "#f87171"))
-    power.setIconSize(QSize(18, 18))
-    power.setCursor(Qt.CursorShape.PointingHandCursor)
-    power.setStyleSheet("color: #fecaca;")
-    power.clicked.connect(window.ask_shutdown)
-    layout.addWidget(power)
-    texts.append((power, "Apagar"))
     window.sidebar_mode = Barra(window, sidebar, toggle, texts,
-                                [logo, brand, window.motor_title, window.motor_detail, title, window.phone_detail])
+                                [logo, brand, window.motor_title, window.motor_detail, title, window.phone_detail],
+                                changed=lambda compact: top.setDirection(
+                                    QBoxLayout.Direction.TopToBottom if compact else QBoxLayout.Direction.LeftToRight))
     return sidebar
 
 
