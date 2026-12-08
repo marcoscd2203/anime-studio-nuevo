@@ -423,6 +423,8 @@ class StudioWindow(QMainWindow):
             return
         preferences.setValue("apagar/puente_tambien", check.isChecked())
         preferences.sync()
+        if getattr(self, "bridge_check", None) is not None:
+            self.bridge_check.setChecked(check.isChecked())   # el check de la barra queda igual al del diálogo
         self.shutdown_softly(keep_bridge=not check.isChecked())
 
     def shutdown_softly(self, keep_bridge):
@@ -566,6 +568,25 @@ def build_sidebar(window, stack):
     top.addWidget(toggle, 1)
     top.addWidget(power, 0, Qt.AlignmentFlag.AlignHCenter)
     layout.addLayout(top)
+    # Check abajo del botón: si está marcado, Apagar cierra también el puente móvil. Es la misma preferencia
+    # que el check del diálogo de Apagar, así que los dos quedan siempre iguales.
+    preferences = window.context.preferences
+    bridge_check = QCheckBox("Apagar también el puente móvil")
+    bridge_check.setObjectName("puente_check")
+    bridge_check.setCursor(Qt.CursorShape.PointingHandCursor)
+    bridge_check.setStyleSheet("QCheckBox#puente_check { font-size: 8.5pt; color: #a1a1b5; spacing: 5px; }"
+                               " QCheckBox#puente_check:checked { color: #fca5a5; }")
+    bridge_check.setToolTip("Marcado: el botón de encendido cierra todo, también el puente móvil, y el celular "
+                            "no va a poder conectarse.\nDesmarcado: el puente móvil queda activo.")
+    bridge_check.setChecked(preferences.value("apagar/puente_tambien", False, type=bool))
+
+    def remember_bridge(on):
+        preferences.setValue("apagar/puente_tambien", on)
+        preferences.sync()
+
+    bridge_check.toggled.connect(remember_bridge)
+    window.bridge_check = bridge_check
+    layout.addWidget(bridge_check, 0, Qt.AlignmentFlag.AlignRight)
     logo = QLabel()
     logo.setPixmap(avatar(76))
     layout.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -640,8 +661,12 @@ def build_sidebar(window, stack):
     layout.addWidget(phone)
     window.sidebar_mode = Barra(window, sidebar, toggle, texts,
                                 [logo, brand, window.motor_title, window.motor_detail, title, window.phone_detail],
-                                changed=lambda compact: top.setDirection(
-                                    QBoxLayout.Direction.TopToBottom if compact else QBoxLayout.Direction.LeftToRight))
+                                changed=lambda compact: (
+                                    top.setDirection(QBoxLayout.Direction.TopToBottom if compact
+                                                     else QBoxLayout.Direction.LeftToRight),
+                                    bridge_check.setText("" if compact else "Apagar también el puente móvil"),
+                                    layout.setAlignment(bridge_check, Qt.AlignmentFlag.AlignHCenter if compact
+                                                        else Qt.AlignmentFlag.AlignRight)))
     return sidebar
 
 
