@@ -162,3 +162,56 @@ def progreso_entrenamiento(datos):
     except (TypeError, ValueError):
         previo = 0
     return (min(paso + previo, total), total) if 0 < total else None
+
+
+FASE = re.compile(rb"FASE (\{[^\r\n]*\})")
+_fases_vistas = {}  # registro -> última fase leída (durante el entrenamiento la barra de pasos la tapa en la cola)
+
+
+def fase_entrenamiento(datos):
+    """En qué fase va el entrenamiento del programa (entrenar_lora.py) y su % total, o None si no lo anota.
+
+    {"clave", "n", "de", "texto", "pct"}: la barra cubre antes (dataset, imágenes, codificar, cargar), los pasos y
+    después (guardar, calibrar la fuerza, muestra). En la fase «entrenar» el avance sale de los pasos.
+    """
+    registro = (datos or {}).get("log")
+    if not registro:
+        return None
+    try:
+        with open(registro, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 65536))
+            cola = f.read()
+    except OSError:
+        return None
+    ultima = None
+    for coincidencia in FASE.finditer(cola):
+        ultima = coincidencia
+    fase = None
+    if ultima:
+        try:
+            fase = json.loads(ultima.group(1).decode("utf-8", "replace"))
+        except ValueError:
+            fase = None
+    if isinstance(fase, dict):
+        if len(_fases_vistas) > 20:
+            _fases_vistas.clear()
+        _fases_vistas[registro] = fase
+    else:
+        fase = _fases_vistas.get(registro)
+    if not isinstance(fase, dict):
+        return None
+    try:
+        desde, hasta = float(fase.get("desde", 0)), float(fase.get("hasta", 100))
+        fraccion = float(fase.get("fraccion") or 0)
+    except (TypeError, ValueError):
+        return None
+    salida = {"clave": str(fase.get("clave") or ""), "n": int(fase.get("n") or 0), "de": int(fase.get("de") or 0),
+              "texto": str(fase.get("texto") or "")[:160]}
+    if salida["clave"] == "entrenar":
+        progreso = progreso_entrenamiento(datos)
+        if progreso:
+            fraccion = progreso[0] / progreso[1]
+            salida["texto"] = f"Entrenando la LoRA · paso {progreso[0]} de {progreso[1]}"
+    salida["pct"] = round(max(0.0, min(100.0, desde + (hasta - desde) * fraccion)), 1)
+    return salida

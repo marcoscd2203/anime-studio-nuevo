@@ -33,6 +33,45 @@ FONDO_CLARO = 0.97  # gris por encima de esto se toma como fondo y no cuenta par
 LISO = 0.45  # parte del borde con su color más común para tomar el fondo como liso (la figura tapa el resto)
 FONDO_IMPUESTO = 0.25  # cuánto más liso que sin LoRA puede salir el fondo de un aula o una calle
 TURBO = "anima-turbo-v1.1.safetensors"  # modelo para el que se entrenan las LoRA
+# Fases del entrenamiento con su peso en la barra de PC y celular. El registro recibe líneas
+# «FASE {json}» con el tramo (desde-hasta %) y la fracción hecha; los pasos los da la barra de ComfyUI.
+FASES = (("preparar", "Revisando el dataset", 2), ("imagenes", "Preparando las imágenes", 4),
+         ("codificar", "Codificando imágenes y descripciones", 4), ("cargar", "Cargando el modelo", 3),
+         ("entrenar", "Entrenando la LoRA", 72), ("guardar", "Guardando la LoRA", 2),
+         ("calibrar", "Calibrando la fuerza", 12), ("muestra", "Guardando la muestra", 1))
+SIN_MUESTRA = ("calibrar", "muestra")
+_fases = {"lista": [], "ultima": 0.0}
+
+
+def tramos(sin_muestra=False):
+    """Las fases que van a correr y su tramo de la barra (0-100)."""
+    lista = [f for f in FASES if not (sin_muestra and f[0] in SIN_MUESTRA)]
+    total, hecho = sum(f[2] for f in lista), 0
+    salida = []
+    for clave, texto, peso in lista:
+        salida.append((clave, texto, round(hecho * 100 / total, 1), round((hecho + peso) * 100 / total, 1)))
+        hecho += peso
+    return salida
+
+
+_fases["lista"] = tramos()
+
+
+def fase(clave, fraccion=0.0, texto=""):
+    """Anota en el registro en qué fase va y cuánto lleva (cada segundo como mucho, salvo inicio y fin)."""
+    ahora = time.time()
+    if 0 < fraccion < 1 and ahora - _fases["ultima"] < 1.0:
+        return
+    _fases["ultima"] = ahora
+    lista = _fases["lista"]
+    n = next(i for i, f in enumerate(lista) if f[0] == clave)
+    _, nombre, desde, hasta = lista[n]
+    # en ASCII (sin ensure_ascii=False): se lee bien con cualquier codificación del registro
+    print("FASE " + json.dumps({"clave": clave, "n": n + 1, "de": len(lista), "texto": texto or nombre,
+                                "desde": desde, "hasta": hasta, "fraccion": round(min(1.0, fraccion), 4)}),
+          flush=True)
+
+
 NEGATIVO = "worst quality, low quality, bad anatomy, bad hands, text, watermark, logo, signature, nsfw, explicit"
 # Encuadre, pose y fondo: no describen al personaje, no van al retrato ni a la ficha.
 CIRCUNSTANCIALES = {
@@ -251,6 +290,7 @@ def entrenar(o):
     carpeta = Path(o.comfy).resolve()
     sys.path.insert(0, str(carpeta))
     os.chdir(carpeta)
+    fase("preparar")
     muestras = depurar(imagenes(o.dataset))
     if len(muestras) < MINIMO:
         raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
@@ -300,13 +340,16 @@ def entrenar(o):
     modelo("diffusion_models", "diffusion_models", o.modelo_base)
     modelo("text_encoders", "text_encoders", "qwen_3_06b_base.safetensors")
     modelo("vae", "vae", "qwen_image_vae.safetensors")
+    fase("imagenes", 0, "Liberando la GPU")
     liberar_comfy(o.puerto)
 
     fotos = []
-    for muestra in muestras:
+    for numero, muestra in enumerate(muestras, 1):
         img = preparar_imagen(muestra, o.resolucion)
         pixeles = torch.frombuffer(bytearray(img.tobytes()), dtype=torch.uint8)
         fotos.append(pixeles.reshape(1, img.height, img.width, 3).float() / 255.0)
+        fase("imagenes", numero / len(muestras), f"Preparando las imágenes ({numero} de {len(muestras)})")
+    fase("codificar", 0, f"Codificando {len(muestras)} imágenes y descripciones")
     print("Codificando imágenes y descripciones…", flush=True)
     with torch.inference_mode():
         clip = nodes.CLIPLoader().load_clip("qwen_3_06b_base.safetensors", device="cpu")[0]
@@ -317,6 +360,7 @@ def entrenar(o):
     gc.collect()
     memoria.soft_empty_cache()
 
+    fase("cargar", 0, f"Cargando {o.modelo_base.rsplit('.', 1)[0]}")
     print(f"Cargando {o.modelo_base.rsplit('.', 1)[0]}…", flush=True)
     unet = nodes.UNETLoader().load_unet(o.modelo_base, "default" if o.bf16 else "fp8_e4m3fn")[0]
     original = nodes_train._setup_lora_adapters_bypass
@@ -346,6 +390,7 @@ def entrenar(o):
         pass
     for p in parches:
         p.start()
+    fase("entrenar", 0, f"Entrenando la LoRA ({o.pasos} pasos)")
     try:
         pesos, perdidas, pasos = nodes_train.TrainLoraNode.execute(
             model=[unet], latents=latentes, positive=condicion, batch_size=[1], steps=[o.pasos],
@@ -362,6 +407,7 @@ def entrenar(o):
              if k.startswith("diffusion_model.blocks.") and (".lora_" in k or k.endswith(".alpha"))}
     if len(pesos) < 100 or not all(torch.isfinite(v).all() for v in pesos.values()):
         raise RuntimeError("El entrenamiento no produjo pesos válidos (pérdida infinita). Probá una tasa más baja.")
+    fase("guardar")
     salida = Path(o.salida)
     salida.parent.mkdir(parents=True, exist_ok=True)
     temporal = salida.with_suffix(".tmp")
@@ -620,6 +666,10 @@ def generar_muestra(o, destino):
     memoria.soft_empty_cache()
     turbo = "turbo" in o.modelo_base.lower()
     pasos, cfg = (12, 1.0) if turbo else (30, 4.0)
+    serie = candidatas(o.fuerza)
+    # sin LoRA (todas menos la primera escena) + fuerza mínima + cada fuerza a probar; la prueba corta antes si sirve
+    hechas, previstas = [0], (len(ESCENAS) - 1) + len(ESCENAS) * len(serie)
+    fase("calibrar", 0, "Calibrando la fuerza: cargando el modelo")
     print(f"Calibrando la fuerza de la LoRA en {len(ESCENAS)} escenas (traje propio, otro traje, otro fondo)…",
           flush=True)
     with torch.inference_mode():
@@ -642,9 +692,11 @@ def generar_muestra(o, destino):
             salida = vae.decode(latente["samples"])
             while salida.ndim > 4:
                 salida = salida.reshape(-1, *salida.shape[-3:])
+            hechas[0] += 1
+            fase("calibrar", hechas[0] / previstas,
+                 f"Calibrando la fuerza: imagen {hechas[0]} de hasta {previstas} (fuerza {fuerza:.2f})")
             return (salida[0].clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
 
-        serie = candidatas(o.fuerza)
         # el fondo sin LoRA: con ella, el aula y la calle no pueden salir como fondo liso (la LoRA lo impone)
         libres = [plano(imagen(0.0, e))[0] if e else 0.0 for e in range(len(ESCENAS))]
 
@@ -689,6 +741,7 @@ def generar_muestra(o, destino):
                 break
         tabla[f"{serie[-1]:.2f}"] = 1.0
         cache.clear()
+    fase("muestra", 0, f"Guardando la muestra (fuerza {elegida:.2f})")
     Image.fromarray(pixeles).save(destino)
     memoria.unload_all_models()
     arriba = [f for f in serie if f > elegida]
@@ -729,6 +782,7 @@ def main():
     a.add_argument("--log", default="")
     o = a.parse_args()
     o.notas, o.etiquetas = [], []
+    _fases["lista"] = tramos(o.sin_muestra)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     trabajo = Path(o.trabajo)
     trabajo.mkdir(parents=True, exist_ok=True)

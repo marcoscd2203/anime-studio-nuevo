@@ -39,8 +39,11 @@ final class PantallaEntrenar {
     private String retratoAuto = "", retratoManual = "";
     private TextView botonRetratoAuto, botonRetratoManual;
 
-    private LinearLayout raiz, tarjetaEstado, barra, listaDatasets, grilla;
-    private View relleno;
+    private LinearLayout raiz, tarjetaEstado, listaDatasets, grilla;
+    private Barra barra, videoBarra;
+    // proceso del video (o del último, un rato): fases, barra con %, qué hace y el registro detallado
+    private LinearLayout videoCaja;
+    private TextView videoTitulo, videoFases, videoAccion, videoRegistro;
     private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, cancelarTodos, botonDataset, botonFicha, entrenar, subiendo;
     private EditText nombre, disparador, base, pasos, fuerza;
     private ImageView muestra;
@@ -71,13 +74,7 @@ final class PantallaEntrenar {
         tarjetaEstado = Estilo.tarjeta(c);
         estadoTitulo = Estilo.texto(c, "Consultando la PC…", 15, Estilo.TEXTO, Estilo.FUERTE);
         estadoDetalle = Estilo.nota(c, "");
-        barra = Estilo.fila(c);
-        barra.setBackground(Estilo.redondo(Estilo.SUPERFICIE2, dp(999)));
-        relleno = new View(c);
-        relleno.setBackground(Estilo.grad(c, dp(999)));
-        barra.addView(relleno, new LinearLayout.LayoutParams(0, dp(6), 0));
-        View resto = new View(c);
-        barra.addView(resto, new LinearLayout.LayoutParams(0, dp(6), 1));
+        barra = new Barra(c);
         estadoRegistro = Estilo.texto(c, "", 11, Estilo.SUAVE, Typeface.MONOSPACE);
         muestra = new ImageView(c);
         muestra.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -121,6 +118,21 @@ final class PantallaEntrenar {
         autoEstado = Estilo.nota(c, "");
         autoEstado.setVisibility(View.GONE);
         auto.addView(autoEstado, Estilo.arriba(c, 8));
+        videoCaja = Estilo.columna(c);
+        videoCaja.setVisibility(View.GONE);
+        videoTitulo = Estilo.texto(c, "", 14, Estilo.TEXTO, Estilo.FUERTE);
+        videoFases = Estilo.texto(c, "", 12, Estilo.SUAVE, Estilo.NORMAL);
+        videoBarra = new Barra(c);
+        videoAccion = Estilo.nota(c, "");
+        videoRegistro = Estilo.texto(c, "", 11, Estilo.SUAVE, Typeface.MONOSPACE);
+        videoRegistro.setPadding(dp(8), dp(6), dp(8), dp(6));
+        videoRegistro.setBackground(Estilo.redondo(Estilo.ITEM, dp(10)));
+        videoCaja.addView(videoTitulo);
+        videoCaja.addView(videoFases, Estilo.arriba(c, 4));
+        videoCaja.addView(videoBarra, Estilo.arriba(c, 8));
+        videoCaja.addView(videoAccion, Estilo.arriba(c, 6));
+        videoCaja.addView(videoRegistro, Estilo.arriba(c, 8));
+        auto.addView(videoCaja, Estilo.arriba(c, 10));
         raiz.addView(auto, Estilo.arriba(c, 12));
 
         raiz.addView(Estilo.campoTitulo(c, "Dataset"), Estilo.arriba(c, 18));
@@ -259,7 +271,12 @@ final class PantallaEntrenar {
 
     private void programar() {
         e.main.removeCallbacks(sondeo);
-        if (visible()) e.main.postDelayed(sondeo, estado.optBoolean("corriendo") ? 2500 : 6000);
+        JSONObject video = estado.optJSONObject("video");
+        boolean videoVivo = video != null && ("en curso".equals(video.optString("estado"))
+                || "en cola".equals(video.optString("estado")));
+        boolean autoVivo = estado.optJSONObject("automatico") != null
+                && estado.optJSONObject("automatico").optJSONObject("actual") != null;
+        if (visible()) e.main.postDelayed(sondeo, videoVivo ? 1500 : estado.optBoolean("corriendo") || autoVivo ? 2500 : 6000);
     }
 
     private void sondear() {
@@ -321,6 +338,11 @@ final class PantallaEntrenar {
             pintarRetratos();
             pintarAuto(r);
             e.tostada("La PC se encarga: baja el video, toma los fotogramas, entrena y crea la ficha.");
+            // el proceso se ve enseguida: no espera al próximo sondeo
+            e.api.get("/api/entrenar/estado", (r2, b2, x2) -> {
+                if (x2 == null) mostrarEstado(r2);
+                programar();
+            });
         });
     }
 
@@ -353,11 +375,97 @@ final class PantallaEntrenar {
                 ? "🖼 Retrato de la ficha (opcional)" : "🖼 Retrato elegido ✓ · tocá para quitarlo");
     }
 
+    /** Barra con degradado y el porcentaje al lado. */
+    private static final class Barra extends LinearLayout {
+        private final View relleno, resto;
+        private final TextView pct;
+
+        Barra(Context c) {
+            super(c);
+            setOrientation(HORIZONTAL);
+            setGravity(android.view.Gravity.CENTER_VERTICAL);
+            LinearLayout pista = Estilo.fila(c);
+            pista.setBackground(Estilo.redondo(Estilo.SUPERFICIE2, Estilo.dp(c, 999)));
+            relleno = new View(c);
+            relleno.setBackground(Estilo.grad(c, Estilo.dp(c, 999)));
+            pista.addView(relleno, new LayoutParams(0, Estilo.dp(c, 8), 0));
+            resto = new View(c);
+            pista.addView(resto, new LayoutParams(0, Estilo.dp(c, 8), 1));
+            addView(pista, new LayoutParams(0, -2, 1));
+            pct = Estilo.texto(c, "", 12, Estilo.TEXTO, Estilo.FUERTE);
+            pct.setGravity(android.view.Gravity.END);
+            LayoutParams lp = new LayoutParams(Estilo.dp(c, 64), -2);
+            lp.leftMargin = Estilo.dp(c, 8);
+            addView(pct, lp);
+        }
+
+        /** fraccion 0-1; negativa = sin porcentaje conocido (barra casi vacía y «…»). */
+        void poner(float fraccion, String texto) {
+            float f = fraccion < 0 ? 0.02f : Math.max(0.005f, Math.min(1f, fraccion));
+            ((LayoutParams) relleno.getLayoutParams()).weight = f;
+            ((LayoutParams) resto.getLayoutParams()).weight = 1f - f;
+            pct.setText(texto != null ? texto : fraccion < 0 ? "…"
+                    : String.format(java.util.Locale.US, fraccion >= 0.1f ? "%.0f %%" : "%.1f %%", fraccion * 100));
+            requestLayout();
+        }
+    }
+
+    private static String reloj(int segundos) {
+        return segundos >= 3600 ? (segundos / 3600) + " h " + (segundos / 60 % 60) + " min"
+                : segundos >= 60 ? (segundos / 60) + " min " + String.format(java.util.Locale.US, "%02d s", segundos % 60)
+                : segundos + " s";
+    }
+
+    /** El proceso del video: fase X de 6 con sus marcas, barra con %, qué hace, lo que falta y el registro. */
+    private void pintarVideo(JSONObject v) {
+        if (videoCaja == null) return;
+        if (v == null) { videoCaja.setVisibility(View.GONE); return; }
+        videoCaja.setVisibility(View.VISIBLE);
+        JSONArray fases = v.optJSONArray("fases");
+        int n = fases == null ? 6 : fases.length(), fase = v.optInt("fase", 1);
+        String estadoVideo = v.optString("estado");
+        boolean error = "error".equals(estadoVideo), listo = "terminado".equals(estadoVideo);
+        String nombre = v.optString("nombre");
+        String icono = error ? "⚠️ " : listo ? "✅ " : "🎬 ";
+        videoTitulo.setText(icono + (nombre.isEmpty() ? "Video" : "«" + nombre + "»")
+                + (listo ? " · terminado" : error ? " · se detuvo" : " · fase " + fase + " de " + n));
+        StringBuilder marcas = new StringBuilder();
+        for (int i = 0; i < n && fases != null; i++) {
+            int numero = i + 1;
+            String marca = listo || numero < fase ? "✓" : numero == fase ? (error ? "✗" : "▶") : "·";
+            if (marcas.length() > 0) marcas.append("   ");
+            marcas.append(marca).append(' ').append(fases.optString(i));
+        }
+        videoFases.setText(marcas);
+        float pct = (float) v.optDouble("pct", 0) / 100f;
+        if ("en cola".equals(estadoVideo)) videoBarra.poner(-1, "en cola");
+        else videoBarra.poner(listo ? 1f : pct, (fase >= 6 && !listo ? "Entreno " : "")
+                + String.format(java.util.Locale.US, pct >= 0.1f || listo ? "%.0f %%" : "%.1f %%", (listo ? 1f : pct) * 100));
+        StringBuilder accion = new StringBuilder(v.optString("accion"));
+        if (!v.isNull("restante") && v.has("restante") && !listo && !error) {
+            int seg = Math.max(1, v.optInt("restante"));
+            accion.append(accion.length() > 0 ? " · " : "").append("faltan ~").append(reloj(seg));
+        }
+        videoAccion.setText(accion);
+        videoAccion.setVisibility(accion.length() > 0 ? View.VISIBLE : View.GONE);
+        JSONArray detalle = v.optJSONArray("detalle");
+        StringBuilder log = new StringBuilder();
+        if (detalle != null) for (int i = Math.max(0, detalle.length() - 14); i < detalle.length(); i++) {
+            if (log.length() > 0) log.append('\n');
+            log.append(detalle.optString(i));
+        }
+        videoRegistro.setText(log);
+        videoRegistro.setVisibility(log.length() > 0 ? View.VISIBLE : View.GONE);
+    }
+
     private void pintarAuto(JSONObject a) {
         if (autoEstado == null) return;
         StringBuilder s = new StringBuilder();
         JSONObject actual = a == null ? null : a.optJSONObject("actual");
-        if (actual != null) s.append("⏳ ").append(actual.optString("etapa", "Preparando…"));
+        boolean conVideo = estado != null && estado.optJSONObject("video") != null;
+        // con un video en curso, su panel ya muestra la etapa con más detalle
+        if (actual != null && !(conVideo && actual.has("video")))
+            s.append("⏳ ").append(actual.optString("etapa", "Preparando…"));
         JSONArray cola = a == null ? null : a.optJSONArray("cola");
         if (cola != null && cola.length() > 0) {
             if (s.length() > 0) s.append('\n');
@@ -365,7 +473,7 @@ final class PantallaEntrenar {
             for (int i = 0; i < cola.length(); i++) s.append(i > 0 ? ", " : "").append(cola.optString(i));
         }
         JSONObject ultimo = a == null ? null : a.optJSONObject("ultimo");
-        if (ultimo != null && actual == null) {
+        if (ultimo != null && actual == null && !conVideo) {
             if (s.length() > 0) s.append('\n');
             s.append(ultimo.optBoolean("ok") ? "✅ " : "⚠️ ").append(ultimo.optString("mensaje"));
         }
@@ -376,6 +484,7 @@ final class PantallaEntrenar {
     private void mostrarEstado(JSONObject r) {
         estado = r;
         pintarAuto(r.optJSONObject("automatico"));
+        pintarVideo(r.optJSONObject("video"));
         JSONArray lista = r.optJSONArray("datasets");
         if (lista != null) { datasets = lista; pintarDatasets(); }
         boolean corriendo = r.optBoolean("corriendo");
@@ -391,19 +500,21 @@ final class PantallaEntrenar {
         cancelarTodos.setVisibility(hayCola || (corriendo && preparando) ? View.VISIBLE : View.GONE);
         if (corriendo) {
             int paso = r.optInt("paso"), total = r.optInt("total");
+            JSONObject fase = r.optJSONObject("fase");
             estadoTitulo.setText("⏳ Entrenando «" + r.optString("nombre", trabajo == null ? "LoRA" : trabajo.optString("nombre")) + "»");
             StringBuilder d = new StringBuilder();
-            if (r.optBoolean("preparando") || total <= 0) d.append("Preparando imágenes y modelo…");
-            else {
-                d.append("Paso ").append(paso).append(" de ").append(total);
+            // fase N de M: antes de los pasos (dataset, imágenes, codificar, cargar), los pasos y después (calibrar)
+            if (fase != null) d.append("Fase ").append(fase.optInt("n")).append(" de ").append(fase.optInt("de"))
+                    .append(" · ").append(fase.optString("texto"));
+            else if (r.optBoolean("preparando") || total <= 0) d.append("Preparando imágenes y modelo…");
+            else d.append("Paso ").append(paso).append(" de ").append(total);
+            if (total > 0) {
                 if (!r.isNull("perdida") && r.has("perdida")) d.append(" · pérdida ").append(String.format(java.util.Locale.US, "%.4f", r.optDouble("perdida")));
                 if (r.has("restante_min") && !r.isNull("restante_min")) d.append(" · faltan ~").append(Math.max(1, r.optInt("restante_min"))).append(" min");
             }
             estadoDetalle.setText(d);
-            float avance = total > 0 ? Math.min(1f, paso / (float) total) : 0.02f;
-            ((LinearLayout.LayoutParams) relleno.getLayoutParams()).weight = avance;
-            ((LinearLayout.LayoutParams) barra.getChildAt(1).getLayoutParams()).weight = 1f - avance;
-            barra.requestLayout();
+            if (fase != null) barra.poner((float) fase.optDouble("pct", 0) / 100f, null);
+            else barra.poner(total > 0 ? Math.min(1f, paso / (float) total) : -1f, null);
         } else if (resultado != null && resultado.optBoolean("ok")) {
             estadoTitulo.setText("✅ LoRA lista");
             String extra = trabajo != null && !trabajo.optString("ficha").isEmpty() ? " Ya quedó en la ficha elegida." : "";
@@ -428,7 +539,8 @@ final class PantallaEntrenar {
             if (conMuestra) e.img.en(muestra, ruta, 900, null);
         }
         muestra.setVisibility(conMuestra ? View.VISIBLE : View.GONE);
-        if (corriendo && total(r) > 0 && r.optInt("paso") >= total(r)) estadoDetalle.setText("Entrenada · generando la imagen de muestra…");
+        if (corriendo && r.optJSONObject("fase") == null && total(r) > 0 && r.optInt("paso") >= total(r))
+            estadoDetalle.setText("Entrenada · generando la imagen de muestra…");
         JSONArray registro = r.optJSONArray("registro");
         StringBuilder log = new StringBuilder();
         if (registro != null) for (int i = Math.max(0, registro.length() - 4); i < registro.length(); i++) {

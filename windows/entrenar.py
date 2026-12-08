@@ -116,7 +116,68 @@ class TrainPage(Page):
         card.add(row(self.video_url, video_file, self.video_button, grow=0))
         self.auto_status = label("", "muted", True)
         card.add(self.auto_status)
+        card.add(self.build_video_progress())
         return card
+
+    def build_video_progress(self):
+        """El proceso de «Crear desde video» a la vista desde que se pega el enlace: fases, barra, lo que hace
+        ahora, cuánto falta y el registro de lo que va encontrando."""
+        self.video_box = QWidget()
+        box = QVBoxLayout(self.video_box)
+        box.setContentsMargins(0, 6, 0, 0)
+        box.setSpacing(6)
+        self.video_title = label("", None, True)
+        self.video_title.setStyleSheet("font-weight: 600;")
+        self.video_phases = label("", "muted", True)
+        self.video_bar = QProgressBar()
+        self.video_bar.setRange(0, 1000)
+        self.video_bar.setFormat("%p %")
+        self.video_action = label("", "muted", True)
+        self.video_log = QPlainTextEdit()
+        self.video_log.setReadOnly(True)
+        self.video_log.setObjectName("log")
+        self.video_log.setMinimumHeight(120)
+        self.video_log.setMaximumHeight(190)
+        for widget in (self.video_title, self.video_phases, self.video_bar, self.video_action, self.video_log):
+            box.addWidget(widget)
+        self.video_box.hide()
+        return self.video_box
+
+    def show_video(self, video):
+        if not video:
+            self.video_box.hide()
+            return
+        fase, fases = int(video.get("fase") or 1), video.get("fases") or []
+        name = f" «{video['nombre']}»" if video.get("nombre") else ""
+        estado = video.get("estado")
+        icon = {"error": "⚠️", "terminado": "✅", "en cola": "🕓"}.get(estado, "🎬")
+        self.video_title.setText(f"{icon} Video{name} · fase {fase} de {len(fases)}: "
+                                 f"{fases[fase - 1] if 0 < fase <= len(fases) else ''}")
+        marcas = []
+        for i, nombre in enumerate(fases, 1):
+            if i < fase or estado == "terminado":
+                marcas.append(f"✓ {nombre}")
+            elif i == fase:
+                marcas.append(("✗ " if estado == "error" else "▶ ") + nombre)
+            else:
+                marcas.append(f"· {nombre}")
+        self.video_phases.setText("   ".join(marcas))
+        if estado == "en cola":
+            self.video_bar.setRange(0, 0)   # se mueve: ya está recibido, espera su turno
+        else:
+            self.video_bar.setRange(0, 1000)
+            self.video_bar.setValue(int(float(video.get("pct") or 0) * 10))
+            self.video_bar.setFormat(("Dataset " if fase < 6 else "Entrenamiento ") + "%p %")
+        action = video.get("accion") or ""
+        if video.get("restante"):
+            minutes, seconds = divmod(int(video["restante"]), 60)
+            action += f" · faltan ~{minutes} min {seconds:02d} s" if minutes else f" · faltan ~{seconds} s"
+        self.video_action.setText(action)
+        joined = "\n".join(video.get("detalle") or [])
+        if joined != self.video_log.toPlainText():
+            self.video_log.setPlainText(joined)
+            self.video_log.verticalScrollBar().setValue(self.video_log.verticalScrollBar().maximum())
+        self.video_box.show()
 
     def start_auto(self):
         name = " ".join(self.auto_name.text().split())
@@ -153,6 +214,7 @@ class TrainPage(Page):
         self.video_url.clear()
         self.set_portrait("auto", "")
         self.refresh()
+        QTimer.singleShot(300, self.refresh)   # el hilo ya lo tomó: la barra arranca sin esperar al reloj
 
     # Retrato elegido antes de entrenar: queda en la ficha en vez de una imagen del dataset.
     def pick_portrait(self, which):
@@ -203,7 +265,7 @@ class TrainPage(Page):
     def show_auto(self, auto):
         auto = auto or {}
         parts = []
-        if auto.get("actual"):
+        if auto.get("actual") and not auto["actual"].get("video"):   # el del video tiene su propio panel
             parts.append(f"⏳ {auto['actual'].get('etapa') or 'Preparando…'}")
         if auto.get("cola"):
             parts.append("En cola: " + ", ".join(auto["cola"]))
@@ -366,7 +428,9 @@ class TrainPage(Page):
         self.stop_all_button.clicked.connect(lambda: self.stop(True))
         card.add(row(self.dot, text, None, self.start_button, self.stop_button, self.stop_all_button, grow=1))
         self.bar = QProgressBar()
-        self.bar.setRange(0, 100)
+        self.bar.setRange(0, 1000)
+        self.bar.setFormat("%p %")
+        self.bar.setTextVisible(True)
         card.add(self.bar)
         self.sample = QLabel()
         self.sample.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -662,6 +726,7 @@ class TrainPage(Page):
         info, result = state["trabajo"], state["resultado"]
         running = state["corriendo"]
         self.show_auto(state.get("automatico"))
+        self.show_video(state.get("video"))
         self.start_button.setEnabled(not running)
         auto = state.get("automatico") or {}
         self.stop_button.setEnabled(running or bool(auto.get("actual")))
@@ -673,22 +738,36 @@ class TrainPage(Page):
             name = state.get("nombre") or "LoRA"
             origin = " (enviado desde el celular)" if (info or {}).get("origen") == "celular" else ""
             self.dot.set_state("busy")
+            fase = state.get("fase")
+            if fase:
+                # Toda la tarea en una barra: dataset, imágenes, codificar, cargar, pasos, guardar y calibrar.
+                self.bar.setRange(0, 1000)
+                self.bar.setValue(round(fase["pct"] * 10))
+                self.bar.setFormat(f"Fase {fase['n']} de {fase['de']} · %p %")
+                self.status.setText(f"«{name}» · {fase['texto']}")
             if state.get("total"):
                 step, total = state["paso"], state["total"]
-                self.bar.setRange(0, total)
-                self.bar.setValue(step)
-                self.status.setText(f"Entrenando «{name}» · {step}/{total} ({step * 100 // max(1, total)} %)")
+                if not fase:
+                    self.bar.setRange(0, total)
+                    self.bar.setValue(step)
+                    self.bar.setFormat("%p %")
+                    self.status.setText(f"Entrenando «{name}» · {step}/{total} ({step * 100 // max(1, total)} %)")
                 remaining = f" · quedan unos {state['restante_min']} min" if state.get("restante_min") else ""
                 loss = f"Pérdida {state['perdida']}" if state.get("perdida") else "Entrenando"
                 self.detail.setText(loss + remaining + origin + ". La generación queda pausada hasta que termine.")
-                if step >= total:
-                    self.status.setText(f"«{name}» entrenada · calibrando la fuerza y generando la muestra…")
+            elif state.get("terminando"):
+                self.detail.setText("La LoRA ya está guardada: se prueba a varias fuerzas en 3 escenas para elegir la "
+                                    "que no quema la imagen, y se guarda la muestra." + origin)
+            elif fase:
+                self.detail.setText("Antes de los pasos: se revisa el dataset, se preparan y codifican las imágenes "
+                                    "y se carga Anima Turbo v1.1." + origin)
             else:
                 self.bar.setRange(0, 0)
                 self.status.setText(f"Preparando «{name}»…")
                 self.detail.setText("Liberando la GPU, codificando imágenes y cargando Anima Turbo v1.1." + origin)
             return
-        self.bar.setRange(0, 100)
+        self.bar.setRange(0, 1000)
+        self.bar.setFormat("%p %")
         if not info or not result:
             self.dot.set_state("off")
             self.bar.setValue(0)
@@ -697,7 +776,7 @@ class TrainPage(Page):
             return
         if result.get("ok"):
             self.dot.set_state("ok")
-            self.bar.setValue(100)
+            self.bar.setValue(1000)
             minutes = max(1, round((result.get("segundos") or 0) / 60))
             self.status.setText(f"«{info['nombre']}» lista · {result.get('pasos')} pasos en {minutes} min")
             extra = f" Pérdida media final {result['perdida']}." if result.get("perdida") is not None else ""

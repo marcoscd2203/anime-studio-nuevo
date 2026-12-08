@@ -3,6 +3,7 @@
 Todo lo que hace se puede llamar desde cualquier hilo, salvo `finalizar`, que toca la interfaz y
 corre en el temporizador de la página de PC. El trabajo en curso se recuerda en entrenamientos/actual.json.
 """
+import copy
 import json
 import os
 import re
@@ -15,11 +16,16 @@ import threading
 import time
 from pathlib import Path
 
-from puente.procesos import entrenamiento_activo, marca_entrenamiento, progreso_entrenamiento, terminar, vivo
+from puente.procesos import (entrenamiento_activo, fase_entrenamiento, marca_entrenamiento, progreso_entrenamiento,
+                             terminar, vivo)
 from windows.deteccion import models_folder
 
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
 VIDEOS = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v")
+# Las fases de «Crear desde video» que ven la PC y el celular (las 1-5 las informa entrenador/video_dataset.py).
+FASES_VIDEO = ("Herramientas", "Descarga del video", "Análisis de fotogramas", "Elección del personaje",
+               "Dataset", "Entrenamiento")
+VIDEO_VISIBLE = 30 * 60   # segundos que el proceso del último video sigue a la vista después de terminar
 BASE = "anima-turbo-v1.1.safetensors"  # las LoRA se entrenan para Anima Turbo v1.1
 MINIMO = 4
 RANGOS = (4, 8, 16, 32)
@@ -168,7 +174,8 @@ def cola(path, tamano=6000):
 
 def lineas_registro(texto, cuantas=14):
     lineas = [parte.strip() for trozo in texto.split("\n") for parte in trozo.split("\r")[-1:] if parte.strip()]
-    return [linea for linea in lineas if not linea.startswith(("WARNING: You are using", "warnings.warn"))][-cuantas:]
+    return [linea for linea in lineas
+            if not linea.startswith(("WARNING: You are using", "warnings.warn", "FASE {"))][-cuantas:]
 
 
 def tipo_imagen(datos):
@@ -410,7 +417,7 @@ class Entrenador:
 
     def estado_auto(self):
         with self.lock:
-            return {"actual": dict(self.auto) if self.auto else None,
+            return {"actual": copy.deepcopy(self.auto) if self.auto else None,
                     "cola": [c["consulta"] + (" (del video)" if c.get("video") else "")
                              + (" (con retrato)" if c.get("retrato") else "") for c in self.cola],
                     "ultimo": self.auto_ultimo}
@@ -425,6 +432,56 @@ class Entrenador:
             if self.auto is not None:
                 self.auto.update(etapa=texto, **extra)
 
+    @staticmethod
+    def _linea(video, texto):
+        pasado = int(time.time() - video["inicio"])
+        video["detalle"] = (video["detalle"] + [f"{pasado // 60}:{pasado % 60:02d}  {texto}"])[-60:]
+
+    def _video(self, linea=None, **cambios):
+        """Avance de «Crear desde video»: fase, porcentaje, segundos que faltan y una línea más del registro."""
+        with self.lock:
+            video = (self.auto or {}).get("video")
+            if video is None:
+                return
+            video.update(cambios)
+            if linea:
+                self._linea(video, linea)
+
+    def vista_video(self, running, fase=None, restante_min=None, nombre_activo=""):
+        """El proceso del video en curso (o del último, un rato) para la barra y el registro de PC y celular."""
+        with self.lock:
+            actual = self.auto if self.auto and self.auto.get("video") else None
+            ultimo = self.auto_ultimo if (self.auto_ultimo or {}).get("video") else None
+            esperando = next((c for c in self.cola if c.get("video")), None)
+            if not actual and esperando:
+                # Recién pegado y detrás de otro pedido: ya se muestra, esperando su turno.
+                antes = (self.auto or {}).get("nombre") or "el pedido en curso"
+                return {"nombre": esperando["consulta"] if not esperando["consulta"].startswith("Video ") else "",
+                        "fases": list(FASES_VIDEO), "fase": 1, "pct": 0, "restante": None, "estado": "en cola",
+                        "accion": f"En cola: empieza cuando termine «{antes}».",
+                        "detalle": [f"0:00  Video recibido: {esperando['video']}"]}
+            if not actual and not (ultimo and (time.time() - ultimo["hora"] < VIDEO_VISIBLE
+                                               or (running and nombre_activo == ultimo.get("nombre")))):
+                return None
+            fuente = actual or ultimo
+            video = copy.deepcopy(fuente["video"])
+        salida = {"nombre": fuente.get("nombre") or "", "fases": list(FASES_VIDEO), "fase": video.get("fase", 1),
+                  "pct": video.get("pct", 0), "restante": video.get("restante"), "detalle": video["detalle"],
+                  "accion": (actual or {}).get("etapa") or "", "estado": "en curso"}
+        if actual:
+            return salida
+        if not ultimo.get("ok"):
+            salida.update(estado="error", accion=ultimo.get("mensaje") or "")
+        elif running and nombre_activo == ultimo.get("nombre"):
+            salida.update(fase=6, pct=(fase or {}).get("pct", 0),
+                          restante=restante_min * 60 if restante_min else None,
+                          accion=(fase["texto"] if fase
+                                  else "Preparando el entrenamiento…"))
+        else:
+            salida.update(fase=6, pct=100, restante=None, estado="terminado",
+                          accion="Entrenamiento terminado. Mirá el resultado abajo.")
+        return salida
+
     def _trabajar_cola(self):
         while True:
             with self.lock:
@@ -434,6 +491,10 @@ class Entrenador:
                 tarea = self.cola.pop(0)
                 self.cancelar_auto = False
                 self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"], "etapa": "Empezando…"}
+                if tarea.get("video"):
+                    origen = tarea["video"] if tarea["video"].lower().startswith("http") else Path(tarea["video"]).name
+                    self.auto["video"] = {"fase": 1, "pct": 0, "restante": None, "inicio": time.time(),
+                                          "detalle": [f"0:00  Video recibido: {origen}"]}
             try:
                 mensaje = self._automatico(tarea)
                 ultimo = {"consulta": tarea["consulta"], "ok": True, "mensaje": mensaje}
@@ -443,6 +504,11 @@ class Entrenador:
                 ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": str(error) or type(error).__name__}
             with self.lock:
                 self.auto_ultimo = {**ultimo, "hora": time.time()}
+                if self.auto and self.auto.get("video"):
+                    video = self.auto["video"]
+                    if not ultimo["ok"]:
+                        self._linea(video, ("✗ " + ultimo["mensaje"]))
+                    self.auto_ultimo.update(nombre=self.auto.get("nombre"), video=video)
 
     def asegurar_modelo(self):
         """Descarga Anima Turbo v1.1 (el modelo para el que se entrenan las LoRA) si el motor no lo tiene."""
@@ -508,6 +574,7 @@ class Entrenador:
                 "--cantidad", str(max(30, min(80, tarea.get("cantidad") or 60)))]
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         self._etapa("Preparando el video…")
+        self._video("Abriendo el analizador de video…")
         resultado, registro = None, []
         try:
             proceso = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -524,6 +591,14 @@ class Entrenador:
                     raise Cancelado()
                 if linea.startswith("ETAPA: "):
                     self._etapa(linea[7:])
+                elif linea.startswith("AVANCE "):
+                    try:
+                        datos = json.loads(linea[7:])
+                        self._video(fase=int(datos["fase"]), pct=float(datos["pct"]), restante=datos.get("restante"))
+                    except (ValueError, KeyError, TypeError):
+                        pass
+                elif linea.startswith("DETALLE: "):
+                    self._video(linea[9:])
                 elif linea.startswith("RESULTADO "):
                     resultado = json.loads(linea[10:])
                 elif linea:
@@ -541,6 +616,8 @@ class Entrenador:
             else:
                 nombre = (resultado.get("titulo") or "Personaje del video")[:60]
             self._etapa(f"{resultado.get('cantidad')} fotogramas de «{nombre}» listos.", nombre=nombre)
+            self._video(f"✓ Dataset de «{nombre}» listo: {resultado.get('cantidad')} fotogramas.",
+                        fase=6, pct=0, restante=None)
             carpeta = self.datasets / ((re.sub(r"[^\w .()-]+", "", nombre).strip(" .")[:60] or "personaje")
                                        + ("" if nombre.endswith("(video)") else " (video)"))
             if carpeta.exists():
@@ -550,7 +627,9 @@ class Entrenador:
             if provisorio.exists():
                 shutil.rmtree(provisorio, ignore_errors=True)
         cantidad = len(imagenes(carpeta))
+        self._video(f"Carpeta del dataset: {carpeta.name} (se puede revisar y corregir en «Dataset»).")
         self._entrenar_auto(tarea, carpeta, nombre, resultado.get("base") or "1girl, solo", "", cantidad)
+        self._video("✓ Entrenamiento iniciado: el avance sigue en esta misma barra.")
         return f"«{nombre}»: {cantidad} fotogramas del video, entrenamiento iniciado."
 
     def _entrenar_auto(self, tarea, carpeta, nombre, base, negativo, cantidad):
@@ -648,7 +727,11 @@ class Entrenador:
             salida["muestra"] = True
         if running:
             salida["nombre"] = (active or {}).get("nombre") or (info or {}).get("nombre") or "LoRA"
-            progreso = progreso_entrenamiento(active) if active else None
+            fase = fase_entrenamiento(active) if active else None
+            if fase:
+                salida["fase"] = fase
+            # Antes y después de los pasos (calibración) las barras de ComfyUI no son el entrenamiento.
+            progreso = progreso_entrenamiento(active) if active and (not fase or fase["clave"] == "entrenar") else None
             if progreso:
                 paso, total = progreso
                 perdidas = PERDIDA.findall(texto) if mine else []
@@ -657,8 +740,12 @@ class Entrenador:
                 if paso > 10:
                     ritmo = paso / max(1.0, transcurrido)
                     salida["restante_min"] = max(1, round((total - paso) / max(ritmo, 0.01) / 60))
+            elif fase and fase["clave"] in ("guardar", "calibrar", "muestra"):
+                salida["terminando"] = True
             else:
                 salida["preparando"] = True
+        salida["video"] = self.vista_video(running, salida.get("fase"), salida.get("restante_min"),
+                                           salida.get("nombre") or "")
         return salida
 
     def finalizar(self, library, load_catalog):
