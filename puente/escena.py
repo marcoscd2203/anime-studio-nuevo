@@ -703,6 +703,8 @@ def scene_prompt(positive, choices):
 
 
 ORDER_WEIGHT = 1.15
+TURBO_SCENE_WEIGHT = 1.3  # Turbo (CFG 1): el negativo no actúa, la Cámara y la Expresión elegidas van más fuertes
+SEASON_WORD = re.compile(r"\b(spring|summer|autumn|fall|winter)\b")
 
 
 def weighted(part, weight=ORDER_WEIGHT):
@@ -806,6 +808,13 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     selected = {key: value if (key, choices.get(key)) in VERBATIM else to_danbooru(value, family) for key, value in raw.items()}
     if "clima" in selected and indoor_scene(choices) and OUTDOOR.search(_scene_text("clima", choices.get("clima"))):
         selected["clima"] = f"{selected['clima']}, {THROUGH_WINDOW}"
+    if "clima" in selected and "ropa" in selected:
+        # La estación del Clima manda sobre la de la vestimenta: «winter» del uniforme de invierno con «Verano»
+        # dibujaba nieve por la ventana. La prenda queda («school uniform, long sleeves»), la estación sale.
+        wanted = SEASON_WORD.findall(_scene_text("clima", choices.get("clima")).lower())
+        if wanted:
+            selected["ropa"] = ", ".join(part for part in split(selected["ropa"])
+                                         if not set(SEASON_WORD.findall(part.lower())) - set(wanted))
 
     def tag_set(text):
         return {to_tag(part) for part in split(text)}
@@ -1053,6 +1062,11 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
             have = {to_tag(tag) for tag in negative_tags} | asked
             negative_tags += [tag for tag in NUDE_CLOTHES_NEGATIVE if to_tag(tag) not in have]
         selected["ropa"] = ", ".join(boosted)
+    if guidance is not None and guidance <= 1:
+        # Sin negativo que la sostenga, la mirada a cámara de la ficha / LoRA le ganaba a «Mirando hacia adelante»
+        # y el ángulo del LoRA a «0° · Frontal».
+        for key in [key for key in ("camara", "expresion") if key in selected]:
+            selected[key] = ", ".join(weighted(part, TURBO_SCENE_WEIGHT) for part in split(selected[key]))
     scene_parts = [part for value in selected.values() for part in split(value)]
     if undress_scene:
         have = {to_tag(part) for part in scene_parts}

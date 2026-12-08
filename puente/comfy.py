@@ -315,6 +315,8 @@ class Comfy:
             # va con menos fuerza, si no dibuja su traje encima de lo pedido (Miku Magical Mirai 2025 desnuda).
             baked = {lora_name for lora_name, _ in chain if baked_outfit(folder, lora_name)}
             sprites = {lora_name for lora_name, _ in chain if training_bias(folder, lora_name)}
+            character_loras = {lora["nombre"] for entry in picked for lora in entry.get("loras") or []
+                               if isinstance(lora, dict) and lora.get("nombre")} & {lora_name for lora_name, _ in chain}
             genders = [gender(entry) for entry in picked]
             fixed = parameters.get("semilla") is not None
             # Desde el celular: queda en «Sin guardar» hasta que se toca Guardar (visor, galería o Crear).
@@ -335,11 +337,14 @@ class Comfy:
                 each_scene = resolve_alternate(scene, picked, random.Random(randbits(31)))
                 swapped = bool(each_scene.get("ropa")) and each_scene.get("ropa") not in ORIGINAL_OUTFITS
                 staged = any(each_scene.get(key) for key in SPRITE_KEYS)
-                each_chain = [(lora_name, round(strength * (BAKED_OUTFIT_STRENGTH if swapped and lora_name in baked
+                # Turbo (CFG 1): el negativo no actúa y el LoRA del personaje dibuja su traje de siempre encima de la
+                # vestimenta de Escena (Hitori con la campera rosa sobre el uniforme). Va como un LoRA con traje.
+                outfit_locked = baked | (character_loras if swapped and each["cfg"] <= 1 else set())
+                each_chain = [(lora_name, round(strength * (BAKED_OUTFIT_STRENGTH if swapped and lora_name in outfit_locked
                                                             else SPRITE_STRENGTH if staged and lora_name in sprites else 1), 2))
                               for lora_name, strength in chain]
                 pos, neg = condition_scene(positive, negative, each_scene, randbits(31) if fixed else seed, original_outfit, character_text, fichas,
-                                           family, outfit_negative, bias, each["cfg"], baked_outfit=swapped and bool(baked))
+                                           family, outfit_negative, bias, each["cfg"], baked_outfit=swapped and bool(outfit_locked))
                 pos = shared_expression(pos, each_scene, len(picked), family, randbits(31) if fixed else seed + 11)  # para todos
                 # La personalidad de la ficha: expresión y gesto propios si Escena / lo escrito no los eligieron.
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
