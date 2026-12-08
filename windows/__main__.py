@@ -1,6 +1,7 @@
 from pathlib import Path
 import argparse
 import json
+import math
 import os
 import shutil
 import socket
@@ -34,8 +35,10 @@ from windows.motor import MOTOR_TEXT, Engine, MotorPage
 from windows.tema import ARTE, apply_theme
 from windows.ui import Dot, ICONS, avatar, button, fade_in, glyph, glyph_icon, label, set_animation_style
 from windows.version import VERSION
-from PySide6.QtCore import QBuffer, QCoreApplication, QIODevice, QObject, QSettings, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QImage, QImageReader
+from PySide6.QtCore import (QBuffer, QCoreApplication, QEasingCurve, QIODevice, QObject, QPointF, QRectF, QSettings, QSize, Qt,
+                            QTimer, QUrl, QVariantAnimation, Signal)
+from PySide6.QtGui import (QColor, QDesktopServices, QImage, QImageReader, QLinearGradient, QPainter, QPen,
+                           QRadialGradient)
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
@@ -143,7 +146,175 @@ class Desktop(QObject):
             self._addresses = []
 
 
+class PowerButton(QPushButton):
+    """Botón redondo de encendido, como el de la APK: verde con ComfyUI activo, rojo con el motor apagado.
+    Efectos: halo que respira mientras está encendido, relieve con reflejo, crece al pasar el mouse, se hunde
+    al apretarlo y, al apagar, un aro gira mientras pasa de verde a rojo de a poco."""
+    GREEN = QColor("#22c55e")
+    RED = QColor("#dc2626")
+    SIZE = 54      # lugar para el halo y el aro de apagado
+    CIRCLE = 36    # diámetro del botón
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("power")
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFlat(True)
+        self.setStyleSheet("QPushButton#power { background: transparent; border: none; padding: 0; }")
+        self.icon_pixmap = glyph_icon(ICONS["power"], "#ffffff").pixmap(QSize(18, 18))
+        self.color = QColor(self.RED)
+        self.running = False
+        self.shutting_down = False
+        self.phase = 0.0      # respiración del halo
+        self.spin = 0.0       # giro del aro al apagar
+        self.hover = 0.0      # 0 → 1 al pasar el mouse
+        self.animation = QVariantAnimation(self)
+        self.animation.setStartValue(0.0)
+        self.animation.setEndValue(1.0)
+        self.animation.valueChanged.connect(self._blend)
+        self.fade_from = self.fade_target = QColor(self.RED)
+        self.on_finished = None
+        self.animation.finished.connect(lambda: self.on_finished and self.on_finished())
+        self.ticker = QTimer(self)
+        self.ticker.setInterval(33)
+        self.ticker.timeout.connect(self._tick)
+        self.set_running(False, animate=False)
+
+    def _paint_color(self, color):
+        self.color = QColor(color)
+        self.update()
+
+    def _blend(self, t):
+        """Mezcla por el tono (verde → amarillo → naranja → rojo) y no en RGB, que pasa por un oliva apagado."""
+        a, b = self.fade_from, self.fade_target
+        ha, hb = max(a.hsvHueF(), 0.0), max(b.hsvHueF(), 0.0)
+        mix = lambda x, y: x + (y - x) * t
+        self._paint_color(QColor.fromHsvF(mix(ha, hb), mix(a.hsvSaturationF(), b.hsvSaturationF()),
+                                          mix(a.valueF(), b.valueF())))
+
+    def _tick(self):
+        self.phase = (self.phase + 0.033 / 2.4) % 1.0           # una respiración cada 2,4 s
+        if self.shutting_down:
+            self.spin = (self.spin + 9) % 360
+        target = 1.0 if self.underMouse() and self.isEnabled() else 0.0
+        self.hover += (target - self.hover) * 0.25
+        if abs(target - self.hover) < 0.01:
+            self.hover = target
+        self.update()
+        if not (self.running or self.shutting_down or self.hover not in (0.0, 1.0) or self.underMouse()):
+            self.ticker.stop()
+
+    def _wake(self):
+        if not self.ticker.isActive() and self.isVisible():
+            self.ticker.start()
+
+    def enterEvent(self, event):
+        self._wake()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._wake()
+        super().leaveEvent(event)
+
+    def showEvent(self, event):
+        self._wake()
+        super().showEvent(event)
+
+    def hideEvent(self, event):
+        self.ticker.stop()   # sin repintar con la ventana en la bandeja
+        super().hideEvent(event)
+
+    def set_running(self, running, animate=True):
+        if self.shutting_down:
+            return
+        self.running = running
+        self.setToolTip("Kizuna Image Forge y ComfyUI encendidos · tocá para apagar"
+                        if running else "ComfyUI apagado · tocá para apagar el programa")
+        target = self.GREEN if running else self.RED
+        if running:
+            self._wake()
+        if not animate:
+            self.animation.stop()
+            self._paint_color(target)
+            return
+        self.fade_to(target, 450)
+
+    def fade_to(self, target, duration, finished=None):
+        self.on_finished = None
+        self.animation.stop()
+        self.fade_from, self.fade_target = QColor(self.color), QColor(target)
+        self.animation.setDuration(duration)
+        self.animation.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self.on_finished = finished
+        self.animation.start()
+
+    def start_shutdown(self, finished):
+        """Verde → rojo de a poco con el aro girando; `finished` se llama cuando llegó al rojo."""
+        self.shutting_down = True
+        self.setEnabled(False)
+        self.setToolTip("Apagando…")
+        if self.color == self.RED:
+            self._paint_color(self.GREEN)
+        self._wake()
+        self.fade_to(self.RED, 2200, finished)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        center = QPointF(self.width() / 2, self.height() / 2)
+        base = QColor(self.color)
+        pressed = self.isDown()
+        scale = (1.0 + 0.06 * self.hover) * (0.92 if pressed else 1.0)
+        radius = self.CIRCLE / 2 * scale
+        # Halo: respira con el motor encendido, más fuerte con el mouse encima o apagando.
+        breath = 0.5 - 0.5 * math.cos(self.phase * 2 * math.pi)
+        glow = 0.18 + (0.30 * breath if (self.running or self.shutting_down) else 0.0) + 0.25 * self.hover
+        halo = QRadialGradient(center, self.SIZE / 2)
+        inner = QColor(base); inner.setAlphaF(min(glow, 0.75))
+        outer = QColor(base); outer.setAlphaF(0.0)
+        halo.setColorAt(radius / (self.SIZE / 2) * 0.85, inner)
+        halo.setColorAt(1.0, outer)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(halo)
+        painter.drawEllipse(center, self.SIZE / 2, self.SIZE / 2)
+        # Relieve: degradé de claro (arriba a la izquierda) a oscuro.
+        fill = QRadialGradient(QPointF(center.x() - radius * 0.35, center.y() - radius * 0.45), radius * 1.6)
+        top, bottom = base.lighter(135 if not pressed else 110), base.darker(150 if not pressed else 175)
+        fill.setColorAt(0.0, top)
+        fill.setColorAt(0.55, base)
+        fill.setColorAt(1.0, bottom)
+        painter.setBrush(fill)
+        painter.setPen(QPen(base.lighter(170), 1.6))
+        painter.drawEllipse(center, radius, radius)
+        # Reflejo de vidrio en la mitad de arriba.
+        if not pressed:
+            shine = QLinearGradient(center.x(), center.y() - radius, center.x(), center.y())
+            shine.setColorAt(0.0, QColor(255, 255, 255, 95))
+            shine.setColorAt(1.0, QColor(255, 255, 255, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(shine)
+            painter.drawEllipse(QRectF(center.x() - radius * 0.72, center.y() - radius * 0.92, radius * 1.44, radius * 0.95))
+        # Aro que gira mientras se cierran los procesos.
+        if self.shutting_down:
+            ring = QRectF(center.x() - radius - 3.5, center.y() - radius - 3.5, 2 * radius + 7, 2 * radius + 7)
+            pen = QPen(QColor(255, 255, 255, 220), 2.4)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawArc(ring, int(-self.spin * 16), 100 * 16)
+            painter.drawArc(ring, int((180 - self.spin) * 16), 100 * 16)
+        # Ícono de encendido, escala con el botón.
+        pixmap = self.icon_pixmap
+        ratio = pixmap.devicePixelRatio() or 1
+        w, h = pixmap.width() / ratio * scale, pixmap.height() / ratio * scale
+        target = QRectF(center.x() - w / 2, center.y() - h / 2, w, h)
+        painter.drawPixmap(target, pixmap, QRectF(pixmap.rect()))
+        painter.end()
+
+
 class StudioWindow(QMainWindow):
+    motor_closed = Signal()   # lo emite el hilo que apaga ComfyUI; llega en el hilo de la ventana
     tray = None
     exiting = False
 
@@ -228,7 +399,33 @@ class StudioWindow(QMainWindow):
             return
         preferences.setValue("apagar/puente_tambien", check.isChecked())
         preferences.sync()
-        self.exit_studio(keep_bridge=not check.isChecked())
+        self.shutdown_softly(keep_bridge=not check.isChecked())
+
+    def shutdown_softly(self, keep_bridge):
+        """Cierra ComfyUI en otro hilo mientras el botón pasa de verde a rojo; sale cuando terminaron los dos."""
+        pending = {"motor": True, "color": True}
+
+        def done(part):
+            pending[part] = False
+            if not any(pending.values()):
+                self.exit_studio(keep_bridge=keep_bridge)
+
+        def close_motor():
+            motor = getattr(self, "managed_motor", None)
+            try:
+                if motor is not None:
+                    motor.close()
+            except Exception:
+                pass  # main() lo vuelve a intentar al salir y avisa si falla
+            self.motor_closed.emit()
+
+        self.motor_closed.connect(lambda: done("motor"), Qt.ConnectionType.QueuedConnection)
+        power = getattr(self, "power_button", None)
+        threading.Thread(target=close_motor, daemon=True).start()
+        if power is not None:
+            power.start_shutdown(lambda: done("color"))
+        else:
+            done("color")
 
 
 class UpdateBanner(QFrame):
@@ -336,17 +533,8 @@ def build_sidebar(window, stack):
     toggle.setStyleSheet("font-size: 13pt; font-weight: 700;")
     # Apagar arriba, en la fila del «, como el ícono de encendido de la cabecera de la APK: siempre a la vista
     # y lejos de las páginas. Cierra el programa y ComfyUI; el puente queda salvo con el check del diálogo.
-    power = QPushButton()
-    power.setObjectName("power")
-    power.setIcon(glyph_icon(ICONS["power"], "#ffffff"))
-    power.setIconSize(QSize(20, 20))
-    power.setFixedSize(40, 40)   # redondo, como el botón de encendido de la APK
-    power.setCursor(Qt.CursorShape.PointingHandCursor)
-    power.setToolTip("Apagar el programa y ComfyUI (el puente móvil puede quedar activo)")
-    power.setStyleSheet("QPushButton#power { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #ef4444, stop:1 #b91c1c);"
-                        " border: 2px solid #fca5a5; border-radius: 20px; padding: 0; }"
-                        " QPushButton#power:hover { background: #f87171; }"
-                        " QPushButton#power:pressed { background: #991b1b; }")
+    power = PowerButton()   # redondo como el de la APK: verde con el motor activo
+    window.power_button = power
     power.clicked.connect(window.ask_shutdown)
     top = QBoxLayout(QBoxLayout.Direction.LeftToRight)
     top.setContentsMargins(0, 0, 0, 0)
@@ -643,6 +831,7 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     def motor_changed(motor):
         state, title, detail = MOTOR_TEXT.get(motor, MOTOR_TEXT["desconocido"])
         window.motor_dot.set_state(state)
+        window.power_button.set_running(state in ("ok", "busy"))
         window.motor_title.setText(f"Motor · {title}")
         window.motor_detail.setText("ComfyUI en el puerto 8188" if state == "ok" else
                                     "Tocá para configurar" if motor in ("apagado", "fallo") else detail[:34])
@@ -943,6 +1132,7 @@ def main(start_in_tray=False, show_credentials=False, start_motor=False):
     wait_port_free(5)
     engine = Comfy()
     motor = ManagedMotor(engine, context.data_dir / "comfyui.log", brand=(ARTE / "icon.ico", VERSION))
+    window.managed_motor = motor
     try:
         with bridge(pairing_key=context.studio.key, engine=engine, motor=motor, apk=bundled_apk,
                     library=context.library, desktop=context.desktop,
