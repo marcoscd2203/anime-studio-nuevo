@@ -38,7 +38,7 @@ from windows.version import VERSION
 from PySide6.QtCore import (QBuffer, QCoreApplication, QEasingCurve, QIODevice, QObject, QPointF, QRectF, QSettings, QSize, Qt,
                             QTimer, QUrl, QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QDesktopServices, QImage, QImageReader, QLinearGradient, QPainter, QPen,
-                           QRadialGradient)
+                           QBrush, QConicalGradient, QRadialGradient)
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
@@ -167,7 +167,8 @@ class PowerButton(QPushButton):
         self.running = False
         self.shutting_down = False
         self.phase = 0.0      # respiración del halo
-        self.spin = 0.0       # giro del aro al apagar
+        self.spin = 0.0       # giro del anillo (siempre gira; apagando cambia de animación)
+        self.stretch = 0.0    # largo del arco mientras se apaga
         self.hover = 0.0      # 0 → 1 al pasar el mouse
         self.animation = QVariantAnimation(self)
         self.animation.setStartValue(0.0)
@@ -196,14 +197,15 @@ class PowerButton(QPushButton):
     def _tick(self):
         self.phase = (self.phase + 0.033 / 2.4) % 1.0           # una respiración cada 2,4 s
         if self.shutting_down:
-            self.spin = (self.spin + 9) % 360
+            self.spin = (self.spin - 11) % 360                  # apagando: rápido y al revés
+            self.stretch = (self.stretch + 0.033 / 1.1) % 1.0   # el arco se estira y se encoge
+        else:
+            self.spin = (self.spin - 3.0) % 360                 # siempre: una vuelta cada ~4 s
         target = 1.0 if self.underMouse() and self.isEnabled() else 0.0
         self.hover += (target - self.hover) * 0.25
         if abs(target - self.hover) < 0.01:
             self.hover = target
         self.update()
-        if not (self.running or self.shutting_down or self.hover not in (0.0, 1.0) or self.underMouse()):
-            self.ticker.stop()
 
     def _wake(self):
         if not self.ticker.isActive() and self.isVisible():
@@ -232,8 +234,6 @@ class PowerButton(QPushButton):
         self.setToolTip("Kizuna Image Forge y ComfyUI encendidos · tocá para apagar"
                         if running else "ComfyUI apagado · tocá para apagar el programa")
         target = self.GREEN if running else self.RED
-        if running:
-            self._wake()
         if not animate:
             self.animation.stop()
             self._paint_color(target)
@@ -268,8 +268,8 @@ class PowerButton(QPushButton):
         scale = (1.0 + 0.06 * self.hover) * (0.92 if pressed else 1.0)
         radius = self.CIRCLE / 2 * scale
         # Halo: respira con el motor encendido, más fuerte con el mouse encima o apagando.
-        breath = 0.5 - 0.5 * math.cos(self.phase * 2 * math.pi)
-        glow = 0.18 + (0.30 * breath if (self.running or self.shutting_down) else 0.0) + 0.25 * self.hover
+        breath = 0.5 - 0.5 * math.cos(self.phase * (3 if self.shutting_down else 1) * 2 * math.pi)
+        glow = 0.18 + (0.45 * breath if self.shutting_down else 0.30 * breath if self.running else 0.0) + 0.25 * self.hover
         halo = QRadialGradient(center, self.SIZE / 2)
         inner = QColor(base); inner.setAlphaF(min(glow, 0.75))
         outer = QColor(base); outer.setAlphaF(0.0)
@@ -295,15 +295,39 @@ class PowerButton(QPushButton):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(shine)
             painter.drawEllipse(QRectF(center.x() - radius * 0.72, center.y() - radius * 0.92, radius * 1.44, radius * 0.95))
-        # Aro que gira mientras se cierran los procesos.
+        # Anillo al lado del botón: siempre en movimiento.
+        # Al apagar cambia: un arco blanco que se estira y se encoge, rápido y al revés, hasta que se cerró todo.
+        ring = QRectF(center.x() - radius - 4, center.y() - radius - 4, 2 * radius + 8, 2 * radius + 8)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         if self.shutting_down:
-            ring = QRectF(center.x() - radius - 3.5, center.y() - radius - 3.5, 2 * radius + 7, 2 * radius + 7)
-            pen = QPen(QColor(255, 255, 255, 220), 2.4)
+            pen = QPen(QColor(255, 255, 255, 235), 2.6)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(pen)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawArc(ring, int(-self.spin * 16), 100 * 16)
-            painter.drawArc(ring, int((180 - self.spin) * 16), 100 * 16)
+            length = 30 + 230 * (0.5 - 0.5 * math.cos(self.stretch * 2 * math.pi))
+            painter.drawArc(ring, int(self.spin * 16), int(length * 16))
+        else:
+            # Órbita de puntos con los colores de la marca: un riel tenue y 24 puntos por los que corre una onda
+            # de brillo (violeta → rosa) que gira; los puntos crecen cuando pasa la onda.
+            track = QColor("#8b5cf6")
+            track.setAlphaF(0.16 + 0.10 * self.hover)
+            painter.setPen(QPen(track, 1.0))
+            painter.drawEllipse(ring)
+            painter.setPen(Qt.PenStyle.NoPen)
+            orbit = ring.width() / 2
+            violet, pink = QColor("#8b5cf6"), QColor("#f472b6")
+            for index in range(24):
+                angle = index * 15.0
+                wave = max(0.0, math.cos(math.radians(angle - self.spin))) ** 3       # una onda que gira
+                wave = max(wave, max(0.0, math.cos(math.radians(angle - self.spin - 180))) ** 6 * 0.55)  # eco opuesto
+                dot = QColor.fromRgbF(violet.redF() + (pink.redF() - violet.redF()) * wave,
+                                      violet.greenF() + (pink.greenF() - violet.greenF()) * wave,
+                                      violet.blueF() + (pink.blueF() - violet.blueF()) * wave,
+                                      min(1.0, 0.28 + 0.72 * wave + 0.15 * self.hover))
+                painter.setBrush(dot)
+                size = 0.9 + 1.3 * wave
+                x = center.x() + orbit * math.cos(math.radians(angle))
+                y = center.y() - orbit * math.sin(math.radians(angle))
+                painter.drawEllipse(QPointF(x, y), size, size)
         # Ícono de encendido, escala con el botón.
         pixmap = self.icon_pixmap
         ratio = pixmap.devicePixelRatio() or 1
