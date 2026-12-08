@@ -37,7 +37,7 @@ from windows.version import VERSION
 from PySide6.QtCore import QBuffer, QCoreApplication, QIODevice, QObject, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QImage, QImageReader
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QMessageBox, QPushButton, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -182,6 +182,30 @@ class StudioWindow(QMainWindow):
         if self.tray is not None:
             self.tray.hide()
         QApplication.instance().quit()
+
+    def ask_shutdown(self):
+        """Botón Apagar de la barra (como el de la APK): cierra todo menos el puente, o también el puente con el check."""
+        preferences = self.context.preferences
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Apagar Kizuna Image Forge")
+        box.setText("Se cierran el programa de PC y ComfyUI, y se cancela lo que esté generando.")
+        box.setInformativeText("El puente móvil queda activo para volver a encenderlos desde el celular.")
+        check = QCheckBox("Apagar también el puente móvil")
+        check.setChecked(preferences.value("apagar/puente_tambien", False, type=bool))
+        check.toggled.connect(lambda on: box.setInformativeText(
+            "El celular no va a poder conectarse ni volver a encenderlo hasta que abras el programa en la PC." if on
+            else "El puente móvil queda activo para volver a encenderlos desde el celular."))
+        box.setCheckBox(check)
+        shutdown = box.addButton("Apagar", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(shutdown)
+        box.exec()
+        if box.clickedButton() is not shutdown:
+            return
+        preferences.setValue("apagar/puente_tambien", check.isChecked())
+        preferences.sync()
+        self.exit_studio(keep_bridge=not check.isChecked())
 
 
 class UpdateBanner(QFrame):
@@ -360,6 +384,17 @@ def build_sidebar(window, stack):
     phone.setMinimumHeight(58)
     phone.clicked.connect(lambda: stack.setCurrentIndex(nav_index("ajustes")))
     layout.addWidget(phone)
+    layout.addSpacing(6)
+    # Apagar (como el botón de encendido de la APK): cierra el programa y ComfyUI; el puente queda salvo con el check.
+    power = QPushButton("  Apagar")
+    power.setObjectName("nav")
+    power.setIcon(glyph_icon(ICONS["power"], "#f87171"))
+    power.setIconSize(QSize(18, 18))
+    power.setCursor(Qt.CursorShape.PointingHandCursor)
+    power.setStyleSheet("color: #fecaca;")
+    power.clicked.connect(window.ask_shutdown)
+    layout.addWidget(power)
+    texts.append((power, "Apagar"))
     window.sidebar_mode = Barra(window, sidebar, toggle, texts,
                                 [logo, brand, window.motor_title, window.motor_detail, title, window.phone_detail])
     return sidebar
