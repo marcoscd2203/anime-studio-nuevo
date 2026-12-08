@@ -350,6 +350,9 @@ RANDOM_CHOICES = {
 # es una opción aparte, sin nombre de personaje, para usarla con cualquier ficha). Solo etiquetas de ropa: el nombre
 # de la serie y «dance practice clothes» deformaban el cuerpo y escribían texto en la remera.
 MUSE = "sportswear, "
+# la de Nico: remera roja anudada con musculosa negra, o bolero rojo sobre remera rosa de manga larga; pollera rosa con volados
+NICO = ("sportswear, red shirt, t-shirt, oversized shirt, tied shirt, short sleeves, black tank top, layered clothes, smiley face, button badge, pink skirt, layered skirt, frilled skirt, white thighhighs, red shoes",
+        "sportswear, cropped jacket, red jacket, front-tie top, pink shirt, long sleeves, smiley face, button badge, pink skirt, layered skirt, frilled skirt, grey thighhighs, red shoes")
 VARIANTS = {
     "Love Live · práctica de baile de μ's (cambia por imagen)": (
         MUSE + "orange shirt, t-shirt, short sleeves, black shorts, white socks, sneakers",
@@ -360,7 +363,9 @@ VARIANTS = {
         MUSE + "green shirt, t-shirt, white shorts, white socks, sneakers",
         MUSE + "blue tank top, white shirt, layered clothes, black shorts, black leggings, sneakers",
         MUSE + "purple shirt, off-shoulder shirt, black tank top, layered clothes, purple shorts, sneakers",
+        NICO[0],
     ),
+    "Ropa de práctica de baile de Nico Yazawa": NICO,
 }
 
 # «Desprevenida»: un momento cualquiera de su día, sin saber que la miran. Cada imagen sortea una cara y algo que
