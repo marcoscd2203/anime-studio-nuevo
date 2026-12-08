@@ -1,6 +1,6 @@
 Opciones de escena de Shana2203
 
-Vestimenta (297)
+Vestimenta (298)
 - Ropa casual
 - Outfit de moda (aleatorio)
 - Balletcore
@@ -99,6 +99,7 @@ Vestimenta (297)
 - BanG Dream · uniforme de Hanasakigawa
 - BanG Dream · uniforme de verano de Hanasakigawa
 - BanG Dream · uniforme de Haneoka
+- BanG Dream · uniforme de verano de Haneoka
 - BanG Dream · uniforme de Tsukinomori
 - BanG Dream · camiseta de banda en el ensayo
 - BanG Dream · Navidad de banda
