@@ -112,6 +112,17 @@ def unir_etiquetas(*textos):
     return ", ".join(salida)
 
 
+# Calidad y defectos genéricos: ya están en el negativo global de cada motor. Repetidos en la ficha solo la alargan.
+CALIDAD_NEGATIVA = re.compile(r"^(worst|low|normal|bad|lowest) quality$|^score [1-6]( up)?$|^(lowres|blurry|jpeg artifacts|"
+                              r"bad anatomy|bad hands|extra digits?|fewer digits|missing fingers|signature|watermark|"
+                              r"username|artist name|text|logo|error|cropped|ugly|deformed|old|oldest|early)$")
+
+
+def sin_calidad(negativo):
+    return ", ".join(t for t in (x.strip() for x in str(negativo or "").split(","))
+                     if t and not CALIDAD_NEGATIVA.match(re.sub(r":[\d.]+$", "", t.strip("() ")).replace("_", " ").lower()))
+
+
 def nombre_desde_carpeta(carpeta):
     nombre = re.sub(r"[_-]+", " ", Path(str(carpeta or "")).name).strip()
     return nombre[:1].upper() + nombre[1:] if nombre else "LoRA"
@@ -757,7 +768,7 @@ class Entrenador:
             return
         info["trabajo_dir"], info["etiquetas"] = str(job), result.get("etiquetas") or []
         info["rasgos"], info["ropa"] = result.get("rasgos") or [], result.get("ropa") or []
-        info["negativo"] = unir_etiquetas(info.get("negativo_web"), result.get("negativo"))
+        info["negativo"] = sin_calidad(unir_etiquetas(info.get("negativo_web"), result.get("negativo")))
         info["expresion"] = result.get("expresion") or []
         if isinstance(result.get("fuerza"), (int, float)):
             info["fuerza"] = round(float(result["fuerza"]), 2)  # la calibrada, no la máxima pedida

@@ -92,6 +92,9 @@ EXPRESIONES = {
     "translated", "english text", "japanese text", "artist name", "signature", "watermark", "dated", "twitter username",
     "copyright name", "character name", "logo", "simple background", "transparent background", "white background",
     "multiple views", "reference sheet", "chibi", "cropped legs", "cropped torso", "looking at viewer",
+    # estilo de la ilustración, no del personaje: fijado en la ficha pelea con el estilo elegido en Crear
+    "anime coloring", "anime screenshot", "official style", "game cg", "sketch", "lineart", "cel shading",
+    "flat color", "realistic", "photorealistic", "3d", "pixel art", "monochrome", "greyscale", "traditional media",
 }
 META = re.compile(r"^(holding|looking|hand|hands|arm|arms|finger|fingers|own|paw pose|pointing|waving|text|speech|"
                   r"motion|sound|cowboy|from|out of frame|crossed legs|leg up|legs up|head tilt|light rays)\b")
@@ -491,7 +494,34 @@ def rasgos_y_ropa(etiquetas):
         # lo que va en el pelo (moño, broche) es del personaje y queda aunque cambie la ropa
         es_ropa = (ROPA.search(t.lower()) and "hair" not in t.lower()) or "costume)" in t.lower()
         (ropa if es_ropa else rasgos).append(t)
-    return sin_colores_repetidos(rasgos), ropa
+    return sin_colores_repetidos(sin_genericas(rasgos)), sin_genericas(ropa)
+
+
+# Etiqueta genérica que sobra cuando hay una más precisa del mismo objeto: «animal_ears» con «dog_ears», «tail» con
+# «dog_tail». Danbooru pone las dos (la específica implica la genérica); en el prompt la genérica solo suma ruido y
+# alarga la ficha. Las del primer grupo caen con cualquier prefijo; las de ropa, solo con un color delante
+# («white_dress» sí, «sailor_collar» no reemplaza a «collar»).
+GENERICAS_PELO = {"animal_ears": ("_ears",), "tail": ("_tail",), "braid": ("_braid", "_braids"),
+                  "hair_ornament": ("_hair_ornament", "hairclip", "hair_flower"),
+                  "multicolored_hair": ("two-tone_hair", "gradient_hair", "streaked_hair", "colored_inner_hair"),
+                  "horns": ("_horns",), "wings": ("_wings",), "earrings": ("_earrings",), "bracelet": ("_bracelet",)}
+GENERICAS_ROPA = {"dress", "jacket", "collar", "skirt", "shirt", "gloves", "boots", "thighhighs", "bow", "ribbon",
+                  "coat", "hat", "socks", "shoes", "necktie", "choker", "hoodie", "sweater", "vest", "cape"}
+
+
+NEUTROS = ("white_", "black_", "grey_", "gray_", "silver_", "gold_", "brown_", "beige_", "dark_", "light_")
+
+
+def sin_genericas(etiquetas):
+    claves = [t.strip().lower().replace(" ", "_") for t in etiquetas]
+    fuera = set()
+    for i, g in enumerate(claves):
+        otras = [c for j, c in enumerate(claves) if j != i and c != g]
+        if g in GENERICAS_PELO and any(c.endswith(f) or c == f.lstrip("_") for c in otras for f in GENERICAS_PELO[g]):
+            fuera.add(i)
+        elif g in GENERICAS_ROPA and any(c.endswith("_" + g) and (color_de(c) or c.startswith(NEUTROS)) for c in otras):
+            fuera.add(i)
+    return [t for i, t in enumerate(etiquetas) if i not in fuera]
 
 
 GRISES = {"grey_hair", "gray_hair", "silver_hair"}
