@@ -111,6 +111,64 @@ def pid_en_puerto(puerto):
     return 0
 
 
+def descendientes(pid):
+    """PIDs de todos los procesos que cuelgan de pid (hijos, nietos…), los más profundos primero."""
+    if not ES_WINDOWS or not pid:
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    class Entrada(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", ctypes.c_long), ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", ctypes.c_wchar * 260)]
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+    k.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entrada))
+    k.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(Entrada))
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    foto = k.CreateToolhelp32Snapshot(0x2, 0)
+    if not foto or foto == wintypes.HANDLE(-1).value:
+        return []
+    hijos = {}
+    try:
+        e = Entrada()
+        e.dwSize = ctypes.sizeof(Entrada)
+        ok = k.Process32FirstW(foto, ctypes.byref(e))
+        while ok:
+            if e.th32ProcessID != e.th32ParentProcessID:
+                hijos.setdefault(e.th32ParentProcessID, []).append(e.th32ProcessID)
+            ok = k.Process32NextW(foto, ctypes.byref(e))
+    finally:
+        k.CloseHandle(foto)
+    orden, vistos = [], {pid}
+
+    def bajar(padre):
+        for hijo in hijos.get(padre, []):
+            if hijo not in vistos:
+                vistos.add(hijo)
+                bajar(hijo)
+                orden.append(hijo)
+
+    bajar(pid)
+    return orden
+
+
+def cerrar_descendientes(pid, saltear=("explorer.exe",)):
+    """Cierra todo lo que abrió pid (salvo el Explorador que abre «Mostrar en carpeta»). Cuántos cerró."""
+    cerrados = 0
+    for hijo in descendientes(pid):
+        if Path(ruta(hijo)).name.lower() in saltear:
+            continue
+        if vivo(hijo) and terminar(hijo, 3):
+            cerrados += 1
+    return cerrados
+
+
 # Entrenamiento de LoRA --------------------------------------------------------------------------
 
 def marca_entrenamiento():

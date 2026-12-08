@@ -16,6 +16,7 @@ from puente.__main__ import bridge
 from puente.biblioteca import Library
 from puente.comfy import Comfy, EngineError
 from puente.motor import ManagedMotor
+from puente.procesos import cerrar_descendientes
 from windows import ayuda
 from windows import actualizador
 from windows import disposicion
@@ -390,7 +391,8 @@ class StudioWindow(QMainWindow):
         head = QHBoxLayout()
         head.setSpacing(12)
         head.addWidget(glyph("power", 18, "#f87171"), 0, Qt.AlignmentFlag.AlignTop)
-        main_text = label("Se cierran el programa de PC y ComfyUI, y se cancela lo que esté generando.", None)
+        main_text = label("Se cierran todos los procesos de la app y se libera la memoria que ocupan en la PC: "
+                           "el programa, ComfyUI, la generación, los entrenamientos y las instalaciones en curso.", None)
         main_text.setStyleSheet("font-weight: 650;")
         main_text.setWordWrap(True)
         head.addWidget(main_text, 1)
@@ -402,8 +404,10 @@ class StudioWindow(QMainWindow):
         box.addWidget(check)
 
         def describe(on):
-            detail.setText("El celular no va a poder conectarse ni volver a encenderlo hasta que abras el programa en la PC."
-                           if on else "El puente móvil queda activo para volver a encenderlos desde el celular.")
+            detail.setText("También se apaga el puente móvil: ya no vas a poder conectarte desde el celular hasta que "
+                           "abras la app a mano en la PC." if on else
+                           "Queda solo el puente móvil, un proceso chico, para volver a encender todo desde el celular.")
+            detail.setStyleSheet("color: #fca5a5;" if on else "")
 
         check.toggled.connect(describe)
         check.setChecked(preferences.value("apagar/puente_tambien", False, type=bool))
@@ -428,7 +432,12 @@ class StudioWindow(QMainWindow):
         self.shutdown_softly(keep_bridge=not check.isChecked())
 
     def shutdown_softly(self, keep_bridge):
-        """Cierra ComfyUI en otro hilo mientras el botón pasa de verde a rojo; sale cuando terminaron los dos."""
+        """Cierra todos los procesos de la app en otro hilo mientras el botón pasa de verde a rojo.
+
+        Entrenamientos y su preparación automática, ComfyUI (el propio y uno que haya quedado suelto),
+        instalaciones en curso y cualquier otro proceso que haya abierto el programa. El puente móvil vive
+        dentro de este proceso: se va con él salvo que keep_bridge pida dejarlo solo.
+        """
         pending = {"motor": True, "color": True}
 
         def done(part):
@@ -436,13 +445,22 @@ class StudioWindow(QMainWindow):
             if not any(pending.values()):
                 self.exit_studio(keep_bridge=keep_bridge)
 
-        def close_motor():
-            motor = getattr(self, "managed_motor", None)
+        def attempt(action):
             try:
-                if motor is not None:
-                    motor.close()
+                action()
             except Exception:
-                pass  # main() lo vuelve a intentar al salir y avisa si falla
+                pass  # se sigue con lo demás; main() reintenta ComfyUI al salir y avisa si falla
+
+        def close_motor():
+            trainer = getattr(self, "trainer", None)
+            if trainer is not None:
+                trainer.cancelar_auto = True   # corta la preparación automática (dataset, video)
+                attempt(trainer.detener)
+            motor = getattr(self, "managed_motor", None)
+            if motor is not None:
+                attempt(motor.close)
+                attempt(motor.stop_external)
+            attempt(lambda: cerrar_descendientes(os.getpid()))
             self.motor_closed.emit()
 
         self.motor_closed.connect(lambda: done("motor"), Qt.ConnectionType.QueuedConnection)
@@ -576,8 +594,9 @@ def build_sidebar(window, stack):
     bridge_check.setCursor(Qt.CursorShape.PointingHandCursor)
     bridge_check.setStyleSheet("QCheckBox#puente_check { font-size: 8.5pt; color: #a1a1b5; spacing: 5px; }"
                                " QCheckBox#puente_check:checked { color: #fca5a5; }")
-    bridge_check.setToolTip("Marcado: el botón de encendido cierra todo, también el puente móvil, y el celular "
-                            "no va a poder conectarse.\nDesmarcado: el puente móvil queda activo.")
+    bridge_check.setToolTip("Marcado: el botón de encendido cierra todo, también el puente móvil. Ya no vas a "
+                            "poder conectarte desde el celular hasta que abras la app a mano en la PC."
+                            + chr(10) + "Desmarcado: se cierra todo y queda solo el puente móvil activo.")
     bridge_check.setChecked(preferences.value("apagar/puente_tambien", False, type=bool))
 
     def remember_bridge(on):
@@ -679,6 +698,7 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     window.resize(1320, 840)
     window.setMinimumSize(760, 520)   # se puede achicar: la barra pasa a íconos y los paneles se apilan
     preferences = QSettings(str(data_dir / "preferencias.ini"), QSettings.Format.IniFormat, window)
+    window.preferences = preferences
     disposicion.PREFERENCES = preferences
     disposicion.remember_window(window)
     set_animation_style(preferences.value("apariencia/animacion", "aurora", type=str))
@@ -748,6 +768,7 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
 
     trainer = Entrenador(lambda: (fresh_value("motor/python"), fresh_value("motor/main")), studio.busy, data_dir,
                          lambda: fresh_value("entrenar/carpeta"))
+    window.trainer = trainer   # el botón de encendido corta el entrenamiento al apagar
     train = TrainPage(studio, library, preferences, trainer)
     stack = disposicion.Paginas()
     for page in (create, catalog, scene, gallery, train, motor_page, settings):
@@ -1200,6 +1221,9 @@ def main(start_in_tray=False, show_credentials=False, start_motor=False):
             if show_credentials:
                 print(context.studio.key, flush=True)
             result = app.exec()
+            for prefs in (getattr(window, "preferences", None), disposicion.PREFERENCES):
+                if prefs is not None:
+                    prefs.sync()   # la salida es dura (os._exit): las preferencias se guardan antes
     except OSError as error:
         QMessageBox.critical(window, "No se pudo iniciar el puente",
                              f"El puerto 8870 está ocupado. ¿Hay otra copia de Kizuna Image Forge abierta?\n\n{error}")
@@ -1265,4 +1289,14 @@ if __name__ == "__main__":
             return (isinstance(work, dict) and work.get("estado") in BUSY) or bool(state.get("entrenando"))
 
         raise SystemExit(actualizador.headless(program_running, lambda: not port_free(), bridge_busy))
-    raise SystemExit(bridge_only(args.funnel) if args.solo_puente else main(start_in_tray=args.bandeja, start_motor=args.motor))
+    if args.solo_puente:
+        raise SystemExit(bridge_only(args.funnel))
+    code = main(start_in_tray=args.bandeja, start_motor=args.motor)
+    # Salida dura: ningún hilo, descarga o servidor que haya quedado suelto retiene memoria del programa.
+    # El puente móvil, si se pidió dejarlo, ya corre aparte como un proceso chico (--solo-puente).
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(code if isinstance(code, int) else 0)
