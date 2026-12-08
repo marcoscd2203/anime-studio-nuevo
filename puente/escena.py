@@ -246,6 +246,8 @@ WORMS_EYE_NEGATIVE = ("(worm:1.4)", "(eyeball:1.4)", "(extra eyes:1.3)", "(creat
                       "(tentacles:1.2)")
 # Desde el piso, «looking down» es mirar a la cámara: el de una Expresión o Pose pasa a «looking away».
 NADIR_LOOK_DOWN = "looking away"
+MIRROR = re.compile(r"mirror|reflect", re.I)
+MIRROR_NEGATIVE = ("(multiple views:1.4)", "(clone:1.3)", "reflection", "mirror")
 NADIR_NEGATIVE = ("(looking at viewer:1.5)", "(eye contact:1.4)", "(looking down:1.3)")
 GAZE_TAG = re.compile(r"^(?:looking_|eye_contact$|closed_eyes$|staring$)")
 # La falda sale solo si la vestimenta la lleva: con una ropa sin falda (pantalón, ropa interior, pijama, abrigo,
@@ -938,7 +940,15 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         # Mirada baja elegida en la Expresión: se dibuja tal cual, sin la cabeza atrás ni el negativo que la tapan.
         nadir_away = not gazes & {"looking_at_viewer", "eye_contact"} and not any(
             tag.startswith("looking_down") for tag in tag_set(selected.get("expresion", "")))
+    mirror_shot = False
     if "worm's_eye_view" in camera and choices.get("fondo"):
+        # Cámara en el piso mirando hacia arriba: el espejo del fondo («Salón de prácticas de baile», que pide que
+        # el reflejo repita la pose) no entra en la toma, y el modelo lo resolvía dibujando una segunda chica
+        # entera mientras la de adelante quedaba en piernas cortadas. Sale todo lo que habla de espejo o reflejo.
+        mirrored = [part for part in split(selected.get("fondo", "")) if MIRROR.search(part)]
+        if mirrored:
+            selected["fondo"] = ", ".join(part for part in split(selected["fondo"]) if part not in mirrored)
+            mirror_shot = True
         place = _scene_text("fondo", choices.get("fondo"))
         backdrop = UPWARD_BACKDROP[0] if indoor_scene(choices) else UPWARD_BACKDROP[1] if OUTDOOR.search(place) else ""
         if backdrop and backdrop not in tag_set(selected.get("fondo", "")):
@@ -1081,6 +1091,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         negative_tags += [tag for tag in wanted if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if nadir_away:  # va antes que GAZE_NEGATIVE: desde el piso la mirada a cámara se rechaza con más peso
         negative_tags += [tag for tag in NADIR_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
+    if mirror_shot:
+        negative_tags += [tag for tag in MIRROR_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if gaze_away:
         negative_tags += [tag for tag in GAZE_NEGATIVE if to_tag(tag) not in {*map(to_tag, negative_tags), *asked}]
     if "camara" in selected and not asked & CAMERA_OBJECT:
