@@ -136,7 +136,7 @@ final class EstudioNativo extends FrameLayout {
         Logo logo = new Logo(inicio, Logo.ONDA, 3).foto(38f / 58f);
         logo.setClickable(true);
         logo.setContentDescription("Menú");
-        logo.setOnClickListener(v -> menuLogo());
+        logo.setOnClickListener(v -> { Vibra.clic(v); menuLogo(); });
         cabecera.addView(logo, new LinearLayout.LayoutParams(dp(58), dp(58)));
         LinearLayout titulo = Estilo.columna(inicio);
         TextView marca = Estilo.texto(inicio, "Kizuna Image Forge " + Actualizador.versionActual(inicio), 17, Estilo.TEXTO, Estilo.NEGRITA);
@@ -238,6 +238,7 @@ final class EstudioNativo extends FrameLayout {
             return false;
         });
         generar.setOnClickListener(v -> {
+            Vibra.fuerte(v);
             if (!"crear".equals(vista)) mostrarVista("crear");
             generarDesdeBarra();
         });
@@ -268,7 +269,7 @@ final class EstudioNativo extends FrameLayout {
             b.setBackground(Estilo.tocable(new GradientDrawable(), 0));
             b.setOnClickListener(v -> {
                 if (destino.equals(vista)) { volverArriba(); return; }
-                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                Vibra.clic(v);
                 mostrarVista(destino);
             });
             pestanaIcono[i] = Estilo.texto(inicio, ICONOS[i], 19, Estilo.TEXTO, Estilo.NORMAL);

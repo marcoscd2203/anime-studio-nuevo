@@ -313,7 +313,7 @@ final class Capas extends FrameLayout {
             if (textos[i] == null) continue;
             final int n = i;
             TextView o = Estilo.opcion(c, textos[i], peligro != null && peligro[i]);
-            o.setOnClickListener(v -> elegido.accept(n));
+            o.setOnClickListener(v -> { Vibra.toque(v); elegido.accept(n); });
             vistas.add(o);
         }
         hoja(vistas.toArray(new View[0]));

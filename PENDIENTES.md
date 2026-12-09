@@ -12,6 +12,15 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### APK 2.50: vibración háptica (9-12-2026)
+Pedido: «Agregá vibración háptica a la APK cuando cambies de menú o pulses el ícono de la aplicación en la interfaz. También al botón de Generar».
+- [x] `Vibra.java` llama directo al vibrador con los efectos del sistema y, si no hay vibrador, usa la respuesta táctil del sistema. Antes las pestañas usaban `CLOCK_TICK`, que casi no se sentía y se apagaba con la «respuesta táctil» desactivada.
+  - Clic: cambiar de pestaña y tocar el logo (menú).
+  - Toque suave: cada opción de un menú (`Capas.menu`).
+  - Clic fuerte: Generar. El rechazo de Generar ya vibraba y sigue igual.
+- [x] APK 2.50 compilada y publicada para el celular. El setup 1.6.127 se recompila para que lleve la 2.50 y no la 2.49.
+- [ ] Probar en el celular cómo se siente cada vibración (solo se puede en el teléfono).
+
 ### 1.6.127 / APK 2.49: quitar de la cola y preguntar siempre (9-12-2026)
 Pedido: «Necesito poder cancelar y eliminar archivos de cola automática que el entrenador agregó por error» y «Que siempre me pregunte antes de mandar». Una foto de Horikita Suzune mandó a la cola a tres compañeras más, y Horikita quedó dos veces: con la serie y sin ella.
 - [x] PC: `quitar_de_cola(consulta, borrar)` saca un pedido que espera o cancela el que se está preparando o esperando la GPU, sin cortar el entrenamiento en curso. Con «borrar» elimina las imágenes que bajó ese pedido: la carpeta entera si la creó él, o solo las nuevas si ya existía, y nunca fuera de `datasets`. La espera de GPU ahora se puede cancelar. `estado_auto` manda `pedidos` con la consulta exacta. Hay un botón nuevo, **Quitar de la cola…**, con casillas y la opción «Borrar también las imágenes que ya bajó». Probado con un entrenador de prueba y carpetas temporales.
