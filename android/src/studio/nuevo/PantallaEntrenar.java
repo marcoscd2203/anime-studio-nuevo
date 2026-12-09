@@ -55,8 +55,11 @@ final class PantallaEntrenar {
      *  Entrenar, minimizar o cerrar la app no la corta ni pierde lo hallado. La hoja solo la muestra. */
     private static java.lang.ref.WeakReference<PantallaEntrenar> abierta = new java.lang.ref.WeakReference<>(null);
     private static java.lang.ref.WeakReference<EstudioNativo> estudio = new java.lang.ref.WeakReference<>(null);
-    /** Resultado (por clave) ya avisado y ya abierto solo al volver: cada uno una vez. */
-    private static String avisada = "", abiertaPor = "";
+    /** Resultado (por clave) ya avisado: uno por resultado. */
+    private static String avisada = "";
+    /** Pantalla de la app en la que Entrenar ya se abrió sola por la identificación: una vez por pantalla (al salir
+     *  de la app y volver, Android crea otra y Entrenar se vuelve a abrir con lo que haya quedado). */
+    private static java.lang.ref.WeakReference<EstudioNativo> abiertaEn = new java.lang.ref.WeakReference<>(null);
     /** Resultado pintado en esta hoja, los reconocidos que ya van a la cola y la pregunta que espera a la app. */
     private String mostrada = "";
     private final java.util.HashSet<String> yaEnCola = new java.util.HashSet<>();
@@ -467,7 +470,7 @@ final class PantallaEntrenar {
         avisar(c, datos);
         EstudioNativo e = estudio.get();
         if (datos.optBoolean("dudas") && Inicio.visible && e != null && !e.cerrado() && !e.capas.hojaAbierta()) {
-            abiertaPor = clave;
+            abiertaEn = new java.lang.ref.WeakReference<>(e);
             e.abrirEntrenar();
         }
     }
@@ -498,11 +501,11 @@ final class PantallaEntrenar {
             vista.reanudarSondeo();
             return;
         }
-        JSONObject datos = Identificacion.terminada(e.inicio);
-        if (datos == null || !datos.optBoolean("dudas")) return;
-        String clave = datos.optString("clave");
-        if (clave.equals(abiertaPor) || e.capas.hojaAbierta() || e.abriendoEntrenar()) return;   // una vez: después queda el aviso
-        abiertaPor = clave;
+        // Identificando, o con un resultado sin cerrar: Entrenar se abre sola con eso (una vez por pantalla de la app;
+        // si el usuario la cierra, lo vuelve a ver al abrir Entrenar hasta que lo descarte u oculte).
+        if (!Identificacion.pendiente(e.inicio)) return;
+        if (abiertaEn.get() == e || e.capas.hojaAbierta() || e.abriendoEntrenar()) return;
+        abiertaEn = new java.lang.ref.WeakReference<>(e);
         e.abrirEntrenar();
     }
 
@@ -541,8 +544,8 @@ final class PantallaEntrenar {
             JSONObject f = fotos.optJSONObject(i);
             lista.add(new Object[]{f.optJSONObject("r"), Identificacion.foto(c, f.optString("id")), f.optString("error")});
         }
-        if (!datos.optBoolean("dudas")) Identificacion.resolver(c);   // todo reconocido y en la cola: nada que elegir
-        if (lista.isEmpty()) { ocultarIdentificado(); return; }
+        // Queda en la hoja (también al salir de la app y volver) hasta que el usuario elige, descarta u oculta.
+        if (lista.isEmpty()) { resuelta(); ocultarIdentificado(); return; }
         Object[] primera = lista.get(0);
         JSONObject r = (JSONObject) primera[0];
         JSONArray figuras = r == null ? null : r.optJSONArray("figuras");
@@ -597,8 +600,10 @@ final class PantallaEntrenar {
         identificado.setVisibility(View.GONE);
     }
 
-    private void agregarDescartar(LinearLayout donde) {
-        TextView descartar = Estilo.secundarioChico(c, "Descartar");
+    private void agregarDescartar(LinearLayout donde) { agregarDescartar(donde, "Descartar"); }
+
+    private void agregarDescartar(LinearLayout donde, String texto) {
+        TextView descartar = Estilo.secundarioChico(c, texto);
         descartar.setOnClickListener(v -> { resuelta(); hallados.clear(); ocultarIdentificado(); });
         donde.addView(descartar, Estilo.arriba(c, 6));
     }
@@ -677,7 +682,7 @@ final class PantallaEntrenar {
         ocultarIdentificado();
         hallados.clear();
         resuelta();
-        encolarAuto(consulta);
+        encolarAuto(consulta);   // ya en la cola: se ve en «Cola automática»
         busqueda.setText("");
     }
 
@@ -856,9 +861,11 @@ final class PantallaEntrenar {
         if (!nuevas.isEmpty()) encolarVarios(nuevas, 0);
         String enCola = consultas.isEmpty() ? "" : (consultas.size() == 1 ? "«" + consultas.get(0) + "» ya va a la cola. "
                 : consultas.size() + " personajes ya van a la cola. ");
-        if (hallados.isEmpty() && !consultas.isEmpty()) {
-            resuelta();
-            ocultarIdentificado();
+        for (String consulta : nuevas) { yaEnCola.add(consulta); Identificacion.encolado(c, consulta); }
+        if (hallados.isEmpty() && !consultas.isEmpty()) {   // todos reconocidos: queda el resumen hasta ocultarlo
+            listaHallados.removeAllViews();
+            estadoHallados.setText(enCola + "La PC busca, entrena y crea la ficha de cada uno.");
+            crearHallados.setVisibility(View.GONE);
             return;
         }
         estadoHallados.setText(enCola + (hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre."
@@ -926,9 +933,14 @@ final class PantallaEntrenar {
             JSONObject p = personajes.optJSONObject(0);
             String serie = p.optString("serie");
             String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
-            if (!yaEnCola.contains(consulta)) { yaEnCola.add(consulta); encolarAuto(consulta); }   // reconocido: arranca solo
+            if (!yaEnCola.contains(consulta)) {   // reconocido: arranca solo (una vez, aunque la hoja se vuelva a abrir)
+                yaEnCola.add(consulta);
+                Identificacion.encolado(c, consulta);
+                encolarAuto(consulta);
+            }
             lado.addView(Estilo.nota(c, "Es " + p.optString("nombre") + (serie.isEmpty() ? "" : ", de " + serie)
                     + " (" + Math.round(p.optDouble("prob") * 100) + " %): ya va a la cola automática."));
+            agregarDescartar(lado, "Ocultar");
         }
     }
 

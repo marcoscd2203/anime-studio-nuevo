@@ -92,7 +92,25 @@ final class Identificacion {
         return datos != null && datos.optBoolean("terminado") ? datos : null;
     }
 
-    /** El usuario eligió, escribió el nombre o descartó: se borra todo y se quita el aviso. */
+    /** ¿Hay algo para mostrar en Entrenar? Identificando o un resultado que el usuario todavía no cerró. */
+    static boolean pendiente(Context c) {
+        return enCurso || leerDatos(c.getApplicationContext()) != null;
+    }
+
+    /** Un personaje que se mandó a la cola desde Entrenar: queda anotado para no mandarlo de nuevo al volver. */
+    static void encolado(Context contexto, String consulta) {
+        Context c = contexto.getApplicationContext();
+        JSONObject datos = leerDatos(c);
+        if (datos == null || enCurso) return;
+        JSONArray encolados = datos.optJSONArray("encolados");
+        if (encolados == null) encolados = new JSONArray();
+        if (contiene(encolados, consulta)) return;
+        encolados.put(consulta);
+        try { datos.put("encolados", encolados); } catch (JSONException ignorada) { }
+        guardar(c, datos);
+    }
+
+    /** El usuario eligió, escribió el nombre, descartó u ocultó el resultado: se borra todo y se quita el aviso. */
     static void resolver(Context c) {
         if (enCurso) return;
         borrarTodo(c.getApplicationContext());
