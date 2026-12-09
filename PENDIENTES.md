@@ -10,6 +10,8 @@ Dos sesiones usaron el mismo número 1.6.124 / 2.46 para cambios distintos. La o
 - [x] PC: la 1.6.125 solo había cambiado `version.py`, así que no se perdió código Python. `compilar.py` quedó con la versión de la 2.47, que lee el registro también en la vista de 32 bits.
 - [x] La otra sesión había escrito su texto del instructivo en `Instructivo.html` de la raíz, que no es la fuente. Se pasó a `instalador/instructivo.html`: aviso con foto, «¿Quién es?» y «Más tarde», y que sigue donde quedó si Android cierra la app.
 - [x] Instalada la 1.6.126 en la PC el 9-12 (setup /VERYSILENT como administrador, con la GPU libre): exe 1.6.126 y la PC sirve la APK 2.48.
+- [x] Registro de versiones en `compilar.py`. Vive en `.git\kizuna-versiones.json`, compartido por todos los worktrees, y guarda la última PC y APK compiladas con su commit, rama y fecha. Frena la compilación si la versión es más vieja que la registrada, la instalada, la APK publicada o la release de GitHub, o si repite el número con otro código; `--forzar` lo saltea. Probado con un worktree temporal en la 1.6.124 / 2.46: frenó por versión vieja y por «2.48 desde otro código». Los worktrees viejos todavía tienen el compilador sin el freno hasta que tomen esta rama o main.
+- [x] Lanzada la 1.6.126 / APK 2.48 en GitHub (push a main y release v1.6.126), a pedido del usuario: «lanza la versión 2.48 con todo arreglado».
 - [ ] Probar en el celular la APK 2.48: una foto sola, una tanda de varias y minimizar la app mientras identifica.
 
 ### 1.6.124 / APK 2.46 (pedido del 9-12-2026: ver el proceso de identificación y más detalle del entrenamiento)
