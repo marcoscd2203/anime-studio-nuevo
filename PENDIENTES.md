@@ -9,7 +9,8 @@ Dos sesiones usaron el mismo número 1.6.124 / 2.46 para cambios distintos. La o
 - [x] Unidas en la 1.6.126 / APK 2.48 sobre la 2.47. Ninguna función de la 2.47 se perdió: se compararon los métodos de PantallaEntrenar, Identificacion, Avisos, EstudioNativo y Seguimiento. El avance en vivo de esta sesión pasó a `Identificacion.java`: fases, reloj, sondeo de etapas de la PC cada 1,2 s, registro 📱/💻 y «📋 Cómo se identificó» guardado en pendiente.json. La tarjeta 🔍 quedó arriba de todo en Entrenar, y el detalle del entrenamiento y la preparación se reaplicó.
 - [x] PC: la 1.6.125 solo había cambiado `version.py`, así que no se perdió código Python. `compilar.py` quedó con la versión de la 2.47, que lee el registro también en la vista de 32 bits.
 - [x] La otra sesión había escrito su texto del instructivo en `Instructivo.html` de la raíz, que no es la fuente. Se pasó a `instalador/instructivo.html`: aviso con foto, «¿Quién es?» y «Más tarde», y que sigue donde quedó si Android cierra la app.
-- [ ] Instalar la 1.6.126 en la PC (vuelve a subir la versión por encima de la 1.6.125) y probar la APK 2.48 en el celular.
+- [x] Instalada la 1.6.126 en la PC el 9-12 (setup /VERYSILENT como administrador, con la GPU libre): exe 1.6.126 y la PC sirve la APK 2.48.
+- [ ] Probar en el celular la APK 2.48: una foto sola, una tanda de varias y minimizar la app mientras identifica.
 
 ### 1.6.124 / APK 2.46 (pedido del 9-12-2026: ver el proceso de identificación y más detalle del entrenamiento)
 - [x] Causa: el avance de la identificación se pintaba dentro de «Crear una LoRA», debajo de la tarjeta de estado (que con la muestra y el registro ocupa casi toda la pantalla), con una miniatura de 64 dp y una línea fija. Parecía que no pasaba nada hasta la pregunta.
