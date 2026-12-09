@@ -21,7 +21,22 @@ WEIGHT = re.compile(r":\s*-?[\d.]+\s*$")
 
 
 def split(text):
-    return [part.strip() for part in (text or "").replace("\n", ",").split(",") if part.strip()]
+    """Separa por comas sin partir lo que está entre paréntesis: «(frase, con coma:1.3)» es una sola etiqueta
+    (partida, el paréntesis quedaba abierto y todo lo que venía detrás salía con otro peso)."""
+    parts, current, depth = [], [], 0
+    for char in (text or "").replace("\n", ","):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)   # un cierre suelto no tapa el resto
+        elif char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+            continue
+        current.append(char)
+    # Un paréntesis que nunca se cierra no se traga lo que viene detrás: ese tramo se parte como siempre.
+    parts.extend("".join(current).split(",") if depth else ["".join(current)])
+    return [part.strip() for part in parts if part.strip()]
 
 
 def is_sentence(part):

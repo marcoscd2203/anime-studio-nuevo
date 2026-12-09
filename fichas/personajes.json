@@ -1880,5 +1880,23 @@
   ],
   "notas": "LoRA de Anima entrenada en esta PC. Activación · hoshimachisuisei. Etiquetas del dataset · adult, blue_hair, blue_eyes, star_(symbol), virtual_youtuber.",
   "retrato": "6e582de6b804.png"
+ },
+ {
+  "id": "9330c64260a9",
+  "nombre": "Hatsune Miku Lucky Bon Bon",
+  "positivo": "1girl, (adult:1.2), (mature_female:1.2), tall, medium_breasts, slim_hips, mikuluckybonbon, hatsune_miku, very_long_hair, (aqua_hair:1.2), twintails, ahoge, hair_between_eyes, aqua_eyes, (+_+:1.3), symbol-shaped_pupils, thick_eyelashes, blush, smile, open_mouth, hairclip, hair_bow, striped_bow",
+  "ropa": "(beret:1.2), (white_headwear:1.2), red_star, star_hat_ornament, high_collar, frilled_collar, white_shirt, puffy_short_sleeves, red_trim, (cleavage_cutout:1.2), cleavage, (huge_bow:1.3), (pink_bow:1.3), two-tone_bow, (striped_bow:1.2), horizontal_stripes, red_corset, cross-laced_clothes, argyle, (white_apron:1.2), waist_apron, apron_pocket, (back_bow:1.2), red_skirt, layered_skirt, frilled_skirt, white_petticoat, wrist_cuffs, white_thighhighs, (white_leg_warmers:1.3), leg_warmers, mary_janes, platform_footwear, brown_footwear",
+  "danbooru": "1girl, (adult:1.2), (mature female:1.2), tall, medium breasts, slim hips, mikuluckybonbon, hatsune miku, very long hair, (aqua hair:1.2), twintails, ahoge, hair between eyes, aqua eyes, (+ +:1.3), symbol-shaped pupils, thick eyelashes, blush, smile, open mouth, hairclip, hair bow, striped bow, (beret:1.2), (white headwear:1.2), red star, star hat ornament, high collar, frilled collar, white shirt, puffy short sleeves, red trim, (cleavage cutout:1.2), cleavage, (huge bow:1.3), (pink bow:1.3), two-tone bow, (striped bow:1.2), horizontal stripes, red corset, cross-laced clothes, argyle, (white apron:1.2), waist apron, apron pocket, (back bow:1.2), red skirt, layered skirt, frilled skirt, white petticoat, wrist cuffs, white thighhighs, (white leg warmers:1.3), leg warmers, mary janes, platform footwear, brown footwear",
+  "negativo": "huge_breasts, curvy, wavy_hair, thick_thighs, wide_hips, underbust, strapless, overexposed, high_contrast, neon_lights, star-shaped_pupils, star_hair_ornament, blue_hair, oversized_object, red_bow, star_brooch, text, signature, watermark, english_text",
+  "ropa_negativo": "belt, bowtie, neck_ribbon, neck_bow, plaid, plaid_skirt, suspenders, cape, red_cape, detached_collar, pantyhose, rounded hem, scalloped, fur_leg_warmers, black_footwear, red_headwear, gold_trim, frilled_apron, maid_apron, maid, bow_legwear, cross-laced_legwear",
+  "trajes": "Lucky Bon Bon (MV): (beret:1.2), (white_headwear:1.2), red_star, star_hat_ornament, high_collar, frilled_collar, white_shirt, puffy_short_sleeves, red_trim, (cleavage_cutout:1.2), cleavage, (huge_bow:1.3), (pink_bow:1.3), two-tone_bow, (striped_bow:1.2), horizontal_stripes, red_corset, cross-laced_clothes, argyle, (white_apron:1.2), waist_apron, apron_pocket, (back_bow:1.2), red_skirt, layered_skirt, frilled_skirt, white_petticoat, wrist_cuffs, white_thighhighs, (white_leg_warmers:1.3), leg_warmers, mary_janes, platform_footwear, brown_footwear\nCasual dulce: pink_hoodie, hood_down, white_shirt, red_skirt, plaid_skirt, white_thighhighs, sneakers\nPijama: pajamas, pink_pajamas, polka_dot, long_sleeves, barefoot\nVerano: white_sundress, frilled_dress, straw_hat, sandals\nBikini: red_bikini, frilled_bikini, plaid_bikini, hair_ribbon",
+  "loras": [
+   {
+    "nombre": "Hatsune-Miku-Lucky-Bon-Bon-v3.safetensors",
+    "fuerza": 0.6
+   }
+  ],
+  "notas": "LoRA de Anima entrenada en esta PC. Activación · mikuluckybonbon. Etiquetas del dataset · adult, anime_screencap, aqua_hair, very_long_hair, twintails, low_twintails, ahoge, hair_between_eyes, aqua_eyes, symbol-shaped_pupils, red_hairband, x_hair_ornament, hairclip, hair_ribbon, red_ribbon, blush_stickers, white_shirt, puffy_short_sleeves, frilled_collar, large_bow, striped_bow, pink_bow, red_cape, plaid, wrist_cuffs, beret, white_headwear. Diseño de referencia (hoja de vestuario, 7-dic): boina blanca con estrella, cuello alto con botón dorado, moño rosa a rayas al frente y lazo grande atrás, corpiño rojo con rombos, delantal blanco, falda roja en capas, medias blancas, calentadores esponjosos, mary janes negras con plataforma; 155 cm.\nRutina · holding microphone, microphone, humming | headphones around neck, listening to music | sheet music | holding spring onion, spring onion",
+  "retrato": "9330c64260a9.png"
  }
 ]
