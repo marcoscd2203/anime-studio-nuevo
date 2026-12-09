@@ -581,6 +581,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, {"trabajo": info})
             elif action == "detener":
                 self.respond(200, {"ok": trainer.detener()})
+            elif action in ("pausar", "reanudar"):
+                # Pausa todo (entrenamiento congelado, preparación automática y cola quietas) o lo reanuda.
+                self.respond(200, trainer.pausar(action == "pausar"))
             elif action == "cancelar":
                 # Cancelar en curso (entrenamiento o preparación automática) o, con «todos», también la cola.
                 self.respond(200, trainer.cancelar(body.get("todos") is True))

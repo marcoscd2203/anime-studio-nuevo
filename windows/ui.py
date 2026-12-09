@@ -13,7 +13,7 @@ from windows.tema import ACCENT, ACCENT_2, ARTE, CYAN, ERROR, FAINT, ICON_FALLBA
 
 ICONS = {
     "crear": "", "personajes": "", "escena": "", "galeria": "",
-    "entrenar": "", "motor": "", "ajustes": "", "play": "", "stop": "",
+    "entrenar": "", "motor": "", "ajustes": "", "play": "", "pause": "", "stop": "",
     "refresh": "", "folder": "", "copy": "", "delete": "", "add": "",
     "save": "", "shuffle": "", "clear": "", "search": "", "open": "",
     "power": "", "phone": "", "dice": "", "spark": "", "tray": "",

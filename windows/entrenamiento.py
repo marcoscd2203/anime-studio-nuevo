@@ -16,8 +16,8 @@ import threading
 import time
 from pathlib import Path
 
-from puente.procesos import (entrenamiento_activo, fase_entrenamiento, marca_entrenamiento, progreso_entrenamiento,
-                             terminar, vivo)
+from puente.procesos import (congelar, entrenamiento_activo, fase_entrenamiento, marca_entrenamiento,
+                             progreso_entrenamiento, terminar, vivo)
 from windows.deteccion import models_folder
 
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
@@ -248,6 +248,8 @@ class Entrenador:
         self.hilo = None
         self.cancelar_auto = False  # pide cortar la preparación del personaje automático en curso
         self.tarea = None           # el pedido de self.auto tal como se encoló, para guardarlo
+        self.pausa = None           # time.time() desde que está en pausa (entrenamiento congelado y cola quieta)
+        self.subproceso = 0         # PID del que arma el dataset automático (otras fuentes, video), para pausarlo
         # La cola se guarda en disco: una actualización o un reinicio del programa no la pierde. El pedido que se
         # estaba preparando vuelve al principio (el dataset ya descargado se reutiliza); si ya arrancó a entrenar,
         # terminó como pedido y lo sigue el entrenamiento.
@@ -367,6 +369,8 @@ class Entrenador:
         with self.lock:
             if self.corriendo():
                 raise ValueError("Ya hay un entrenamiento en curso.")
+            if self.pausa:
+                raise ValueError("Los entrenamientos están en pausa: tocá «Reanudar» antes de empezar otro.")
             carpeta = str(o.get("carpeta") or "")
             # Lo que quede vacío se completa solo: nombre de la carpeta, disparador del nombre, pasos por cantidad.
             nombre = str(o.get("nombre") or "").strip()[:80] or nombre_desde_carpeta(carpeta)
@@ -476,9 +480,13 @@ class Entrenador:
             return {"actual": copy.deepcopy(self.auto) if self.auto else None,
                     "cola": [c["consulta"] + (" (del video)" if c.get("video") else "")
                              + (" (con retrato)" if c.get("retrato") else "") for c in self.cola],
-                    "ultimo": self.auto_ultimo}
+                    "ultimo": self.auto_ultimo, "pausado": bool(self.pausa)}
 
-    def _revisar(self):
+    def _revisar(self, esperar=True):
+        # En pausa, la preparación automática (búsqueda, descargas) se queda acá hasta que se reanude o se cancele.
+        # Nunca con self.lock tomado: la pausa se levanta desde otro hilo.
+        while esperar and self.pausa and not self.cancelar_auto:
+            time.sleep(0.5)
         if self.cancelar_auto:
             raise Cancelado()
 
@@ -813,6 +821,7 @@ class Entrenador:
                                        stderr=subprocess.STDOUT, env=env, text=True, encoding="utf-8",
                                        errors="replace",
                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            self.subproceso = proceso.pid
             etapa = ""
             for linea in proceso.stdout:
                 linea = linea.strip()
@@ -835,6 +844,7 @@ class Entrenador:
         except OSError as error:
             raise ValueError(f"No se pudo abrir el etiquetador. {error}") from None
         finally:
+            self.subproceso = 0
             pedido.unlink(missing_ok=True)
         if not resultado or not resultado.get("ok"):
             motivo = (resultado or {}).get("error") or " ".join(registro[-2:]) or "falló el etiquetado"
@@ -868,6 +878,7 @@ class Entrenador:
                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         except OSError as error:
             raise ValueError(f"No se pudo abrir el video. {error}") from None
+        self.subproceso = proceso.pid
         try:
             for linea in proceso.stdout:
                 linea = linea.strip()
@@ -909,6 +920,7 @@ class Entrenador:
                 shutil.rmtree(carpeta)
             provisorio.rename(carpeta)
         finally:
+            self.subproceso = 0
             if provisorio.exists():
                 shutil.rmtree(provisorio, ignore_errors=True)
         cantidad = len(imagenes(carpeta))
@@ -942,12 +954,54 @@ class Entrenador:
             respaldo.mkdir(parents=True, exist_ok=True)
             shutil.copy2(archivo, respaldo / f"{archivo.stem}-{time.strftime('%Y%m%d-%H%M%S')}{archivo.suffix}")
         self._etapa(f"Entrenando «{nombre}»…")
+        while True:
+            self._revisar()   # en pausa espera acá, sin el lock
+            with self.lock:
+                if self.pausa:   # pausado justo antes de arrancar: vuelve a esperar
+                    continue
+                self._revisar(esperar=False)   # cancelado justo antes de arrancar: no entrena
+                self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
+                              "ficha": "auto:" + nombre, "negativo": negativo,
+                              "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or "",
+                              "retrato_nuevo": bool(tarea.get("retrato_nuevo"))})
+                break
+
+    def _pid_entrenando(self):
+        active = entrenamiento_activo()
+        job = self.trabajo()
+        info = leer_json(job / "trabajo.json") if job else None
+        pid = int((active or {}).get("pid") or 0)
+        if not pid and self.process is not None and self.process.poll() is None:
+            pid = self.process.pid
+        if not pid and info and not (job / "resultado.json").exists() and vivo(int(info.get("pid") or 0)):
+            pid = int(info["pid"])
+        return pid, job, info
+
+    def pausar(self, pausar=True):
+        """Pausa o reanuda todo: congela el entrenamiento en curso (deja de usar la GPU y el procesador; la VRAM
+        queda ocupada y al reanudar sigue en el mismo paso), frena la preparación del personaje automático y no
+        arranca nada de la cola. El tiempo en pausa no cuenta para el tiempo restante."""
         with self.lock:
-            self._revisar()   # cancelado justo antes de arrancar: no entrena
-            self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
-                          "ficha": "auto:" + nombre, "negativo": negativo,
-                          "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or "",
-                          "retrato_nuevo": bool(tarea.get("retrato_nuevo"))})
+            if bool(pausar) == bool(self.pausa):
+                return self.estado_pausa()
+            pid, job, info = self._pid_entrenando()
+            if not pid and self.auto is None and not self.cola:
+                return {"ok": False, "pausado": False, "error": "No hay ningún entrenamiento para pausar."}
+            ahora = time.time()
+            for actual in (pid, self.subproceso):
+                if actual:
+                    congelar(actual, bool(pausar))
+            if pid and info is not None:
+                if pausar:
+                    info["pausado"] = ahora
+                else:
+                    info["pausa_total"] = float(info.get("pausa_total") or 0) + ahora - float(info.pop("pausado", ahora))
+                escribir_json(job / "trabajo.json", info)
+            self.pausa = ahora if pausar else None
+            return self.estado_pausa()
+
+    def estado_pausa(self):
+        return {"ok": True, "pausado": bool(self.pausa), "automatico": self.estado_auto()}
 
     def detener(self):
         with self.lock:
@@ -978,6 +1032,8 @@ class Entrenador:
             if todos:
                 self.cola = []
                 self._guardar_cola()
+            if self.pausa:
+                self.pausar(False)   # se reanuda para que el proceso pueda cerrarse y la cola no quede quieta
             detenido = self.detener()
             preparacion = self.auto is not None and (todos or not detenido)
             if preparacion:
@@ -1006,7 +1062,8 @@ class Entrenador:
         if info and not result and not running:
             result = {"ok": False, "error": "El entrenador se cerró sin terminar. Mirá el registro."}
             escribir_json(job / "resultado.json", result)
-        salida = {"corriendo": running, "trabajo": info, "resultado": None if running else result,
+        salida = {"corriendo": running, "pausado": bool(self.pausa), "trabajo": info,
+                  "resultado": None if running else result,
                   "automatico": self.estado_auto(),
                   "registro": lineas_registro(texto) if texto and (not running or mine or not active) else [],
                   "problema": self.problema_motor()}
@@ -1023,6 +1080,10 @@ class Entrenador:
                 paso, total = progreso
                 perdidas = PERDIDA.findall(texto) if mine else []
                 transcurrido = time.time() - float((active or {}).get("inicio") or time.time())
+                if mine:   # el tiempo en pausa no cuenta para el ritmo
+                    transcurrido -= float(info.get("pausa_total") or 0)
+                    if info.get("pausado"):
+                        transcurrido -= time.time() - float(info["pausado"])
                 salida.update(paso=paso, total=total, perdida=perdidas[-1] if perdidas else None)
                 if paso > 10:
                     ritmo = paso / max(1.0, transcurrido)

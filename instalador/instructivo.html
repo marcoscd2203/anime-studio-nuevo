@@ -335,7 +335,7 @@
   <li>En <strong>🔎 Buscar personaje</strong> escribí el nombre: tocá uno de tus datasets o, si no está, <strong>🌐 Solo las imágenes</strong> o <strong>✨ Crear la LoRA</strong>. Para fotos tuyas, abajo en <strong>📁 Entrenar con tu dataset</strong>: <strong>＋ Nuevo dataset</strong>, ponele un nombre (por ejemplo <code>teto-traje2</code>). Se abre solo.</li>
   <li><strong>＋ Agregar fotos</strong>: elegí varias de la galería de una vez. Se enderezan, se achican a 1280 px y se suben a la PC.</li>
   <li>Tocá cada foto para escribir su descripción (las descritas muestran ✎) o borrarla.</li>
-  <li>Volvé atrás, completá los ajustes (los de rango, resolución, pasos y fuerza están en <strong>⚙ Ajustes avanzados</strong>) y tocá <strong>🧠 Entrenar en la PC</strong>. Arriba ves el avance; <strong>■ Cancelar en curso</strong> lo corta y, si hay personajes automáticos en cola, <strong>■ Cancelar todos</strong> corta el actual y vacía la cola.</li>
+  <li>Volvé atrás, completá los ajustes (los de rango, resolución, pasos y fuerza están en <strong>⚙ Ajustes avanzados</strong>) y tocá <strong>🧠 Entrenar en la PC</strong>. Arriba ves el avance; <strong>⏸ Pausar</strong> lo deja quieto en el mismo paso hasta que tocás <strong>▶ Reanudar</strong>, <strong>■ Cancelar en curso</strong> lo corta y, si hay personajes automáticos en cola, <strong>■ Cancelar todos</strong> corta el actual y vacía la cola. <strong>Pausar</strong> congela lo que está en curso y la cola: el entrenamiento deja de usar la GPU y el procesador (la memoria de video sigue ocupada, así que la generación sigue esperando) y <strong>Reanudar</strong> sigue en el mismo paso; el tiempo en pausa no cuenta para los minutos que faltan.</li>
 </ol>
 <div class="telefonos">
   <div class="telefono">
@@ -355,18 +355,18 @@
       <div class="tarj"><strong>⏳ Entrenando «Mi personaje»</strong>
         <div class="nota">Paso 230 de 561 · faltan ~6 min</div>
         <div class="pista"><i style="width:41%"></i></div>
-        <span class="chico">■ Cancelar en curso</span> <span class="chico">■ Cancelar todos</span></div>
+        <span class="chico">⏸ Pausar</span> <span class="chico">■ Cancelar en curso</span> <span class="chico">■ Cancelar todos</span></div>
       <div class="tarj"><span class="nota">DATASET</span><br>mi-personaje · 24 fotos ✎<br>💻 carpeta-pc · 18 fotos</div>
       <div class="tarj">＋ Agregar fotos<br><span class="nota">Tocá una foto para describirla.</span></div>
       <div class="boton">🧠 Entrenar en la PC</div>
     </div>
-    <p><span class="n">2</span> Arriba está el <strong>estado</strong>: paso, tiempo que falta, <strong>■ Cancelar en curso</strong> y <strong>■ Cancelar todos</strong>. Abajo, los datasets, las fotos y el botón para entrenar.</p>
+    <p><span class="n">2</span> Arriba está el <strong>estado</strong>: paso, tiempo que falta, <strong>⏸ Pausar</strong> / <strong>▶ Reanudar</strong>, <strong>■ Cancelar en curso</strong> y <strong>■ Cancelar todos</strong>. Abajo, los datasets, las fotos y el botón para entrenar.</p>
   </div>
 </div>
 <p>La carpeta elegida en la PC también aparece en el celular como dataset 💻, así que podés preparar las imágenes en la PC y lanzar el entrenamiento desde el teléfono.</p>
 
 <h3 id="aviso-entrenando">¿Cómo sé si la PC está entrenando?</h3>
-<p>Mientras la PC entrena, la app muestra una <strong>franja dorada</strong> arriba, en todas las pestañas, con el nombre de la LoRA, el porcentaje y una barra de avance. Tocala para abrir <strong>Entrenar LoRA</strong>. Cuando termina, la franja cambia a <strong>✅ Terminó el entrenamiento</strong>; al tocarla ves la imagen de muestra y desaparece. En la PC, en <strong>Entrenar LoRA</strong>, mientras se entrena (o se arma un personaje automático) aparece arriba de todo la tarjeta <strong>Entrenamiento en curso</strong>, siempre a la vista aunque bajes la página: el nombre, la fase (por ejemplo «Fase 5 de 8»), una barra con el porcentaje, el paso, los minutos que faltan y lo que queda en cola. <strong>Ver registro</strong> baja hasta la tarjeta con el registro completo y <strong>Cancelar</strong> corta lo que está en curso. Cuando no hay nada entrenando, la tarjeta no se ve.</p>
+<p>Mientras la PC entrena, la app muestra una <strong>franja dorada</strong> arriba, en todas las pestañas, con el nombre de la LoRA, el porcentaje y una barra de avance. Tocala para abrir <strong>Entrenar LoRA</strong>. Cuando termina, la franja cambia a <strong>✅ Terminó el entrenamiento</strong>; al tocarla ves la imagen de muestra y desaparece. En la PC, en <strong>Entrenar LoRA</strong>, mientras se entrena (o se arma un personaje automático) aparece arriba de todo la tarjeta <strong>Entrenamiento en curso</strong>, siempre a la vista aunque bajes la página: el nombre, la fase (por ejemplo «Fase 5 de 8»), una barra con el porcentaje, el paso, los minutos que faltan y lo que queda en cola. <strong>Ver registro</strong> baja hasta la tarjeta con el registro completo, <strong>Pausar</strong> lo deja quieto hasta que tocás <strong>Reanudar</strong> y <strong>Cancelar</strong> corta lo que está en curso. Cuando no hay nada entrenando, la tarjeta no se ve.</p>
 <div class="telefonos">
   <div class="telefono">
     <div class="pantalla">

@@ -17,7 +17,7 @@ from windows.entrenamiento import (FASES_VIDEO, MINIMO, Existe, guardar_descripc
 from windows import ayuda
 from windows.disposicion import Paneles, Rejilla
 from windows.sugerencias import NameSuggestions
-from windows.ui import Card, Dot, FlowLayout, Page, button, field, label, page_header, row, scroll
+from windows.ui import ICONS, Card, Dot, FlowLayout, Page, button, field, glyph_icon, label, page_header, row, scroll
 
 IMAGENES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
 
@@ -38,6 +38,7 @@ class TrainPage(Page):
         self.base_touched = False
         self.base_query = ""
         self.sample_key = None
+        self.paused = False
         self.layout_.addLayout(page_header(
             "Entrenar LoRA",
             "Entrená una LoRA de Anima con tus imágenes, en esta PC. Mientras entrena, la GPU no genera.",
@@ -104,7 +105,12 @@ class TrainPage(Page):
         self.running_stop = button("Cancelar", "stop", tip="Cancela el entrenamiento en curso (o el personaje "
                                    "automático que se está preparando). Lo que esté en cola sigue después.")
         self.running_stop.clicked.connect(lambda: self.stop())
-        self.running_card.add(row(self.running_dot, self.running_title, None, see, self.running_stop, grow=1))
+        self.running_pause = button("Pausar", "pause", tip="Pausa el entrenamiento en curso (y la cola): deja de usar "
+                                    "la GPU y el procesador y, al reanudar, sigue en el mismo paso. La VRAM queda "
+                                    "ocupada mientras tanto.")
+        self.running_pause.clicked.connect(self.toggle_pause)
+        self.running_card.add(row(self.running_dot, self.running_title, None, see, self.running_pause,
+                                  self.running_stop, grow=1))
         self.running_card.add(self.running_bar)
         self.running_card.add(self.running_detail)
         self.running_card.hide()
@@ -139,6 +145,8 @@ class TrainPage(Page):
             if (state.get("trabajo") or {}).get("origen") == "celular":
                 parts.append("enviado desde el celular")
             parts.append("la generación queda pausada hasta que termine")
+        if state.get("pausado"):
+            parts.insert(0, "⏸ en pausa: tocá «Reanudar» para seguir en el mismo punto")
         else:
             name = actual.get("nombre") or actual.get("consulta") or "personaje"
             text = actual.get("etapa") or "Preparando…"
@@ -152,7 +160,7 @@ class TrainPage(Page):
             parts.append("armando el dataset; después entrena solo")
         if auto.get("cola"):
             parts.append(f"en cola: {', '.join(auto['cola'])}")
-        self.running_title.setText(f"«{name}» · {text}")
+        self.running_title.setText(f"«{name}» · {'En pausa' if state.get('pausado') else text}")
         if value is None:
             self.running_bar.setRange(0, 0)
             self.running_bar.setFormat("")
@@ -414,7 +422,8 @@ class TrainPage(Page):
         auto = auto or {}
         parts = []
         if auto.get("actual") and not auto["actual"].get("video"):   # el del video tiene su propio panel
-            parts.append(f"⏳ {auto['actual'].get('etapa') or 'Preparando…'}")
+            parts.append(f"{'⏸ En pausa · ' if auto.get('pausado') else '⏳ '}"
+                         f"{auto['actual'].get('etapa') or 'Preparando…'}")
         if auto.get("cola"):
             parts.append("En cola: " + ", ".join(auto["cola"]))
         last = auto.get("ultimo")
@@ -572,10 +581,14 @@ class TrainPage(Page):
         self.stop_button = button("Cancelar", "stop", tip="Cancela el entrenamiento en curso (o el personaje automático "
                                   "que se está preparando). Lo que esté en cola sigue después.")
         self.stop_button.clicked.connect(lambda: self.stop())
+        self.pause_button = button("Pausar", "pause", tip="Pausa el entrenamiento en curso (y la cola); «Reanudar» "
+                                   "sigue en el mismo paso")
+        self.pause_button.clicked.connect(self.toggle_pause)
         self.stop_all_button = button("Cancelar todos", "stop", tip="Cancela el entrenamiento en curso y vacía la cola "
                                       "de personajes automáticos")
         self.stop_all_button.clicked.connect(lambda: self.stop(True))
-        card.add(row(self.dot, text, None, self.start_button, self.stop_button, self.stop_all_button, grow=1))
+        card.add(row(self.dot, text, None, self.start_button, self.pause_button, self.stop_button,
+                     self.stop_all_button, grow=1))
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setFormat("%p %")
@@ -897,6 +910,19 @@ class TrainPage(Page):
         self.log.clear()
         self.refresh()
 
+    def toggle_pause(self):
+        estado = self.trainer.pausar(not self.paused)
+        if not estado.get("ok"):
+            QMessageBox.information(self, "Entrenar LoRA", estado.get("error") or "No hay nada para pausar.")
+        self.refresh()
+
+    def show_pause(self, paused, active):
+        self.paused = paused
+        for widget in (self.running_pause, self.pause_button):
+            widget.setText("Reanudar" if paused else "Pausar")
+            widget.setIcon(glyph_icon(ICONS["play" if paused else "pause"]))
+            widget.setEnabled(active or paused)
+
     def stop(self, everything=False):
         question = ("¿Cancelar el entrenamiento en curso y todos los que están en cola? Se pierde lo entrenado."
                     if everything else "¿Cancelar el entrenamiento en curso? Se pierde lo entrenado; "
@@ -941,6 +967,7 @@ class TrainPage(Page):
         self.start_button.setEnabled(not running)
         auto = state.get("automatico") or {}
         self.stop_button.setEnabled(running or bool(auto.get("actual")))
+        self.show_pause(bool(state.get("pausado")), running or bool(auto.get("actual")))
         self.stop_all_button.setEnabled(running or bool(auto.get("actual")) or bool(auto.get("cola")))
         if state["registro"]:
             self.show_log(state["registro"])

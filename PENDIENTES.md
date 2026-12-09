@@ -4,6 +4,13 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.113 / APK 2.33 (pedido del 9-12-2026: pausar los entrenamientos)
+- [x] `congelar(pid, pausar)` en `puente/procesos.py`: NtSuspendProcess/NtResumeProcess sobre el proceso y sus hijos (probado: congela, reanuda y se puede cancelar en pausa).
+- [x] `Entrenador.pausar()`: congela el entrenamiento y el subproceso del dataset automático; `_revisar` espera en pausa (sin el lock); no arranca nada de la cola ni manual; `pausado`/`pausa_total` en `trabajo.json` descuentan el tiempo restante. Cancelar reanuda antes de cortar.
+- [x] Puente: `POST /api/entrenar/pausar` y `/reanudar`; `estado` trae `pausado`.
+- [x] Botón Pausar/Reanudar en la PC (dos lugares) y en el celular.
+- [ ] Probar una pausa larga en un entrenamiento real (que la VRAM y el paso se mantengan al reanudar).
+
 ### 1.6.112 (pedido del 9-12-2026: Azuma Himari salió con pocas imágenes)
 - [x] Diagnóstico: Danbooru tiene 5 aptas de Himari; otras fuentes daban 73 direcciones y el filtro WD dejaba 19 → 22 en total.
 - [x] El automático busca en otras fuentes hasta llegar a la meta (40), en hasta 3 rondas (`image_urls(..., ronda)`: páginas siguientes de Bing y frases nuevas). Las rondas 1 y 2 traen ~109 direcciones nuevas para Himari.

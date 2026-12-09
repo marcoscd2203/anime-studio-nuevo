@@ -169,6 +169,34 @@ def cerrar_descendientes(pid, saltear=("explorer.exe",)):
     return cerrados
 
 
+def congelar(pid, pausar=True):
+    """Pausa (o reanuda) el proceso y todo lo que abrió: deja de usar la GPU y el procesador y, al reanudar, sigue
+    en el mismo punto. La VRAM que tenía queda ocupada mientras tanto. True si pudo con el proceso principal."""
+    if not pid or not vivo(pid):
+        return False
+    if not ES_WINDOWS:
+        try:
+            os.kill(pid, 19 if pausar else 18)   # SIGSTOP / SIGCONT
+            return True
+        except OSError:
+            return False
+    ctypes, wintypes, k = _kernel()
+    nt = ctypes.WinDLL("ntdll")
+    accion = nt.NtSuspendProcess if pausar else nt.NtResumeProcess
+    accion.argtypes = (wintypes.HANDLE,)
+    hecho = False
+    for actual in [pid, *descendientes(pid)]:
+        h = k.OpenProcess(0x0800, False, actual)   # PROCESS_SUSPEND_RESUME
+        if not h:
+            continue
+        try:
+            if accion(h) == 0 and actual == pid:
+                hecho = True
+        finally:
+            k.CloseHandle(h)
+    return hecho
+
+
 # Entrenamiento de LoRA --------------------------------------------------------------------------
 
 def marca_entrenamiento():

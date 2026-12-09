@@ -45,7 +45,7 @@ final class PantallaEntrenar {
     // proceso del video (o del último, un rato): fases, barra con %, qué hace y el registro detallado
     private LinearLayout videoCaja;
     private TextView videoTitulo, videoFases, videoAccion, videoRegistro;
-    private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, cancelarTodos, botonDataset, botonFicha, entrenar, subiendo;
+    private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, cancelarTodos, pausa, botonDataset, botonFicha, entrenar, subiendo;
     private EditText nombre, disparador, base, pasos, fuerza;
     private ImageView muestra;
     private String muestraRuta = "";
@@ -92,7 +92,11 @@ final class PantallaEntrenar {
         cancelarTodos.setOnClickListener(v -> e.capas.confirmar("Cancelar todos",
                 "Se corta el entrenamiento en curso y se vacía la cola: no se guarda ninguna de esas LoRA.",
                 "Cancelar todos", true, () -> cancelar(true)));
+        // Pausa: el entrenamiento queda congelado en el mismo paso (libera GPU y procesador; la VRAM sigue ocupada)
+        pausa = Estilo.chico(c, "⏸ Pausar");
+        pausa.setOnClickListener(v -> pausar(estado == null || !estado.optBoolean("pausado")));
         Capas.Flujo botonesCancelar = new Capas.Flujo(c, Estilo.dp(c, 8));
+        botonesCancelar.addView(pausa);
         botonesCancelar.addView(detener);
         botonesCancelar.addView(cancelarTodos);
         tarjetaEstado.addView(estadoTitulo);
@@ -342,6 +346,7 @@ final class PantallaEntrenar {
         estadoRegistro.setVisibility(View.GONE);
         detener.setVisibility(View.GONE);
         cancelarTodos.setVisibility(View.GONE);
+        pausa.setVisibility(View.GONE);
         Estilo.habilitar(entrenar, false);
     }
 
@@ -919,7 +924,7 @@ final class PantallaEntrenar {
         boolean conVideo = estado != null && estado.optJSONObject("video") != null;
         // con un video en curso, su panel ya muestra la etapa con más detalle
         if (actual != null && !(conVideo && actual.has("video")))
-            s.append("⏳ ").append(actual.optString("etapa", "Preparando…"));
+            s.append(a.optBoolean("pausado") ? "⏸ En pausa · " : "⏳ ").append(actual.optString("etapa", "Preparando…"));
         JSONArray cola = a == null ? null : a.optJSONArray("cola");
         if (cola != null && cola.length() > 0) {
             if (s.length() > 0) s.append('\n');
@@ -950,12 +955,15 @@ final class PantallaEntrenar {
         boolean preparando = auto != null && auto.optJSONObject("actual") != null;
         JSONArray enCola = auto == null ? null : auto.optJSONArray("cola");
         boolean hayCola = enCola != null && enCola.length() > 0;
+        boolean pausado = r.optBoolean("pausado");
         detener.setVisibility(corriendo || preparando ? View.VISIBLE : View.GONE);
+        pausa.setVisibility(corriendo || preparando || pausado ? View.VISIBLE : View.GONE);
+        pausa.setText(pausado ? "▶ Reanudar" : "⏸ Pausar");
         cancelarTodos.setVisibility(hayCola || (corriendo && preparando) ? View.VISIBLE : View.GONE);
         if (corriendo) {
             int paso = r.optInt("paso"), total = r.optInt("total");
             JSONObject fase = r.optJSONObject("fase");
-            estadoTitulo.setText("⏳ Entrenando «" + r.optString("nombre", trabajo == null ? "LoRA" : trabajo.optString("nombre")) + "»");
+            estadoTitulo.setText((pausado ? "⏸ En pausa «" : "⏳ Entrenando «") + r.optString("nombre", trabajo == null ? "LoRA" : trabajo.optString("nombre")) + "»");
             StringBuilder d = new StringBuilder();
             // fase N de M: antes de los pasos (dataset, imágenes, codificar, cargar), los pasos y después (calibrar)
             if (fase != null) d.append("Fase ").append(fase.optInt("n")).append(" de ").append(fase.optInt("de"))
@@ -1432,6 +1440,17 @@ final class PantallaEntrenar {
     }
 
     /** Cancelar en curso (entrenamiento o personaje automático que se prepara) o, con todos, también la cola. */
+    private void pausar(boolean pausar) {
+        Estilo.habilitar(pausa, false);
+        e.api.post("/api/entrenar/" + (pausar ? "pausar" : "reanudar"), new JSONObject(), (r, b, x) -> {
+            Estilo.habilitar(pausa, true);
+            if (x != null) { e.error(x); return; }
+            if (!r.optBoolean("ok")) { e.tostada(r.optString("error", "No había nada para pausar")); return; }
+            e.tostada(r.optBoolean("pausado") ? "En pausa · tocá «Reanudar» para seguir en el mismo paso" : "Reanudado");
+            refrescarEstado();
+        });
+    }
+
     private void cancelar(boolean todos) {
         e.api.post("/api/entrenar/cancelar", EstudioNativo.obj("todos", todos), (r, b, x) -> {
             if (x != null) { e.error(x); return; }
