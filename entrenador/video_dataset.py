@@ -7,7 +7,8 @@ etiquetador WD (anime) y el detector de caras anime se descargan una sola vez a 
 Es la técnica que se usa a mano para una LoRA precisa desde un video:
 1. Bajar el video (hasta 1080p, solo imagen).
 2. Tomar un fotograma cada medio segundo y descartar los oscuros, borrosos y los de transición.
-3. Encontrar las caras anime y recortar un cuadrado alrededor de cada una (cabeza arriba, el cuerpo debajo).
+3. Encontrar las caras anime y recortar dos cuadrados por cara: uno de cuerpo (cabeza arriba, el cuerpo
+   debajo) para el traje y uno de retrato para la cara y los ojos en detalle.
 4. Etiquetar cada recorte con el etiquetador WD y quedarse con el personaje principal: el que más aparece
    o el que coincide con el nombre pedido. Los chibi y los recortes con varios personajes se descartan.
 5. Sacar los casi repetidos y repartir los elegidos a lo largo de todo el video.
@@ -36,13 +37,23 @@ CARAS_XML = "https://raw.githubusercontent.com/nagadomi/lbpcascade_animeface/mas
 CADA = 0.5            # segundos entre fotogramas mirados
 UMBRAL = 0.35         # etiquetas generales del etiquetador
 UMBRAL_PERSONAJE = 0.6
+HUELLA_IGUAL = 26     # bits de 256 del dHash: por debajo, el mismo recorte
+HUELLA_PARECIDA = 120 # por debajo, repetido si además las etiquetas coinciden (el fondo animado mueve mucho la huella)
+MISMAS_ETIQUETAS = 0.95
+COLOR_MINIMO = 0.45  # del croma típico del video: por debajo, escena lavada (gris, sepia)
 LADO_MINIMO = 320     # recortes más chicos que esto no sirven para entrenar a 512
 LADO_GUARDADO = 1024
+CERCA = 3.4           # lado del recorte de retrato, en anchos de cara (el de cuerpo usa 7.5)
+LEJOS = 7.5
+PARTE_RETRATOS = 0.4  # de los elegidos, cuántos de retrato: la cara se aprende de cerca, el traje de lejos
 MAXIMO_MINUTOS = 30   # de videos más largos se mira solo esta parte, repartida
+MUESTRAS_PANTALLA = 48  # fotogramas repartidos para encontrar lo fijo de la pantalla (cuadros de diálogo, menús)
 # Etiquetas que no describen la imagen o que atarían algo que no es del personaje.
 FUERA = re.compile(r"^(rating_|general$|sensitive$|questionable$|explicit$|signature|watermark|artist_name|"
-                   r"twitter_username|web_address|subtitled|english_text|japanese_text|text_focus|"
-                   r"(.*_)?logo$|copyright_name|character_name|dated|letterboxed|border|pillarboxed)")
+                   r"twitter_username|web_address|subtitled|(.*_)?text$|text_focus|(.*_)?logo$|copyright_name|"
+                   r"character_name|song_name|lyrics|dated|letterboxed|border|pillarboxed|viewfinder|recording|"
+                   r"battery_indicator|user_interface|(fake_)?(phone_)?screenshot|fake_screenshot|progress_bar|"
+                   r"timestamp|subtitles|camera_ui|health_bar|cursor|scrollbar|play_button|youtube|cosplay$)")
 # Pelo y ojos: la firma del personaje para separarlo del resto de los que salen en el video.
 ESCOTE = re.compile(r"(^|_)(cleavage|cutout|neckline)($|_)")
 FIRMA = re.compile(r"_(hair|eyes)$")
@@ -241,10 +252,115 @@ class Etiquetador:
         return generales, personajes
 
 
+# Lo fijo de la pantalla --------------------------------------------------------------------------
+def lineas(rgb):
+    """Alturas (0-1) de los bordes horizontales largos del fotograma: el filo de un cuadro de diálogo, de una barra
+    de menú o de las franjas negras. En el dibujo del personaje casi no hay rectas que crucen un tercio del cuadro."""
+    import cv2
+    import numpy as np
+    ancho = 480
+    alto = max(1, int(rgb.shape[0] * ancho / rgb.shape[1]))
+    gris = cv2.cvtColor(cv2.resize(rgb, (ancho, alto), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
+    borde = (np.abs(np.diff(gris.astype(np.int16), axis=0)) > 14).astype(np.uint8)
+    borde = cv2.morphologyEx(borde, cv2.MORPH_CLOSE, np.ones((1, 9), np.uint8))
+    marco = np.pad(borde, ((0, 0), (1, 1)))
+    salida = set()
+    for y, fila in enumerate(np.diff(marco, axis=1)):
+        inicios, fines = np.flatnonzero(fila == 1), np.flatnonzero(fila == 255)
+        if len(inicios) and (fines - inicios).max() >= ancho * 0.3:
+            salida.add(round((y + 1) * 100 / alto))
+    return salida
+
+
+def lineas_fijas(archivo, duracion):
+    """Los bordes que se repiten a la misma altura en muchos fotogramas son de la pantalla, no del dibujo: el
+    cuadro de diálogo de un video estilo novela visual, la letra de la canción en una caja, la interfaz de un
+    juego. Se buscan en fotogramas repartidos por todo el video."""
+    import av
+    if not duracion:
+        return set()
+    cuenta, vistos = Counter(), 0
+    with av.open(str(archivo)) as contenedor:
+        stream = contenedor.streams.video[0]
+        for k in range(MUESTRAS_PANTALLA):
+            momento = duracion * (k + 0.5) / MUESTRAS_PANTALLA
+            try:
+                contenedor.seek(int(momento / stream.time_base), stream=stream)
+                for frame in contenedor.decode(stream):
+                    if frame.time is not None and frame.time >= momento - 0.05:
+                        break
+                else:
+                    continue
+            except (av.error.FFmpegError, StopIteration):  # noqa: PERF203 — un salto fallido no frena el resto
+                continue
+            vistos += 1
+            cuenta.update(lineas(frame.to_ndarray(format="rgb24")))
+    # cada altura cuenta también para las vecinas: el mismo filo cae a veces una fila más arriba o más abajo
+    return {y for y in cuenta if sum(cuenta[y + d] for d in (-1, 0, 1)) >= max(3, vistos * 0.15)}
+
+
+def caja_inferior(rgb):
+    """Fila donde empieza un cuadro de diálogo liso, claro u oscuro, en la mitad de abajo; None si no hay. Sirve
+    para las cajas translúcidas o de filo suave, que no dejan una línea marcada: se reconocen por la franja de
+    relleno parejo (blanco o negro, sin color) que corta al dibujo de lado a lado."""
+    import cv2
+    import numpy as np
+    ancho = 320
+    alto = max(1, int(rgb.shape[0] * ancho / rgb.shape[1]))
+    chico = cv2.resize(rgb, (ancho, alto), interpolation=cv2.INTER_AREA)
+    hsv = cv2.cvtColor(chico, cv2.COLOR_RGB2HSV)
+    sat, val = hsv[..., 1].astype(np.int16), hsv[..., 2].astype(np.int16)
+    # las franjas laterales lisas (video 4:3 en pantalla ancha) no cuentan: son parejas de arriba abajo
+    util = cv2.cvtColor(chico, cv2.COLOR_RGB2GRAY).std(axis=0) > 6
+    if util.sum() < ancho * 0.3:
+        return None
+    for relleno in ((sat < 40) & (val > 215), val < 45):
+        parte = relleno[:, util].mean(axis=1)
+        y = alto - 1
+        while y > alto * 0.45 and parte[y] < 0.5:   # el margen que queda debajo de la caja
+            y -= 1
+        fin = y
+        while y > alto * 0.45 and parte[y] >= 0.5:
+            y -= 1
+        inicio = y + 1
+        if fin - inicio < alto * 0.08 or inicio <= alto * 0.45:
+            continue
+        # encima de la caja tiene que estar el dibujo, no un fondo blanco o negro que siga hacia arriba
+        if parte[max(0, inicio - int(alto * 0.25)):max(1, inicio - 2)].mean() < 0.3:
+            return int(inicio * rgb.shape[0] / alto)
+    return None
+
+
+def zona_util(rgb, fijas):
+    """(desde, hasta) en píxeles de alto: la parte del fotograma entre la barra de arriba y el cuadro de abajo,
+    si este fotograma los tiene."""
+    alto = rgb.shape[0]
+    desde, hasta = 0, alto
+    if fijas:
+        propias = {y for y in lineas(rgb) if any(abs(y - f) <= 1 for f in fijas)}
+        arriba = [y for y in propias if y <= 35]
+        abajo = [y for y in propias if y >= 50]
+        desde = int(max(arriba) / 100 * alto) + 2 if arriba else 0
+        hasta = int(min(abajo) / 100 * alto) - 2 if abajo else alto
+    caja = caja_inferior(rgb)
+    if caja is not None:
+        hasta = min(hasta, caja - 4)
+    return (desde, hasta) if hasta - desde >= alto * 0.4 else (0, alto)
+
+
 # Recortes -------------------------------------------------------------------------------------
 def nitidez(gris):
     import cv2
     return float(cv2.Laplacian(gris, cv2.CV_64F).var())
+
+
+def color(rgb):
+    """Croma del 10% más vivo del recorte (saturación por brillo): las escenas lavadas de gris o sepia dan muy
+    poco aunque el personaje esté entero; un fondo negro no lo baja, porque mira solo lo más colorido."""
+    import cv2
+    import numpy as np
+    hsv = cv2.cvtColor(cv2.resize(rgb, (128, 128), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2HSV).astype(np.float32)
+    return float(np.percentile(hsv[:, :, 1] * hsv[:, :, 2] / 255.0, 90))
 
 
 def huella(rgb):
@@ -259,11 +375,43 @@ def distancia(a, b):
     return sum(bin(x ^ y).count("1") for x, y in zip(a, b))
 
 
+def parecido(a, b):
+    """Coseno entre las etiquetas de dos recortes (0-1): la misma pose y el mismo encuadre dan casi las mismas
+    etiquetas con casi la misma seguridad, aunque el fondo o un destello cambien la imagen."""
+    punto = sum(p * b[t] for t, p in a.items() if t in b)
+    norma = (sum(p * p for p in a.values()) * sum(p * p for p in b.values())) ** 0.5
+    return punto / norma if norma else 0.0
+
+
+def repetido(c, u):
+    """Mismo tipo de recorte y casi la misma imagen, o una imagen parecida con las mismas etiquetas (el coro que
+    vuelve con otro fondo, la misma pose con otra luz)."""
+    if c["tipo"] != u["tipo"]:
+        return False
+    bits = distancia(c["huella"], u["huella"])
+    if bits <= HUELLA_IGUAL:
+        return True
+    return bits <= HUELLA_PARECIDA and parecido(c["generales"], u["generales"]) >= MISMAS_ETIQUETAS
+
+
+def cuadrado(rgb, cara, factor):
+    """Cuadrado de factor × ancho de la cara, con la cabeza arriba y el cuerpo debajo, dentro del cuadro."""
+    alto, ancho = rgb.shape[:2]
+    x, y, w, _ = cara
+    lado = int(min(alto, ancho, w * factor))
+    if lado < LADO_MINIMO:
+        return None
+    x0 = max(0, min(ancho - lado, x + w // 2 - lado // 2))
+    y0 = max(0, min(alto - lado, y - int(lado * (0.12 if factor >= LEJOS else 0.22))))
+    return rgb[y0:y0 + lado, x0:x0 + lado].copy()
+
+
 def recortes(rgb, detector):
-    """Un cuadrado por cara: la cabeza arriba y el cuerpo debajo, tan grande como entre en el cuadro (un
-    primer plano queda de retrato, una figura lejana de cuerpo entero). Si el detector no encuentra ninguna
-    cara (estilos muy dibujados, de perfil, de espaldas), tres cuadrados de alto completo: izquierda, centro
-    y derecha; el etiquetador decide después en cuál está el personaje solo. Devuelve (recorte, de_cara)."""
+    """Por cada cara, uno de cuerpo (la figura tan grande como entre en el cuadro) y, si la cara está lejos, otro
+    de retrato: el de cuerpo enseña el traje y el de retrato la cara y los ojos en detalle. Si el detector no
+    encuentra ninguna cara (estilos muy dibujados, de perfil, de espaldas), cuadrados de alto completo a la
+    izquierda, el centro y la derecha; el etiquetador decide después en cuál está el personaje solo.
+    Devuelve [(recorte, tipo)] con tipo "cuerpo", "retrato" o "sin_cara"."""
     import cv2
     alto, ancho = rgb.shape[:2]
     escala = 960 / max(alto, ancho)
@@ -271,37 +419,41 @@ def recortes(rgb, detector):
     gris = cv2.equalizeHist(cv2.cvtColor(chico, cv2.COLOR_RGB2GRAY))
     caras = detector.detectMultiScale(gris, scaleFactor=1.06, minNeighbors=4, minSize=(32, 32))
     salida = []
-    for x, y, w, h in (caras if len(caras) else []):
-        x, y, w, h = (int(v / escala) for v in (x, y, w, h))
-        lado = int(min(alto, ancho, max(LADO_MINIMO, w * 7.5)))
-        if lado < LADO_MINIMO:
+    for cara in (caras if len(caras) else []):
+        cara = tuple(int(v / escala) for v in cara)
+        cuerpo = cuadrado(rgb, cara, max(LADO_MINIMO / max(1, cara[2]), LEJOS))
+        if cuerpo is None:
             continue
-        cx = x + w // 2
-        x0 = max(0, min(ancho - lado, cx - lado // 2))
-        y0 = max(0, min(alto - lado, y - int(lado * 0.12)))
-        salida.append((rgb[y0:y0 + lado, x0:x0 + lado].copy(), True))
+        salida.append((cuerpo, "cuerpo"))
+        retrato = cuadrado(rgb, cara, CERCA)
+        if retrato is not None and retrato.shape[0] * 1.6 <= cuerpo.shape[0]:
+            salida.append((retrato, "retrato"))
     if not salida:
         lado = min(alto, ancho)
         for x0 in dict.fromkeys((0, (ancho - lado) // 2, ancho - lado)):
             for y0 in dict.fromkeys((0, (alto - lado) // 2, alto - lado)):
-                salida.append((rgb[y0:y0 + lado, x0:x0 + lado].copy(), False))
+                salida.append((rgb[y0:y0 + lado, x0:x0 + lado].copy(), "sin_cara"))
     return salida
 
 
+# El personaje ------------------------------------------------------------------------------------
 def firma(generales):
     return tuple(sorted(t for t in generales if FIRMA.search(t) and t not in NO_FIRMA))
+
+
+def normal(texto):
+    return re.sub(r"[^a-z0-9]+", "", re.sub(r"_\(.*?\)", "", (texto or "").lower()))
 
 
 def elegir_personaje(candidatos, buscado):
     """El personaje del video: el de la etiqueta de personaje buscada si el etiquetador la reconoce, si no el
     color de pelo y ojos que más se repite. Devuelve (firma de pelo y ojos, etiqueta de personaje o "")."""
-    buscado = re.sub(r"[^a-z0-9]+", "", (buscado or "").lower())
+    buscado = normal(buscado)
     personajes = Counter(p for c in candidatos for p in c["personajes"])
     elegido = ""
     if buscado:
-        elegido = next((p for p, _ in personajes.most_common()
-                        if buscado in re.sub(r"[^a-z0-9]+", "", re.sub(r"_\(.*?\)", "", p))
-                        or re.sub(r"[^a-z0-9]+", "", re.sub(r"_\(.*?\)", "", p)) in buscado), "")
+        elegido = next((p for p, _ in personajes.most_common() if normal(p) and (normal(p) in buscado
+                                                                               or buscado in normal(p))), "")
     if not elegido and personajes:
         p, n = personajes.most_common(1)[0]
         elegido = p if n >= max(4, len(candidatos) // 5) else ""
@@ -311,10 +463,181 @@ def elegir_personaje(candidatos, buscado):
     return principales, elegido
 
 
-def leyenda(generales):
-    """Las etiquetas del recorte, de la más segura a la menos, con el estilo del video primero."""
-    etiquetas = [t for t, _ in sorted(generales.items(), key=lambda kv: -kv[1]) if not FUERA.match(t)]
-    return ", ".join(dict.fromkeys(["anime_screencap", *etiquetas]))
+def motivo_descarte(c, elegido, principales):
+    """Por qué un recorte no sirve para enseñar al personaje, o "" si sirve."""
+    g = c["generales"]
+    if elegido and c["personajes"] and elegido not in c["personajes"]:
+        return "otro personaje"
+    if principales and len(set(c["firma"]) & principales) * 2 < len(principales):
+        return "otro pelo u ojos"
+    if g.get("chibi", 0) > 0.35 or g.get("super_deformed", 0) > 0.35:
+        return "chibi"   # otras proporciones: la LoRA las mezclaría con las del personaje
+    if any(t in g for t in VARIOS):
+        return "varios personajes"
+    if g.get("eye_focus", 0) > 0.35 or g.get("close-up", 0) > 0.7:
+        return "solo los ojos o media cara"
+    if g.get("silhouette", 0) > 0.5 or g.get("no_lineart", 0) > 0.5:
+        return "silueta sin detalle"
+    if c["tipo"] == "sin_cara" and not (g.get("solo", 0) > 0.5 and set(c["firma"]) & principales):
+        return "sin cara y sin el personaje solo"
+    return ""
+
+
+def filtrar(candidatos, elegido, principales):
+    """Los recortes del personaje solo, nítidos y distintos entre sí, en orden de aparición."""
+    import numpy as np
+    motivos, buenos = Counter(), []
+    for c in candidatos:
+        motivo = motivo_descarte(c, elegido, principales)
+        if motivo:
+            motivos[motivo] += 1
+        else:
+            buenos.append(c)
+
+    # De los cuadrados sin cara, uno por fotograma: el que más ve al personaje (el que lo corta por el borde ve
+    # menos pelo y ojos y baja la seguridad del etiquetador).
+    def puntaje(c):
+        g = c["generales"]
+        return sum(g.get(t, 0) for t in principales) + g.get("solo", 0) + g.get("1girl", 0) + g.get("1boy", 0)
+    mejor = {}
+    for c in buenos:
+        if c["tipo"] == "sin_cara" and (c["cuadro"] not in mejor or puntaje(c) > puntaje(mejor[c["cuadro"]])):
+            mejor[c["cuadro"]] = c
+    antes = len(buenos)
+    buenos = [c for c in buenos if c["tipo"] != "sin_cara" or mejor.get(c["cuadro"]) is c]
+    motivos["otro cuadrado del mismo fotograma"] += antes - len(buenos)
+    if not buenos:
+        return [], motivos
+    # Los borrosos fuera (por debajo de la mitad de la nitidez típica de su tipo de recorte) y los casi repetidos:
+    # el más nítido gana.
+    tipica = {t: float(np.median([c["nitidez"] for c in buenos if c["tipo"] == t]))
+              for t in {c["tipo"] for c in buenos}}
+    antes = len(buenos)
+    buenos = [c for c in buenos if c["nitidez"] >= tipica[c["tipo"]] * 0.45]
+    motivos["borrosos"] += antes - len(buenos)
+    # Las escenas lavadas (lluvia gris, recuerdos en sepia) enseñarían colores apagados: fuera las que quedan por
+    # debajo de la mitad del color típico del video.
+    vivo = float(np.median([c["color"] for c in buenos]))
+    antes = len(buenos)
+    buenos = [c for c in buenos if c["color"] >= vivo * COLOR_MINIMO]
+    motivos["escena sin color"] += antes - len(buenos)
+    unicos = []
+    for c in sorted(buenos, key=lambda c: -c["nitidez"]):
+        if not any(repetido(c, u) for u in unicos):
+            unicos.append(c)
+    motivos["casi repetidos"] += len(buenos) - len(unicos)
+    return sorted(unicos, key=lambda c: c["segundo"]), motivos
+
+
+def repartir(unicos, cantidad):
+    """Hasta cantidad recortes repartidos a lo largo del video, con una parte de retratos (la cara de cerca)."""
+    import numpy as np
+
+    def a_lo_largo(lista, n):
+        if len(lista) <= n:
+            return list(lista)
+        return [lista[i] for i in dict.fromkeys(np.linspace(0, len(lista) - 1, n).round().astype(int).tolist())]
+    if len(unicos) <= cantidad:
+        return unicos
+    retratos = [c for c in unicos if c["tipo"] == "retrato"]
+    resto = [c for c in unicos if c["tipo"] != "retrato"]
+    n_retratos = min(len(retratos), max(int(cantidad * PARTE_RETRATOS), cantidad - len(resto)))
+    elegidos = a_lo_largo(retratos, n_retratos) + a_lo_largo(resto, cantidad - n_retratos)
+    return sorted(elegidos, key=lambda c: c["segundo"])
+
+
+def leyenda(generales, principales, personaje=""):
+    """Las etiquetas del recorte, de la más segura a la menos, con el estilo del video primero. Un color de pelo
+    u ojos que no es el del personaje (el etiquetador duda entre aqua y green con la luz del video) se saca:
+    enseñaría dos colores para el mismo rasgo. La etiqueta del personaje, si el etiquetador lo reconoce, va
+    después del estilo: el modelo base ya sabe algo de él y la LoRA aprende encima de eso."""
+    def sirve(t):
+        if FUERA.match(t):
+            return False
+        return not (principales and FIRMA.search(t) and t not in NO_FIRMA and t not in principales)
+    etiquetas = [t for t, _ in sorted(generales.items(), key=lambda kv: -kv[1]) if sirve(t)]
+    return ", ".join(dict.fromkeys(["anime_screencap", *([personaje] if personaje else []), *etiquetas]))
+
+
+def descripcion_base(elegidos, principales):
+    """Lo que tienen la mitad de los recortes (el personaje y su traje) más el escote, que se ve en pocos."""
+    cuenta = Counter(t for c in elegidos for t in leyenda(c["generales"], principales).split(", "))
+    base = [t for t, n in cuenta.most_common() if n * 2 >= len(elegidos)][:40]
+    # el escote del traje se ve en pocos cuadros (capa, pelo, encuadre): con uno de cada siete ya es del diseño
+    base += [t for t, n in cuenta.most_common() if ESCOTE.search(t) and n * 7 >= len(elegidos) and t not in base][:4]
+    return base
+
+
+# Pasos -----------------------------------------------------------------------------------------
+def analizar(archivo, etiquetador, detector, esperados, fijas=frozenset()):
+    """Mira el video y devuelve los recortes con sus etiquetas, más la cuenta de lo descartado al mirar."""
+    import cv2
+    import numpy as np
+    candidatos, previo, mirados = [], None, 0
+    cuenta = Counter()
+    inicio, aviso, duracion = time.time(), 0.0, 0
+    etapa("Buscando al personaje en los fotogramas…")
+    avance(3, 0)
+    for segundo, duracion_leida, rgb in fotogramas(archivo):
+        mirados += 1
+        duracion = duracion or duracion_leida
+        if time.time() - aviso > 1.5:
+            aviso = time.time()
+            fraccion = segundo / duracion if duracion else min(0.99, mirados / esperados)
+            pasado = time.time() - inicio
+            restante = pasado * (1 - fraccion) / fraccion if fraccion > 0.02 and pasado > 5 else None
+            etapa(f"Analizando fotogramas… {reloj(segundo)} de {reloj(duracion)} · {mirados} mirados · "
+                  f"{len(candidatos)} recortes")
+            avance(3, fraccion, restante)
+        gris = cv2.cvtColor(cv2.resize(rgb, (320, 180)), cv2.COLOR_RGB2GRAY)
+        if gris.mean() < 30 or gris.std() < 12:
+            cuenta["oscuros o lisos"] += 1
+            continue   # negro, fundido o un color liso
+        if previo is not None and np.abs(gris.astype(np.int16) - previo).mean() > 70:
+            previo = gris.astype(np.int16)
+            cuenta["de transición"] += 1
+            continue   # destello o corte a mitad de una transición
+        previo = gris.astype(np.int16)
+        desde, hasta = zona_util(rgb, fijas)
+        if (desde, hasta) != (0, rgb.shape[0]):
+            cuenta["con cuadro de texto o barra (recortados sin ellos)"] += 1
+            rgb = rgb[desde:hasta]
+        partes = recortes(rgb, detector)
+        if partes and partes[0][1] == "sin_cara":
+            cuenta["sin cara detectada"] += 1
+        for recorte, tipo in partes:
+            gris_r = cv2.cvtColor(cv2.resize(recorte, (512, 512), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
+            generales, personajes = etiquetador(recorte)
+            candidatos.append({"segundo": segundo, "cuadro": mirados, "imagen": recorte, "generales": generales,
+                               "personajes": personajes, "firma": firma(generales), "tipo": tipo,
+                               "nitidez": nitidez(gris_r), "huella": huella(recorte),
+                               "color": color(recorte)})
+    avance(3, 1, 0)
+    tipos = Counter(c["tipo"] for c in candidatos)
+    detalle(f"Análisis terminado en {reloj(time.time() - inicio)}: {mirados} fotogramas mirados · "
+            + " · ".join(f"{n} {m}" for m, n in cuenta.items()) + f" · {len(candidatos)} recortes "
+            f"({tipos['cuerpo']} de cuerpo, {tipos['retrato']} de retrato, {tipos['sin_cara']} sin cara).")
+    return candidatos
+
+
+def guardar(elegidos, principales, salida, personaje=""):
+    import cv2
+    etapa(f"Guardando {len(elegidos)} fotogramas con su descripción…")
+    avance(5, 0)
+    for viejo in salida.glob("video-*"):
+        viejo.unlink()
+    for i, c in enumerate(elegidos, 1):
+        imagen = c["imagen"]
+        if imagen.shape[0] > LADO_GUARDADO:
+            imagen = cv2.resize(imagen, (LADO_GUARDADO, LADO_GUARDADO), interpolation=cv2.INTER_AREA)
+        nombre = f"video-{i:03d}-{int(c['segundo'] * 10):05d}"
+        ok, png = cv2.imencode(".png", imagen[:, :, ::-1])
+        if not ok:
+            continue
+        (salida / f"{nombre}.png").write_bytes(png.tobytes())
+        (salida / f"{nombre}.txt").write_text(leyenda(c["generales"], principales, personaje), encoding="utf-8")
+        if i % 5 == 0:
+            avance(5, i / len(elegidos))
 
 
 def main():
@@ -325,7 +648,6 @@ def main():
     parser.add_argument("--personaje", default="")
     parser.add_argument("--cantidad", type=int, default=60)
     o = parser.parse_args()
-    import numpy as np
 
     herramientas = Path(o.herramientas)
     etapa("Preparando las herramientas de video…")
@@ -350,51 +672,19 @@ def main():
             muestreo = f"un fotograma cada {CADA:g} s (unos {esperados})"
         detalle(f"Duración {reloj(duracion)} · {ancho}×{alto}" + (f" · {fps:.0f} cuadros/s" if fps else "")
                 + f" · se mira {muestreo}.")
+        etapa("Buscando cuadros de texto y barras fijas en la pantalla…")
+        fijas = lineas_fijas(archivo, duracion)
+        if fijas:
+            detalle("Partes fijas de la pantalla (cuadros de diálogo, letra, menús) a "
+                    + ", ".join(f"{y}%" for y in sorted(fijas)) + " del alto: los recortes las dejan afuera.")
         etapa("Cargando el etiquetador de anime…")
         etiquetador = Etiquetador(modelo, tags)
         detalle("Etiquetador WD cargado · corre en " + ("la placa de video (CUDA)." if etiquetador.gpu
                                                         else "el procesador (más lento)."))
-        detector = cv2.CascadeClassifier(str(caras_xml))
-        candidatos, previo, mirados = [], None, 0
-        oscuros = transiciones = sin_cara = 0
-        inicio, aviso = time.time(), 0.0
-        etapa("Buscando al personaje en los fotogramas…")
-        avance(3, 0)
-        for segundo, duracion_leida, rgb in fotogramas(archivo):
-            mirados += 1
-            duracion = duracion or duracion_leida
-            if time.time() - aviso > 1.5:
-                aviso = time.time()
-                fraccion = segundo / duracion if duracion else min(0.99, mirados / esperados)
-                pasado = time.time() - inicio
-                restante = pasado * (1 - fraccion) / fraccion if fraccion > 0.02 and pasado > 5 else None
-                etapa(f"Analizando fotogramas… {reloj(segundo)} de {reloj(duracion)} · {mirados} mirados · "
-                      f"{len(candidatos)} recortes con caras")
-                avance(3, fraccion, restante)
-            gris = cv2.cvtColor(cv2.resize(rgb, (320, 180)), cv2.COLOR_RGB2GRAY)
-            if gris.mean() < 30 or gris.std() < 12:
-                oscuros += 1
-                continue   # negro, fundido o un color liso
-            if previo is not None and np.abs(gris.astype(np.int16) - previo).mean() > 70:
-                previo = gris.astype(np.int16)
-                transiciones += 1
-                continue   # destello o corte a mitad de una transición
-            previo = gris.astype(np.int16)
-            partes = recortes(rgb, detector)
-            sin_cara += not partes[0][1] if partes else 0
-            for recorte, de_cara in partes:
-                gris_r = cv2.cvtColor(cv2.resize(recorte, (512, 512), interpolation=cv2.INTER_AREA), cv2.COLOR_RGB2GRAY)
-                generales, personajes = etiquetador(recorte)
-                candidatos.append({"segundo": segundo, "cuadro": mirados, "imagen": recorte, "generales": generales,
-                                   "personajes": personajes, "firma": firma(generales), "de_cara": de_cara,
-                                   "nitidez": nitidez(gris_r), "huella": huella(recorte)})
-        avance(3, 1, 0)
-        de_cara = sum(1 for c in candidatos if c["de_cara"])
-        detalle(f"Análisis terminado en {reloj(time.time() - inicio)}: {mirados} fotogramas mirados · "
-                f"{oscuros} oscuros o lisos y {transiciones} de transición descartados · {sin_cara} sin cara "
-                f"detectada (se probaron 3 cuadrados) · {len(candidatos)} recortes ({de_cara} centrados en una cara).")
+        candidatos = analizar(archivo, etiquetador, cv2.CascadeClassifier(str(caras_xml)), esperados, fijas)
         if not candidatos:
             raise RuntimeError("No se encontró ninguna cara de anime en el video.")
+
         etapa(f"Eligiendo al personaje entre {len(candidatos)} recortes…")
         avance(4, 0)
         principales, elegido = elegir_personaje(candidatos, o.personaje)
@@ -409,91 +699,25 @@ def main():
             detalle("Personaje elegido por su pelo y ojos (el etiquetador no lo reconoce por nombre).")
         if principales:
             detalle("Firma de pelo y ojos: " + ", ".join(sorted(principales)) + ".")
-        motivos = Counter()
-        buenos = []
-        for c in candidatos:
-            g = c["generales"]
-            if elegido and c["personajes"] and elegido not in c["personajes"]:
-                motivos["otro personaje"] += 1
-                continue   # el etiquetador reconoce a otro personaje
-            if principales and len(set(c["firma"]) & principales) * 2 < len(principales):
-                motivos["otro pelo u ojos"] += 1
-                continue   # otro color de pelo u ojos
-            if g.get("chibi", 0) > 0.5 or any(t in g for t in VARIOS):
-                motivos["chibi o varios personajes"] += 1
-                continue   # chibi o varios personajes en el recorte
-            if g.get("eye_focus", 0) > 0.35 or g.get("close-up", 0) > 0.7:
-                motivos["solo los ojos o media cara"] += 1
-                continue   # solo los ojos o media cara: no enseña la cara entera
-            if not c["de_cara"] and not (g.get("solo", 0) > 0.5 and len(set(c["firma"]) & principales)):
-                motivos["sin cara y sin el personaje solo"] += 1
-                continue   # cuadrado sin cara detectada: solo si el personaje está entero y solo
-            buenos.append(c)
-        # De los cuadrados sin cara, uno por fotograma: el que más ve al personaje (el que lo corta por el
-        # borde ve menos pelo y ojos y baja la seguridad del etiquetador).
-        def puntaje(c):
-            g = c["generales"]
-            return sum(g.get(t, 0) for t in principales) + g.get("solo", 0) + g.get("1girl", 0) + g.get("1boy", 0)
-        mejor = {}
-        for c in buenos:
-            if not c["de_cara"] and (c["cuadro"] not in mejor or puntaje(c) > puntaje(mejor[c["cuadro"]])):
-                mejor[c["cuadro"]] = c
-        antes = len(buenos)
-        buenos = [c for c in buenos if c["de_cara"] or mejor.get(c["cuadro"]) is c]
-        motivos["otro cuadrado del mismo fotograma"] += antes - len(buenos)
-        avance(4, 0.4)
-        if not buenos:
-            raise RuntimeError("Ningún recorte muestra al personaje solo y de cara. Probá con otro video.")
-        # Los borrosos fuera (por debajo de la mitad de la nitidez típica) y los casi repetidos, el más nítido gana.
-        tipica = float(np.median([c["nitidez"] for c in buenos]))
-        antes = len(buenos)
-        buenos = [c for c in buenos if c["nitidez"] >= tipica * 0.45]
-        motivos["borrosos"] += antes - len(buenos)
-        unicos = []
-        for c in sorted(buenos, key=lambda c: -c["nitidez"]):
-            if all(distancia(c["huella"], u["huella"]) > 26 for u in unicos):
-                unicos.append(c)
-        motivos["casi repetidos"] += len(buenos) - len(unicos)
-        unicos.sort(key=lambda c: c["segundo"])
+        unicos, motivos = filtrar(candidatos, elegido, principales)
         avance(4, 1)
         if motivos:
             detalle("Descartados: " + " · ".join(f"{n} {m}" for m, n in motivos.most_common() if n) + ".")
-        detalle(f"{len(unicos)} fotogramas distintos del personaje.")
+        detalle(f"{len(unicos)} recortes distintos del personaje.")
         if len(unicos) < 12:
             raise RuntimeError(f"Solo se encontraron {len(unicos)} fotogramas distintos del personaje; hacen falta "
                                "12. Probá con un video donde aparezca más.")
-        # Repartidos en todo el video, con lugar para primeros planos y planos enteros.
-        if len(unicos) > o.cantidad:
-            indices = np.linspace(0, len(unicos) - 1, o.cantidad).round().astype(int)
-            unicos = [unicos[i] for i in dict.fromkeys(indices.tolist())]
-            detalle(f"Se usan {len(unicos)}, repartidos a lo largo del video.")
-        caras = sum(1 for c in unicos if c["de_cara"])
-        detalle(f"Elegidos: {len(unicos)} · del {reloj(unicos[0]['segundo'])} al {reloj(unicos[-1]['segundo'])} · "
-                f"{caras} centrados en la cara y {len(unicos) - caras} de cuerpo entero.")
-        etapa(f"Guardando {len(unicos)} fotogramas con su descripción…")
-        avance(5, 0)
-        for viejo in salida.glob("video-*"):
-            viejo.unlink()
-        for i, c in enumerate(unicos, 1):
-            imagen = c["imagen"]
-            if imagen.shape[0] > LADO_GUARDADO:
-                imagen = cv2.resize(imagen, (LADO_GUARDADO, LADO_GUARDADO), interpolation=cv2.INTER_AREA)
-            nombre = f"video-{i:03d}-{int(c['segundo'] * 10):05d}"
-            ok, png = cv2.imencode(".png", imagen[:, :, ::-1])
-            if not ok:
-                continue
-            (salida / f"{nombre}.png").write_bytes(png.tobytes())
-            (salida / f"{nombre}.txt").write_text(leyenda(c["generales"]), encoding="utf-8")
-            if i % 5 == 0:
-                avance(5, i / len(unicos))
-        cuenta = Counter(t for c in unicos for t in c["generales"] if not FUERA.match(t))
-        base = [t for t, n in cuenta.most_common() if n * 2 >= len(unicos)][:40]
-        # el escote del traje se ve en pocos cuadros (capa, pelo, encuadre): con uno de cada siete ya es del diseño
-        base += [t for t, n in cuenta.most_common() if ESCOTE.search(t) and n * 7 >= len(unicos) and t not in base][:4]
+        elegidos = repartir(unicos, o.cantidad)
+        tipos = Counter(c["tipo"] for c in elegidos)
+        detalle(f"Elegidos: {len(elegidos)} · del {reloj(elegidos[0]['segundo'])} al {reloj(elegidos[-1]['segundo'])}"
+                f" · {tipos['retrato']} de retrato, {tipos['cuerpo']} de cuerpo y {tipos['sin_cara']} sin cara.")
+
+        guardar(elegidos, principales, salida, elegido)
+        base = descripcion_base(elegidos, principales)
         avance(5, 1, 0)
-        detalle(f"Dataset guardado: {len(unicos)} imágenes con su .txt. Descripción común: "
+        detalle(f"Dataset guardado: {len(elegidos)} imágenes con su .txt. Descripción común: "
                 + ", ".join(base[:14]) + ("…" if len(base) > 14 else "") + ".")
-        print("RESULTADO " + json.dumps({"ok": True, "cantidad": len(unicos), "personaje": elegido,
+        print("RESULTADO " + json.dumps({"ok": True, "cantidad": len(elegidos), "personaje": elegido,
                                           "titulo": titulo, "base": ", ".join(base)}, ensure_ascii=False),
               flush=True)
     finally:
