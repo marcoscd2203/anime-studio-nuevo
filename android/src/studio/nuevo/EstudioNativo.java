@@ -2,6 +2,7 @@ package studio.nuevo;
 
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.ColorMatrix;
@@ -194,7 +195,13 @@ final class EstudioNativo extends FrameLayout {
         pista.addView(new View(inicio), new LinearLayout.LayoutParams(0, dp(5), 1));
         bandaEntreno.addView(pista, Estilo.arriba(inicio, 6));
         bandaEntreno.setOnClickListener(v -> {
-            if (!entrenando()) { entrenoVisto = true; bandaEntreno.setVisibility(GONE); }
+            if (!entrenando()) {
+                entrenoVisto = true;
+                bandaEntreno.setVisibility(GONE);
+                JSONObject fin = estado == null ? null : estado.optJSONObject("entreno_terminado");
+                if (fin != null) inicio.getSharedPreferences("seguimiento", Context.MODE_PRIVATE).edit()
+                        .putString("entreno_visto", fin.optString("id")).apply();
+            }
             new PantallaEntrenar(this).abrir();
         });
         bandaEntreno.setVisibility(GONE);
@@ -305,9 +312,10 @@ final class EstudioNativo extends FrameLayout {
         aplicarAnimacion(animacion);
 
         String destino = android.net.Uri.parse(urlBase).getFragment();
-        mostrarVista(destino == null || destino.isEmpty() ? "crear" : destino);
+        boolean irEntrenar = "entrenar".equals(destino);
+        mostrarVista(destino == null || destino.isEmpty() || irEntrenar ? "crear" : destino);
         iniciar();
-        if (PantallaEntrenar.compartida != null) main.postDelayed(this::abrirEntrenar, 900);
+        if (PantallaEntrenar.compartida != null || irEntrenar) main.postDelayed(this::abrirEntrenar, 900);
     }
 
     /** Abre la hoja de Entrenar (si llegó una imagen compartida, la identifica al abrir). */
@@ -662,7 +670,7 @@ final class EstudioNativo extends FrameLayout {
     }
 
     String retratoUrl(JSONObject f, boolean chico) {
-        return "/api/retrato?id=" + enc(f.optString("id")) + (chico ? "&t=chico" : "") + "&v=" + f.optInt("retrato_v");
+        return "/api/retrato?id=" + enc(f.optString("id")) + (chico ? "&t=chico" : "") + "&f=webp&v=" + f.optInt("retrato_v");
     }
 
     static String enc(String s) {
@@ -772,6 +780,25 @@ final class EstudioNativo extends FrameLayout {
     /** Banda de entrenamiento: avance con barra mientras corre; al terminar avisa una vez «LoRA lista». */
     private void pintarEntreno(JSONObject e) {
         JSONObject t = e == null ? null : e.optJSONObject("entrenando");
+        JSONObject prep = e == null ? null : e.optJSONObject("preparando_lora");
+        if (t != null || prep != null) Seguimiento.entreno(inicio);   // aviso fijo y «LoRA lista» con la app cerrada
+        if (t == null && prep != null) {
+            String nombre = prep.optString("nombre");
+            entrenoNombre = nombre;
+            entrenoVisto = false;
+            int cola = e.optInt("cola_loras");
+            Estilo.fijarTexto(entrenoTexto, (prep.optBoolean("pausado") ? "⏸ En pausa · " : "⏳ Preparando ")
+                    + (nombre.isEmpty() ? "una LoRA" : "«" + nombre + "»") + " · " + prep.optString("etapa", "buscando imágenes…")
+                    + (cola > 0 ? " · " + cola + " en cola" : "") + "  ›");
+            float avance = prep.has("pct") ? Math.max(0.02f, Math.min(1f, (float) prep.optDouble("pct") / 100f)) : 0.02f;
+            ((LinearLayout.LayoutParams) entrenoRelleno.getLayoutParams()).weight = avance;
+            View resto = ((LinearLayout) entrenoRelleno.getParent()).getChildAt(1);
+            ((LinearLayout.LayoutParams) resto.getLayoutParams()).weight = 1f - avance;
+            ((View) entrenoRelleno.getParent()).setVisibility(VISIBLE);
+            entrenoRelleno.requestLayout();
+            bandaEntreno.setVisibility(VISIBLE);
+            return;
+        }
         if (t != null) {
             entrenoNombre = t.optString("nombre", "");
             entrenoVisto = false;
@@ -788,12 +815,30 @@ final class EstudioNativo extends FrameLayout {
             ((View) entrenoRelleno.getParent()).setVisibility(VISIBLE);
             entrenoRelleno.requestLayout();
             bandaEntreno.setVisibility(VISIBLE);
-        } else if (e != null && !entrenoNombre.isEmpty() && !entrenoVisto) {
-            // Terminó mientras la app estaba abierta: queda el aviso hasta que lo toque.
+        } else if (e != null && finSinVer(e.optJSONObject("entreno_terminado"))) {
+            // Terminó (con la app abierta o cerrada, hasta un día atrás): queda el aviso hasta que lo toque.
+            JSONObject fin = e.optJSONObject("entreno_terminado");
+            String nombre = fin.optString("nombre", entrenoNombre);
+            nombre = nombre.isEmpty() ? "la LoRA" : "«" + nombre + "»";
+            Estilo.fijarTexto(entrenoTexto, fin.optBoolean("ok")
+                    ? "✅ " + nombre + " quedó lista" + (fin.optBoolean("muestra") ? " · tocá para ver la muestra  ›" : " · tocá para ver  ›")
+                    : "⚠️ No se pudo entrenar " + nombre + " · tocá para ver qué pasó  ›");
+            ((View) entrenoRelleno.getParent()).setVisibility(GONE);
+            bandaEntreno.setVisibility(VISIBLE);
+        } else if (e != null && !entrenoNombre.isEmpty() && !entrenoVisto && !e.has("entreno_terminado")) {
+            // PC vieja sin el dato del resultado: el aviso de antes.
             Estilo.fijarTexto(entrenoTexto, "✅ Terminó el entrenamiento de «" + entrenoNombre + "» · tocá para ver  ›");
             ((View) entrenoRelleno.getParent()).setVisibility(GONE);
             bandaEntreno.setVisibility(VISIBLE);
         } else if (e != null) bandaEntreno.setVisibility(GONE);
+    }
+
+    /** Un entrenamiento terminado que todavía no se tocó en la franja (los de hace más de un día ya no avisan). */
+    private boolean finSinVer(JSONObject fin) {
+        if (fin == null || fin.optString("id").isEmpty()
+                || System.currentTimeMillis() / 1000 - fin.optLong("fin") > 86_400) return false;
+        return !fin.optString("id").equals(inicio.getSharedPreferences("seguimiento", Context.MODE_PRIVATE)
+                .getString("entreno_visto", ""));
     }
 
     boolean entrenando() { return estado != null && estado.optJSONObject("entrenando") != null; }
@@ -1371,7 +1416,10 @@ final class EstudioNativo extends FrameLayout {
 
     // Ciclo de vida (lo llama Inicio) --------------------------------------------------------------------
 
-    void mostrarSeccion(String seccion) { mostrarVista(seccion); }
+    void mostrarSeccion(String seccion) {
+        if ("entrenar".equals(seccion)) abrirEntrenar();   // desde el aviso de una LoRA
+        else mostrarVista(seccion);
+    }
 
     /** Atrás: cierra lo que esté arriba; devuelve false si no queda nada. */
     boolean volver() {

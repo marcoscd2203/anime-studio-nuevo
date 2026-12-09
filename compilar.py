@@ -298,6 +298,9 @@ def android(sdk, jdk):
         original = Path(comun).parent / "build/android-dev.jks" if comun else None
         if original and original.is_file() and original.resolve() != key.resolve():
             shutil.copy2(original, key)
+    if not key.exists() and "--llave-nueva" not in sys.argv:
+        raise SystemExit("No está la llave de firma build/android-dev.jks. Una llave nueva hace que el celular "
+                         "no pueda actualizar la app: recuperala o compilá con --llave-nueva a propósito.")
     if not key.exists():
         run(jdk / "bin/keytool.exe", "-genkeypair", "-keystore", key, "-storepass",
             "android", "-keypass", "android", "-alias", "development", "-keyalg",
@@ -349,6 +352,7 @@ if __name__ == "__main__":
     # «publicar» sube a GitHub el setup ya compilado de esta versión, sin recompilar.
     parser.add_argument("destino", choices=("windows", "setup", "completo", "android", "todo", "publicar"),
                         default="todo", nargs="?")
+    parser.add_argument("--llave-nueva", action="store_true", help="Crea una llave de firma nueva si falta (el celular no podrá actualizar).")
     parser.add_argument("--sin-publicar", action="store_true",
                         help="Compila el setup sin subirlo a GitHub (los programas instalados no se actualizan).")
     parser.add_argument("--iscc", help="Ruta a ISCC.exe para compilar el instalador de Windows.")

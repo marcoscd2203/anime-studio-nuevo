@@ -26,6 +26,11 @@ public final class Seguimiento extends Service {
         iniciar(context, TRABAJO);
     }
 
+    /** La app vio un entrenamiento o una preparación: el servicio la sigue aunque se cierre la app. */
+    static void entreno(Context context) {
+        if (!corriendo && new Conexion(context).vinculada()) iniciar(context, TRABAJO);
+    }
+
     static void ajustar(Context context) {
         if (Avisos.activo(context, "segundo_plano") && new Conexion(context).vinculada()) iniciar(context, PERSISTENTE);
         else if (corriendo) context.startService(new Intent(context, Seguimiento.class).setAction(DETENER));
@@ -81,6 +86,8 @@ public final class Seguimiento extends Service {
         int fallos = 0;
         boolean perdidaAvisada = false;
         boolean estuvoConectada = false;   // solo se avisa de un corte si antes hubo conexión
+        boolean lora = false;              // la PC prepara o entrena una LoRA (se mantiene si se corta un rato)
+        long loraHasta = 0;                // al terminar sigue unos minutos: la muestra y el resultado llegan después
         while (activo) {
             boolean persistente = Avisos.activo(this, "segundo_plano");
             boolean ocupado = false;
@@ -98,6 +105,7 @@ public final class Seguimiento extends Service {
                     apkRevisada = apk;
                     Actualizador.revisar(this, false);
                 }
+                avisarEntrenos(conexion, estado.optJSONArray("entrenos_terminados"));
                 JSONObject trabajo = estado.optJSONObject("trabajo");
                 String fase = trabajo == null ? "libre" : trabajo.optString("estado", "libre");
                 ocupado = "en_cola".equals(fase) || "generando".equals(fase) || "cancelando".equals(fase);
@@ -109,6 +117,9 @@ public final class Seguimiento extends Service {
                         : "cancelando".equals(fase) ? "Cancelando…" : "Conectado con la PC";
                 ultimoTexto = texto;
                 if (ocupado) esperandoTrabajo = false;
+                boolean loraAhora = mostrarProgreso(estado, trabajo, ocupado);
+                if (loraAhora) loraHasta = System.currentTimeMillis() + 4 * 60_000;
+                lora = loraAhora || System.currentTimeMillis() < loraHasta;
                 String id = trabajo == null ? "" : trabajo.optString("id", "");
                 if ("completada".equals(fase) && !id.isEmpty() && !id.equals(avisado)) {
                     avisado = id;
@@ -141,11 +152,104 @@ public final class Seguimiento extends Service {
                 if (fallos >= 3) ultimoTexto = "Buscando la PC…";
             }
             boolean esperando = esperandoTrabajo && System.currentTimeMillis() < esperaHasta;
-            if (!persistente && !ocupado && !esperando) break;
+            if (!persistente && !ocupado && !esperando && !lora) break;
             if (!persistente && fallos >= 20) break;
-            dormir(intervalo(ocupado || esperando, fallos));
+            dormir(ocupado || esperando ? intervalo(true, fallos) : lora && fallos < 3 ? intervaloLora() : intervalo(false, fallos));
         }
         terminar();
+    }
+
+    /** Cada entrenamiento que terminó y todavía no se avisó: un aviso por personaje, con la muestra si salió bien. */
+    private void avisarEntrenos(Conexion conexion, org.json.JSONArray lista) {
+        if (lista == null) return;   // PC vieja
+        android.content.SharedPreferences prefs = getSharedPreferences("seguimiento", MODE_PRIVATE);
+        String guardados = prefs.getString("entrenos_avisados", null);
+        java.util.LinkedHashSet<String> avisados = new java.util.LinkedHashSet<>();
+        if (guardados != null && !guardados.isEmpty()) avisados.addAll(java.util.Arrays.asList(guardados.split("\n")));
+        boolean primeraVez = guardados == null;   // al estrenar la función no se avisan los de antes
+        boolean cambio = primeraVez;
+        long ahora = System.currentTimeMillis() / 1000;
+        for (int i = lista.length() - 1; i >= 0; i--) {   // del más viejo al más nuevo
+            JSONObject fin = lista.optJSONObject(i);
+            String id = fin == null ? "" : fin.optString("id");
+            if (id.isEmpty() || !avisados.add(id)) continue;
+            cambio = true;
+            if (primeraVez || ahora - fin.optLong("fin") > 6 * 3600) continue;
+            String nombre = fin.optString("nombre");
+            nombre = nombre.isEmpty() ? "La LoRA" : "«" + nombre + "»";
+            if (fin.optBoolean("ok")) {
+                Bitmap muestra = fin.optBoolean("muestra")
+                        ? bajar(conexion, "/api/entrenar/muestra?id=" + android.net.Uri.encode(fin.optString("carpeta"))) : null;
+                Avisos.entreno(this, id, "✅ " + nombre + " quedó lista",
+                        "Terminó el entrenamiento. Ya podés usarla en Crear.", muestra);
+            } else {
+                String error = fin.optString("error");
+                Avisos.entreno(this, id, "⚠️ No se pudo entrenar " + nombre,
+                        error.isEmpty() ? "Abrí Entrenar para ver el registro." : error, null);
+            }
+        }
+        if (!cambio) return;
+        java.util.List<String> todos = new java.util.ArrayList<>(avisados);
+        prefs.edit().putString("entrenos_avisados",
+                String.join("\n", todos.subList(Math.max(0, todos.size() - 40), todos.size()))).apply();
+    }
+
+    /** Barra fija con lo que hace la PC. Devuelve true si hay una LoRA en preparación o entrenamiento. */
+    private boolean mostrarProgreso(JSONObject estado, JSONObject trabajo, boolean generando) {
+        JSONObject entreno = estado.optJSONObject("entrenando");
+        JSONObject prep = estado.optJSONObject("preparando_lora");
+        int cola = estado.optInt("cola_loras");
+        String enCola = cola <= 0 ? "" : cola == 1 ? "1 personaje más en cola" : cola + " personajes más en cola";
+        if (entreno != null) {
+            String nombre = entreno.optString("nombre");
+            nombre = nombre.isEmpty() ? "una LoRA" : "«" + nombre + "»";
+            int paso = entreno.optInt("paso"), total = entreno.optInt("total");
+            JSONObject fase = entreno.optJSONObject("fase");
+            String texto;
+            int valor = 0, de = 0;
+            if (total > 0 && paso < total) {
+                texto = paso * 100 / total + " % · paso " + paso + " de " + total;
+                valor = paso;
+                de = total;
+            } else if (fase != null && !fase.optString("texto").isEmpty()) {
+                texto = fase.optString("texto");
+                if (fase.has("pct") && !fase.isNull("pct")) { valor = (int) Math.round(fase.optDouble("pct")); de = 100; }
+            } else texto = total > 0 ? "Guardando y generando la muestra…" : "Preparando el entrenamiento…";
+            Avisos.progreso(this, "entrenar", "🧠 Entrenando " + nombre, texto, enCola, de, valor);
+            return true;
+        }
+        if (prep != null) {
+            String nombre = prep.optString("nombre");
+            nombre = nombre.isEmpty() ? "un personaje" : "«" + nombre + "»";
+            int pct = prep.has("pct") ? (int) Math.round(prep.optDouble("pct")) : -1;
+            Avisos.progreso(this, "entrenar", (prep.optBoolean("pausado") ? "⏸ En pausa: " : "⏳ Preparando ") + nombre,
+                    prep.optString("etapa", "Buscando imágenes…"), enCola, pct >= 0 ? 100 : 0, Math.max(0, pct));
+            return true;
+        }
+        if (generando && trabajo != null) {
+            JSONObject lote = trabajo.optJSONObject("lote");
+            int total = lote == null ? 0 : lote.optInt("total"), listas = lote == null ? 0 : lote.optInt("listas");
+            Avisos.progreso(this, "crear", "🎨 Generando en la PC",
+                    total > 1 ? listas + " de " + total + " imágenes listas" : "Creando la imagen…", null, total > 1 ? total : 0, listas);
+            return false;
+        }
+        Avisos.quitar(this, Avisos.ID_PROGRESO);
+        return false;
+    }
+
+    /** Mientras entrena: cada 15 s con la pantalla prendida, cada 30 s apagada (un aviso por personaje sin demora). */
+    private long intervaloLora() {
+        android.os.PowerManager energia = getSystemService(android.os.PowerManager.class);
+        return energia == null || energia.isInteractive() ? 15_000 : 30_000;
+    }
+
+    private static Bitmap bajar(Conexion conexion, String ruta) {
+        try {
+            byte[] datos = conexion.pedir(ruta, null, null, 25_000_000);
+            return BitmapFactory.decodeByteArray(datos, 0, datos.length);
+        } catch (Exception ignorada) {
+            return null;
+        }
     }
 
     private void avisarResultado(Conexion conexion, JSONObject trabajo) {
@@ -185,6 +289,7 @@ public final class Seguimiento extends Service {
     }
 
     private void terminar() {
+        Avisos.quitar(this, Avisos.ID_PROGRESO);
         activo = false;
         corriendo = false;
         stopForeground(STOP_FOREGROUND_REMOVE);

@@ -20,6 +20,9 @@ import time
 import urllib.request
 from unittest.mock import patch
 
+# El python_embeded de ComfyUI no suma la carpeta del script a sys.path: sin esto no encuentra video_dataset.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
 MINIMO = 4
 PESO_REFERENCIA = 3  # las imágenes «referencia-*» u «oficial-*» (diseño oficial) cuentan este número de veces
@@ -119,7 +122,9 @@ EXPRESIONES = {
     "flat color", "realistic", "photorealistic", "3d", "pixel art", "monochrome", "greyscale", "traditional media",
 }
 META = re.compile(r"^(holding|looking|hand|hands|arm|arms|finger|fingers|own|paw pose|pointing|waving|text|speech|"
-                  r"motion|sound|cowboy|from|out of frame|crossed legs|leg up|legs up|head tilt|light rays)\b")
+                  r"motion|sound|cowboy|from|out of frame|crossed legs|leg up|legs up|head tilt|light rays|"
+                  # gesto o giro de una imagen (Himari quedó con «turning_head, split_mouth» fijos en la ficha)
+                  r"turning|turned|leaning|bending|bent over|split mouth|wavy mouth|head rest|tilted head)\b")
 
 
 # Expresión por defecto de la ficha: la de la mayoría del arte oficial, o una sonrisa leve con la boca cerrada. Sin
@@ -146,7 +151,14 @@ def circunstancial(etiqueta):
     """Encuadre, pose, fondo, expresión o metadato: nada de eso es rasgo fijo del personaje."""
     t = etiqueta.strip().lower().replace("_", " ")
     return (t in CIRCUNSTANCIALES or t in EXPRESIONES or bool(META.match(t)) or t.endswith("background")
-            or bool(ESTILO.search(t)))
+            or bool(ESTILO.search(t)) or es_texto(etiqueta))
+
+
+def es_texto(etiqueta):
+    """Texto, firma, marco o tarjeta de festejo: nunca va a la ficha (Alina salía con «Congratulations» y un borde
+    porque su única referencia oficial era una tarjeta de festejo)."""
+    from video_dataset import TEXTO
+    return bool(TEXTO.match(etiqueta.strip().lower().replace(" ", "_")))
 
 
 # Estilo de la ilustración («anime_screencap», «1990s_(style)», «retro_artstyle»): atado al disparador, la LoRA
@@ -207,7 +219,12 @@ def descripcion(imagen, disparador, base):
     etiquetas = [t.strip() for t in texto.split(",") if t.strip()]
     if not any(FONDO.search(t.lower()) for t in etiquetas):
         etiquetas += fondo_de(imagen)
-    return ", ".join(ordenar(etiquetas, disparador))
+    # la que quedó con texto lo nombra al final, sin recortar: así el texto no se ata al disparador
+    return ", ".join([*ordenar(etiquetas, disparador), *CON_TEXTO.get(imagen, ())])
+
+
+CON_TEXTO = {}  # imagen -> etiquetas de texto o marco que se le dejaron nombradas (ver sin_texto)
+PISO_TEXTO = 8  # sin_texto no deja el dataset por debajo de esto: antes nombra el texto en las que quedan
 
 
 # Lo que el etiquetador pone y no enseña nada del personaje ni de la escena: solo alarga la descripción.
@@ -307,6 +324,88 @@ def depurar(muestras):
     return buenas
 
 
+def etiquetador_wd(o):
+    """El etiquetador WD que bajó el armado de datasets, si ya está: el entrenador no instala nada."""
+    candidatas = [Path(o.trabajo).resolve().parent.parent / "herramientas"]
+    if os.environ.get("LOCALAPPDATA"):
+        candidatas.append(Path(os.environ["LOCALAPPDATA"]) / "Anime Studio Nuevo" / "herramientas")
+    for carpeta in candidatas:
+        modelo, tags = carpeta / "modelos" / "wd-vit-tagger-v3.onnx", carpeta / "modelos" / "wd-vit-tagger-v3.csv"
+        if modelo.is_file() and tags.is_file():
+            if str(carpeta / "lib") not in sys.path:
+                sys.path.append(str(carpeta / "lib"))  # al final: nunca reemplaza una librería del motor
+            from video_dataset import Etiquetador
+            return Etiquetador(modelo, tags)
+    raise FileNotFoundError("falta el etiquetador WD")
+
+
+def guardar_recorte(ruta, rgb):
+    from PIL import Image
+    imagen = Image.fromarray(rgb)
+    if ruta.suffix.lower() in (".jpg", ".jpeg"):
+        imagen.save(ruta, quality=95)
+    else:
+        imagen.save(ruta)
+
+
+def sin_texto(muestras, o):
+    """Aparta las imágenes con texto, firma, marco o globo de diálogo. La LoRA aprende todo lo que se repite y la
+    descripción no nombra: atado al disparador, el texto sale garabateado en todas las escenas y con Anima Turbo
+    (CFG 1) el negativo no lo saca. Mira el .txt y la imagen con el etiquetador WD; si apartarlas deja el dataset
+    por debajo de PISO_TEXTO, se quedan las de menos texto y su descripción lo nombra."""
+    from video_dataset import TEXTO, UMBRAL_TEXTO, recortar_texto
+    puntaje, encontradas, recortadas = {}, {}, 0
+    for m in muestras:
+        txt = m.with_suffix(".txt")
+        texto = txt.read_text(encoding="utf-8-sig") if txt.is_file() else ""
+        propias = [t.strip().replace(" ", "_") for t in texto.replace(chr(10), ",").split(",") if es_texto(t)]
+        encontradas[m] = dict.fromkeys(propias)
+        puntaje[m] = 1.0 if propias else 0.0
+    try:
+        import numpy as np
+        from PIL import Image
+        wd = etiquetador_wd(o)
+        for m in muestras:
+            with Image.open(m) as archivo:
+                rgb = np.asarray(archivo.convert("RGB"))
+            probs = wd.probabilidades(rgb)
+            for i in wd.de_texto:
+                if wd.categorias[i] == 0 and probs[i] >= UMBRAL_TEXTO:
+                    encontradas[m][wd.nombres[i]] = None
+                    puntaje[m] = max(puntaje[m], float(probs[i]))
+            # una firma, un usuario o un marco en el borde: se recorta la imagen en vez de apartarla
+            recorte = recortar_texto(wd, rgb, list(encontradas[m]), 384) if encontradas[m] else None
+            if recorte is not None:
+                guardar_recorte(m, recorte)
+                texto = m.with_suffix(".txt")
+                if texto.is_file():
+                    etiquetas = [t for t in texto.read_text(encoding="utf-8-sig").split(",")
+                                 if t.strip() and not es_texto(t)]
+                    texto.write_text(",".join(etiquetas).strip(), encoding="utf-8")
+                encontradas[m], puntaje[m] = {}, 0.0
+                recortadas += 1
+        if recortadas:
+            print(f"{recortadas} imágenes con firma o marco en el borde: recortadas para usarlas.", flush=True)
+        del wd
+        gc.collect()
+    except Exception as error:  # noqa: BLE001 — sin el etiquetador se filtra solo por las descripciones
+        print(f"Sin el etiquetador WD ({error}): las imágenes con texto se buscan solo en las descripciones.",
+              flush=True)
+    sucias = sorted((m for m in muestras if puntaje[m] > 0), key=lambda m: -puntaje[m])
+    piso = min(len(muestras), max(MINIMO, PISO_TEXTO))
+    sobran = max(0, len(muestras) - piso)
+    fuera = set(sucias[:sobran])
+    for m in sucias[:sobran]:
+        print(f"Salteada {m.name}: con texto, firma o marco ({', '.join(list(encontradas[m])[:3])}).", flush=True)
+    for m in sucias[sobran:]:
+        CON_TEXTO[m] = [t for t in encontradas[m] if TEXTO.match(t)]
+        print(f"{m.name} tiene texto ({', '.join(CON_TEXTO[m][:3])}) y queda para llegar al mínimo: "
+              "su descripción lo nombra para que la LoRA no lo aprenda.", flush=True)
+    if fuera:
+        print(f"{len(fuera)} imágenes con texto o marco fuera del entrenamiento.", flush=True)
+    return [m for m in muestras if m not in fuera]
+
+
 def referencia(imagen):
     return imagen.stem.lower().startswith(("referencia-", "oficial-"))
 
@@ -391,7 +490,7 @@ def entrenar(o):
     sys.path.insert(0, str(carpeta))
     os.chdir(carpeta)
     fase("preparar")
-    muestras = depurar(imagenes(o.dataset))
+    muestras = sin_texto(depurar(imagenes(o.dataset)), o)
     if len(muestras) < MINIMO:
         raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
     o.etiquetas = etiquetas_comunes([descripcion(m, o.disparador, o.base_texto) for m in muestras], o.disparador,

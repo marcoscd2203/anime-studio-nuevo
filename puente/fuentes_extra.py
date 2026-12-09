@@ -28,6 +28,7 @@ ANILIST = "https://graphql.anilist.co"
 SAFEBOORU = "https://safebooru.org/index.php"
 MOEBOORUS = {"konachan": "https://konachan.net", "yandere": "https://yande.re"}
 BING = "https://www.bing.com/images/async"
+BING_SEARCH = "https://www.bing.com/images/search"
 TIMEOUT = 8
 MURL = re.compile(r'"murl":"([^"]+)"')
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
@@ -274,8 +275,9 @@ def booru_tag(query):
 
 # ---------------------------------------------------------------------------------------------------------------
 # Imágenes (solo direcciones: el entrenador baja, etiqueta y filtra)
-def _safebooru_posts(tag, limit):
+def _safebooru_posts(tag, limit, page=0):
     rows = _json(SAFEBOORU + "?" + urlencode({"page": "dapi", "s": "post", "q": "index", "json": 1, "limit": limit,
+                                              "pid": page,
                                               "tags": f"{tag} solo -comic -monochrome -multiple_views"}))
     out = []
     for row in rows if isinstance(rows, list) else []:
@@ -289,8 +291,9 @@ def _safebooru_posts(tag, limit):
     return out
 
 
-def _moebooru_posts(site, tag, limit):
-    rows = _json(f"{MOEBOORUS[site]}/post.json?" + urlencode({"tags": f"{tag} rating:s", "limit": limit}))
+def _moebooru_posts(site, tag, limit, page=0):
+    rows = _json(f"{MOEBOORUS[site]}/post.json?" + urlencode({"tags": f"{tag} rating:s", "limit": limit,
+                                                              "page": page + 1}))
     out = []
     for row in rows if isinstance(rows, list) else []:
         if min(row.get("width") or 0, row.get("height") or 0) < 640:
@@ -302,13 +305,29 @@ def _moebooru_posts(site, tag, limit):
     return out
 
 
-def _bing(query, limit, only_host=""):
-    """Direcciones de imágenes grandes del buscador de imágenes de Bing (búsqueda segura estricta)."""
-    params = {"q": query, "first": 0, "count": min(150, limit * 2), "mmasync": 1, "adlt": "strict",
-              "qft": "+filterui:imagesize-large"}
-    page = html.unescape(_text(f"{BING}?{urlencode(params)}", timeout=10))
+def _bing_pages(query, limit, first=0):
+    """Direcciones originales («murl») de Bing Imágenes: el pedido «async» y, si vuelve vacío (pasa desde fines de
+    2026), una vez la página de búsqueda común. Bing a veces responde sin resultados: no se insiste, las otras
+    fuentes cubren lo que falte."""
+    urls = []
+    for url in (f"{BING}?" + urlencode({"q": query, "first": first, "count": min(150, limit * 2), "mmasync": 1,
+                                         "adlt": "strict", "qft": "+filterui:imagesize-large"}),
+                f"{BING_SEARCH}?" + urlencode({"q": query, "qft": "+filterui:imagesize-large",
+                                               **({"first": first + 1} if first else {})})):
+        try:
+            urls = MURL.findall(html.unescape(_text(url, timeout=10)))
+        except OSError:
+            continue
+        if urls:
+            break
+    return list(dict.fromkeys(urls))
+
+
+def _bing(query, limit, only_host="", first=0):
+    """Direcciones de imágenes grandes del buscador de imágenes de Bing (búsqueda segura estricta).
+    first: desde qué resultado (las rondas siguientes piden otra página)."""
     out = []
-    for url in dict.fromkeys(MURL.findall(page)):
+    for url in _bing_pages(query, limit * (3 if only_host else 1), first):
         url = url.replace("\\/", "/")
         host = urlsplit(url).hostname or ""
         if (not url.startswith("https://") or WEB_SKIP.search(url) or (only_host and only_host not in host)
@@ -324,10 +343,12 @@ def _bing(query, limit, only_host=""):
     return out[:limit]
 
 
-def image_urls(query, tag="", series="", cantidad=40):
+def image_urls(query, tag="", series="", cantidad=40, ronda=0):
     """Direcciones de imágenes del personaje en todas las fuentes extra, intercaladas (para que ninguna domine).
 
-    tag: la etiqueta de booru si se conoce (de Danbooru o de booru_tag); series: la obra, para afinar la web."""
+    tag: la etiqueta de booru si se conoce (de Danbooru o de booru_tag); series: la obra, para afinar la web.
+    ronda: 0 la primera búsqueda; 1 y 2 piden las páginas siguientes y otras frases (fan art, capturas del anime,
+    el nombre japonés), para sumar más cuando el filtro deja pocas (de la web pasa una de cada cuatro)."""
     found = resolve_for(query, tag, series)
     if tag:
         title = re.sub(r"_\(.*?\)$", "", tag).replace("_", " ")
@@ -336,21 +357,29 @@ def image_urls(query, tag="", series="", cantidad=40):
     series = series.replace("_", " ") or found["serie"]
     web_query = " ".join(dict.fromkeys(f"{title} {series}".split()))[:100]
     per = max(20, cantidad)
-    tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com"),
-             "web": lambda: _bing(f"{web_query} anime character", per),
-             "web2": lambda: _bing(f"{web_query} official art", per // 2)}
+    first = ronda * per * 2
+    if ronda == 0:
+        tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com"),
+                 "web": lambda: _bing(f"{web_query} anime character", per),
+                 "web2": lambda: _bing(f"{web_query} official art", per // 2)}
+    else:
+        tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com", first),
+                 "web": lambda: _bing(f"{web_query} {'fanart' if ronda == 1 else 'wallpaper'}", per),
+                 "web2": lambda: _bing(f"{web_query} {'anime screenshot' if ronda == 1 else 'illustration'}", per),
+                 "web5": lambda: _bing(f"{web_query} anime character", per, "", first)}
     # obra confirmada por AniList: también con el apodo y el título en inglés, y en japonés
     alias = next((n for n in found["nombres"] if plain(n) != plain(title)), "")
     english = next((t for t in found["series"][1:2] if plain(t)), "")
     if alias and english:
-        tasks["web3"] = lambda: _bing(f"{alias} {english}"[:100], per // 2)
+        tasks["web3"] = lambda: _bing(f"{alias} {english}"[:100], per // 2 if not ronda else per, "", first)
     native_title = next((t for t in found["series"] if not plain(t)), "")
     if found["nativo"] and native_title:
-        tasks["web4"] = lambda: _bing(f"{found['nativo']} {native_title}", per // 2)
-    if tag:
-        tasks["safebooru"] = lambda: _safebooru_posts(tag, per * 2)
+        tasks["web4"] = lambda: _bing(f"{found['nativo']} {native_title}" + (" イラスト" if ronda else ""),
+                                      per // 2 if not ronda else per, "", first if ronda > 1 else 0)
+    if tag:   # cada ronda, la página siguiente de los boorus (las ya bajadas no se repiten)
+        tasks["safebooru"] = lambda: _safebooru_posts(tag, per * 2, ronda)
         for site in MOEBOORUS:
-            tasks[site] = lambda site=site: _moebooru_posts(site, tag, per * 2)
+            tasks[site] = lambda site=site: _moebooru_posts(site, tag, per * 2, ronda)
     lists, used = {}, []
     with ThreadPoolExecutor(len(tasks)) as pool:
         futures = {name: pool.submit(job) for name, job in tasks.items()}
@@ -367,7 +396,8 @@ def image_urls(query, tag="", series="", cantidad=40):
             seen.add(row["url"])
             ordered.append(row)
     names = {"safebooru": "Safebooru", "konachan": "Konachan", "yandere": "Yande.re", "web": "Web (Bing)",
-             "web2": "Web (Bing)", "web3": "Web (Bing)", "web4": "Web (Bing)", "pinterest": "Pinterest"}
+             "web2": "Web (Bing)", "web3": "Web (Bing)", "web4": "Web (Bing)", "web5": "Web (Bing)",
+             "pinterest": "Pinterest"}
     return ordered, list(dict.fromkeys(names[name] for name in used))
 
 

@@ -13,11 +13,12 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QSpinBox, QVBoxLayout, QWidget)
 
 from windows.entrenamiento import (FASES_VIDEO, MINIMO, Existe, guardar_descripcion, imagenes, minutos_estimados,
-                                   pasos_sugeridos, sugerir_disparador)
+                                   PASOS_MINIMOS, CANTIDAD_MAXIMA, CANTIDAD_MINIMA, pasos_sugeridos,
+                                   sugerir_disparador)
 from windows import ayuda
 from windows.disposicion import Paneles, Rejilla
 from windows.sugerencias import NameSuggestions
-from windows.ui import Card, Dot, FlowLayout, Page, button, field, label, page_header, row, scroll
+from windows.ui import ICONS, Card, Dot, FlowLayout, Page, button, field, glyph_icon, label, page_header, row, scroll
 
 IMAGENES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
 
@@ -38,6 +39,7 @@ class TrainPage(Page):
         self.base_touched = False
         self.base_query = ""
         self.sample_key = None
+        self.paused = False
         self.layout_.addLayout(page_header(
             "Entrenar LoRA",
             "Entrená una LoRA de Anima con tus imágenes, en esta PC. Mientras entrena, la GPU no genera.",
@@ -104,7 +106,12 @@ class TrainPage(Page):
         self.running_stop = button("Cancelar", "stop", tip="Cancela el entrenamiento en curso (o el personaje "
                                    "automático que se está preparando). Lo que esté en cola sigue después.")
         self.running_stop.clicked.connect(lambda: self.stop())
-        self.running_card.add(row(self.running_dot, self.running_title, None, see, self.running_stop, grow=1))
+        self.running_pause = button("Pausar", "pause", tip="Pausa el entrenamiento en curso (y la cola): deja de usar "
+                                    "la GPU y el procesador y, al reanudar, sigue en el mismo paso. La VRAM queda "
+                                    "ocupada mientras tanto.")
+        self.running_pause.clicked.connect(self.toggle_pause)
+        self.running_card.add(row(self.running_dot, self.running_title, None, see, self.running_pause,
+                                  self.running_stop, grow=1))
         self.running_card.add(self.running_bar)
         self.running_card.add(self.running_detail)
         self.running_card.hide()
@@ -152,7 +159,9 @@ class TrainPage(Page):
             parts.append("armando el dataset; después entrena solo")
         if auto.get("cola"):
             parts.append(f"en cola: {', '.join(auto['cola'])}")
-        self.running_title.setText(f"«{name}» · {text}")
+        if state.get("pausado"):
+            parts.insert(0, "⏸ en pausa: tocá «Reanudar» para seguir en el mismo punto")
+        self.running_title.setText(f"«{name}» · {'En pausa' if state.get('pausado') else text}")
         if value is None:
             self.running_bar.setRange(0, 0)
             self.running_bar.setFormat("")
@@ -192,15 +201,20 @@ class TrainPage(Page):
                                    "(ideal para un traje de un video musical)")
         self.video_toggle.setCheckable(True)
         self.auto_count = QSpinBox()
-        self.auto_count.setRange(15, 80)
-        self.auto_count.setValue(40)
+        self.auto_count.setRange(CANTIDAD_MINIMA, CANTIDAD_MAXIMA)
+        self.auto_count.setValue(self.trainer.cantidad_imagenes())
         self.auto_count.setSuffix(" imágenes")
-        self.auto_count.setToolTip("Cuántas imágenes buscar. 40 da buen parecido en unos 15 minutos de entrenamiento.")
+        self.auto_count.setToolTip("Cuántas imágenes junta cada personaje (por nombre, imagen o serie; el video saca siempre 60). "
+                                   "40 da buen parecido en unos 15 minutos de entrenamiento. Se recuerda.")
+        self.auto_count.valueChanged.connect(self.trainer.guardar_cantidad)
         self.auto_portrait = ""
         self.auto_portrait_button = button("Retrato", "image", "ghost",
                                            "Opcional: la imagen que queda como retrato de la ficha al terminar")
         self.auto_portrait_button.clicked.connect(lambda: self.pick_portrait("auto"))
-        card.add(row(label("O también:", "muted"), from_image, series_button, self.video_toggle, None,
+        tag_button = button("Etiquetar imagen", "spark", None,
+                            "Las etiquetas Danbooru en inglés de cualquier imagen, para copiarlas a un prompt")
+        tag_button.clicked.connect(self.tag_image)
+        card.add(row(label("O también:", "muted"), from_image, series_button, self.video_toggle, tag_button, None,
                      self.auto_count, self.auto_portrait_button, grow=None))
         self.auto_new_portrait = self.new_portrait_check()
         card.add(row(None, self.auto_new_portrait, grow=None))
@@ -331,7 +345,7 @@ class TrainPage(Page):
             return
         name = " ".join(self.auto_name.text().split())
         try:
-            self.trainer.encolar(name, 60, "pc", self.auto_portrait, video=video, retrato_nuevo=self.new_portrait())
+            self.trainer.encolar(name, None, "pc", self.auto_portrait, video=video, retrato_nuevo=self.new_portrait())
         except ValueError as error:
             QMessageBox.warning(self, "Crear desde video", str(error))
             return
@@ -414,7 +428,8 @@ class TrainPage(Page):
         auto = auto or {}
         parts = []
         if auto.get("actual") and not auto["actual"].get("video"):   # el del video tiene su propio panel
-            parts.append(f"⏳ {auto['actual'].get('etapa') or 'Preparando…'}")
+            parts.append(f"{'⏸ En pausa · ' if auto.get('pausado') else '⏳ '}"
+                         f"{auto['actual'].get('etapa') or 'Preparando…'}")
         if auto.get("cola"):
             parts.append("En cola: " + ", ".join(auto["cola"]))
         last = auto.get("ultimo")
@@ -501,7 +516,7 @@ class TrainPage(Page):
                                   "al escribir el nombre de la LoRA. Si la editás a mano, se respeta.")
         self.base_text.textEdited.connect(lambda text: setattr(self, "base_touched", bool(text.strip())))
         self.steps = QSpinBox()
-        self.steps.setRange(50, 5000)
+        self.steps.setRange(PASOS_MINIMOS, 5000)
         self.steps.setSingleStep(50)
         self.steps.setValue(600)
         self.steps.valueChanged.connect(self.show_estimate)
@@ -572,10 +587,14 @@ class TrainPage(Page):
         self.stop_button = button("Cancelar", "stop", tip="Cancela el entrenamiento en curso (o el personaje automático "
                                   "que se está preparando). Lo que esté en cola sigue después.")
         self.stop_button.clicked.connect(lambda: self.stop())
+        self.pause_button = button("Pausar", "pause", tip="Pausa el entrenamiento en curso (y la cola); «Reanudar» "
+                                   "sigue en el mismo paso")
+        self.pause_button.clicked.connect(self.toggle_pause)
         self.stop_all_button = button("Cancelar todos", "stop", tip="Cancela el entrenamiento en curso y vacía la cola "
                                       "de personajes automáticos")
         self.stop_all_button.clicked.connect(lambda: self.stop(True))
-        card.add(row(self.dot, text, None, self.start_button, self.stop_button, self.stop_all_button, grow=1))
+        card.add(row(self.dot, text, None, self.start_button, self.pause_button, self.stop_button,
+                     self.stop_all_button, grow=1))
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setFormat("%p %")
@@ -733,6 +752,16 @@ class TrainPage(Page):
                 dialog.elegir_imagen()
         self.search_dataset(empezar, self.auto_name.text().strip())
 
+    def tag_image(self):
+        """«Etiquetar imagen»: etiquetas Danbooru de cualquier imagen (windows/etiquetar_imagen.py)."""
+        from windows.etiquetar_imagen import EtiquetarDialog
+
+        def pedir(data, done):
+            self.studio.request("/api/entrenar/etiquetar", done, raw=data, timeout=900_000)
+        dialog = EtiquetarDialog(self, pedir)
+        dialog.show()
+        dialog.elegir_imagen()
+
     def dragEnterEvent(self, event):
         mime = event.mimeData()
         if mime.hasImage() or any(u.isLocalFile() and Path(u.toLocalFile()).suffix.lower() in IMAGENES
@@ -788,8 +817,14 @@ class TrainPage(Page):
         def identificar(data, done):
             self.studio.request("/api/entrenar/identificar", done, raw=data, timeout=900_000)
 
+        def borrar_varios(ids):
+            borrados, fallidos = self.trainer.borrar_varios(ids)
+            self.refresh()
+            return borrados, fallidos, self.trainer.lista_datasets()
+
         actions = {"cargar": cargar, "crear": crear, "crear_varias": crear_varias, "imagenes": self.web_dataset,
-                   "serie": lambda name: self.pick_from_series(name), "identificar": identificar}
+                   "serie": lambda name: self.pick_from_series(name), "identificar": identificar,
+                   "borrar_varios": borrar_varios}
         try:
             sets = self.trainer.lista_datasets()
         except OSError:
@@ -797,6 +832,7 @@ class TrainPage(Page):
         dialog = BuscarDialog(self, self.name.text().strip() if query is None else query, sets,
                               lambda: [entry["nombre"] for entry in self.library.characters()], actions,
                               self.auto_count.value())
+        dialog.cantidad.valueChanged.connect(self.auto_count.setValue)   # la del buscador también se recuerda
         if start:
             QTimer.singleShot(0, lambda: start(dialog))
         dialog.exec()
@@ -897,6 +933,19 @@ class TrainPage(Page):
         self.log.clear()
         self.refresh()
 
+    def toggle_pause(self):
+        estado = self.trainer.pausar(not self.paused)
+        if not estado.get("ok"):
+            QMessageBox.information(self, "Entrenar LoRA", estado.get("error") or "No hay nada para pausar.")
+        self.refresh()
+
+    def show_pause(self, paused, active):
+        self.paused = paused
+        for widget in (self.running_pause, self.pause_button):
+            widget.setText("Reanudar" if paused else "Pausar")
+            widget.setIcon(glyph_icon(ICONS["play" if paused else "pause"]))
+            widget.setEnabled(active or paused)
+
     def stop(self, everything=False):
         question = ("¿Cancelar el entrenamiento en curso y todos los que están en cola? Se pierde lo entrenado."
                     if everything else "¿Cancelar el entrenamiento en curso? Se pierde lo entrenado; "
@@ -938,9 +987,13 @@ class TrainPage(Page):
         self.show_running(state)
         self.show_auto(state.get("automatico"))
         self.show_video(state.get("video"))
+        elegida = (state.get("automatico") or {}).get("cantidad_imagenes")
+        if isinstance(elegida, int) and elegida != self.auto_count.value() and not self.auto_count.hasFocus():
+            self.auto_count.setValue(elegida)   # la eligió el celular
         self.start_button.setEnabled(not running)
         auto = state.get("automatico") or {}
         self.stop_button.setEnabled(running or bool(auto.get("actual")))
+        self.show_pause(bool(state.get("pausado")), running or bool(auto.get("actual")))
         self.stop_all_button.setEnabled(running or bool(auto.get("actual")) or bool(auto.get("cola")))
         if state["registro"]:
             self.show_log(state["registro"])

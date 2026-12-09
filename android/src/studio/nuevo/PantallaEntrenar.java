@@ -45,12 +45,18 @@ final class PantallaEntrenar {
     // proceso del video (o del último, un rato): fases, barra con %, qué hace y el registro detallado
     private LinearLayout videoCaja;
     private TextView videoTitulo, videoFases, videoAccion, videoRegistro;
-    private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, cancelarTodos, botonDataset, botonFicha, entrenar, subiendo;
+    private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, cancelarTodos, pausa, botonDataset, botonFicha, entrenar, subiendo;
     private EditText nombre, disparador, base, pasos, fuerza;
     private ImageView muestra;
     private String muestraRuta = "";
     private CheckBox descarga;
     private boolean subiendoFotos;
+    /** Una identificación en curso: elegir o compartir otra foto mientras tanto mandaba dos pedidos iguales a la PC. */
+    private boolean identificando;
+    /** Imágenes por personaje (por foto, nombre, serie o video): la recuerda la PC, la comparten la PC y el celular. */
+    private int cantidadImagenes = 40;
+    private long cantidadTocada;
+    private TextView cantidadTexto;
 
     private final Runnable sondeo = this::sondear;
     /** Imagen que llegó por «Compartir»: la consume la próxima hoja que se abra. */
@@ -92,7 +98,11 @@ final class PantallaEntrenar {
         cancelarTodos.setOnClickListener(v -> e.capas.confirmar("Cancelar todos",
                 "Se corta el entrenamiento en curso y se vacía la cola: no se guarda ninguna de esas LoRA.",
                 "Cancelar todos", true, () -> cancelar(true)));
+        // Pausa: el entrenamiento queda congelado en el mismo paso (libera GPU y procesador; la VRAM sigue ocupada)
+        pausa = Estilo.chico(c, "⏸ Pausar");
+        pausa.setOnClickListener(v -> pausar(estado == null || !estado.optBoolean("pausado")));
         Capas.Flujo botonesCancelar = new Capas.Flujo(c, Estilo.dp(c, 8));
+        botonesCancelar.addView(pausa);
         botonesCancelar.addView(detener);
         botonesCancelar.addView(cancelarTodos);
         tarjetaEstado.addView(estadoTitulo);
@@ -124,7 +134,13 @@ final class PantallaEntrenar {
         desdeVideo.setOnClickListener(v -> pedirVideo());
         caminos.addView(desdeImagen);
         caminos.addView(porSerie);
+        TextView etiquetarFoto = Estilo.secundarioChico(c, "🏷 Etiquetar una foto");
+        etiquetarFoto.setContentDescription("Las etiquetas Danbooru en inglés de cualquier imagen, para copiarlas");
+        etiquetarFoto.setOnClickListener(v -> e.inicio.elegirImagenesNativas(uris -> {
+            if (uris != null && !uris.isEmpty()) etiquetarFoto(uris.get(0));
+        }));
         caminos.addView(desdeVideo);
+        caminos.addView(etiquetarFoto);
         buscador.addView(caminos, Estilo.arriba(c, 10));
         busqueda = Estilo.campo(c, "O escribí su nombre (ej.: Frieren, Yuuki Konno (Sword Art Online))",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -144,6 +160,24 @@ final class PantallaEntrenar {
         botonRetratoAuto = Estilo.botonChico(c, "");
         botonRetratoAuto.setOnClickListener(v -> elegirRetrato(true));
         buscador.addView(botonRetratoAuto, Estilo.margen(c, -2, -2, 10, 0));
+        LinearLayout filaCantidad = Estilo.fila(c);
+        TextView menos = Estilo.chico(c, "−");
+        TextView mas = Estilo.chico(c, "+");
+        cantidadTexto = Estilo.texto(c, "", 15, Estilo.VIOLETA_CLARO, Estilo.NEGRITA);
+        cantidadTexto.setGravity(android.view.Gravity.CENTER);
+        menos.setContentDescription("Menos imágenes por personaje");
+        mas.setContentDescription("Más imágenes por personaje");
+        menos.setOnClickListener(v -> cambiarCantidad(-5));
+        mas.setOnClickListener(v -> cambiarCantidad(5));
+        TextView rotulo = Estilo.nota(c, "Imágenes por personaje");
+        filaCantidad.addView(rotulo, Estilo.peso(c, 0));
+        filaCantidad.addView(menos);
+        filaCantidad.addView(cantidadTexto, Estilo.margen(c, dp(44), -2, 0, 0));
+        filaCantidad.addView(mas);
+        buscador.addView(filaCantidad, Estilo.arriba(c, 10));
+        buscador.addView(Estilo.nota(c, "Vale para foto, nombre y serie (el video saca siempre 60). 40 da buen parecido en unos 15 minutos; "
+                + "más imágenes, más parecido y más tiempo. Se recuerda."), Estilo.arriba(c, 2));
+        pintarCantidad();
         raiz.addView(buscador, Estilo.arriba(c, 12));
 
         LinearLayout auto = Estilo.tarjeta(c);
@@ -181,8 +215,11 @@ final class PantallaEntrenar {
         botonDataset = Estilo.botonChico(c, "📷 Fotos y descripciones");
         botonDataset.setOnClickListener(v -> abrirDataset());
         Capas.Flujo acciones = new Capas.Flujo(c, Estilo.dp(c, 8));
+        TextView borrarVarios = Estilo.secundarioChico(c, "🗑 Borrar varios");
+        borrarVarios.setOnClickListener(v -> elegirParaBorrar());
         acciones.addView(botonDataset);
         acciones.addView(nuevo);
+        acciones.addView(borrarVarios);
         manual.addView(acciones, Estilo.arriba(c, 8));
 
         manual.addView(Estilo.campoTitulo(c, "Nombre de la LoRA"), Estilo.arriba(c, 18));
@@ -342,6 +379,7 @@ final class PantallaEntrenar {
         estadoRegistro.setVisibility(View.GONE);
         detener.setVisibility(View.GONE);
         cancelarTodos.setVisibility(View.GONE);
+        pausa.setVisibility(View.GONE);
         Estilo.habilitar(entrenar, false);
     }
 
@@ -355,6 +393,8 @@ final class PantallaEntrenar {
      *  identifican en fila y cada personaje queda en «Personajes encontrados» con su casilla. */
     void identificarFotos(java.util.List<android.net.Uri> uris) {
         if (uris == null || uris.isEmpty()) return;
+        if (identificando) { e.tostada("Ya se está identificando una imagen: esperá a que termine."); return; }
+        identificando = true;
         if (uris.size() == 1) {
             e.inicio.fotoDataset(uris.get(0), jpeg -> identificarDatos(jpeg == null ? null : PantallaCrear.reducir(jpeg, 1024)));
             return;
@@ -529,6 +569,7 @@ final class PantallaEntrenar {
     }
 
     private void terminarHallados() {
+        identificando = false;
         int dudosos = 0;
         for (Hallado h : hallados) if (!h.marcado) dudosos++;
         estadoHallados.setText(hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre en el buscador."
@@ -538,7 +579,7 @@ final class PantallaEntrenar {
     }
 
     private void identificarDatos(byte[] jpeg) {
-        if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
+        if (jpeg == null) { identificando = false; e.tostada("No se pudo leer la imagen."); return; }
         identificado.removeAllViews();
         identificado.setVisibility(View.VISIBLE);
         android.graphics.Bitmap vista = Imagenes.decodificar(jpeg, 320);
@@ -561,6 +602,7 @@ final class PantallaEntrenar {
                 + "la primera vez la PC baja los etiquetadores, unos 1,2 GB)"));
         identificado.setTag(lado);
         e.api.postBytesLargo("/api/entrenar/identificar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
+            identificando = false;
             lado.removeAllViews();
             if (x != null) { lado.addView(Estilo.nota(c, "No se pudo identificar: " + x.getMessage())); return; }
             JSONArray figuras = r.optJSONArray("figuras");
@@ -625,7 +667,7 @@ final class PantallaEntrenar {
     private void encolarAuto(String consulta) {
         consulta = consulta == null ? "" : consulta.trim();
         if (consulta.isEmpty()) return;
-        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", 40, "retrato", retratoAuto), (r, b, x) -> {
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", cantidadImagenes, "retrato", retratoAuto), (r, b, x) -> {
             if (x != null) { e.error(x); return; }
             retratoAuto = "";   // cada personaje de la cola lleva el suyo
             pintarRetratos();
@@ -756,7 +798,7 @@ final class PantallaEntrenar {
                     : "En cola " + entraron + " personajes: la PC los entrena uno tras otro.");
             return;
         }
-        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consultas.get(i), "cantidad", 40, "retrato", ""), (r, b, x) -> {
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consultas.get(i), "cantidad", cantidadImagenes, "retrato", ""), (r, b, x) -> {
             if (x != null) fallidos.add(consultas.get(i) + ": " + x.getMessage());
             else pintarAuto(r);
             encolarVarios(consultas, i + 1, fallidos);
@@ -919,7 +961,7 @@ final class PantallaEntrenar {
         boolean conVideo = estado != null && estado.optJSONObject("video") != null;
         // con un video en curso, su panel ya muestra la etapa con más detalle
         if (actual != null && !(conVideo && actual.has("video")))
-            s.append("⏳ ").append(actual.optString("etapa", "Preparando…"));
+            s.append(a.optBoolean("pausado") ? "⏸ En pausa · " : "⏳ ").append(actual.optString("etapa", "Preparando…"));
         JSONArray cola = a == null ? null : a.optJSONArray("cola");
         if (cola != null && cola.length() > 0) {
             if (s.length() > 0) s.append('\n');
@@ -935,8 +977,30 @@ final class PantallaEntrenar {
         autoEstado.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
     }
 
+    private void cambiarCantidad(int paso) {
+        int nueva = Math.max(15, Math.min(80, cantidadImagenes + paso));
+        if (nueva == cantidadImagenes) return;
+        cantidadImagenes = nueva;
+        cantidadTocada = android.os.SystemClock.elapsedRealtime();
+        pintarCantidad();
+        e.api.post("/api/entrenar/cantidad", EstudioNativo.obj("cantidad", nueva), (r, b, x) -> {
+            if (x != null) e.tostada("No se pudo guardar la cantidad en la PC: " + x.getMessage());
+        });
+    }
+
+    private void pintarCantidad() {
+        if (cantidadTexto != null) cantidadTexto.setText(String.valueOf(cantidadImagenes));
+    }
+
     private void mostrarEstado(JSONObject r) {
         estado = r;
+        JSONObject automatico = r.optJSONObject("automatico");
+        // la que recuerda la PC (puede haberla cambiado ahí); no pisa un toque reciente que todavía viaja
+        if (automatico != null && automatico.has("cantidad_imagenes")
+                && android.os.SystemClock.elapsedRealtime() - cantidadTocada > 4000) {
+            cantidadImagenes = automatico.optInt("cantidad_imagenes", cantidadImagenes);
+            pintarCantidad();
+        }
         pintarAuto(r.optJSONObject("automatico"));
         pintarVideo(r.optJSONObject("video"));
         JSONArray lista = r.optJSONArray("datasets");
@@ -945,17 +1009,21 @@ final class PantallaEntrenar {
         JSONObject resultado = r.optJSONObject("resultado");
         JSONObject trabajo = r.optJSONObject("trabajo");
         String problema = r.optString("problema");
-        barra.setVisibility(corriendo ? View.VISIBLE : View.GONE);
         JSONObject auto = r.optJSONObject("automatico");
         boolean preparando = auto != null && auto.optJSONObject("actual") != null;
+        barra.setVisibility(corriendo || preparando ? View.VISIBLE : View.GONE);
         JSONArray enCola = auto == null ? null : auto.optJSONArray("cola");
         boolean hayCola = enCola != null && enCola.length() > 0;
+        if (corriendo || preparando || hayCola) Seguimiento.entreno(c);   // sigue y avisa aunque se cierre la app
+        boolean pausado = r.optBoolean("pausado");
         detener.setVisibility(corriendo || preparando ? View.VISIBLE : View.GONE);
+        pausa.setVisibility(corriendo || preparando || pausado ? View.VISIBLE : View.GONE);
+        pausa.setText(pausado ? "▶ Reanudar" : "⏸ Pausar");
         cancelarTodos.setVisibility(hayCola || (corriendo && preparando) ? View.VISIBLE : View.GONE);
         if (corriendo) {
             int paso = r.optInt("paso"), total = r.optInt("total");
             JSONObject fase = r.optJSONObject("fase");
-            estadoTitulo.setText("⏳ Entrenando «" + r.optString("nombre", trabajo == null ? "LoRA" : trabajo.optString("nombre")) + "»");
+            estadoTitulo.setText((pausado ? "⏸ En pausa «" : "⏳ Entrenando «") + r.optString("nombre", trabajo == null ? "LoRA" : trabajo.optString("nombre")) + "»");
             StringBuilder d = new StringBuilder();
             // fase N de M: antes de los pasos (dataset, imágenes, codificar, cargar), los pasos y después (calibrar)
             if (fase != null) d.append("Fase ").append(fase.optInt("n")).append(" de ").append(fase.optInt("de"))
@@ -969,6 +1037,17 @@ final class PantallaEntrenar {
             estadoDetalle.setText(d);
             if (fase != null) barra.poner((float) fase.optDouble("pct", 0) / 100f, null);
             else barra.poner(total > 0 ? Math.min(1f, paso / (float) total) : -1f, null);
+        } else if (preparando) {
+            // antes de entrenar: busca, baja y filtra imágenes (o saca fotogramas del video); el último resultado no va acá
+            JSONObject actual = auto.optJSONObject("actual");
+            JSONObject video = r.optJSONObject("video");
+            estadoTitulo.setText((pausado || auto.optBoolean("pausado") ? "⏸ En pausa «" : "⏳ Preparando «")
+                    + actual.optString("nombre", actual.optString("consulta", "LoRA")) + "»");
+            String etapa = video != null && !video.optString("accion").isEmpty() ? video.optString("accion")
+                    : actual.optString("etapa", "Empezando…");
+            estadoDetalle.setText(etapa + (video != null ? "" : " · después entrena solo"));
+            if (video != null && video.has("pct")) barra.poner((float) video.optDouble("pct", 0) / 100f, null);
+            else barra.poner(-1f, null);
         } else if (resultado != null && resultado.optBoolean("ok")) {
             estadoTitulo.setText("✅ LoRA lista");
             String extra = trabajo != null && !trabajo.optString("ficha").isEmpty() ? " Ya quedó en la ficha elegida." : "";
@@ -985,7 +1064,7 @@ final class PantallaEntrenar {
             estadoTitulo.setText("Sin entrenamientos en curso");
             estadoDetalle.setText(problema.isEmpty() ? "Elegí un dataset con al menos " + MINIMO + " fotos y tocá Entrenar." : problema);
         }
-        boolean conMuestra = !corriendo && r.optBoolean("muestra") && trabajo != null;
+        boolean conMuestra = !corriendo && !preparando && r.optBoolean("muestra") && trabajo != null;
         String ruta = conMuestra ? "/api/entrenar/muestra?v=" + (long) trabajo.optDouble("inicio") : "";
         if (!ruta.equals(muestraRuta)) {
             muestraRuta = ruta;
@@ -1387,6 +1466,121 @@ final class PantallaEntrenar {
         });
     }
 
+    /** Etiquetas Danbooru (en inglés, con guion bajo) de cualquier foto, calculadas en la PC sin internet; se copian
+     *  de un toque, con guion bajo o con espacios. */
+    private void etiquetarFoto(android.net.Uri uri) {
+        LinearLayout hoja = Estilo.columna(c);
+        hoja.addView(Estilo.texto(c, "Etiquetas Danbooru", 18, Estilo.TEXTO, Estilo.NEGRITA));
+        android.widget.ImageView vista = new android.widget.ImageView(c);
+        vista.setAdjustViewBounds(true);
+        vista.setMaxHeight(dp(220));
+        hoja.addView(vista, Estilo.arriba(c, 10));
+        TextView estado = Estilo.nota(c, "Leyendo la foto…");
+        hoja.addView(estado, Estilo.arriba(c, 8));
+        TextView salida = Estilo.texto(c, "", 14, Estilo.TEXTO, null);
+        salida.setTextIsSelectable(true);
+        hoja.addView(salida, Estilo.arriba(c, 8));
+        android.widget.CheckBox espacios = Estilo.interruptor(c, "Con espacios en vez de guion bajo", false);
+        hoja.addView(espacios, Estilo.arriba(c, 6));
+        TextView copiar = Estilo.boton(c, "Copiar");
+        Estilo.habilitar(copiar, false);
+        hoja.addView(copiar, Estilo.arriba(c, 12));
+        String[] crudo = {""};
+        Runnable mostrar = () -> {
+            if (!espacios.isChecked()) { salida.setText(crudo[0]); return; }
+            StringBuilder t = new StringBuilder();
+            for (String et : crudo[0].split(", ")) {   // los emoticonos (^_^, >_<) llevan el guion bajo de verdad
+                if (t.length() > 0) t.append(", ");
+                t.append(et.length() <= 3 ? et : et.replace('_', ' '));
+            }
+            salida.setText(t);
+        };
+        espacios.setOnCheckedChangeListener((v, si) -> mostrar.run());
+        copiar.setOnClickListener(v -> {
+            android.content.ClipboardManager portapapeles =
+                    (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (portapapeles == null || salida.length() == 0) return;
+            portapapeles.setPrimaryClip(android.content.ClipData.newPlainText("Etiquetas Danbooru", salida.getText()));
+            e.tostada("Etiquetas copiadas");
+        });
+        e.capas.hoja(hoja);
+        e.inicio.fotoDataset(uri, crudoFoto -> {
+            byte[] jpeg = crudoFoto == null ? null : PantallaCrear.reducir(crudoFoto, 1024);
+            if (jpeg == null) { estado.setText("No se pudo leer la foto."); return; }
+            vista.setImageBitmap(Imagenes.decodificar(jpeg, 480));
+            estado.setText("Etiquetando en la PC… (la primera vez baja los etiquetadores, unos 1,2 GB)");
+            e.api.postBytesLargo("/api/entrenar/etiquetar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
+                if (x != null || r == null || r.optString("texto").isEmpty()) {
+                    estado.setText(x != null ? String.valueOf(x.getMessage()) : "No se pudieron sacar etiquetas de esta foto.");
+                    return;
+                }
+                JSONArray etiquetas = r.optJSONArray("etiquetas");
+                StringBuilder reconoce = new StringBuilder();
+                for (int i = 0; etiquetas != null && i < etiquetas.length(); i++) {
+                    JSONObject et = etiquetas.optJSONObject(i);
+                    if (et == null || "general".equals(et.optString("tipo"))) continue;
+                    reconoce.append(reconoce.length() > 0 ? ", " : " · reconoce: ").append(et.optString("etiqueta"));
+                }
+                estado.setText((etiquetas == null ? 0 : etiquetas.length()) + " etiquetas" + reconoce);
+                crudo[0] = r.optString("texto");
+                mostrar.run();
+                Estilo.habilitar(copiar, true);
+            });
+        });
+    }
+
+    /** Hoja con una casilla por dataset (los de la PC no se borran desde acá): borra de una vez los ya usados. */
+    private void elegirParaBorrar() {
+        LinearLayout hoja = Estilo.columna(c);
+        hoja.addView(Estilo.texto(c, "Borrar datasets", 18, Estilo.TEXTO, Estilo.NEGRITA));
+        hoja.addView(Estilo.nota(c, "Tildá los que ya usaste. Se borran de la PC sus fotos y descripciones; "
+                + "las LoRAs entrenadas y sus fichas no se tocan."), Estilo.arriba(c, 6));
+        java.util.ArrayList<android.widget.CheckBox> casillas = new java.util.ArrayList<>();
+        for (int i = 0; i < datasets.length(); i++) {
+            JSONObject d = datasets.optJSONObject(i);
+            if (d == null || "pc".equals(d.optString("origen"))) continue;
+            android.widget.CheckBox b = Estilo.interruptor(c, d.optString("nombre") + "  ·  " + d.optInt("imagenes") + " fotos", false);
+            b.setTag(d.optString("id"));
+            casillas.add(b);
+            hoja.addView(b);
+        }
+        if (casillas.isEmpty()) hoja.addView(Estilo.nota(c, "No hay datasets para borrar."), Estilo.arriba(c, 10));
+        TextView borrar = Estilo.peligro(c, "Borrar marcados");
+        Estilo.habilitar(borrar, false);
+        for (android.widget.CheckBox b : casillas) b.setOnCheckedChangeListener((v, si) -> {
+            int n = 0;
+            for (android.widget.CheckBox x : casillas) if (x.isChecked()) n++;
+            borrar.setText(n > 1 ? "Borrar " + n + " marcados" : n == 1 ? "Borrar el marcado" : "Borrar marcados");
+            Estilo.habilitar(borrar, n > 0);
+        });
+        borrar.setOnClickListener(v -> {
+            JSONArray ids = new JSONArray();
+            for (android.widget.CheckBox x : casillas) if (x.isChecked()) ids.put(String.valueOf(x.getTag()));
+            if (ids.length() == 0) return;
+            e.capas.confirmar("Borrar datasets", "Se borran " + ids.length() + (ids.length() == 1 ? " dataset" : " datasets")
+                    + " de la PC. No se puede deshacer.", "Borrar", true, () -> borrarDatasets(ids));
+        });
+        hoja.addView(borrar, Estilo.arriba(c, 14));
+        e.capas.hoja(hoja);
+    }
+
+    private void borrarDatasets(JSONArray ids) {
+        e.api.post("/api/entrenar/borrar", EstudioNativo.obj("ids", ids), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            e.capas.cerrarHojas();
+            actualizarDatasets(r);
+            JSONArray fallidos = r == null ? null : r.optJSONArray("fallidos");
+            int borrados = r == null ? 0 : r.optInt("borrados");
+            if (fallidos != null && fallidos.length() > 0) {
+                StringBuilder t = new StringBuilder("Se borraron " + borrados + ". Estos no:");
+                for (int i = 0; i < fallidos.length(); i++) t.append("\n").append(fallidos.optString(i));
+                e.capas.confirmar("Borrar datasets", t.toString(), "Entendido", false, () -> { });
+            } else {
+                e.tostada(borrados == 1 ? "Dataset borrado" : borrados + " datasets borrados");
+            }
+        });
+    }
+
     private void actualizarDatasets(JSONObject r) {
         if (r != null && r.optJSONArray("datasets") != null) { datasets = r.optJSONArray("datasets"); pintarDatasets(); }
     }
@@ -1432,6 +1626,17 @@ final class PantallaEntrenar {
     }
 
     /** Cancelar en curso (entrenamiento o personaje automático que se prepara) o, con todos, también la cola. */
+    private void pausar(boolean pausar) {
+        Estilo.habilitar(pausa, false);
+        e.api.post("/api/entrenar/" + (pausar ? "pausar" : "reanudar"), new JSONObject(), (r, b, x) -> {
+            Estilo.habilitar(pausa, true);
+            if (x != null) { e.error(x); return; }
+            if (!r.optBoolean("ok")) { e.tostada(r.optString("error", "No había nada para pausar")); return; }
+            e.tostada(r.optBoolean("pausado") ? "En pausa · tocá «Reanudar» para seguir en el mismo paso" : "Reanudado");
+            refrescarEstado();
+        });
+    }
+
     private void cancelar(boolean todos) {
         e.api.post("/api/entrenar/cancelar", EstudioNativo.obj("todos", todos), (r, b, x) -> {
             if (x != null) { e.error(x); return; }

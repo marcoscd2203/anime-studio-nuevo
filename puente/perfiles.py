@@ -1,6 +1,7 @@
 """Perfiles de generación por modelo y tamaños recomendados."""
 
-ANIMA_NEGATIVE = "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts"
+ANIMA_NEGATIVE = ("worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, "
+                  "text, signature, watermark, artist name, speech bubble, border")
 SDXL_NEGATIVE = ("worst quality, low quality, normal quality, bad anatomy, bad hands, extra digits, "
                  "fewer digits, missing fingers, jpeg artifacts, blurry, signature, watermark, "
                  "username, artist name, old, oldest, early")

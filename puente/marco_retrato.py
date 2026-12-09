@@ -70,7 +70,9 @@ def retrato_catalogo(path, color, lado=512, formato="PNG"):
     else:
         final = enmarcar(imagen, color, lado)
     salida = io.BytesIO()
-    if formato.upper() in ("JPG", "JPEG"):
+    if formato.upper() == "WEBP":   # celular 2.32+: esquinas transparentes y liviano
+        final.save(salida, "WEBP", quality=86, method=4)
+    elif formato.upper() in ("JPG", "JPEG"):
         fondo = Image.new("RGB", final.size, (0, 0, 0))
         fondo.paste(final, (0, 0), final)
         fondo.save(salida, "JPEG", quality=88)

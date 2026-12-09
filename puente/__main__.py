@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
+from puente.retrato_ficha import TrabajoRetratos
 from puente.biblioteca import Library, LibraryError, image_kind
 from puente.comfy import Comfy, EngineError
 from puente.escena import (FORMATS, ICONS as SCENE_ICONS, LOCKED_OPTIONS, RANDOM_ANY, SCENE_OPTIONS, custom_summary,
@@ -23,7 +24,8 @@ from puente.express_movil import ExpressMovil
 from puente import danbooru
 from puente.loras import family_of
 from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, SIZES
-from puente.procesos import entrenamiento_activo, progreso_entrenamiento
+from puente.procesos import (entrenamiento_activo, entrenamiento_terminado, entrenamientos_terminados,
+                             fase_entrenamiento, progreso_entrenamiento)
 from puente.refinador import character_suggestions, plain, refine, suggestion_detail
 from puente.imagenes_web import WebImagesError, base_description, reference_links, save_outfits, search_images
 mimetypes.add_type("image/webp", ".webp")
@@ -90,6 +92,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(error.status, {"error": str(error)})
         except ExpressError as error:
             self.respond(400, {"error": str(error)})
+        except ConnectionError:   # el celular cerró la conexión a mitad de la respuesta
+            self.close_connection = True
         except OSError:
             self.respond(500, {"error": "No se pudo leer el archivo en la PC."})
 
@@ -172,7 +176,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(404, {"error": "La ficha no tiene retrato."})
                 return
             side = 256 if self.query.get("t") == "chico" else 512
-            self.send_payload(200, library.portrait_thumb(entry, path, side), "image/jpeg", cache=True)
+            webp = self.query.get("f") == "webp"
+            data = library.portrait_thumb(entry, path, side, "webp" if webp else "jpg")
+            self.send_payload(200, data, "image/webp" if webp and data[:4] == b"RIFF" else "image/jpeg", cache=True)
         elif route == "/api/galeria":
             folder = self.query.get("carpeta")
             try:
@@ -207,6 +213,11 @@ class Handler(BaseHTTPRequestHandler):
             data = express_image(self.query.get("url", ""), width)
             kind = {".png": "image/png", ".webp": "image/webp"}.get(image_kind(data) or "", "image/jpeg")
             self.send_payload(200, data, kind, cache=True)
+        elif route == "/api/retratos/estado":
+            self.respond(200, server.retratos.estado())
+        elif route == "/api/retratos/imagen":
+            data = server.retratos.imagen(self.query.get("id", ""), self.query.get("n", "0"))
+            self.send_payload(200, data, "image/png")
         elif route == "/api/crear/sesion":
             self.respond(200, library.create_session())
         elif route == "/api/movil":
@@ -231,6 +242,11 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(error.status, {"error": str(error)})
         except ExpressError as error:
             self.respond(400, {"error": str(error)})
+        except ConnectionError:
+            # el celular cerró la conexión mientras se le mandaba la respuesta (la app pasó a segundo plano): no
+            # hay a quién contestar. Antes se intentaba un 500 «No se pudo guardar» que quedaba en el registro
+            # pegado al 200 del mismo pedido.
+            self.close_connection = True
         except OSError:
             self.respond(500, {"error": "No se pudo guardar en la PC."})
         except ValueError as error:  # opciones de Escena inválidas (nombre repetido, vacío…)
@@ -288,6 +304,19 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/api/personajes/retrato":
             data = self.read_body(8_000_000)
             self.respond(200, {"ficha": library.save_portrait(self.query.get("id", ""), data)})
+        elif route == "/api/retratos/pintar":
+            body = self.read_settings()
+            ids = body.get("ids", [])
+            if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+                raise EngineError("Lista de fichas inválida.", 400)
+            modelo = body.get("modelo") if isinstance(body.get("modelo"), str) else ""
+            self.respond(200, server.retratos.empezar(ids, body.get("cantidad", 2), modelo))
+        elif route == "/api/retratos/cancelar":
+            self.read_settings(optional=True)
+            self.respond(200, server.retratos.cancelar())
+        elif route == "/api/retratos/guardar":
+            body = self.read_settings()
+            self.respond(200, {"ficha": server.retratos.guardar(str(body.get("id", "")), body.get("n", 0))})
         elif route == "/api/personajes/retrato-galeria":
             body = self.read_settings()
             self.respond(200, {"ficha": library.portrait_from_gallery(str(body.get("id", "")), body.get("ruta", ""))})
@@ -454,7 +483,7 @@ class Handler(BaseHTTPRequestHandler):
                     except (OSError, ValueError) as error:
                         self.respond(404, {"error": str(error) or "No se pudo bajar la imagen."})
                 elif action == "muestra":
-                    path = trainer.muestra()
+                    path = trainer.muestra(query.get("id") or None)
                     if not path:
                         self.respond(404, {"error": "No hay imagen de muestra."})
                     else:
@@ -465,6 +494,9 @@ class Handler(BaseHTTPRequestHandler):
             if action == "subir":
                 data = self.read_body(IMAGE_LIMIT)
                 self.respond(200, {"archivo": trainer.agregar(query.get("id", ""), query.get("nombre", ""), data)})
+                return
+            if action == "etiquetar":
+                self.respond(200, {"ok": True, **trainer.etiquetar(self.read_body(IMAGE_LIMIT))})
                 return
             if action == "identificar":
                 # quién es el personaje de una imagen (etiquetador WD en la PC; si no, la serie por trace.moe)
@@ -491,7 +523,7 @@ class Handler(BaseHTTPRequestHandler):
                     guardar_texto(trainer.imagen(ident, saved), text)
                     return saved
                 query = body.get("consulta", "") or ident
-                wanted = max(1, min(80, int(body.get("cantidad", 30) or 30)))
+                wanted = max(1, min(80, int(body.get("cantidad") or trainer.cantidad_imagenes())))
                 try:
                     result = search_images(query, wanted, add, existing)
                     save_outfits(trainer.carpeta(ident), result.get("trajes"))
@@ -518,9 +550,12 @@ class Handler(BaseHTTPRequestHandler):
                                   "fuentes": [*base.get("fuentes", []), *extra.get("fuentes", [])],
                                   "otras_fuentes": extra.get("consultadas", [])}
                 self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
+            elif action == "cantidad":
+                # cuántas imágenes junta cada personaje; se recuerda para la PC y el celular
+                self.respond(200, {"ok": True, "cantidad_imagenes": trainer.guardar_cantidad(body.get("cantidad"))})
             elif action == "auto":
                 # Automático: del nombre del personaje (o del enlace de un video) a la LoRA entrenada y su ficha, en cola.
-                self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular",
+                self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad"), "celular",
                                                   str(body.get("retrato", "")), video=str(body.get("video", "")),
                                                   retrato_nuevo=bool(body.get("retrato_nuevo"))))
             elif action == "serie":
@@ -545,6 +580,10 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "descripcion":
                 path = trainer.imagen(ident, body.get("archivo", ""))
                 self.respond(200, {"descripcion": guardar_texto(path, body.get("texto", ""))})
+            elif action == "borrar" and isinstance(body.get("ids"), list):   # varios datasets marcados
+                borrados, fallidos = trainer.borrar_varios(body["ids"])
+                self.respond(200, {"ok": True, "borrados": borrados, "fallidos": fallidos,
+                                   "datasets": trainer.lista_datasets()})
             elif action == "borrar":
                 trainer.borrar(ident, str(body.get("archivo", "")))
                 self.respond(200, {"ok": True, "datasets": trainer.lista_datasets()})
@@ -560,6 +599,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, {"trabajo": info})
             elif action == "detener":
                 self.respond(200, {"ok": trainer.detener()})
+            elif action in ("pausar", "reanudar"):
+                # Pausa todo (entrenamiento congelado, preparación automática y cola quietas) o lo reanuda.
+                self.respond(200, trainer.pausar(action == "pausar"))
             elif action == "cancelar":
                 # Cancelar en curso (entrenamiento o preparación automática) o, con «todos», también la cola.
                 self.respond(200, trainer.cancelar(body.get("todos") is True))
@@ -594,6 +636,32 @@ class Handler(BaseHTTPRequestHandler):
             progress = progreso_entrenamiento(training)
             if progress:
                 status["entrenando"].update(paso=progress[0], total=progress[1])
+            phase = fase_entrenamiento(training)
+            if phase:
+                status["entrenando"]["fase"] = {"texto": str(phase.get("texto") or "")[:120], "pct": phase.get("pct")}
+        else:
+            done = entrenamiento_terminado(server.library.data_dir)
+            if done:
+                status["entreno_terminado"] = done
+        # Para los avisos del celular: cada entrenamiento que terminó (aunque haya otro corriendo) y la preparación.
+        status["entrenos_terminados"] = entrenamientos_terminados(server.library.data_dir)
+        trainer = getattr(server.desktop, "trainer", None)
+        if trainer is not None:
+            try:
+                auto = trainer.estado_auto()
+            except Exception:
+                auto = None
+            if auto:
+                actual, queue = auto.get("actual"), auto.get("cola") or []
+                if actual and not training:
+                    prep = {"nombre": str(actual.get("nombre") or actual.get("consulta") or "")[:80],
+                            "etapa": str(actual.get("etapa") or "")[:120], "pausado": bool(auto.get("pausado"))}
+                    video = actual.get("video") or {}
+                    if isinstance(video, dict) and video.get("pct") is not None:
+                        prep["pct"] = video.get("pct")
+                    status["preparando_lora"] = prep
+                if queue:
+                    status["cola_loras"] = len(queue)
         if self.local():
             now = time.time()
             with server.guard:
@@ -985,6 +1053,8 @@ def bridge(port=8870, pairing_key=None, engine=None, motor=None, apk=None, disco
         server.log_path = log
         server.express = ExpressMovil(server.library, lambda: desktop_value(desktop, "loras_folder"),
                                       lambda: desktop_value(desktop, "civitai_key") or "")
+        server.retratos = TrabajoRetratos(server.library, lambda: server.engine,
+                                          lambda: desktop_value(desktop, "loras_folder"))
         server.changes = 0
         server.guard = Lock()
         server.clients = {}

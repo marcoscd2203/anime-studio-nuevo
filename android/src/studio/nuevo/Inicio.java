@@ -563,7 +563,7 @@ public final class Inicio extends Activity {
     }
 
     // Avisos ----------------------------------------------------------------------------------
-    private static final String[] CLAVES_AVISOS = {"resultados", "conexion", "actualizaciones",
+    private static final String[] CLAVES_AVISOS = {"resultados", "entrenos", "progreso", "conexion", "actualizaciones",
             "segundo_plano", "instalacion_automatica"};
 
     private JSONObject avisos() {

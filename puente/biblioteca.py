@@ -635,7 +635,7 @@ class Library:
             cached.write_bytes(data)
         return data or path.read_bytes()
 
-    def portrait_thumb(self, entry, path, side=512):
+    def portrait_thumb(self, entry, path, side=512, formato="jpg"):
         """Retrato del catálogo para el celular: cuadrado y con el marco de neón de los retratos del entrenador
         (JPEG con las esquinas negras). Si no se puede enmarcar, la miniatura de siempre."""
         from puente.marco_retrato import VERSION, color_de, retrato_catalogo
@@ -643,12 +643,13 @@ class Library:
         color = color_de(entry)
         stamp = path.stat().st_mtime_ns
         marca = f"{str(path).lower()}|marco{VERSION}|{color}"   # mismo formato de nombre que prune_thumbs respeta
-        key = f"{hashlib.sha1(marca.encode()).hexdigest()[:16]}-{stamp}-{side}.jpg"
+        formato = "webp" if formato == "webp" else "jpg"
+        key = f"{hashlib.sha1(marca.encode()).hexdigest()[:16]}-{stamp}-{side}.{formato}"
         cached = self.thumbs / key
         try:
             if cached.is_file():
                 return cached.read_bytes()
-            data = retrato_catalogo(path, color, side, "JPEG")
+            data = retrato_catalogo(path, color, side, "WEBP" if formato == "webp" else "JPEG")
             if data:
                 self.thumbs.mkdir(parents=True, exist_ok=True)
                 cached.write_bytes(data)

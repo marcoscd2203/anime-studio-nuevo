@@ -31,6 +31,7 @@ final class PantallaAjustes {
             {"minimal", "Minimalista", "Brillo gris suave; la imagen aparece con un fundido."},
             {"ninguna", "Sin animación", "Sin movimiento: cambios inmediatos."}};
     private static final String[][] AVISOS = {{"resultados", "Imagen lista o creación fallida"},
+            {"entrenos", "LoRA terminada (cada personaje)"}, {"progreso", "Barra de progreso (entrenar y generar)"},
             {"conexion", "Desconexión de la PC"}, {"actualizaciones", "Actualizaciones"}, {"segundo_plano", "Seguir la PC en segundo plano"}};
 
     private final EstudioNativo e;

@@ -22,7 +22,8 @@ def normal(texto):
 
 class BuscarDialog(QDialog):
     """`acciones` lleva las funciones de la página: cargar(dataset), crear(nombre, cantidad), imagenes(nombre,
-    cantidad), serie(nombre), identificar(bytes, listo(ok, datos)) y crear_varias(nombres, cantidad) → fallidos. El
+    cantidad), serie(nombre), identificar(bytes, listo(ok, datos)), crear_varias(nombres, cantidad) → fallidos y
+    borrar_varios(ids) → (borrados, fallidos, datasets). El
     diálogo se cierra al elegir cualquiera, salvo identificar: ese completa el nombre con el personaje de la imagen.
     Con varias imágenes, o una con varios personajes, cada uno queda en «Personajes encontrados» con su casilla:
     destildado se descarta, y «Crear las LoRA marcadas» los pone a todos en la cola de una vez."""
@@ -33,6 +34,7 @@ class BuscarDialog(QDialog):
         self.resize(620, 560)
         self.datasets = datasets
         self.acciones = acciones
+        self.para_borrar = set()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 18)
         layout.setSpacing(10)
@@ -102,7 +104,13 @@ class BuscarDialog(QDialog):
         self.boton_cargar = button("Usar este dataset", "folder", None, "Lo carga en Imágenes para revisarlo y entrenar")
         self.boton_cargar.clicked.connect(lambda: self.cargar(self.lista.currentItem()))
         self.lista.currentItemChanged.connect(lambda *_: self.boton_cargar.setEnabled(self.lista.currentItem() is not None))
-        layout.addLayout(row(None, self.boton_cargar))
+        self.lista.itemChanged.connect(lambda _: self.contar_borrar())
+        self.boton_borrar = button("Borrar marcados", "delete", "danger",
+                                   "Borra de la PC las imágenes y descripciones de los datasets tildados (los que ya "
+                                   "usaste). Las LoRA entrenadas y sus fichas no se tocan.")
+        self.boton_borrar.clicked.connect(self.borrar_marcados)
+        self.boton_borrar.setVisible("borrar_varios" in acciones)
+        layout.addLayout(row(self.boton_borrar, None, self.boton_cargar))
         layout.addWidget(label("En internet", "muted"))
         self.cantidad = QSpinBox(minimum=10, maximum=80, value=cantidad, suffix=" imágenes")
         self.cantidad.setToolTip("Cuántas imágenes bajar")
@@ -399,6 +407,7 @@ class BuscarDialog(QDialog):
     def filtrar(self):
         q = self.consulta()
         palabras = normal(re.sub(r"\(.*", "", q)).split()
+        self.lista.blockSignals(True)
         self.lista.clear()
         for d in self.datasets:
             nombre = normal(d["nombre"])
@@ -407,7 +416,12 @@ class BuscarDialog(QDialog):
                 item = QListWidgetItem(f"{origen}  {d['nombre']}  ·  {d['imagenes']} imágenes, "
                                        f"{d['descritas']} con descripción")
                 item.setData(Qt.ItemDataRole.UserRole, d)
+                if d["origen"] != "pc" and "borrar_varios" in self.acciones:   # la carpeta de la PC no se borra
+                    item.setCheckState(Qt.CheckState.Checked if d["id"] in self.para_borrar
+                                       else Qt.CheckState.Unchecked)
                 self.lista.addItem(item)
+        self.lista.blockSignals(False)
+        self.contar_borrar()
         hay = self.lista.count()
         self.titulo_local.setText(("En esta PC" if q else "Tus datasets") + (f" ({hay})" if hay else ""))
         self.vacio.setText("" if hay else ("Ningún dataset con ese nombre: buscalo en internet." if q
@@ -418,6 +432,37 @@ class BuscarDialog(QDialog):
         self.boton_cargar.setEnabled(hay > 0)
         for b in (self.crear, self.imagenes, self.serie):
             b.setEnabled(len(q) >= 2)
+
+    # Borrar varios ------------------------------------------------------------------------------
+    def contar_borrar(self):
+        """Lo tildado se recuerda aunque el filtro lo esconda (para buscar y marcar varios nombres)."""
+        for i in range(self.lista.count()):
+            item = self.lista.item(i)
+            ident = item.data(Qt.ItemDataRole.UserRole)["id"]
+            if item.data(Qt.ItemDataRole.CheckStateRole) is not None:   # solo los que tienen casilla
+                if item.checkState() == Qt.CheckState.Checked:
+                    self.para_borrar.add(ident)
+                else:
+                    self.para_borrar.discard(ident)
+        n = len(self.para_borrar)
+        self.boton_borrar.setText(f"Borrar {n} marcados" if n > 1 else "Borrar el marcado" if n else "Borrar marcados")
+        self.boton_borrar.setEnabled(n > 0)
+
+    def borrar_marcados(self):
+        nombres = sorted(self.para_borrar, key=str.lower)
+        if not nombres:
+            return
+        lista = "\n".join(f"• {n}" for n in nombres[:15]) + (f"\n… y {len(nombres) - 15} más" if len(nombres) > 15 else "")
+        if QMessageBox.question(self, "Borrar datasets",
+                                f"Se borran de la PC las imágenes y descripciones de {len(nombres)} dataset"
+                                f"{'s' if len(nombres) != 1 else ''}:\n{lista}\n\nLas LoRA entrenadas y sus fichas no "
+                                "se tocan. No se puede deshacer.") != QMessageBox.StandardButton.Yes:
+            return
+        borrados, fallidos, self.datasets = self.acciones["borrar_varios"](nombres)
+        self.para_borrar.clear()
+        self.filtrar()
+        if fallidos:
+            QMessageBox.warning(self, "Borrar datasets", f"Se borraron {borrados}. Estos no:\n" + "\n".join(fallidos))
 
     def enter(self):
         if self.lista.count() and self.lista.currentItem():

@@ -31,6 +31,20 @@ SKIP = {"comic", "4koma", "monochrome", "greyscale", "sketch", "lineart", "multi
         "parody", "meme", "very_wide_shot", "wide_shot", "scenery", "limited_palette", "partially_colored",
         "spot_color", "tarot", "upside-down", "blurry", "dark", "fisheye", "head_out_of_frame", "cropped_torso",
         "too_many", "mosaic_censoring", "western_comics_(style)"}
+# Texto, firmas y marcos: si la imagen los trae, la LoRA los ata al disparador y los escribe en todas las escenas
+# (Alina salía con «Congratulations» garabateado). Con Anima Turbo el negativo no influye: hay que dejarlos afuera.
+SKIP |= {"signature", "artist_name", "twitter_username", "patreon_username", "pixiv_username", "watermark",
+         "web_address", "dated", "text", "english_text", "japanese_text", "chinese_text", "korean_text",
+         "speech_bubble", "thought_bubble", "spoken_heart", "character_name", "copyright_name", "copyright_notice",
+         "logo", "company_name", "border", "white_border", "black_border", "outside_border", "framed",
+         "letterboxed", "pillarboxed", "happy_birthday", "happy_new_year", "happy_valentine", "happy_halloween",
+         "merry_christmas", "congratulations", "announcement_celebration", "milestone_celebration",
+         "character_birthday", "thank_you", "countdown", "translated", "subtitled", "sound_effects", "title",
+         "qr_code", "autograph", "song_name", "lyrics", "speech_bubble_tail"}
+# Solo una firma o un usuario (van en un borde): la imagen entra al final de la lista y el entrenador le recorta ese
+# borde (entrenar_lora.sin_texto); si el recorte no la limpia, la aparta.
+SIGNED = {"signature", "artist_name", "twitter_username", "patreon_username", "pixiv_username", "watermark",
+          "web_address", "dated"}
 VARIANTS = {"alternate_costume", "alternate_hairstyle", "alternate_hair_color", "alternate_eye_color",
             "alternate_universe", "age_progression", "age_regression", "aged_up", "genderbend",
             "fusion", "costume_switch", "style_parody", "official_alternate_costume",
@@ -122,7 +136,7 @@ def design_match(post, character, series, outfit="", costume=""):
     tags = post_tags(post)
     characters = set(post.get("tag_string_character", "").split())
     allowed = {character}
-    excluded = SKIP | VARIANTS
+    excluded = (SKIP - SIGNED) | VARIANTS
     if character == PEKORA_TAG:
         allowed.add("don-chan_(usada_pekora)")
         allowed.add(PEKORA_COSTUMES[outfit])
@@ -492,7 +506,8 @@ def candidates(character, wanted, series="", outfit="original", pages=5, costume
             found.append({**post, "outfit": outfit})
         if len(found) >= wanted * 3:
             break
-    found.sort(key=lambda post: (not bool(post_tags(post) & OFFICIAL), post.get("rating") != "g",
+    found.sort(key=lambda post: (bool(post_tags(post) & SIGNED), not bool(post_tags(post) & OFFICIAL),
+                                 post.get("rating") != "g",
                                  -(post.get("score") or 0), post["id"]))
     # Adelanta encuadres distintos dentro de cada grupo de procedencia.
     ordered = []
@@ -561,17 +576,27 @@ OUTFIT_NAMES = (("school_uniform", "Uniforme escolar"), ("serafuku", "Uniforme e
                 ("yukata", "Yukata"), ("bikini", "Verano"), ("swimsuit", "Verano"), ("maid", "Mucama"),
                 ("santa", "Navidad"), ("pajamas", "Pijama"), ("hoodie", "Casual"), ("sweater", "Invierno casual"),
                 ("coat", "Invierno"), ("dress", "Vestido"), ("suit", "Traje"), ("armor", "Armadura"),
-                ("idol", "Idol"), ("china_dress", "Vestido chino"), ("gym_uniform", "Deportivo"))
+                ("idol", "Idol"), ("china_dress", "Vestido chino"), ("gym_uniform", "Deportivo"),
+                ("wedding_dress", "Vestido de novia"), ("plaid_dress", "Vestido a cuadros"), ("sundress", "Vestido de verano"),
+                ("casual", "Casual"), ("apron", "Delantal"), ("bunny", "Conejita"), ("nurse", "Enfermera"),
+                ("cheerleader", "Porrista"), ("witch", "Bruja"), ("halloween", "Halloween"), ("cardigan", "Casual"),
+                ("jacket", "Casual con chaqueta"), ("shorts", "Casual con shorts"))
+OUTFIT_NAMES = tuple(sorted(OUTFIT_NAMES, key=lambda item: -len(item[0])))   # «wedding_dress» antes que «dress»
 
 
 OUTFIT_EXTRA = {"obi", "sash", "floral_print", "midriff", "fur_trim", "frills", "apron", "bikini", "swimsuit",
                 "yukata", "pajamas", "maid", "maid_headdress", "suit", "crop_top", "tank_top", "overalls"}
 
 
+# acciones sobre la ropa, no prendas: con otra escena quedarían fijas (la falda levantada en cada imagen)
+OUTFIT_ACTION = re.compile(r"_(?:lift|pull|aside|grab|tug|removed)$|^(?:unworn|untied|unbuttoned|undressing|asymmetrical|holding|naked|no)_|_under_")
+
+
 def outfit_line(post, character):
     """«Nombre: etiquetas» con la ropa de una imagen de traje alternativo, para la lista de trajes de la ficha."""
     garments = [tag for tag in post.get("tag_string_general", "").split()
-                if (ROPA_TAG.search(tag) or tag in OUTFIT_EXTRA) and "hair" not in tag and tag not in NOISE][:10]
+                if (ROPA_TAG.search(tag) or tag in OUTFIT_EXTRA) and "hair" not in tag and tag not in NOISE
+                and not OUTFIT_ACTION.search(tag)][:10]
     if not garments:
         return ""
     name = next((tag[len(character) + 2:-1].replace("_", " ").strip().capitalize()
@@ -579,6 +604,38 @@ def outfit_line(post, character):
                  if tag.startswith(character + "_(") and tag.endswith(")")), "")
     name = name or next((title for key, title in OUTFIT_NAMES if any(key in tag for tag in garments)), "")
     return f"{name or garments[0].replace('_', ' ').capitalize()}: {', '.join(garments)}"
+
+
+def outfit_catalog(character, series, official=(), wanted=5, pages=2):
+    """Trajes con nombre (uniforme, yukata, verano, vestido…) que el personaje usa en sus imágenes comunes, para la
+    lista de Escena cuando Danbooru casi no tiene «alternate_costume» (Suou Yuki quedaba con la lista vacía). Solo
+    entran los que aparecen en al menos dos imágenes; la ropa de cada uno es la de su imagen mejor puntuada."""
+    official, counts, best = set(official or ()), {}, {}
+    for page in range(1, pages + 1):
+        rows = _get("/posts.json", {"tags": f"{character} solo", "limit": 200, "page": page,
+                                    "only": "id,rating,score,tag_string_general,tag_string_character,"
+                                            "tag_string_copyright"})
+        if not isinstance(rows, list) or not rows:
+            break
+        for post in rows:
+            if not isinstance(post, dict) or post.get("rating") not in ("g", "s"):
+                continue
+            if series and series not in post.get("tag_string_copyright", "").split():
+                continue
+            tags = post_tags(post)
+            if sum(tag.endswith("_school_uniform") for tag in tags) > 1:
+                continue   # el uniforme de otra serie encima (crossover): no es un traje suyo
+            title = next((title for key, title in OUTFIT_NAMES if any(key in tag for tag in tags)), "")
+            if not title or (official and len(official & tags) >= max(2, len(official) // 2)):
+                continue
+            line = outfit_line(post, character)
+            if not line or not line.startswith(title + ":"):
+                continue
+            counts[title] = counts.get(title, 0) + 1
+            if (post.get("score") or 0) > best.get(title, (-1, ""))[0]:
+                best[title] = (post.get("score") or 0, line)
+    ranked = sorted((title for title, n in counts.items() if n >= 2), key=lambda title: -counts[title])
+    return [best[title][1] for title in ranked[:wanted]]
 
 
 def merge_outfits(current, new):
@@ -656,6 +713,11 @@ def search_images(query, count, add, existing=(), outfit="original"):
     posts = [post for post in posts
              if f"danbooru-{post['id']}" not in existing and f"oficial-danbooru-{post['id']}" not in existing]
     added, skipped, outfits = [], 0, []
+    if sheet and character != PEKORA_TAG:
+        try:   # la lista de trajes de la ficha no depende de cuántas imágenes alternativas entren al dataset
+            outfits.extend(outfit_catalog(character, series, {t for t in sheet["ropa"] if t not in GENERIC_GARMENTS}))
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+            pass
     verified = {}
     fingerprints = []
     official_name = "oficial-" + character.replace("_", "-")

@@ -13,7 +13,7 @@ from windows.tema import ACCENT, ACCENT_2, ARTE, CYAN, ERROR, FAINT, ICON_FALLBA
 
 ICONS = {
     "crear": "", "personajes": "", "escena": "", "galeria": "",
-    "entrenar": "", "motor": "", "ajustes": "", "play": "", "stop": "",
+    "entrenar": "", "motor": "", "ajustes": "", "play": "", "pause": "", "stop": "",
     "refresh": "", "folder": "", "copy": "", "delete": "", "add": "",
     "save": "", "shuffle": "", "clear": "", "search": "", "open": "",
     "power": "", "phone": "", "dice": "", "spark": "", "tray": "",
@@ -299,8 +299,7 @@ class Dot(QWidget):
 
 def avatar(size):
     """Retrato circular del logo con aro en degradado y halo celeste, como en la APK."""
-    source = QImage(str(ARTE / "logo.png"))
-    face = source.copy(QRect(105, 15, 250, 250)) if not source.isNull() else QImage()
+    face = QImage(str(ARTE / "logo.png"))   # el ícono entero, sin recortar
     scale = 2
     full = size * scale
     pixmap = QPixmap(full, full)

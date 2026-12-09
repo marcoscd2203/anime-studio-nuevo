@@ -169,6 +169,34 @@ def cerrar_descendientes(pid, saltear=("explorer.exe",)):
     return cerrados
 
 
+def congelar(pid, pausar=True):
+    """Pausa (o reanuda) el proceso y todo lo que abrió: deja de usar la GPU y el procesador y, al reanudar, sigue
+    en el mismo punto. La VRAM que tenía queda ocupada mientras tanto. True si pudo con el proceso principal."""
+    if not pid or not vivo(pid):
+        return False
+    if not ES_WINDOWS:
+        try:
+            os.kill(pid, 19 if pausar else 18)   # SIGSTOP / SIGCONT
+            return True
+        except OSError:
+            return False
+    ctypes, wintypes, k = _kernel()
+    nt = ctypes.WinDLL("ntdll")
+    accion = nt.NtSuspendProcess if pausar else nt.NtResumeProcess
+    accion.argtypes = (wintypes.HANDLE,)
+    hecho = False
+    for actual in [pid, *descendientes(pid)]:
+        h = k.OpenProcess(0x0800, False, actual)   # PROCESS_SUSPEND_RESUME
+        if not h:
+            continue
+        try:
+            if accion(h) == 0 and actual == pid:
+                hecho = True
+        finally:
+            k.CloseHandle(h)
+    return hecho
+
+
 # Entrenamiento de LoRA --------------------------------------------------------------------------
 
 def marca_entrenamiento():
@@ -192,6 +220,61 @@ def entrenamiento_activo():
             pass
         return None
     return datos
+
+
+def _resultado_trabajo(trabajo):
+    archivo = trabajo / "resultado.json"
+    try:
+        resultado = json.loads(archivo.read_text(encoding="utf-8"))
+        fin = archivo.stat().st_mtime
+    except (OSError, ValueError):
+        return None
+    if not isinstance(resultado, dict):
+        return None
+    try:
+        info = json.loads((trabajo / "trabajo.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        info = {}
+    muestra = resultado.get("muestra")
+    return {"id": f"{trabajo.name}-{int(fin)}", "nombre": str((info or {}).get("nombre") or "")[:80],
+            "ok": bool(resultado.get("ok")), "error": str(resultado.get("error") or "")[:160],
+            "muestra": bool(muestra and (trabajo / str(muestra)).is_file()), "fin": int(fin),
+            "carpeta": trabajo.name}
+
+
+def entrenamiento_terminado(data_dir):
+    """Cómo terminó el último entrenamiento ({"id", "nombre", "ok", "error", "muestra", "fin"}), o None.
+
+    Sale del puntero que deja el entrenador (entrenamientos/actual.json) y del resultado.json de ese trabajo;
+    el celular lo usa para avisar «LoRA lista» aunque no estuviera mirando cuando terminó.
+    """
+    try:
+        puntero = json.loads((Path(data_dir) / "entrenamientos" / "actual.json").read_text(encoding="utf-8"))
+        trabajo = Path(puntero.get("trabajo") or "")
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    return _resultado_trabajo(trabajo) if trabajo.name else None
+
+
+def entrenamientos_terminados(data_dir, horas=24, limite=10):
+    """Los entrenamientos que terminaron en las últimas horas, el más nuevo primero.
+
+    Con varios personajes en cola el puntero ya apunta al siguiente cuando el celular consulta: por eso se
+    revisan las carpetas de trabajo (se llaman por fecha) y no solo la actual.
+    """
+    raiz = Path(data_dir) / "entrenamientos"
+    try:
+        carpetas = sorted((c for c in raiz.iterdir() if c.is_dir()), key=lambda c: c.name, reverse=True)
+    except OSError:
+        return []
+    limite_fin = time.time() - horas * 3600
+    salida = []
+    for carpeta in carpetas[:limite * 3]:
+        datos = _resultado_trabajo(carpeta)
+        if datos and datos["fin"] >= limite_fin:
+            salida.append(datos)
+    salida.sort(key=lambda d: d["fin"], reverse=True)
+    return salida[:limite]
 
 
 PASO = re.compile(rb"(\d+)/(\d+) \[")

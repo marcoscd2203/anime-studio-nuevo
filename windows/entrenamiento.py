@@ -16,8 +16,8 @@ import threading
 import time
 from pathlib import Path
 
-from puente.procesos import (entrenamiento_activo, fase_entrenamiento, marca_entrenamiento, progreso_entrenamiento,
-                             terminar, vivo)
+from puente.procesos import (congelar, entrenamiento_activo, fase_entrenamiento, marca_entrenamiento,
+                             progreso_entrenamiento, terminar, vivo)
 from windows.deteccion import models_folder
 
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
@@ -128,8 +128,23 @@ def nombre_desde_carpeta(carpeta):
     return nombre[:1].upper() + nombre[1:] if nombre else "LoRA"
 
 
+PASOS_MINIMOS = 500   # menos que esto la LoRA sale floja (el parecido no llega a fijarse)
+
+
+CANTIDAD_IMAGENES = 40      # imágenes por personaje si nunca se eligió otra: buen parecido en unos 15 minutos
+CANTIDAD_MINIMA, CANTIDAD_MAXIMA = 15, 80
+CANTIDAD_VIDEO = 60         # fotogramas de un video: fijo, no sigue a la cantidad elegida
+
+
+def limitar_cantidad(cantidad):
+    try:
+        return max(CANTIDAD_MINIMA, min(CANTIDAD_MAXIMA, int(cantidad)))
+    except (TypeError, ValueError):
+        return CANTIDAD_IMAGENES
+
+
 def pasos_sugeridos(cantidad):
-    return int(round(max(300, min(1500, cantidad * 13)) / 50) * 50)
+    return int(round(max(PASOS_MINIMOS, min(1500, cantidad * 13)) / 50) * 50)
 
 
 def minutos_estimados(pasos, resolucion):
@@ -239,17 +254,41 @@ class Entrenador:
         self.lock = threading.RLock()
         self.process = None
         self.proceso_galeria = None   # el que arma la galería de parecidos (entrenador/galeria_ccip.py)
+        self.cerrojo_galeria = threading.Lock()   # dos identificaciones a la vez no lanzan dos armados
         self.cola = []           # personajes pedidos en modo automático, en espera
         self.auto = None         # el que se está preparando ahora: consulta, nombre, etapa
         self.auto_ultimo = None  # cómo terminó el último pedido automático
         self.hilo = None
         self.cancelar_auto = False  # pide cortar la preparación del personaje automático en curso
         self.tarea = None           # el pedido de self.auto tal como se encoló, para guardarlo
+        self.pausa = None           # time.time() desde que está en pausa (entrenamiento congelado y cola quieta)
+        self.revisados = False      # ya se buscaron entrenamientos terminados que quedaron sin ficha
+        self.subproceso = 0         # PID del que arma el dataset automático (otras fuentes, video), para pausarlo
         # La cola se guarda en disco: una actualización o un reinicio del programa no la pierde. El pedido que se
         # estaba preparando vuelve al principio (el dataset ya descargado se reutiliza); si ya arrancó a entrenar,
         # terminó como pedido y lo sigue el entrenamiento.
         self.archivo_cola = self.jobs / "cola.json"
+        self.archivo_ajustes = self.jobs / "ajustes.json"   # lo que se recuerda entre usos (cantidad de imágenes)
         self._retomar_cola()
+
+    # Cuántas imágenes junta cada personaje (nombre, imagen, serie o video): la elige la PC o el celular y se recuerda
+    def cantidad_imagenes(self):
+        try:
+            return limitar_cantidad((leer_json(self.archivo_ajustes) or {}).get("cantidad_imagenes"))
+        except (OSError, ValueError, AttributeError):
+            return CANTIDAD_IMAGENES
+
+    def guardar_cantidad(self, cantidad):
+        cantidad = limitar_cantidad(cantidad)
+        with self.lock:
+            try:
+                ajustes = leer_json(self.archivo_ajustes) or {}
+                if ajustes.get("cantidad_imagenes") != cantidad:
+                    self.archivo_ajustes.parent.mkdir(parents=True, exist_ok=True)
+                    escribir_json(self.archivo_ajustes, {**ajustes, "cantidad_imagenes": cantidad})
+            except OSError:
+                pass
+        return cantidad
 
     def _guardar_cola(self):
         with self.lock:
@@ -273,7 +312,7 @@ class Entrenador:
         if not pendientes:
             return
         for tarea in pendientes:
-            tarea.setdefault("cantidad", 40)
+            tarea.setdefault("cantidad", CANTIDAD_IMAGENES)
             tarea.setdefault("origen", "pc")
             tarea["retomado"] = True
         self.cola = pendientes
@@ -364,6 +403,8 @@ class Entrenador:
         with self.lock:
             if self.corriendo():
                 raise ValueError("Ya hay un entrenamiento en curso.")
+            if self.pausa:
+                raise ValueError("Los entrenamientos están en pausa: tocá «Reanudar» antes de empezar otro.")
             carpeta = str(o.get("carpeta") or "")
             # Lo que quede vacío se completa solo: nombre de la carpeta, disparador del nombre, pasos por cantidad.
             nombre = str(o.get("nombre") or "").strip()[:80] or nombre_desde_carpeta(carpeta)
@@ -377,7 +418,7 @@ class Entrenador:
                 raise ValueError("Esperá a que termine la generación en curso.")
             try:
                 pasos = int(o.get("pasos") or 0) or pasos_sugeridos(len(imagenes(carpeta)))
-                pasos = max(50, min(5000, pasos))
+                pasos = max(PASOS_MINIMOS, min(5000, pasos))
                 rango = int(o.get("rango") or 16)
                 lr = max(0.00001, min(0.001, float(o.get("lr") or 0.00012)))
                 resolucion = int(o.get("resolucion") or 448)
@@ -428,9 +469,11 @@ class Entrenador:
             return info
 
     # Automático: del nombre del personaje a la LoRA y la ficha -------------------------------------
-    def encolar(self, consulta, cantidad=40, origen="pc", retrato="", video="", retrato_nuevo=False):
+    def encolar(self, consulta, cantidad=None, origen="pc", retrato="", video="", retrato_nuevo=False):
         """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
         Con video (enlace o archivo), el dataset sale de sus fotogramas y el nombre es opcional.
+        cantidad: imágenes del dataset; sin ella, la última elegida (40 la primera vez), y la que llega queda
+        recordada para el próximo pedido. Un video siempre saca 60 fotogramas y no cambia la recordada.
         Devuelve el estado automático; ValueError con el motivo si no se puede."""
         consulta = " ".join(str(consulta or "").replace("_", " ").split())[:100]
         video = str(video or "").strip()
@@ -443,10 +486,10 @@ class Entrenador:
         problema = self.problema_motor()
         if problema and not problema.startswith("Falta " + BASE):   # ese modelo lo descarga asegurar_modelo
             raise ValueError(problema)
-        try:
-            cantidad = max(15, min(80, int(cantidad or 40)))
-        except (TypeError, ValueError):
-            cantidad = 40
+        if video:
+            cantidad = CANTIDAD_VIDEO
+        else:
+            cantidad = self.cantidad_imagenes() if cantidad in (None, "", 0) else self.guardar_cantidad(cantidad)
         if video and not script_entrenador("video_dataset.py").is_file():
             raise ValueError("Falta el módulo de video del entrenador. Reinstalá Kizuna Image Forge.")
         with self.lock:
@@ -473,9 +516,14 @@ class Entrenador:
             return {"actual": copy.deepcopy(self.auto) if self.auto else None,
                     "cola": [c["consulta"] + (" (del video)" if c.get("video") else "")
                              + (" (con retrato)" if c.get("retrato") else "") for c in self.cola],
-                    "ultimo": self.auto_ultimo}
+                    "ultimo": self.auto_ultimo, "pausado": bool(self.pausa),
+                    "cantidad_imagenes": self.cantidad_imagenes()}
 
-    def _revisar(self):
+    def _revisar(self, esperar=True):
+        # En pausa, la preparación automática (búsqueda, descargas) se queda acá hasta que se reanude o se cancele.
+        # Nunca con self.lock tomado: la pausa se levanta desde otro hilo.
+        while esperar and self.pausa and not self.cancelar_auto:
+            time.sleep(0.5)
         if self.cancelar_auto:
             raise Cancelado()
 
@@ -599,7 +647,10 @@ class Entrenador:
         except (OSError, subprocess.TimeoutExpired) as error:
             raise ValueError(f"No se pudo identificar la imagen. {error}") from None
         finally:
-            temporal.unlink(missing_ok=True)
+            try:
+                temporal.unlink(missing_ok=True)
+            except OSError:   # el antivirus todavía la tiene abierta: queda en herramientas, no corta el resultado
+                pass
         resultado = None
         for linea in proceso.stdout.splitlines():
             if linea.startswith("RESULTADO "):
@@ -633,17 +684,67 @@ class Entrenador:
             except (OSError, ValueError):
                 propios = figura["personajes"]
             figura["personajes"] = propios
-            figura["seguro"] = identificar_web.es_seguro(propios)
             for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
                 figura.pop(clave, None)
+        identificar_web.asignar_figuras(resultado.get("figuras") or [])
+        for figura in resultado.get("figuras") or []:
+            # una figura que perdió su primero contra otra más segura no se usa sola sin preguntar
+            figura["seguro"] = identificar_web.es_seguro(figura["personajes"]) and not figura.pop("reasignada", False)
         for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
             resultado.pop(clave, None)
+        return resultado
+
+    def etiquetar(self, datos):
+        """Las etiquetas Danbooru en inglés de cualquier imagen (entrenador/identificar_imagen.py --solo-etiquetas,
+        con WD y Camie en esta PC, sin internet): {"etiquetas": [{etiqueta, prob, tipo}], "texto": "1girl, solo, …"}."""
+        if not datos or len(datos) < 64:
+            raise ValueError("La imagen está vacía.")
+        python = self.paths()[0]
+        if not python or not Path(python).is_file():
+            raise ValueError("Para etiquetar imágenes hace falta el motor ComfyUI instalado.")
+        script = script_entrenador("identificar_imagen.py")
+        if not script.is_file():
+            raise ValueError("Falta el etiquetador de imágenes: reinstalá el programa.")
+        herramientas = self.jobs.parent / "herramientas"
+        temporal = herramientas / f"_etiquetar-{uuid.uuid4().hex[:8]}.img"
+        temporal.parent.mkdir(parents=True, exist_ok=True)
+        temporal.write_bytes(datos)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            proceso = subprocess.run(
+                [python, "-s", "-X", "utf8", "-u", str(script), "--solo-etiquetas", "--imagen", str(temporal),
+                 "--herramientas", str(herramientas)],
+                stdin=subprocess.DEVNULL, capture_output=True, env=env, text=True, encoding="utf-8",
+                errors="replace", timeout=900,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError(f"No se pudo etiquetar la imagen. {error}") from None
+        finally:
+            try:
+                temporal.unlink(missing_ok=True)
+            except OSError:
+                pass
+        resultado = None
+        for linea in proceso.stdout.splitlines():
+            if linea.startswith("RESULTADO "):
+                try:
+                    resultado = json.loads(linea[10:])
+                except ValueError:
+                    pass
+        if not resultado or not resultado.get("ok"):
+            ultimas = " ".join(l for l in proceso.stdout.splitlines()[-2:] if l.strip())
+            raise ValueError((resultado or {}).get("error") or ultimas or "No se pudo etiquetar la imagen.")
+        resultado.pop("imagen", None)
         return resultado
 
     def _galeria(self, python):
         """La galería de parecidos (entrenador/galeria_ccip.py: retratos de AniList para reconocer a los personajes
         que los etiquetadores no conocen) se arma sola en segundo plano, con prioridad baja, la primera vez que se
         identifica una imagen; si el programa se cierra a la mitad, sigue la próxima. True mientras se arma."""
+        with self.cerrojo_galeria:
+            return self._lanzar_galeria(python)
+
+    def _lanzar_galeria(self, python):
         if self.proceso_galeria and self.proceso_galeria.poll() is None:
             return True
         script = script_entrenador("galeria_ccip.py")
@@ -718,16 +819,30 @@ class Entrenador:
         cantidad = len(imagenes(carpeta))
         base = info.get("descripcion") or ""
         extra = {}
-        if cantidad < max(12, tarea["cantidad"] // 2):
-            # Pocas o ninguna en Danbooru: Safebooru, Konachan, Yande.re, la web y Pinterest, etiquetadas con WD
-            self._etapa(f"Pocas imágenes en Danbooru: buscando «{nombre}» en otras fuentes…", nombre=nombre)
-            extra = self.otras_fuentes(consulta, carpeta, tarea["cantidad"] - cantidad,
-                                       info.get("personaje", ""), info.get("serie", ""), avisar=self._etapa,
-                                       automatico=True)
+        # Faltan para la meta (40 por defecto): Safebooru, Konachan, Yande.re, la web y Pinterest, etiquetadas con
+        # WD. De la web pasa una de cada cuatro, así que si no alcanza se busca otra vez con las páginas siguientes y
+        # otras frases (hasta tres rondas); las que ya están en la carpeta no se repiten.
+        for ronda in range(3):
+            if cantidad >= tarea["cantidad"]:
+                break
+            self._etapa(f"Hay {cantidad} de {tarea['cantidad']} imágenes: buscando más de «{nombre}» en otras "
+                        f"fuentes{f' (ronda {ronda + 1})' if ronda else ''}…", nombre=nombre)
+            try:
+                nuevo = self.otras_fuentes(consulta, carpeta, tarea["cantidad"] - cantidad,
+                                           info.get("personaje", "") or extra.get("etiqueta", ""),
+                                           info.get("serie", ""), avisar=self._etapa, automatico=True, ronda=ronda)
+            except ValueError:
+                if ronda == 0 and cantidad < 12:
+                    raise
+                break
+            extra = {**nuevo, "base": extra.get("base") or nuevo.get("base"),
+                     "personaje": extra.get("personaje") or nuevo.get("personaje")}
             base = base or extra.get("base") or ""
             if not info.get("descripcion") and extra.get("personaje"):
                 nombre = nombre_personaje(extra["personaje"])
-            cantidad = len(imagenes(carpeta))
+            antes, cantidad = cantidad, len(imagenes(carpeta))
+            if cantidad == antes and ronda:
+                break   # la web ya no da nada nuevo
         if cantidad < 12:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
                              "Konachan, Yande.re, la web y Pinterest; hacen falta 12. Si el nombre se repite en otras obras, "
@@ -756,7 +871,8 @@ class Entrenador:
         except OSError:
             pass
 
-    def otras_fuentes(self, consulta, carpeta, cantidad, personaje="", serie="", avisar=None, automatico=False):
+    def otras_fuentes(self, consulta, carpeta, cantidad, personaje="", serie="", avisar=None, automatico=False,
+                      ronda=0):
         """Suma a la carpeta imágenes de Safebooru, Konachan, Yande.re, la web (Bing) y Pinterest, etiquetadas y
         filtradas por el etiquetador WD (entrenador/imagenes_dataset.py, con el Python del motor).
 
@@ -771,7 +887,7 @@ class Entrenador:
         resuelto = fuentes_extra.resolve_for(consulta, personaje, serie)
         serie = serie or resuelto["serie"]
         avisar(f"Buscando «{consulta}» en Safebooru, Konachan, Yande.re, la web y Pinterest…")
-        urls, usadas = fuentes_extra.image_urls(consulta, personaje, serie, max(10, cantidad))
+        urls, usadas = fuentes_extra.image_urls(consulta, personaje, serie, max(10, cantidad), ronda)
         if not urls:
             raise ValueError(f"No encontré imágenes de «{consulta}» en ninguna fuente (o no hay conexión a internet). "
                              "Probá con la serie entre paréntesis, «Nombre (Serie)», o elegilo con «Por serie».")
@@ -795,6 +911,7 @@ class Entrenador:
                                        stderr=subprocess.STDOUT, env=env, text=True, encoding="utf-8",
                                        errors="replace",
                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+            self.subproceso = proceso.pid
             etapa = ""
             for linea in proceso.stdout:
                 linea = linea.strip()
@@ -817,6 +934,7 @@ class Entrenador:
         except OSError as error:
             raise ValueError(f"No se pudo abrir el etiquetador. {error}") from None
         finally:
+            self.subproceso = 0
             pedido.unlink(missing_ok=True)
         if not resultado or not resultado.get("ok"):
             motivo = (resultado or {}).get("error") or " ".join(registro[-2:]) or "falló el etiquetado"
@@ -838,7 +956,7 @@ class Entrenador:
         args = [python, "-s", "-X", "utf8", "-u", str(script_entrenador("video_dataset.py")),
                 "--url", tarea["video"], "--salida", str(provisorio),
                 "--herramientas", str(self.jobs.parent / "herramientas"), "--personaje", pedido,
-                "--cantidad", str(max(30, min(80, tarea.get("cantidad") or 60)))]
+                "--cantidad", str(CANTIDAD_VIDEO)]
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         self._etapa("Preparando el video…")
         self._video("Abriendo el analizador de video…")
@@ -850,6 +968,7 @@ class Entrenador:
                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         except OSError as error:
             raise ValueError(f"No se pudo abrir el video. {error}") from None
+        self.subproceso = proceso.pid
         try:
             for linea in proceso.stdout:
                 linea = linea.strip()
@@ -891,6 +1010,7 @@ class Entrenador:
                 shutil.rmtree(carpeta)
             provisorio.rename(carpeta)
         finally:
+            self.subproceso = 0
             if provisorio.exists():
                 shutil.rmtree(provisorio, ignore_errors=True)
         cantidad = len(imagenes(carpeta))
@@ -924,12 +1044,54 @@ class Entrenador:
             respaldo.mkdir(parents=True, exist_ok=True)
             shutil.copy2(archivo, respaldo / f"{archivo.stem}-{time.strftime('%Y%m%d-%H%M%S')}{archivo.suffix}")
         self._etapa(f"Entrenando «{nombre}»…")
+        while True:
+            self._revisar()   # en pausa espera acá, sin el lock
+            with self.lock:
+                if self.pausa:   # pausado justo antes de arrancar: vuelve a esperar
+                    continue
+                self._revisar(esperar=False)   # cancelado justo antes de arrancar: no entrena
+                self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
+                              "ficha": "auto:" + nombre, "negativo": negativo,
+                              "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or "",
+                              "retrato_nuevo": bool(tarea.get("retrato_nuevo"))})
+                break
+
+    def _pid_entrenando(self):
+        active = entrenamiento_activo()
+        job = self.trabajo()
+        info = leer_json(job / "trabajo.json") if job else None
+        pid = int((active or {}).get("pid") or 0)
+        if not pid and self.process is not None and self.process.poll() is None:
+            pid = self.process.pid
+        if not pid and info and not (job / "resultado.json").exists() and vivo(int(info.get("pid") or 0)):
+            pid = int(info["pid"])
+        return pid, job, info
+
+    def pausar(self, pausar=True):
+        """Pausa o reanuda todo: congela el entrenamiento en curso (deja de usar la GPU y el procesador; la VRAM
+        queda ocupada y al reanudar sigue en el mismo paso), frena la preparación del personaje automático y no
+        arranca nada de la cola. El tiempo en pausa no cuenta para el tiempo restante."""
         with self.lock:
-            self._revisar()   # cancelado justo antes de arrancar: no entrena
-            self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
-                          "ficha": "auto:" + nombre, "negativo": negativo,
-                          "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or "",
-                          "retrato_nuevo": bool(tarea.get("retrato_nuevo"))})
+            if bool(pausar) == bool(self.pausa):
+                return self.estado_pausa()
+            pid, job, info = self._pid_entrenando()
+            if not pid and self.auto is None and not self.cola:
+                return {"ok": False, "pausado": False, "error": "No hay ningún entrenamiento para pausar."}
+            ahora = time.time()
+            for actual in (pid, self.subproceso):
+                if actual:
+                    congelar(actual, bool(pausar))
+            if pid and info is not None:
+                if pausar:
+                    info["pausado"] = ahora
+                else:
+                    info["pausa_total"] = float(info.get("pausa_total") or 0) + ahora - float(info.pop("pausado", ahora))
+                escribir_json(job / "trabajo.json", info)
+            self.pausa = ahora if pausar else None
+            return self.estado_pausa()
+
+    def estado_pausa(self):
+        return {"ok": True, "pausado": bool(self.pausa), "automatico": self.estado_auto()}
 
     def detener(self):
         with self.lock:
@@ -960,6 +1122,8 @@ class Entrenador:
             if todos:
                 self.cola = []
                 self._guardar_cola()
+            if self.pausa:
+                self.pausar(False)   # se reanuda para que el proceso pueda cerrarse y la cola no quede quieta
             detenido = self.detener()
             preparacion = self.auto is not None and (todos or not detenido)
             if preparacion:
@@ -968,9 +1132,12 @@ class Entrenador:
             return {"ok": bool(detenido or preparacion or quitados), "detenido": detenido,
                     "preparacion": preparacion, "quitados": quitados, "automatico": self.estado_auto()}
 
-    def muestra(self):
-        """Ruta de la imagen de muestra del último trabajo, si terminó bien y la generó."""
+    def muestra(self, carpeta=None):
+        """Ruta de la imagen de muestra del último trabajo (o del de esa carpeta), si terminó bien y la generó."""
         job = self.trabajo()
+        if carpeta:
+            nombre = Path(str(carpeta)).name
+            job = self.jobs / nombre if nombre and nombre == str(carpeta) and (self.jobs / nombre).is_dir() else None
         result = leer_json(job / "resultado.json") if job else None
         if result and result.get("ok") and result.get("muestra") and (job / result["muestra"]).is_file():
             return job / result["muestra"]
@@ -978,17 +1145,22 @@ class Entrenador:
 
     def estado(self):
         """Lo que muestran la página de PC y el celular."""
+        # Primero si corre y después el resultado: al revés, si el entrenador terminaba justo en el medio, se leía
+        # «sin resultado» + «no corre» y se pisaba la LoRA recién terminada con un error (le pasó a Nia Liston).
+        running = self.corriendo()
         active = entrenamiento_activo()
         job = self.trabajo()
         info = leer_json(job / "trabajo.json") if job else None
         result = leer_json(job / "resultado.json") if job else None
         texto = cola(job / "registro.log") if job else ""
         mine = bool(active and info and int(active.get("pid") or 0) == int(info.get("pid") or -1))
-        running = self.corriendo()
-        if info and not result and not running:
-            result = {"ok": False, "error": "El entrenador se cerró sin terminar. Mirá el registro."}
-            escribir_json(job / "resultado.json", result)
-        salida = {"corriendo": running, "trabajo": info, "resultado": None if running else result,
+        if info and not result and not running and not (job / "resultado.json").exists():
+            pid = int(info.get("pid") or 0)
+            if not (pid and vivo(pid)):   # el proceso puede seguir escribiendo: solo si de verdad terminó
+                result = {"ok": False, "error": "El entrenador se cerró sin terminar. Mirá el registro."}
+                escribir_json(job / "resultado.json", result)
+        salida = {"corriendo": running, "pausado": bool(self.pausa), "trabajo": info,
+                  "resultado": None if running else result,
                   "automatico": self.estado_auto(),
                   "registro": lineas_registro(texto) if texto and (not running or mine or not active) else [],
                   "problema": self.problema_motor()}
@@ -1005,6 +1177,10 @@ class Entrenador:
                 paso, total = progreso
                 perdidas = PERDIDA.findall(texto) if mine else []
                 transcurrido = time.time() - float((active or {}).get("inicio") or time.time())
+                if mine:   # el tiempo en pausa no cuenta para el ritmo
+                    transcurrido -= float(info.get("pausa_total") or 0)
+                    if info.get("pausado"):
+                        transcurrido -= time.time() - float(info["pausado"])
                 salida.update(paso=paso, total=total, perdida=perdidas[-1] if perdidas else None)
                 if paso > 10:
                     ritmo = paso / max(1.0, transcurrido)
@@ -1018,8 +1194,25 @@ class Entrenador:
         return salida
 
     def finalizar(self, library, load_catalog):
-        """Si el trabajo terminó bien y no se procesó, asigna la LoRA a la ficha. Solo en el hilo de la interfaz."""
-        job = self.trabajo()
+        """Si el trabajo terminó bien y no se procesó, asigna la LoRA a la ficha. Solo en el hilo de la interfaz.
+        Una vez por sesión revisa también los de las últimas 24 h: si el programa se cerró mientras entrenaba y la
+        cola siguió con otro, esa LoRA quedaba sin ficha."""
+        if not self.revisados:
+            self.revisados = True
+            actual = self.trabajo()
+            try:
+                viejos = sorted(p for p in self.jobs.iterdir() if p.is_dir() and p != actual
+                                and time.time() - p.stat().st_mtime < 86400)
+            except OSError:
+                viejos = []
+            for job in viejos:
+                try:
+                    self._finalizar(job, library, load_catalog)
+                except Exception:  # noqa: BLE001 — uno roto no frena a los demás ni a la interfaz
+                    pass
+        self._finalizar(self.trabajo(), library, load_catalog)
+
+    def _finalizar(self, job, library, load_catalog):
         info = leer_json(job / "trabajo.json") if job else None
         result = leer_json(job / "resultado.json") if job else None
         if not (info and result and result.get("ok")) or info.get("procesado"):
@@ -1234,3 +1427,33 @@ class Entrenador:
         if ident == "pc":
             raise ValueError("La carpeta de la PC se borra desde el Explorador.")
         shutil.rmtree(self.carpeta(ident))
+
+    def en_uso(self):
+        """Carpetas de dataset que no se pueden borrar ahora: la del entrenamiento en curso y la que arma el modo
+        automático."""
+        usadas = set()
+        job = self.trabajo() if self.corriendo() else None
+        info = leer_json(job / "trabajo.json") if job else None
+        if info and info.get("carpeta"):
+            usadas.add(Path(info["carpeta"]).name.lower())
+        if self.auto:
+            usadas.add(str(self.auto.get("nombre") or "").lower())
+        return usadas
+
+    def borrar_varios(self, idents):
+        """Borra varios datasets de una vez (los ya usados). Salta la carpeta de la PC y los que estén en uso.
+        Devuelve (borrados, [motivos de los que no])."""
+        borrados, fallidos = 0, []
+        usadas = self.en_uso()
+        for ident in dict.fromkeys(str(i or "").strip() for i in idents or ()):
+            if not ident:
+                continue
+            if ident.lower() in usadas:
+                fallidos.append(f"{ident}: se está usando ahora")
+                continue
+            try:
+                self.borrar(ident)
+                borrados += 1
+            except (OSError, ValueError) as error:
+                fallidos.append(f"{ident}: {error}")
+        return borrados, fallidos

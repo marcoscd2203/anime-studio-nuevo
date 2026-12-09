@@ -54,6 +54,50 @@ FUERA = re.compile(r"^(rating_|general$|sensitive$|questionable$|explicit$|signa
                    r"character_name|song_name|lyrics|dated|letterboxed|border|pillarboxed|viewfinder|recording|"
                    r"battery_indicator|user_interface|(fake_)?(phone_)?screenshot|fake_screenshot|progress_bar|"
                    r"timestamp|subtitles|camera_ui|health_bar|cursor|scrollbar|play_button|youtube|cosplay$)")
+# Texto pintado en la ilustración: carteles de festejo, firmas, usuarios, logos y marcos. La LoRA lo aprende como
+# parte del personaje y lo garabatea en todas las escenas (Alina salía con «Congratulations» en cada imagen). Con
+# Anima Turbo (CFG 1) el negativo no lo saca: la única defensa es que no entre al dataset. El etiquetador lo ve con
+# poca seguridad (una firma chica da 0.2), por eso tiene un umbral propio mucho más bajo que el de las demás.
+TEXTO = re.compile(r"^(signature|artist_name|(.+_)?username|watermark|web_address|dated|text|(.+_)?text|"
+                   r"text_focus|speech_bubble|thought_bubble|spoken_.+|(.+_)?logo|copyright_name|copyright_notice|"
+                   r"copyright|character_name|series_name|company_name|circle_name|song_name|lyrics|subtitled|"
+                   r"sound_effects|translated|translation_request|happy_(birthday|new_year|valentine|halloween|"
+                   r"easter|tanabata|white_day|anniversary|holidays)|merry_christmas|congratulations|"
+                   r"(.+_)?celebration|thank_you|countdown|(white|black|outside|colored|rounded)_border|border|"
+                   r"framed|letterboxed|pillarboxed|title|caption|qr_code|barcode|autograph)$")
+UMBRAL_TEXTO = 0.12
+UMBRAL_TEXTO_VIDEO = 0.3   # los fotogramas ya vienen sin cuadros de diálogo; un cartel al fondo no tira la escena
+
+
+# Firmas, usuarios, logos y marcos van en un borde: recortando ese borde la imagen se puede usar. El texto pintado
+# en el medio (globos, carteles) no se salva así.
+RESCATABLE = re.compile(r"^(signature|artist_name|(.+_)?username|watermark|web_address|dated|(.+_)?logo|"
+                        r"border|framed|(white|black|outside|colored|rounded)_border|pillarboxed|autograph)$")
+# (arriba, abajo, izquierda, derecha) en fracción del lado: primero lo que menos corta
+RECORTES = ((0, .1, 0, 0), (0, 0, 0, .1), (0, 0, .1, 0), (.1, 0, 0, 0), (0, .1, 0, .1), (0, .1, .1, 0),
+            (0, .18, 0, 0), (.06, .06, .06, .06), (0, .16, 0, .16), (0, .16, .16, 0), (.1, .1, .1, .1))
+
+
+def recortar_texto(etiquetador, rgb, textos, lado_minimo=512):
+    """La imagen sin la firma, el usuario o el marco del borde: prueba recortes cada vez más grandes y devuelve el
+    primero en el que el etiquetador ya no ve texto (con la mitad del umbral del filtro), o None si no se salva."""
+    if not textos or not all(RESCATABLE.match(t) for t in textos):
+        return None
+    alto, ancho = rgb.shape[:2]
+    for arriba, abajo, izquierda, derecha in RECORTES:
+        recorte = rgb[int(alto * arriba):alto - int(alto * abajo), int(ancho * izquierda):ancho - int(ancho * derecha)]
+        if min(recorte.shape[:2]) < lado_minimo:
+            continue
+        probs = etiquetador.probabilidades(recorte)
+        # más exigente que el filtro: un recorte que todavía deja ver medio cartel no se acepta
+        if not any(probs[i] >= UMBRAL_TEXTO / 2 and etiquetador.categorias[i] == 0 for i in etiquetador.de_texto):
+            return recorte.copy()
+    return None
+
+
+def con_texto(generales, umbral=UMBRAL_TEXTO):
+    """Las etiquetas de texto o marco que el etiquetador ve en la imagen, de la más segura a la menos."""
+    return sorted((t for t, p in generales.items() if p >= umbral and TEXTO.match(t)), key=lambda t: -generales[t])
 # Pelo y ojos: la firma del personaje para separarlo del resto de los que salen en el video.
 ESCOTE = re.compile(r"(^|_)(cleavage|cutout|neckline)($|_)")
 FIRMA = re.compile(r"_(hair|eyes)$")
@@ -229,6 +273,11 @@ class Etiquetador:
             filas = list(csv.DictReader(f))
         self.nombres = [f["name"] for f in filas]
         self.categorias = [int(f["category"]) for f in filas]
+        # las de texto entran con su umbral bajo: si no, una firma o un cartel pasan como imagen limpia
+        self.de_texto = {i for i, n in enumerate(self.nombres) if TEXTO.match(n)}
+
+    def umbral(self, indice):
+        return UMBRAL_TEXTO if indice in self.de_texto else UMBRAL
 
     def probabilidades(self, rgb):
         import cv2
@@ -244,10 +293,10 @@ class Etiquetador:
     def __call__(self, rgb):
         probs = self.probabilidades(rgb)
         generales, personajes = {}, {}
-        for nombre, categoria, p in zip(self.nombres, self.categorias, probs):
+        for i, (nombre, categoria, p) in enumerate(zip(self.nombres, self.categorias, probs)):
             if categoria == 4 and p >= UMBRAL_PERSONAJE:
                 personajes[nombre] = float(p)
-            elif categoria == 0 and p >= UMBRAL:
+            elif categoria == 0 and p >= self.umbral(i):
                 generales[nombre] = float(p)
         return generales, personajes
 
@@ -478,6 +527,8 @@ def motivo_descarte(c, elegido, principales):
         return "solo los ojos o media cara"
     if g.get("silhouette", 0) > 0.5 or g.get("no_lineart", 0) > 0.5:
         return "silueta sin detalle"
+    if con_texto(g, UMBRAL_TEXTO_VIDEO):
+        return "con texto o subtítulos"   # la LoRA lo aprendería y lo escribiría en todas las escenas
     if c["tipo"] == "sin_cara" and not (g.get("solo", 0) > 0.5 and set(c["firma"]) & principales):
         return "sin cara y sin el personaje solo"
     return ""

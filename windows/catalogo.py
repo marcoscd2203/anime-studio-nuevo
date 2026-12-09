@@ -4,7 +4,7 @@ import textwrap
 import random
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QItemSelectionModel, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QToolButton, QVBoxLayout,
@@ -19,6 +19,7 @@ from windows.disposicion import Paneles
 from windows.express import ExpressDialog
 from windows.importar import import_old_library, import_portraits, save_portrait
 from windows.loras import NAMES, family_of
+from windows.retratos import CreadorRetratos
 from windows.sugerencias import NameSuggestions
 from windows.tema import CARD_2, FAINT
 from windows.ui import (Card, ImageView, Page, button, field, label, page_header, row, scroll)
@@ -394,6 +395,8 @@ class Catalog(Page):
         self.grid.setWordWrap(True)
         self.grid.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.grid.setSpacing(4)
+        # Ctrl o Mayús + clic: varias fichas a la vez (para «Crear retrato»)
+        self.grid.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         self.grid.setStyleSheet("QListWidget#thumbs::item { color: #f0f0f7; padding: 6px 4px 4px 4px; }")
         self.grid.viewport().installEventFilter(self)
         self.grid.currentItemChanged.connect(lambda item, _: self.select(item))
@@ -436,7 +439,10 @@ class Catalog(Page):
         self.edit = button("", "edit", tip="Editar")
         self.duplicate = button("", "copy", tip="Duplicar")
         self.delete = button("", "delete", "danger", "Eliminar")
-        for widget in (self.edit, self.duplicate, self.delete):
+        self.portrait_maker = button("", "image", tip="Crear retrato: pinta uno nuevo con la ficha y sus LoRA "
+                                     "(Ctrl + clic en la grilla para elegir varios personajes)")
+        self.portrait_maker.clicked.connect(self.create_portraits)
+        for widget in (self.edit, self.duplicate, self.delete, self.portrait_maker):
             widget.setFixedWidth(42)
         self.use.clicked.connect(self.apply)
         self.edit.clicked.connect(self.edit_current)
@@ -447,7 +453,7 @@ class Catalog(Page):
         actions.setStretch(0, 1)
         actions.setStretch(1, 1)
         detail.add(actions)
-        detail.add(row(None, self.edit, self.duplicate, self.delete))
+        detail.add(row(None, self.portrait_maker, self.edit, self.duplicate, self.delete))
         body.addWidget(detail)
         self.refresh()
         QTimer.singleShot(8000, self.prune_tiles)
@@ -636,7 +642,7 @@ class Catalog(Page):
     def select(self, item):
         self.current = item.data(Qt.ItemDataRole.UserRole) if item else -1
         entry = self.entries[self.current] if 0 <= self.current < len(self.entries) else None
-        for widget in (self.use, self.edit, self.duplicate, self.delete):
+        for widget in (self.use, self.edit, self.duplicate, self.delete, self.portrait_maker):
             widget.setEnabled(entry is not None)
         if entry is None:
             self.portrait.set_pixmap(None)
@@ -671,7 +677,9 @@ class Catalog(Page):
         item = self.grid.itemAt(point)
         if item is None:
             return
-        self.grid.setCurrentItem(item)
+        # sobre una ficha ya marcada no se pierde la selección múltiple (el menú ofrece retratos para todas)
+        self.grid.setCurrentItem(item, QItemSelectionModel.SelectionFlag.NoUpdate if item.isSelected()
+                                 else QItemSelectionModel.SelectionFlag.ClearAndSelect)
         self.select(item)
         self.entry_menu(self.grid.viewport().mapToGlobal(point))
 
@@ -690,6 +698,8 @@ class Catalog(Page):
         edit = menu.addAction("Editar…")
         from_file = menu.addAction("Cambiar retrato: imagen de la PC…")
         from_gallery = menu.addAction("Cambiar retrato: imagen de la galería…")
+        chosen_count = len(self.chosen_entries())
+        painter = menu.addAction(f"Crear retrato ({chosen_count} personajes)…" if chosen_count > 1 else "Crear retrato…")
         menu.addSeparator()
         toggle = menu.addAction("Quitar de Crear" if inside else "Agregar a Crear")
         toggle.setEnabled(inside or len(self.selected_ids) < 10)
@@ -700,7 +710,7 @@ class Catalog(Page):
         self._menu = menu  # las pruebas lo leen sin abrirlo
         actions = {view: self.view_portrait, edit: self.edit_current,
                    from_file: lambda: self.change_portrait(gallery=False),
-                   from_gallery: lambda: self.change_portrait(gallery=True),
+                   from_gallery: lambda: self.change_portrait(gallery=True), painter: self.create_portraits,
                    toggle: lambda: self.toggled.emit(entry), use: self.apply,
                    duplicate: self.copy, delete: self.remove}
         actions.pop(None, None)
@@ -710,6 +720,24 @@ class Catalog(Page):
         if chosen in actions:
             actions[chosen]()
         return None
+
+    def chosen_entries(self):
+        """Las fichas marcadas en la grilla (Ctrl o Mayús + clic); si no hay, la elegida."""
+        indexes = [item.data(Qt.ItemDataRole.UserRole) for item in self.grid.selectedItems()]
+        if not indexes and 0 <= self.current < len(self.entries):
+            indexes = [self.current]
+        return [self.entries[index] for index in indexes if 0 <= index < len(self.entries)]
+
+    def create_portraits(self):
+        entries = self.chosen_entries()
+        if not entries:
+            return
+        model = self.settings.value("crear/modelo", "", type=str)
+        dialog = CreadorRetratos(self, entries, self.library, self.loras_folder, model)
+        if dialog.exec():
+            self.entries = self.library.characters()
+            self.icons.clear()
+            self.refresh()
 
     def view_portrait(self):
         if not 0 <= self.current < len(self.entries):
