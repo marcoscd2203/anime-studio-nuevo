@@ -31,6 +31,16 @@ SKIP = {"comic", "4koma", "monochrome", "greyscale", "sketch", "lineart", "multi
         "parody", "meme", "very_wide_shot", "wide_shot", "scenery", "limited_palette", "partially_colored",
         "spot_color", "tarot", "upside-down", "blurry", "dark", "fisheye", "head_out_of_frame", "cropped_torso",
         "too_many", "mosaic_censoring", "western_comics_(style)"}
+# Texto, firmas y marcos: si la imagen los trae, la LoRA los ata al disparador y los escribe en todas las escenas
+# (Alina salía con «Congratulations» garabateado). Con Anima Turbo el negativo no influye: hay que dejarlos afuera.
+SKIP |= {"signature", "artist_name", "twitter_username", "patreon_username", "pixiv_username", "watermark",
+         "web_address", "dated", "text", "english_text", "japanese_text", "chinese_text", "korean_text",
+         "speech_bubble", "thought_bubble", "spoken_heart", "character_name", "copyright_name", "copyright_notice",
+         "logo", "company_name", "border", "white_border", "black_border", "outside_border", "framed",
+         "letterboxed", "pillarboxed", "happy_birthday", "happy_new_year", "happy_valentine", "happy_halloween",
+         "merry_christmas", "congratulations", "announcement_celebration", "milestone_celebration",
+         "character_birthday", "thank_you", "countdown", "translated", "subtitled", "sound_effects", "title",
+         "qr_code", "autograph", "song_name", "lyrics", "speech_bubble_tail"}
 VARIANTS = {"alternate_costume", "alternate_hairstyle", "alternate_hair_color", "alternate_eye_color",
             "alternate_universe", "age_progression", "age_regression", "aged_up", "genderbend",
             "fusion", "costume_switch", "style_parody", "official_alternate_costume",

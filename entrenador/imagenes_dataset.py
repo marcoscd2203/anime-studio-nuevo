@@ -27,8 +27,8 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from video_dataset import (FIRMA, FUERA, NO_FIRMA, VARIOS, Etiquetador, detalle, distancia, elegir_personaje,  # noqa: E402
-                           etapa, firma, huella, preparar_librerias, preparar_modelos)
+from video_dataset import (FIRMA, FUERA, NO_FIRMA, VARIOS, Etiquetador, con_texto, detalle, distancia,  # noqa: E402
+                           elegir_personaje, etapa, firma, huella, preparar_librerias, preparar_modelos)
 
 NAVEGADOR = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
              "Chrome/131.0 Safari/537.36")
@@ -84,15 +84,15 @@ def decodificar(datos):
 
 def clasificar(etiquetador, rgb):
     """(generales, personajes, clasificación) de una imagen entera."""
-    from video_dataset import UMBRAL, UMBRAL_PERSONAJE
+    from video_dataset import UMBRAL_PERSONAJE
     probs = etiquetador.probabilidades(rgb)
     generales, personajes, clases = {}, {}, {}
-    for nombre, categoria, p in zip(etiquetador.nombres, etiquetador.categorias, probs):
+    for i, (nombre, categoria, p) in enumerate(zip(etiquetador.nombres, etiquetador.categorias, probs)):
         if categoria == 9:
             clases[nombre] = float(p)
         elif categoria == 4 and p >= UMBRAL_PERSONAJE:
             personajes[nombre] = float(p)
-        elif categoria == 0 and p >= UMBRAL:
+        elif categoria == 0 and p >= etiquetador.umbral(i):
             generales[nombre] = float(p)
     return generales, personajes, max(clases, key=clases.get) if clases else "general"
 
@@ -115,6 +115,8 @@ def motivo(c, elegido, principales, buscado):
         return "no apta"
     if DESCARTE & set(g):
         return "cómic, boceto, foto o cosplay"
+    if con_texto(g):
+        return "con texto, firma o marco"   # la LoRA lo aprendería y lo escribiría en todas las escenas
     if any(t in g for t in VARIOS) or g.get("solo", 0) < 0.5:
         return "varios personajes"
     if elegido and c["personajes"] and elegido not in c["personajes"]:
