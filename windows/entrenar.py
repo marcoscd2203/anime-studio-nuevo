@@ -145,8 +145,6 @@ class TrainPage(Page):
             if (state.get("trabajo") or {}).get("origen") == "celular":
                 parts.append("enviado desde el celular")
             parts.append("la generación queda pausada hasta que termine")
-        if state.get("pausado"):
-            parts.insert(0, "⏸ en pausa: tocá «Reanudar» para seguir en el mismo punto")
         else:
             name = actual.get("nombre") or actual.get("consulta") or "personaje"
             text = actual.get("etapa") or "Preparando…"
@@ -160,6 +158,8 @@ class TrainPage(Page):
             parts.append("armando el dataset; después entrena solo")
         if auto.get("cola"):
             parts.append(f"en cola: {', '.join(auto['cola'])}")
+        if state.get("pausado"):
+            parts.insert(0, "⏸ en pausa: tocá «Reanudar» para seguir en el mismo punto")
         self.running_title.setText(f"«{name}» · {'En pausa' if state.get('pausado') else text}")
         if value is None:
             self.running_bar.setRange(0, 0)

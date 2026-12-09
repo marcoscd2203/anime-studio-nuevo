@@ -9,6 +9,10 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] `Entrenador.pausar()`: congela el entrenamiento y el subproceso del dataset automático; `_revisar` espera en pausa (sin el lock); no arranca nada de la cola ni manual; `pausado`/`pausa_total` en `trabajo.json` descuentan el tiempo restante. Cancelar reanuda antes de cortar.
 - [x] Puente: `POST /api/entrenar/pausar` y `/reanudar`; `estado` trae `pausado`.
 - [x] Botón Pausar/Reanudar en la PC (dos lugares) y en el celular.
+- [x] Corregido en la misma versión: la tarjeta «Entrenamiento en curso» rompía la ventana mientras entrenaba (el `if pausado` quedó entre el `if` y su `else`). El programa quedaba sin puente y el celular no conectaba.
+- [x] Carrera en `estado()`: leía el resultado antes de ver si corría y pisaba la LoRA recién terminada con «se cerró sin terminar» (Nia Liston). Ahora primero `corriendo()` y nunca pisa un `resultado.json` que exista. El de Nia se reconstruyó desde el dataset (fuerza 0.45 calibrada).
+- [x] `finalizar()` revisa una vez por sesión los trabajos de las últimas 24 h que terminaron bien y quedaron sin ficha.
+- [ ] Ver que Nia Liston y Yuki Asuna SAO queden en sus fichas después de instalar.
 - [ ] Probar una pausa larga en un entrenamiento real (que la VRAM y el paso se mantengan al reanudar).
 
 ### 1.6.112 (pedido del 9-12-2026: Azuma Himari salió con pocas imágenes)

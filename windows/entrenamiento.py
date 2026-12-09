@@ -249,6 +249,7 @@ class Entrenador:
         self.cancelar_auto = False  # pide cortar la preparación del personaje automático en curso
         self.tarea = None           # el pedido de self.auto tal como se encoló, para guardarlo
         self.pausa = None           # time.time() desde que está en pausa (entrenamiento congelado y cola quieta)
+        self.revisados = False      # ya se buscaron entrenamientos terminados que quedaron sin ficha
         self.subproceso = 0         # PID del que arma el dataset automático (otras fuentes, video), para pausarlo
         # La cola se guarda en disco: una actualización o un reinicio del programa no la pierde. El pedido que se
         # estaba preparando vuelve al principio (el dataset ya descargado se reutiliza); si ya arrancó a entrenar,
@@ -1052,16 +1053,20 @@ class Entrenador:
 
     def estado(self):
         """Lo que muestran la página de PC y el celular."""
+        # Primero si corre y después el resultado: al revés, si el entrenador terminaba justo en el medio, se leía
+        # «sin resultado» + «no corre» y se pisaba la LoRA recién terminada con un error (le pasó a Nia Liston).
+        running = self.corriendo()
         active = entrenamiento_activo()
         job = self.trabajo()
         info = leer_json(job / "trabajo.json") if job else None
         result = leer_json(job / "resultado.json") if job else None
         texto = cola(job / "registro.log") if job else ""
         mine = bool(active and info and int(active.get("pid") or 0) == int(info.get("pid") or -1))
-        running = self.corriendo()
-        if info and not result and not running:
-            result = {"ok": False, "error": "El entrenador se cerró sin terminar. Mirá el registro."}
-            escribir_json(job / "resultado.json", result)
+        if info and not result and not running and not (job / "resultado.json").exists():
+            pid = int(info.get("pid") or 0)
+            if not (pid and vivo(pid)):   # el proceso puede seguir escribiendo: solo si de verdad terminó
+                result = {"ok": False, "error": "El entrenador se cerró sin terminar. Mirá el registro."}
+                escribir_json(job / "resultado.json", result)
         salida = {"corriendo": running, "pausado": bool(self.pausa), "trabajo": info,
                   "resultado": None if running else result,
                   "automatico": self.estado_auto(),
@@ -1097,8 +1102,25 @@ class Entrenador:
         return salida
 
     def finalizar(self, library, load_catalog):
-        """Si el trabajo terminó bien y no se procesó, asigna la LoRA a la ficha. Solo en el hilo de la interfaz."""
-        job = self.trabajo()
+        """Si el trabajo terminó bien y no se procesó, asigna la LoRA a la ficha. Solo en el hilo de la interfaz.
+        Una vez por sesión revisa también los de las últimas 24 h: si el programa se cerró mientras entrenaba y la
+        cola siguió con otro, esa LoRA quedaba sin ficha."""
+        if not self.revisados:
+            self.revisados = True
+            actual = self.trabajo()
+            try:
+                viejos = sorted(p for p in self.jobs.iterdir() if p.is_dir() and p != actual
+                                and time.time() - p.stat().st_mtime < 86400)
+            except OSError:
+                viejos = []
+            for job in viejos:
+                try:
+                    self._finalizar(job, library, load_catalog)
+                except Exception:  # noqa: BLE001 — uno roto no frena a los demás ni a la interfaz
+                    pass
+        self._finalizar(self.trabajo(), library, load_catalog)
+
+    def _finalizar(self, job, library, load_catalog):
         info = leer_json(job / "trabajo.json") if job else None
         result = leer_json(job / "resultado.json") if job else None
         if not (info and result and result.get("ok")) or info.get("procesado"):
