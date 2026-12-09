@@ -12,6 +12,9 @@ import time
 from secrets import randbelow
 from types import SimpleNamespace
 
+from windows import rutas
+rutas.iniciar()   # antes que todo: muda los datos viejos y deja todo dentro de la carpeta del programa
+
 from puente.__main__ import bridge
 from puente.biblioteca import Library
 from puente.comfy import Comfy, EngineError
@@ -57,7 +60,7 @@ def nav_index(key):
 
 
 def user_data():
-    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo"
+    return rutas.datos()
 
 
 def apk_code(path):

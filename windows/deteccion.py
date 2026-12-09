@@ -39,11 +39,12 @@ HINTS = ("comfy", "anime", "studio", "stable", "diffusion", "engine", "portable"
 
 def bundled_installs():
     """El motor que trae el setup completo (carpeta «motor» al lado del programa) y el de la instalación
-    automática (LOCALAPPDATA/Anime Studio Nuevo/motor). La búsqueda general no entra en AppData."""
+    automática (la misma carpeta, o LOCALAPPDATA/Anime Studio Nuevo/motor en versiones viejas)."""
     bases = []
     if getattr(sys, "frozen", False):
         bases.append(Path(sys.executable).resolve().parent / "motor")
-    bases.append(Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Anime Studio Nuevo" / "motor")
+    from windows import rutas
+    bases += [rutas.motor_predeterminado(), rutas.vieja() / "motor"]
     found = []
     for base in bases:
         result = install_from(base / "ComfyUI_windows_portable" / "ComfyUI")

@@ -3,7 +3,8 @@
 #endif
 
 ; Único setup, para usuarios nuevos y para actualizar: el programa, la APK, todas las fichas de personajes con
-; retrato, las LoRA propias y el instructivo de esta versión. No trae motor, modelos, imágenes ni configuración:
+; retrato, las LoRA propias y el instructivo de esta versión. Todo queda en una sola carpeta ({app}): el programa crea
+; {app}\datos y el asistente baja el motor a {app}\motor. Desinstalar no borra datos ni motor. No trae motor, modelos, imágenes ni configuración:
 ; el asistente descarga y configura todo. compilar.py arma build\setup en cada compilación.
 #define Art "arte_completo"
 #define Extras "..\build\setup"
@@ -124,13 +125,13 @@ begin
     Result := '';
 end;
 
-// Espacio: el programa pesa poco, pero el motor y los modelos (que el asistente baja a %LOCALAPPDATA% salvo que se
-// elija otra carpeta) necesitan unos 25 GB. Avisa antes de instalar; no impide seguir (el motor puede ir a otro disco).
+// Espacio: desde 1.6.123 todo vive en la carpeta elegida (programa, datos, motor y modelos), así que hacen falta unos
+// 35 GB en esa unidad. Avisa antes de instalar; no impide seguir (el motor se puede llevar a otro disco después).
 function PocoEspacio(Carpeta: String; var Libre: Int64): Boolean;
 var
   Total: Int64;
 begin
-  Result := GetSpaceOnDisk64(AddBackslash(ExtractFileDrive(Carpeta)), Libre, Total) and (Libre < Int64(25) * 1024 * 1024 * 1024);
+  Result := GetSpaceOnDisk64(AddBackslash(ExtractFileDrive(Carpeta)), Libre, Total) and (Libre < Int64(35) * 1024 * 1024 * 1024);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -140,11 +141,11 @@ begin
   Result := True;
   if (CurPageID = wpSelectDir) and not WizardSilent then
   begin
-    if PocoEspacio(ExpandConstant('{localappdata}'), Libre) then
-      Result := SuppressibleMsgBox('En la unidad ' + ExtractFileDrive(ExpandConstant('{localappdata}')) + ' quedan ' +
-        IntToStr(Libre div (1024 * 1024 * 1024)) + ' GB libres. El motor y los modelos necesitan unos 25 GB: ' +
-        'al abrir el programa, en el asistente, elegí otra carpeta (otro disco) para el motor.' + #13#10#13#10 +
-        '¿Seguir con la instalación?', mbConfirmation, MB_YESNO, IDYES) = IDYES;
+    if PocoEspacio(WizardDirValue, Libre) then
+      Result := SuppressibleMsgBox('En la unidad ' + ExtractFileDrive(WizardDirValue) + ' quedan ' +
+        IntToStr(Libre div (1024 * 1024 * 1024)) + ' GB libres. Kizuna Image Forge guarda todo en su carpeta ' +
+        '(programa, personajes, motor y modelos) y necesita unos 35 GB: conviene elegir otro disco.' + #13#10#13#10 +
+        '¿Seguir con esta carpeta?', mbConfirmation, MB_YESNO, IDNO) = IDYES;
   end;
 end;
 

@@ -55,7 +55,8 @@ def frozen():
 
 
 def data_folder():
-    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo"
+    from windows import rutas
+    return rutas.datos()
 
 
 def downloads_folder():

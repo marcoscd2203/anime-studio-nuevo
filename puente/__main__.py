@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import json
 import mimetypes
+import os
 import socket
 import sys
 import time
@@ -516,6 +517,10 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_payload(200, character_image(query.get("url", "")), "image/jpeg", cache=True)
                     except (OSError, ValueError) as error:
                         self.respond(404, {"error": str(error) or "No se pudo bajar la imagen."})
+                elif action == "identificacion":
+                    # lo que halló una identificación pedida con ?id=: el celular lo busca si se cerró mientras tanto
+                    marcas = self.server.__dict__.setdefault("identificaciones", {})
+                    self.respond(200, marcas.get(query.get("id", "")) or {"estado": "desconocido"})
                 elif action == "muestra":
                     path = trainer.muestra(query.get("id") or None)
                     if not path:
@@ -533,8 +538,25 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, {"ok": True, **trainer.etiquetar(self.read_body(IMAGE_LIMIT))})
                 return
             if action == "identificar":
-                # quién es el personaje de una imagen (etiquetador WD en la PC; si no, la serie por trace.moe)
-                self.respond(200, trainer.identificar(self.read_body(IMAGE_LIMIT)))
+                # quién es el personaje de una imagen (etiquetadores en la PC e internet a la vez). Con ?id= la PC
+                # recuerda el resultado (2 h): si el celular cerró la app mientras tanto, lo pide al volver.
+                ident = re.sub(r"[^0-9a-f]", "", str(query.get("id", "")))[:32]
+                data = self.read_body(IMAGE_LIMIT)
+                marcas = self.server.__dict__.setdefault("identificaciones", {})
+                ahora = time.time()
+                for clave in [c for c, m in list(marcas.items()) if ahora - m.get("hora", 0) > 7200]:
+                    marcas.pop(clave, None)
+                if ident:
+                    marcas[ident] = {"estado": "pendiente", "hora": ahora}
+                try:
+                    resultado = trainer.identificar(data)
+                except Exception as error:
+                    if ident:
+                        marcas[ident] = {"estado": "error", "error": str(error) or "No se pudo identificar.", "hora": time.time()}
+                    raise
+                if ident:
+                    marcas[ident] = {"estado": "listo", "resultado": resultado, "hora": time.time()}
+                self.respond(200, resultado)
                 return
             if action == "retrato":
                 # retrato elegido antes de entrenar: su nombre va como «retrato» en «auto» o «iniciar»
@@ -1079,7 +1101,7 @@ def bridge(port=8870, pairing_key=None, engine=None, motor=None, apk=None, disco
         server.engine = engine or Comfy()
         server.motor = motor
         server.apk = apk
-        server.library = library or Library(Path.home() / ".anime-studio-nuevo")
+        server.library = library or Library(Path(os.environ.get("KIF_DATOS") or Path.home() / ".anime-studio-nuevo"))
         server.engine.fichas = server.library.characters  # para sacar personajes anteriores pegados al prompt
         server.engine.loras_folder = lambda: (server.desktop.loras_folder()
                                               if server.desktop and getattr(server.desktop, "loras_folder", None) else None)

@@ -200,7 +200,8 @@ def congelar(pid, pausar=True):
 # Entrenamiento de LoRA --------------------------------------------------------------------------
 
 def marca_entrenamiento():
-    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo" / "entrenando.json"
+    base = os.environ.get("KIF_DATOS") or Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo"
+    return Path(base) / "entrenando.json"
 
 
 def entrenamiento_activo():

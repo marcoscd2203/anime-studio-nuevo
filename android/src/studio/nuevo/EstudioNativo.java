@@ -874,7 +874,7 @@ final class EstudioNativo extends FrameLayout {
         else if (entrenando()) { texto = "La PC está entrenando una LoRA y la placa no alcanza para generar a la vez. Esperá a que termine."; codigo = "entrenando"; }
         else if ("iniciando".equals(modoEncendido)) { texto = "El motor todavía está iniciando en la PC…"; codigo = "iniciando"; }
         else if ("apagando".equals(modoEncendido)) { texto = "El motor se está apagando."; codigo = "apagando"; }
-        else { texto = "El motor está apagado. Tocá ⏻ arriba para encenderlo."; codigo = "apagado"; }
+        else { texto = "El motor está apagado. Abrí el menú y tocá ⚡ Iniciar motor."; codigo = "apagado"; }
         rechazoGenerar(texto, codigo);
     }
 
@@ -1051,7 +1051,7 @@ final class EstudioNativo extends FrameLayout {
         boolean motorOn = motorEncendido();
         boolean remoto = info.optBoolean("motor_remoto");
         String[] op = {"✨ Crear", "👤 Personajes", "🎬 Escena", "★ Favoritos", "🖼 Galería", "📝 Prompts guardados",
-                "🧠 Entrenar LoRA", "🔄 Recargar modelos y fichas", remoto ? (motorOn ? "⏻ Apagar motor" : "⏻ Iniciar motor") : null,
+                "🧠 Entrenar LoRA", "🔄 Recargar modelos y fichas", remoto ? (motorOn ? "🔌 Apagar motor" : "⚡ Iniciar motor") : null,
                 soloPuente() ? "🖥 Abrir programa de PC" : null, "📖 Instructivo", "⚙️ Ajustes"};
         capas.menu("Kizuna Image Forge", op, null, i -> {
             capas.cerrarHojas();
@@ -1454,7 +1454,10 @@ final class EstudioNativo extends FrameLayout {
             });
         }
         if ("ajustes".equals(vista)) ajustes.mostrada();
+        PantallaEntrenar.alVolver(this);   // una identificación terminada en segundo plano: se pregunta ahora
     }
+
+    boolean cerrado() { return cerrado; }
 
     void estadoConexion(boolean conectado) {
         if (!conectado) pintarEstado(null, "Sin conexión con la PC");

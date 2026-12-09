@@ -405,8 +405,10 @@ def descargas_cortadas(datos, comfy):
 def cache_pip():
     """Caché de descargas de Python (pip): se usó para instalar las herramientas del entrenador."""
     base = os.environ.get("LOCALAPPDATA")
-    carpeta = Path(base) / "pip" / "cache" if base else None
-    return [d for d in carpeta.iterdir()] if carpeta and carpeta.is_dir() else []
+    carpetas = [Path(os.environ["PIP_CACHE_DIR"])] if os.environ.get("PIP_CACHE_DIR") else []
+    if base:
+        carpetas.append(Path(base) / "pip" / "cache")   # la de antes de la carpeta única
+    return [d for c in carpetas if c.is_dir() for d in c.iterdir()]
 
 
 def _incomprimibles(datos):
@@ -812,7 +814,8 @@ def toca_analizar(ultima):
 
 
 if __name__ == "__main__":   # para probar: python -m windows.limpieza
-    datos = Path(os.environ.get("LOCALAPPDATA", ".")) / "Anime Studio Nuevo"
+    from windows import rutas
+    datos = rutas.datos()
     comfy = Path(os.environ.get("KIF_COMFY", r"F:\Kizuna Image Forge\motor\ComfyUI_windows_portable\ComfyUI"))
     for c in analizar(datos, None, comfy, comfy / "models" / "loras"):
         print(f"{texto_mb(c['bytes']):>10}  {c['nombre']} ({len(c['archivos'])}) {'segura' if c['segura'] else ''}")

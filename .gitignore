@@ -6,6 +6,8 @@ dist/
 
 # Pesado o regenerable: queda solo en local
 motor/
+datos/
+datos.mudando
 entrenamiento/
 _internal/
 .pytest_cache/

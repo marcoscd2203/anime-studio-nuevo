@@ -62,8 +62,8 @@ def gb(n):
 
 
 def carpeta_predeterminada():
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-    return Path(base) / "Anime Studio Nuevo" / "motor"
+    from windows import rutas
+    return rutas.motor_predeterminado()
 
 
 def rutas_motor(destino):

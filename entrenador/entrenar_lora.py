@@ -327,6 +327,8 @@ def depurar(muestras):
 def etiquetador_wd(o):
     """El etiquetador WD que bajó el armado de datasets, si ya está: el entrenador no instala nada."""
     candidatas = [Path(o.trabajo).resolve().parent.parent / "herramientas"]
+    if os.environ.get("KIF_DATOS"):
+        candidatas.append(Path(os.environ["KIF_DATOS"]) / "herramientas")
     if os.environ.get("LOCALAPPDATA"):
         candidatas.append(Path(os.environ["LOCALAPPDATA"]) / "Anime Studio Nuevo" / "herramientas")
     for carpeta in candidatas:

@@ -14,7 +14,21 @@ from windows.version import VERSION
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 # La app de PC instalada también lee esta carpeta: cada APK compilada se publica al celular sin reinstalar.
-PUBLICADA = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo" / "movil"
+def datos_instalados():
+    """La carpeta de datos del programa instalado: <carpeta del programa>\\datos desde 1.6.123; antes, LOCALAPPDATA."""
+    try:
+        import winreg
+        clave = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{D050AA93-E558-4868-86BB-98495445D201}_is1"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, clave) as abierta:
+            carpeta = Path(winreg.QueryValueEx(abierta, "Inno Setup: App Path")[0]) / "datos"
+        if carpeta.is_dir():
+            return carpeta
+    except (OSError, ImportError):
+        pass
+    return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo"
+
+
+PUBLICADA = datos_instalados() / "movil"
 HERRAMIENTAS = Path(r"F:\Herramientas")
 
 def default_sdk():
@@ -154,7 +168,7 @@ def find_iscc(iscc=None):
 def stage_setup(fichas=None):
     """build/setup: las fichas de personajes (solo los retratos que usan), las LoRA propias y el instructivo de esta
     versión con el logo adentro. Nada de la configuración, la escena, la galería ni el motor de esta PC."""
-    data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Anime Studio Nuevo"  # carpeta de datos: conserva el nombre viejo
+    data_dir = datos_instalados()
     source = Path(fichas) if fichas else data_dir / "personajes.json"
     stage = ROOT / "build" / "setup"
     shutil.rmtree(stage, ignore_errors=True)

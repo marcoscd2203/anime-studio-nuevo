@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 
+from windows import rutas
 from windows.version import VERSION
 
 AQUI = Path(__file__).resolve().parent
@@ -43,7 +44,7 @@ def armar(fuente, logo, version=VERSION, faltan=None):
 def ruta():
     if EMPAQUETADO.is_file():
         return EMPAQUETADO
-    destino = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Anime Studio Nuevo" / "Instructivo.html"
+    destino = rutas.datos() / "Instructivo.html"
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_text(armar(RAIZ / "instalador" / "instructivo.html",
                              RAIZ / "instalador" / "arte_completo" / "icono_250.png"), encoding="utf-8")
@@ -59,7 +60,7 @@ def abrir(seccion=""):
         # Windows pierde el #ancla al abrir un archivo local: una página puente redirige a la sección.
         destino = QUrl.fromLocalFile(str(archivo))
         destino.setFragment(seccion)
-        puente = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "Anime Studio Nuevo" / "instructivo-ir.html"
+        puente = rutas.datos() / "instructivo-ir.html"
         puente.parent.mkdir(parents=True, exist_ok=True)
         enlace = destino.toString(QUrl.ComponentFormattingOption.FullyEncoded)
         puente.write_text(f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={enlace}">'

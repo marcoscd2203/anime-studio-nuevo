@@ -28,6 +28,7 @@ final class Avisos {
     static final int ID_CONEXION = 3;
     static final int ID_ACTUALIZACION = 4;
     static final int ID_PROGRESO = 6;
+    static final int ID_IDENTIFICAR = 7;
 
     static final String AJUSTES = "avisos";
 
@@ -164,6 +165,18 @@ final class Avisos {
                     .bigLargeIcon((android.graphics.drawable.Icon) null).setSummaryText(texto));
         } else aviso.setStyle(new Notification.BigTextStyle().bigText(texto));
         mostrar(context, 1000 + (clave.hashCode() & 0xfff), aviso.build());
+    }
+
+    /** Terminó de identificar una foto con Entrenar cerrado o la app minimizada: tocarlo abre Entrenar para elegir. */
+    static void identificacion(Context context, String titulo, String texto, Bitmap imagen) {
+        if (!activo(context, "entrenos") || pausados(context)) return;
+        Notification.Builder aviso = base(context, CANAL_ENTRENOS, titulo, texto)
+                .setContentIntent(abrir(context, "entrenar"))
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setAutoCancel(true);
+        if (imagen != null) aviso.setLargeIcon(imagen);
+        aviso.setStyle(new Notification.BigTextStyle().bigText(texto));
+        mostrar(context, ID_IDENTIFICAR, aviso.build());
     }
 
     /** Barra fija con lo que hace la PC (preparar, entrenar, generar); total 0 = sin porcentaje. */
