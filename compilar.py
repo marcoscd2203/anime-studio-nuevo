@@ -298,9 +298,6 @@ def android(sdk, jdk):
         original = Path(comun).parent / "build/android-dev.jks" if comun else None
         if original and original.is_file() and original.resolve() != key.resolve():
             shutil.copy2(original, key)
-    for respaldo in (Path("F:/kif-fuentes/build/android-dev.jks"),):
-        if not key.exists() and respaldo.is_file():
-            shutil.copy2(respaldo, key)
     if not key.exists() and "--llave-nueva" not in sys.argv:
         raise SystemExit("No está la llave de firma build/android-dev.jks. Una llave nueva hace que el celular "
                          "no pueda actualizar la app: recuperala o compilá con --llave-nueva a propósito.")
