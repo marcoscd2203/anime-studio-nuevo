@@ -4,7 +4,7 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
-### Ahora (1.6.103 / APK 2.27)
+### Ahora (1.6.104 / APK 2.28)
 - [x] Buscador del entrenador con la serie: «Nombre (Serie)», «Nombre de Serie», «Nombre - Serie» se resuelven en AniList dentro de esa obra (`resolve` en `puente/fuentes_extra.py`): nombre real, alias, título en inglés y japonés e imagen oficial. Los boorus descartan etiquetas de otra obra (`genesis_(elsword)`) y los apodos genéricos sin calificador; Bing busca también con el alias + título en inglés y con el nombre japonés + título japonés. El etiquetador compara el pelo y los ojos con la imagen oficial de AniList (`firma_referencia` en `entrenador/imagenes_dataset.py`).
 - [x] Búsqueda por apodos y nombres alternativos: AniList con 15 resultados y alias de spoiler; se elige el personaje cuyo nombre o apodo es exactamente lo escrito (el más conocido si hay varios): «Genesis» → Tenchi Kaibyaku, «Emilia-tan» → Emilia, «Rem-rin» → Rem. `resolve_for` lo ignora si Danbooru ya conoce al personaje de otra obra («Miku» sigue siendo hatsune_miku). Danbooru por alias solo acepta el personaje de la misma serie.
 - [x] «Por serie» (PC, `windows/serie.py`) y «📺 Elegir de una serie» (APK 2.27): escribís el anime y aparece la lista de personajes de AniList (`series_characters`, puente `/api/entrenar/serie` y `/api/entrenar/foto`) con foto, rol y apodos; los elegidos van a la cola como «Nombre (Serie)».
@@ -12,6 +12,9 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] APK: pantalla Entrenar ordenada en tarjetas (buscador, cola automática, «📁 Entrenar con tu dataset»), con rango, resolución, pasos, VRAM y fuerza plegados en «⚙ Ajustes avanzados».
 - [x] Botón de encendido de la PC: el diálogo avisa en amarillo si hay un entrenamiento en curso o personajes preparándose o en cola (y entonces Enter cancela, el botón dice «Apagar igual»); mientras apaga, el panel del motor y el tooltip muestran cada paso (entrenamiento, ComfyUI y VRAM, procesos); si algo se cuelga, sale igual a los 15 s.
 - [x] Cierre sin cartel «Kizuna Image Forge se está cerrando»: el arranque automático del motor solo mira la primera lectura al abrir (antes el «apagado» del cierre lo volvía a encender). Salir de la bandeja, cerrar la ventana y actualizar cierran primero ComfyUI y los procesos, y recién después la ventana y el icono. Animación del botón 1,2 s. Con la ventana abierta, un panel tapa la ventana con cada paso del cierre (✓/●/○) y la ventana se va recién con todo cerrado. Oculto en la bandeja, nada lo saca de ahí: sin panel ni carteles (el error al apagar el motor va a errores.log). El icono de la bandeja late suave mientras se cierra.
+- [x] Identificar el personaje desde una imagen, local y en internet a la vez (`Entrenador.identificar`): `entrenador/identificar_imagen.py` (WD v3 + Camie v2, cara y cuerpo) y en paralelo `windows/identificar_web.py` (iqdb, trace.moe, perfil de aspecto de Danbooru con choque de color de pelo/ojos y personajes de la serie). «Seguro» con ≥ 70 % y 12 puntos de ventaja: la LoRA va sola a la cola. Probado: Alya 97 % (18 s), Uzen Kyouka 72 % (37 s, por la serie). Azuma Yachiho y Azuma Himari no se reconocen (los etiquetadores no los conocen e iqdb no los encuentra): se escriben a mano.
+- [x] APK 2.28: «🖼 Desde una imagen» en la tarjeta 🔎 Buscar personaje (si es seguro, ofrece crear la LoRA; si no, candidatos que completan el buscador).
+- [ ] Crear las LoRA de Yachiho, Kyouka, Himari y Alya desde el programa.
 - [ ] Probar una LoRA completa de Genesis con «Genesis (Tensei Goblin dakedo Shitsumon Aru?)»: Danbooru no la tiene; las imágenes salen de la web.
 
 ### Ahora (1.6.101)

@@ -565,6 +565,62 @@ class Entrenador:
                 self.tarea = None
                 self._guardar_cola()
 
+    def identificar(self, datos):
+        """Quién es el personaje de una imagen, con dos partes que trabajan a la vez: en esta PC los etiquetadores WD
+        y Camie (entrenador/identificar_imagen.py, con el Python del motor) y en internet iqdb y trace.moe
+        (windows/identificar_web.py). Después Danbooru confirma a cada candidato con su perfil de rasgos y, si
+        la serie quedó clara, ordena a todos sus personajes. Devuelve personajes con su confianza, series y
+        rasgos, y «seguro» si el primero se puede usar sin que nadie lo elija."""
+        from windows import identificar_web
+        if not datos or len(datos) < 64:
+            raise ValueError("La imagen está vacía.")
+        python = self.paths()[0]
+        if not python or not Path(python).is_file():
+            raise ValueError("Para identificar imágenes hace falta el motor ComfyUI instalado.")
+        script = script_entrenador("identificar_imagen.py")
+        if not script.is_file():
+            raise ValueError("Falta el identificador de imágenes: reinstalá el programa.")
+        temporal = self.jobs.parent / "herramientas" / f"_identificar-{uuid.uuid4().hex[:8]}.img"
+        temporal.parent.mkdir(parents=True, exist_ok=True)
+        temporal.write_bytes(datos)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        web = identificar_web.buscar_imagen(datos)   # internet arranca ya, a la par del etiquetador local
+        try:
+            proceso = subprocess.run(
+                [python, "-s", "-X", "utf8", "-u", str(script), "--imagen", str(temporal),
+                 "--herramientas", str(self.jobs.parent / "herramientas")],
+                stdin=subprocess.DEVNULL, capture_output=True, env=env, text=True, encoding="utf-8",
+                errors="replace", timeout=900,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError(f"No se pudo identificar la imagen. {error}") from None
+        finally:
+            temporal.unlink(missing_ok=True)
+        resultado = None
+        for linea in proceso.stdout.splitlines():
+            if linea.startswith("RESULTADO "):
+                try:
+                    resultado = json.loads(linea[10:])
+                except ValueError:
+                    pass
+        if not resultado or not resultado.get("ok"):
+            ultimas = " ".join(l for l in proceso.stdout.splitlines()[-2:] if l.strip())
+            raise ValueError((resultado or {}).get("error") or ultimas or "No se pudo identificar la imagen.")
+        busqueda = web()
+        resultado["anime"] = busqueda.get("anime") or []
+        try:
+            personajes, series, _ = identificar_web.combinar(
+                resultado, busqueda, cache=self.jobs.parent / "herramientas" / "identificar_cache.json")
+        except (OSError, ValueError):   # sin internet quedan los candidatos del etiquetador local
+            personajes, series = resultado["personajes"], []
+        resultado["personajes"] = personajes
+        resultado["series"] = list(dict.fromkeys(series + list(resultado.get("series") or [])))[:3]
+        primero, segundo = (personajes + [{}, {}])[:2]
+        resultado["seguro"] = bool(primero) and primero["prob"] >= 0.7 and primero["prob"] - segundo.get("prob", 0) >= 0.12
+        resultado.pop("etiquetas", None)
+        resultado.pop("series_prob", None)
+        return resultado
+
     def asegurar_modelo(self):
         """Descarga Anima Turbo v1.1 (el modelo para el que se entrenan las LoRA) si el motor no lo tiene."""
         models = models_folder(self.paths()[1] or "")

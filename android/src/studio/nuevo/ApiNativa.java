@@ -45,6 +45,11 @@ final class ApiNativa {
         ejecutar(ruta, datos, tipo == null ? "application/octet-stream" : tipo, callback);
     }
 
+    /** POST de bytes que puede tardar minutos (espera en ms). */
+    void postBytesLargo(String ruta, byte[] datos, String tipo, int espera, Respuesta callback) {
+        ejecutar(ruta, datos, tipo == null ? "application/octet-stream" : tipo, espera, callback);
+    }
+
     void imagen(String ruta, Respuesta callback) {
         trabajos.execute(() -> {
             try {

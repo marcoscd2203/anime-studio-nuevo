@@ -3,8 +3,12 @@ nombre, lo que se hace en internet: crear la LoRA sola, bajar solo las imágenes
 import re
 import unicodedata
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QDialog, QLineEdit, QListWidget, QListWidgetItem, QSpinBox, QVBoxLayout
+from pathlib import Path
+
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+from PySide6.QtGui import QImage, QKeySequence, QPixmap, QShortcut
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QFileDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QSpinBox, QVBoxLayout)
 
 from windows.sugerencias import NameSuggestions
 from windows.ui import button, label, row
@@ -18,7 +22,8 @@ def normal(texto):
 
 class BuscarDialog(QDialog):
     """`acciones` lleva las funciones de la página: cargar(dataset), crear(nombre, cantidad), imagenes(nombre,
-    cantidad) y serie(nombre). El diálogo se cierra al elegir cualquiera."""
+    cantidad), serie(nombre) e identificar(bytes, listo(ok, datos)). El diálogo se cierra al elegir cualquiera,
+    salvo identificar: ese completa el nombre con el personaje de la imagen."""
 
     def __init__(self, parent, consulta, datasets, nombres, acciones, cantidad=40):
         super().__init__(parent)
@@ -36,7 +41,36 @@ class BuscarDialog(QDialog):
         self.campo.textChanged.connect(self.filtrar)
         self.campo.returnPressed.connect(self.enter)
         self.sugerencias = NameSuggestions(self.campo, nombres)
-        layout.addWidget(self.campo)
+        self.desde_imagen = button("Desde una imagen…", "image", None,
+                                   "Elegí, arrastrá o pegá (Ctrl+V) la imagen de un personaje: se identifica en esta PC "
+                                   "y en internet a la vez, y su nombre queda listo para crear la LoRA")
+        self.desde_imagen.clicked.connect(self.elegir_imagen)
+        self.desde_imagen.setVisible("identificar" in acciones)
+        layout.addLayout(row(self.campo, self.desde_imagen))
+        self.setAcceptDrops("identificar" in acciones)
+        QShortcut(QKeySequence.StandardKey.Paste, self, self.pegar_imagen)
+        self.vista = QLabel()
+        self.vista.setFixedSize(72, 72)
+        self.vista.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.vista.setVisible(False)
+        self.estado_imagen = label("", "muted", True)
+        self.candidatos = QListWidget()
+        self.candidatos.setMaximumHeight(110)
+        self.candidatos.itemClicked.connect(self.usar_candidato)
+        self.candidatos.itemActivated.connect(self.usar_candidato)
+        identificado = QVBoxLayout()
+        identificado.setSpacing(4)
+        identificado.addWidget(self.estado_imagen)
+        identificado.addWidget(self.candidatos)
+        self.auto = QCheckBox("Si lo reconoce con seguridad, crear la LoRA sola")
+        self.auto.setToolTip("Con la imagen identificada sin dudas, la LoRA va directo a la cola, sin tocar nada más. "
+                             "Si hay dudas, muestra los candidatos para que elijas.")
+        self.auto.setChecked(True)
+        self.auto.setVisible("identificar" in acciones)
+        identificado.addWidget(self.auto)
+        layout.addLayout(row(self.vista, identificado))
+        self.estado_imagen.setVisible(False)
+        self.candidatos.setVisible(False)
         self.titulo_local = label("", "muted")
         layout.addWidget(self.titulo_local)
         self.lista = QListWidget()
@@ -67,6 +101,114 @@ class BuscarDialog(QDialog):
         layout.addLayout(row(None, cerrar))
         self.filtrar()
         self.campo.setFocus()
+
+    # Identificar por imagen -------------------------------------------------------------------
+    def elegir_imagen(self):
+        ruta, _ = QFileDialog.getOpenFileName(self, "Imagen del personaje", "",
+                                              "Imágenes (*.png *.jpg *.jpeg *.webp *.bmp *.gif)")
+        if ruta:
+            self.identificar_archivo(ruta)
+
+    def identificar_archivo(self, ruta):
+        try:
+            datos = Path(ruta).read_bytes()
+        except OSError as error:
+            self.mostrar_estado(f"No se pudo abrir la imagen: {error}")
+            return
+        self.identificar(datos, QPixmap(ruta))
+
+    def pegar_imagen(self):
+        imagen = QApplication.clipboard().image()
+        if imagen.isNull() or "identificar" not in self.acciones:
+            self.campo.paste()
+            return
+        self.identificar_qimage(imagen)
+
+    def identificar_qimage(self, imagen):
+        buffer = QBuffer(datos := QByteArray())
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        imagen.save(buffer, "PNG")
+        self.identificar(bytes(datos), QPixmap.fromImage(imagen))
+
+    def dragEnterEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasImage() or any(u.isLocalFile() for u in mime.urls()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        mime = event.mimeData()
+        archivos = [u.toLocalFile() for u in mime.urls() if u.isLocalFile()]
+        if archivos:
+            self.identificar_archivo(archivos[0])
+        elif mime.hasImage():
+            self.identificar_qimage(QImage(mime.imageData()))
+
+    def mostrar_estado(self, texto):
+        self.estado_imagen.setText(texto)
+        self.estado_imagen.setVisible(bool(texto))
+
+    def identificar(self, datos, miniatura):
+        if not miniatura.isNull():
+            self.vista.setPixmap(miniatura.scaled(72, 72, Qt.AspectRatioMode.KeepAspectRatio,
+                                                  Qt.TransformationMode.SmoothTransformation))
+            self.vista.setVisible(True)
+        self.candidatos.clear()
+        self.candidatos.setVisible(False)
+        self.desde_imagen.setEnabled(False)
+        self.mostrar_estado("Identificando al personaje en esta PC y en internet a la vez… (la primera vez baja los "
+                            "etiquetadores de anime, unos 1,2 GB)")
+        self.acciones["identificar"](datos, self.identificado)
+
+    def identificado(self, ok, datos):
+        try:
+            self.desde_imagen.setEnabled(True)
+        except RuntimeError:   # el diálogo ya se cerró
+            return
+        if not ok:
+            self.mostrar_estado(datos.get("error") or "No se pudo identificar la imagen.")
+            return
+        personajes = datos.get("personajes") or []
+        for p in personajes:
+            consulta = f"{p['nombre']} ({p['serie']})" if p.get("serie") else p["nombre"]
+            item = QListWidgetItem(f"{p['nombre']}" + (f"  ·  {p['serie']}" if p.get("serie") else "")
+                                   + f"  ·  {round(p['prob'] * 100)} %")
+            item.setToolTip("Encontrado por: " + ", ".join({"local": "esta PC", "iqdb": "búsqueda de la imagen",
+                                                             "serie": "personajes de la serie"}.get(f, f)
+                                                            for f in str(p.get("fuente") or "local").split("+")))
+            item.setData(Qt.ItemDataRole.UserRole, consulta)
+            self.candidatos.addItem(item)
+        seguro = bool(personajes) and datos.get("seguro")
+        if seguro:
+            p = personajes[0]
+            self.mostrar_estado(f"Es {p['nombre']}" + (f", de {p['serie']}" if p.get("serie") else "")
+                                + f" ({round(p['prob'] * 100)} % seguro).")
+        elif personajes and personajes[0]["prob"] >= 0.35:
+            self.mostrar_estado("No estoy del todo seguro: elegí el correcto o escribí su nombre.")
+        else:
+            series = [a["titulo"] for a in datos.get("anime") or []] + list(datos.get("series") or [])
+            for titulo in dict.fromkeys(series):
+                item = QListWidgetItem(f"Serie: {titulo}")
+                item.setData(Qt.ItemDataRole.UserRole, titulo)
+                self.candidatos.addItem(item)
+            rasgos = ", ".join(r.replace("_", " ") for r in datos.get("rasgos") or [])
+            self.mostrar_estado(("No lo reconozco con seguridad. Si es de esta serie, elegila y tocá "
+                                 "«Personajes de la serie»; si no, escribí su nombre." if series else
+                                 "No reconozco al personaje ni la serie: escribí su nombre." if not personajes else
+                                 "No lo reconozco con seguridad: ¿es alguno de estos? Si no, escribí su nombre.")
+                                + (f" Rasgos: {rasgos}." if rasgos else ""))
+        self.candidatos.setVisible(self.candidatos.count() > 0)
+        if self.candidatos.count():
+            self.candidatos.setCurrentRow(0)
+            self.usar_candidato(self.candidatos.item(0))
+        if seguro and self.auto.isChecked():
+            self.hacer("crear")
+        elif seguro:
+            self.crear.setFocus()
+
+    def usar_candidato(self, item):
+        if item is not None:
+            self.campo.setText(item.data(Qt.ItemDataRole.UserRole))
+            self.campo.setFocus()
 
     def consulta(self):
         return " ".join(self.campo.text().split())

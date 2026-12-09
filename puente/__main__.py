@@ -466,6 +466,10 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.read_body(IMAGE_LIMIT)
                 self.respond(200, {"archivo": trainer.agregar(query.get("id", ""), query.get("nombre", ""), data)})
                 return
+            if action == "identificar":
+                # quién es el personaje de una imagen (etiquetador WD en la PC; si no, la serie por trace.moe)
+                self.respond(200, trainer.identificar(self.read_body(IMAGE_LIMIT)))
+                return
             if action == "retrato":
                 # retrato elegido antes de entrenar: su nombre va como «retrato» en «auto» o «iniciar»
                 self.respond(200, {"retrato": trainer.guardar_retrato(self.read_body(IMAGE_LIMIT))})

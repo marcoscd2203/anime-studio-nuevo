@@ -611,8 +611,11 @@ class TrainPage(Page):
             self.set_portrait("auto", "")
             self.refresh()
 
+        def identificar(data, done):
+            self.studio.request("/api/entrenar/identificar", done, raw=data, timeout=900_000)
+
         actions = {"cargar": cargar, "crear": crear, "imagenes": self.web_dataset,
-                   "serie": lambda name: self.pick_from_series(name)}
+                   "serie": lambda name: self.pick_from_series(name), "identificar": identificar}
         try:
             sets = self.trainer.lista_datasets()
         except OSError:

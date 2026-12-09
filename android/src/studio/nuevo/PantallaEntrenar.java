@@ -39,7 +39,7 @@ final class PantallaEntrenar {
     private String retratoAuto = "", retratoManual = "";
     private TextView botonRetratoAuto, botonRetratoManual;
 
-    private LinearLayout raiz, tarjetaEstado, listaDatasets, grilla, resultados, avanzados;
+    private LinearLayout raiz, tarjetaEstado, listaDatasets, grilla, resultados, avanzados, identificado;
     private EditText busqueda;
     private Barra barra, videoBarra;
     // proceso del video (o del último, un rato): fases, barra con %, qué hace y el registro detallado
@@ -116,6 +116,12 @@ final class PantallaEntrenar {
         });
         buscador.addView(busqueda, Estilo.arriba(c, 10));
         buscador.addView(Sugerencias.enganchar(e, busqueda, n -> pintarBusqueda()), Estilo.arriba(c, 6));
+        TextView desdeImagen = Estilo.secundarioChico(c, "🖼 Desde una imagen");
+        desdeImagen.setOnClickListener(v -> identificarImagen());
+        buscador.addView(desdeImagen, Estilo.margen(c, -2, -2, 8, 0));
+        identificado = Estilo.columna(c);
+        identificado.setVisibility(View.GONE);
+        buscador.addView(identificado, Estilo.arriba(c, 8));
         resultados = Estilo.columna(c);
         buscador.addView(resultados, Estilo.arriba(c, 4));
         botonRetratoAuto = Estilo.botonChico(c, "");
@@ -319,6 +325,65 @@ final class PantallaEntrenar {
         detener.setVisibility(View.GONE);
         cancelarTodos.setVisibility(View.GONE);
         Estilo.habilitar(entrenar, false);
+    }
+
+    /** Identifica al personaje de una imagen en la PC (etiquetadores locales e internet a la vez). Si es seguro,
+     *  ofrece crear la LoRA; si no, muestra los candidatos para completar el buscador. */
+    private void identificarImagen() {
+        e.inicio.elegirImagenNativa(datos -> {
+            if (datos == null) return;
+            byte[] jpeg = PantallaCrear.reducir(datos, 1024);
+            if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
+            identificado.removeAllViews();
+            identificado.setVisibility(View.VISIBLE);
+            identificado.addView(Estilo.nota(c, "Identificando en la PC y en internet a la vez… (15 a 40 s; "
+                    + "la primera vez la PC baja los etiquetadores, unos 1,2 GB)"));
+            e.api.postBytesLargo("/api/entrenar/identificar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
+                identificado.removeAllViews();
+                if (x != null) { identificado.addView(Estilo.nota(c, "No se pudo identificar: " + x.getMessage())); return; }
+                pintarIdentificado(r);
+            });
+        });
+    }
+
+    private void pintarIdentificado(JSONObject r) {
+        org.json.JSONArray personajes = r.optJSONArray("personajes");
+        int n = personajes == null ? 0 : Math.min(personajes.length(), 5);
+        boolean seguro = n > 0 && r.optBoolean("seguro");
+        String aviso = seguro ? "" : n > 0 && personajes.optJSONObject(0).optDouble("prob") >= 0.35
+                ? "No estoy del todo seguro: tocá el correcto o escribí su nombre."
+                : n > 0 ? "No lo reconozco con seguridad: ¿es alguno de estos? Si no, escribí su nombre."
+                : "No reconozco al personaje: escribí su nombre.";
+        if (!aviso.isEmpty()) identificado.addView(Estilo.nota(c, aviso));
+        Capas.Flujo opciones = new Capas.Flujo(c, Estilo.dp(c, 8));
+        for (int i = 0; i < n; i++) {
+            JSONObject p = personajes.optJSONObject(i);
+            String serie = p.optString("serie");
+            String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
+            TextView boton = Estilo.secundarioChico(c, p.optString("nombre") + " · " + Math.round(p.optDouble("prob") * 100) + " %");
+            boton.setOnClickListener(v -> { busqueda.setText(consulta); busqueda.setSelection(consulta.length()); });
+            opciones.addView(boton);
+        }
+        if (!seguro) {
+            org.json.JSONArray series = r.optJSONArray("series");
+            for (int i = 0; n == 0 && series != null && i < Math.min(series.length(), 3); i++) {
+                String titulo = series.optString(i);
+                TextView boton = Estilo.secundarioChico(c, "📺 " + titulo);
+                boton.setOnClickListener(v -> { busqueda.setText(titulo); busqueda.setSelection(titulo.length()); });
+                opciones.addView(boton);
+            }
+        }
+        if (opciones.getChildCount() > 0) identificado.addView(opciones, Estilo.arriba(c, 6));
+        if (seguro) {
+            JSONObject p = personajes.optJSONObject(0);
+            String serie = p.optString("serie");
+            String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
+            busqueda.setText(consulta);
+            busqueda.setSelection(consulta.length());
+            e.capas.confirmar("Es " + p.optString("nombre"), (serie.isEmpty() ? "" : "De " + serie + ". ")
+                    + Math.round(p.optDouble("prob") * 100) + " % seguro. ¿Crear su LoRA? Va a la cola automática.",
+                    "Crear la LoRA", false, () -> encolarAuto(consulta));
+        }
     }
 
     private void encolarAuto(String consulta) {
