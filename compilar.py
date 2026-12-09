@@ -137,6 +137,7 @@ def windows(sdk=None, jdk=None):
     shutil.copy2(ROOT / "LEEME.md", package / "LEEME.md")
     shutil.make_archive(str(output / f"KizunaImageForge-{VERSION}-Windows"), "zip",
                         root_dir=release, base_dir=package.name)
+    anotar_version("pc")
 
 def build_guide():
     """build/ayuda/Instructivo.html: el instructivo con el logo y la versión, para el programa, la APK y el setup."""
@@ -335,6 +336,118 @@ def signal_running_program():
     else:
         print("Aviso enviado al programa abierto: muestra la actualización en unos segundos.")
 
+# Registro de versiones ------------------------------------------------------------------------------------------
+# Varias sesiones (worktrees y ramas) compilan e instalan en la misma PC: el 9-12-2026 una instaló 1.6.124 / APK 2.46
+# encima de la 1.6.125 / 2.47 de otra y la PC volvió a una versión vieja. Este registro vive en la carpeta .git común
+# (la comparten todos los worktrees) y guarda la última versión compilada de cada app con su commit: antes de
+# compilar se compara contra él, contra lo instalado en la PC y la APK publicada (y, al publicar, contra GitHub).
+
+def _numeros(version):
+    return tuple(int(n) for n in re.findall(r"\d+", str(version)))
+
+def registro_versiones():
+    comun = git("rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()
+    return Path(comun) / "kizuna-versiones.json" if comun else ROOT / "build" / "kizuna-versiones.json"
+
+def leer_registro():
+    try:
+        return json.loads(registro_versiones().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+def version_apk():
+    manifest = (ROOT / "android/AndroidManifest.xml").read_text(encoding="utf-8")
+    return (re.search(r'android:versionName="([^"]+)"', manifest).group(1),
+            int(re.search(r'android:versionCode="(\d+)"', manifest).group(1)))
+
+def version_pc_instalada():
+    try:
+        import winreg
+    except ImportError:
+        return None
+    clave = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{D050AA93-E558-4868-86BB-98495445D201}_is1"
+    for raiz, vista in ((winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY), (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY),
+                        (winreg.HKEY_CURRENT_USER, 0)):
+        try:
+            with winreg.OpenKey(raiz, clave, 0, winreg.KEY_READ | vista) as abierta:
+                return winreg.QueryValueEx(abierta, "DisplayVersion")[0]
+        except OSError:
+            continue
+    return None
+
+def _contiene(commit):
+    """¿El código de este commit ya está en HEAD? (mismo commit o antepasado)."""
+    return bool(commit) and git("merge-base", "--is-ancestor", commit, "HEAD").returncode == 0
+
+def comprobar_versiones(apps, publicar=False):
+    """Frena la compilación si pisaría una versión más nueva o el mismo número con otro código.
+    apps: {"pc", "apk"}. Se salta con --forzar."""
+    problemas = []
+    registro = leer_registro()
+    nombre_apk, codigo_apk = version_apk()
+    actual = {"pc": (VERSION, _numeros(VERSION)), "apk": (nombre_apk, (codigo_apk,))}
+    for app in apps:
+        texto, numero = actual[app]
+        ultima = registro.get(app)
+        if not ultima:
+            continue
+        numero_ultimo = _numeros(ultima["version"]) if app == "pc" else (int(ultima.get("codigo", 0)),)
+        donde = f"{ultima.get('rama', '?')} @ {ultima.get('commit', '?')[:8]} ({ultima.get('fecha', '?')})"
+        if numero_ultimo > numero:
+            problemas.append(f"{app.upper()}: la última compilada es {ultima['version']} desde {donde}; "
+                             f"esta es {texto}, más vieja. Integrá esa rama y subí el número por encima.")
+        elif not _contiene(ultima.get("commit")):
+            if numero_ultimo == numero:
+                problemas.append(f"{app.upper()}: {texto} ya se compiló desde otro código ({donde}). Mismo número con "
+                                 "cambios distintos: integrá esa rama y subí el número.")
+            else:
+                print(f"AVISO {app.upper()}: la última compilada ({ultima['version']}, {donde}) no está en esta rama. "
+                      "Revisá que sus cambios no se pierdan.")
+    if "pc" in apps:
+        instalada = version_pc_instalada()
+        if instalada and _numeros(instalada) > actual["pc"][1]:
+            problemas.append(f"PC: la instalada es {instalada} y esta es {VERSION}: el setup la bajaría de versión.")
+    if "apk" in apps:
+        try:
+            publicada = json.loads((PUBLICADA / "KizunaImageForge.json").read_text(encoding="utf-8"))
+            if int(publicada.get("codigo", 0)) > codigo_apk:
+                problemas.append(f"APK: la publicada para el celular es {publicada.get('version')} (código "
+                                 f"{publicada.get('codigo')}) y esta es {nombre_apk} ({codigo_apk}).")
+        except (OSError, ValueError):
+            pass
+    if publicar:
+        etiquetas = git("ls-remote", "--tags", "--refs", "origin", "v*").stdout.split()
+        en_github = max((_numeros(e.rsplit("/v", 1)[-1]) for e in etiquetas if "/v" in e), default=())
+        if en_github > actual["pc"][1]:
+            problemas.append(f"GitHub ya tiene la release {'.'.join(map(str, en_github))}, más nueva que {VERSION}.")
+    print(f"Versiones: PC {VERSION} · APK {nombre_apk} ({codigo_apk}) · instalada {version_pc_instalada() or '—'} · "
+          f"registro {registro.get('pc', {}).get('version', '—')} / {registro.get('apk', {}).get('version', '—')} "
+          f"({registro_versiones()})")
+    if problemas:
+        raise SystemExit("No compilo para no pisar otra versión:\n- " + "\n- ".join(problemas)
+                         + "\n(Si es a propósito: --forzar.)")
+
+def anotar_version(app):
+    """Deja en el registro la versión recién compilada de esta app, con su commit y su rama."""
+    registro = leer_registro()
+    nombre_apk, codigo_apk = version_apk()
+    entrada = {"version": VERSION if app == "pc" else nombre_apk,
+               "commit": git("rev-parse", "HEAD").stdout.strip(),
+               "rama": git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip(),
+               "carpeta": str(ROOT),
+               "sin_commit": bool(git("status", "--porcelain", "--untracked-files=no").stdout.strip()),
+               "fecha": __import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M")}
+    if app == "apk":
+        entrada["codigo"] = codigo_apk
+    registro[app] = entrada
+    registro.setdefault("historial", []).append({"app": app, **entrada})
+    registro["historial"] = registro["historial"][-60:]
+    destino = registro_versiones()
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporal = destino.with_suffix(".tmp")
+    temporal.write_text(json.dumps(registro, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporal, destino)
+
 def android(sdk, jdk):
     sdk, jdk = Path(sdk).resolve(), Path(jdk).resolve()
     tools = max((p for p in (sdk / "build-tools").iterdir() if
@@ -405,6 +518,7 @@ def android(sdk, jdk):
         encoding="utf-8")
     print(f"APK {version} (código {code}): {output / 'KizunaImageForge.apk'}")
     publish_apk()
+    anotar_version("apk")
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compilar Kizuna Image Forge")
@@ -417,11 +531,17 @@ if __name__ == "__main__":
                         help="Compila el setup sin subirlo a GitHub (los programas instalados no se actualizan).")
     parser.add_argument("--iscc", help="Ruta a ISCC.exe para compilar el instalador de Windows.")
     parser.add_argument("--fichas", help="personajes.json que lleva el setup (por defecto, el de esta PC).")
+    parser.add_argument("--forzar", action="store_true",
+                        help="Compila aunque el registro de versiones diga que pisaría una versión más nueva o distinta.")
     parser.add_argument("--sdk", default=default_sdk())
     parser.add_argument("--jdk", default=default_jdk())
     args = parser.parse_args()
     if args.destino != "publicar" and not (args.sdk and args.jdk):
         parser.error("Indica --sdk y --jdk o configura ANDROID_HOME y JAVA_HOME.")
+    # Antes de nada: que no pise una versión más nueva ni repita un número con otro código (otra rama o sesión).
+    if not args.forzar:
+        comprobar_versiones({"apk"} if args.destino == "android" else {"pc"} if args.destino == "publicar" else {"pc", "apk"},
+                            publicar=args.destino == "publicar" or (args.destino in ("setup", "completo") and not args.sin_publicar))
     # Un solo compilador: «windows», «todo» y «setup» compilan primero la APK y después la PC.
     if args.destino == "android":
         android(args.sdk, args.jdk)
