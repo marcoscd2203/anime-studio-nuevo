@@ -64,8 +64,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Entrenar (PC): tarjeta fija «Entrenamiento en curso» arriba de la página, fuera del desplazamiento, con nombre, fase, barra con porcentaje, paso, minutos que faltan, pérdida, cola, «Ver registro» y «Cancelar»; también muestra el armado de un personaje automático o desde video. Se oculta cuando no hay nada corriendo (`build_running` / `show_running` en `windows/entrenar.py`). Probada sin ventanas con 5 estados simulados.
 - [x] 9-12-2026: rama `claude/integrar-106` (desde la 1.6.105 instalada, `claude/zealous-wescoff-bab1fc`) con la barra de Entrenar y lo que la 1.6.105 había perdido de la 1.6.84/1.6.85: «Desde un video» mejorado (`entrenador/video_dataset.py`, mezcla en tres vías con el cambio de la 1.6.101, sin conflictos), separador de etiquetas que no parte lo que está entre paréntesis (`puente/etiquetas.split`, ahora cuenta paréntesis: un paréntesis suelto no se traga el resto; las 109 fichas se separan igual que antes) y la ficha de Miku Lucky Bon Bon con la LoRA v3 y su retrato. El arreglo de pelo/ojos sobrante de la 1.6.85 no se pasó: la 1.6.105 ya trae uno más completo («Sin restos de otros personajes», `is_trait` / `clashing_colors`).
 - [x] Cuando la sesión de la 1.6.106 (`.claude/worktrees/hopeful-dirac-a8eadf`) haga su commit, mezclar `claude/integrar-106` en esa rama (las dos tocan `windows/entrenar.py`, `PENDIENTES.md` y el instructivo), compilar 1.6.106 / APK 2.30, instalar en silencio y ver la barra con un entrenamiento real.
-- [ ] Siguen solo en la carpeta principal: las otras 11 fichas nuevas y sus retratos, y el paso de los `.txt` a `referencias/`.
-- [ ] Nada de la 1.6.103 en adelante está en main ni en GitHub.
+- [x] Siguen solo en la carpeta principal: las otras 11 fichas nuevas y sus retratos, y el paso de los `.txt` a `referencias/`. Hecho el 9-12-2026: la carpeta principal quedó en la 1.6.108 con las 129 fichas de la biblioteca (las 6 borradas ya no van en el instalador), los retratos y `referencias/` en el repo. Respaldo en la rama `local/fichas-y-referencias-2026-12-09`.
+- [x] Nada de la 1.6.103 en adelante estaba en main ni en GitHub: al 9-12-2026 `origin/main` tiene hasta la 1.6.108 y la carpeta principal quedó al día con ella.
 - [ ] Probar «De internet» en el celular con un personaje que Danbooru no tenga (espera hasta 15 minutos).
 
 ### Ahora (1.6.73)
@@ -176,13 +176,13 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [ ] Probar en el programa los contrapicados de 90° con distintos lugares y ropas.
 - [ ] Probar en el programa las opciones de Escena propias (PC y celular), Copiar imagen y las poses acostadas; compilar/instalar la 1.6.73 con la APK 2.19.
 - [x] Compilada (7/12/2026, `KizunaImageForge-Setup-1.6.73.exe`, APK 2.17, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa 1.6.73 en bandeja, motor (8188) y puente (8870) responden.
-- [ ] Subir la 1.6.73 a GitHub cuando se decida (compilada con `--sin-publicar`).
+- [x] Subir la 1.6.73 a GitHub (ya está: `origin/main` va por la 1.6.108).
 - [ ] Generar a Yuki con «Uniforme original» y comprobar el traje.
 
 ### Ahora (1.6.72)
 - [x] Aviso de semilla fija en Crear (PC y APK 2.17): aviso amarillo con el rango de semillas, toque/clic vuelve a aleatoria, botón «Generar · semilla fija». APK compilada sin errores; aviso de la PC probado sin ventanas.
 - [x] Compilada (7/12/2026 06:58, `KizunaImageForge-Setup-1.6.72.exe`, 189 MB, APK 2.17 código 217, 119 fichas con retrato) e instalada en esta PC con el setup silencioso; programa en bandeja, motor (8188) y puente (8870) responden.
-- [ ] Subir la 1.6.72 a GitHub cuando se decida (compilada con `--sin-publicar`).
+- [x] Subir la 1.6.72 a GitHub (ya está: `origin/main` va por la 1.6.108).
 - [ ] Probar el aviso en la PC y en el celular (también llegando por la sesión compartida).
 - [x] Expresión «Mirando hacia adelante desprevenida» (`looking ahead, facing viewer, parted lips, expressionless`; verificadas en Danbooru; `unaware`, `candid` y `looking_forward` no existen). Prompt probado en Anima e Illustrious.
 - [ ] Probar «Mirando hacia adelante desprevenida» en el programa.
@@ -223,7 +223,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
 ### Del usuario
 - [ ] Google Search Console (verificar con el archivo de Google en `docs/`, enviar `sitemap.xml`, pedir indexación), Social preview con `docs/img/og.jpg`, difusión (Reddit, Civitai, X, YouTube).
-- [ ] Borrar la carpeta vacía `F:\Anime Studio Nuevo\.git`.
+- [x] Borrar la carpeta vacía `F:\Anime Studio Nuevo\.git` (ya no existe, revisado el 9-12-2026).
 
 ## Seguimiento
 
