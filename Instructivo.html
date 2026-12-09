@@ -456,6 +456,14 @@
 </figure>
 <p>Al cerrar la ventana, el programa queda en el <strong>área de notificaciones</strong> (junto al reloj) para que el celular siga conectado. Para cerrarlo del todo: clic derecho en el ícono → <strong>Salir</strong>.</p>
 
+<h3 id="limpieza">Limpieza: liberar espacio</h3>
+<p>En <strong>Ajustes → Limpieza</strong> (PC) o <strong>Ajustes → Limpieza de la PC</strong> (celular), <strong>Analizar</strong> muestra lo que sobra, cuánto ocupa de verdad en el disco y cuánto espacio libre queda. Se marca solo lo seguro; tocá <strong>Limpiar lo marcado</strong>.</p>
+<ul>
+  <li><strong>Seguro (marcado):</strong> miniaturas que sobran, entrenamientos que no terminaron, papelera vieja de la galería, temporales y registros, descargas cortadas, la caché de instalación de Python y los <strong>modelos y LoRA sin comprimir</strong>. Estos últimos no se borran: se comprimen (ocupan ~18 % menos y se usan igual). El modelo elegido para crear y la base del entrenador quedan sin comprimir para que carguen rápido.</li>
+  <li><strong>Para revisar (sin marcar, van a la Papelera de reciclaje):</strong> LoRA repetidas con otro nombre, respaldos viejos de LoRA reentrenadas (de cada personaje queda el último), LoRA que ninguna ficha usa, pruebas sueltas del motor y datasets ya entrenados.</li>
+</ul>
+<p>Una vez por semana la PC analiza sola y avisa si hay más de 500 MB para limpiar. Comprimir modelos grandes tarda unos minutos: el estado muestra por cuál va.</p>
+
 <h3 id="actualizaciones">Actualizaciones del programa</h3>
 <p>El programa se actualiza solo desde GitHub. Con la ventana abierta o en el área de notificaciones, revisa <strong>cada 5 minutos</strong> si hay versión nueva. Cuando sale una:</p>
 <ul>
@@ -492,7 +500,7 @@
   <li><strong>Personajes:</strong> ver, crear y editar fichas, y Personaje express.</li>
   <li><strong>Escena</strong> y <strong>Galería</strong> con visor (pellizco para zoom, deslizar para pasar o cerrar, favoritos, compartir y guardar).</li>
   <li><strong>Entrenar LoRA:</strong> subir fotos, describirlas y entrenar en la PC (ver <a href="#entrenar">Entrenar tu propia LoRA</a>). Mientras la PC entrena, una <a href="#aviso-entrenando">franja dorada</a> lo avisa en todas las pestañas.</li>
-  <li><strong>Ajustes:</strong> conexión, modelos, motor (encender y apagar), avisos y borrado de imágenes sin guardar.</li>
+  <li><strong>Ajustes:</strong> conexión, modelos, motor (encender y apagar), avisos, borrado de imágenes sin guardar y <a href="#limpieza">limpieza de la PC</a>.</li>
   <li><strong>Actualizaciones:</strong> cuando la PC tiene una versión nueva de la app, el celular lo avisa y se actualiza desde ahí.</li>
 </ul>
 <h3 id="sin-guardar">Imágenes sin guardar</h3>

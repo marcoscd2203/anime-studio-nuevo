@@ -15,10 +15,12 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Date;
 import java.util.Locale;
 
@@ -58,6 +60,11 @@ final class PantallaAjustes {
     private final TextView actInstalar, actPermisoBoton;
     private final CheckBox actAutomatica;
     private boolean pintandoAvisos;
+    private final TextView limpiezaEstado, limpiezaLibre, limpiezaLimpiar, limpiezaAnalizar;
+    private final LinearLayout limpiezaLista;
+    private final ArrayList<CheckBox> limpiezaCasillas = new ArrayList<>();
+    private final HashSet<String> limpiezaPapelera = new HashSet<>();
+    private boolean limpiezaSiguiendo;
 
     PantallaAjustes(EstudioNativo estudio) {
         e = estudio;
@@ -207,6 +214,26 @@ final class PantallaAjustes {
         });
         t.addView(celda("Borrar solas las imágenes sin guardar", borradoSinGuardar), Estilo.arriba(c, 6));
 
+        // Limpieza de la PC ---------------------------------------------------------------------------------
+        t = tarjeta(col, "Limpieza de la PC");
+        t.addView(Estilo.nota(c, "Busca cachés y archivos que sobran en la PC y modelos sin comprimir. Lo marcado es seguro (se vuelve a armar o solo se comprime); lo demás va a la Papelera de reciclaje de la PC."));
+        limpiezaEstado = Estilo.texto(c, "Todavía no se analizó.", 14, Estilo.TEXTO, Estilo.NORMAL);
+        t.addView(limpiezaEstado, Estilo.arriba(c, 10));
+        limpiezaLibre = Estilo.texto(c, "", 12.5f, Estilo.SUAVE, Estilo.NORMAL);
+        limpiezaLibre.setVisibility(View.GONE);
+        t.addView(limpiezaLibre, Estilo.arriba(c, 4));
+        limpiezaLista = Estilo.columna(c);
+        t.addView(limpiezaLista, Estilo.arriba(c, 6));
+        LinearLayout lb = Estilo.fila(c);
+        limpiezaAnalizar = Estilo.secundarioChico(c, "Analizar");
+        limpiezaAnalizar.setOnClickListener(v -> pedirLimpieza("/api/limpieza/analizar", null));
+        limpiezaLimpiar = Estilo.botonChico(c, "Limpiar lo marcado");
+        limpiezaLimpiar.setVisibility(View.GONE);
+        limpiezaLimpiar.setOnClickListener(v -> limpiarMarcado());
+        lb.addView(limpiezaAnalizar);
+        lb.addView(limpiezaLimpiar, Estilo.margen(c, -2, -2, 0, 8));
+        t.addView(lb, Estilo.arriba(c, 10));
+
         // Notificaciones -----------------------------------------------------------------------------------
         t = tarjeta(col, "Notificaciones");
         avisosPermiso = Estilo.fila(c);
@@ -350,6 +377,81 @@ final class PantallaAjustes {
         buscarActualizacion(false);
         muestraGeneracion();
         cargarBorrado();
+        consultarLimpieza();
+    }
+
+    // Limpieza de la PC --------------------------------------------------------------------------------
+
+    private void consultarLimpieza() {
+        e.api.get("/api/limpieza", (r, b, x) -> { if (x == null) pintarLimpieza(r); });
+    }
+
+    private void pedirLimpieza(String ruta, JSONObject datos) {
+        Estilo.habilitar(limpiezaAnalizar, false);
+        Estilo.habilitar(limpiezaLimpiar, false);
+        e.api.post(ruta, datos, (r, b, x) -> {
+            if (x != null) { e.error(x); consultarLimpieza(); return; }
+            pintarLimpieza(r);
+        });
+    }
+
+    private void limpiarMarcado() {
+        JSONArray claves = new JSONArray();
+        boolean papelera = false;
+        for (CheckBox b : limpiezaCasillas) if (b.isChecked()) {
+            claves.put(String.valueOf(b.getTag()));
+            papelera |= limpiezaPapelera.contains(String.valueOf(b.getTag()));
+        }
+        if (claves.length() == 0) return;
+        JSONObject datos = EstudioNativo.obj("claves", claves);
+        if (!papelera) { pedirLimpieza("/api/limpieza/limpiar", datos); return; }
+        e.capas.confirmar("Limpiar", "Lo que marcaste para revisar va a la Papelera de reciclaje de la PC; de ahí se puede recuperar.",
+                "Limpiar", false, () -> pedirLimpieza("/api/limpieza/limpiar", datos));
+    }
+
+    private void pintarLimpieza(JSONObject r) {
+        String fase = r.optString("estado", "nada");
+        boolean trabajando = fase.equals("analizando") || fase.equals("limpiando");
+        String texto = r.optString("texto");
+        limpiezaEstado.setText(fase.equals("nada") || texto.isEmpty() ? "Todavía no se analizó." : texto);
+        String libre = r.optString("libre");
+        limpiezaLibre.setText(libre);
+        limpiezaLibre.setVisibility(libre.isEmpty() ? View.GONE : View.VISIBLE);
+        Estilo.habilitar(limpiezaAnalizar, !trabajando);
+        if (!trabajando) {
+            HashSet<String> antes = new HashSet<>();
+            boolean habia = !limpiezaCasillas.isEmpty();
+            for (CheckBox b : limpiezaCasillas) if (b.isChecked()) antes.add(String.valueOf(b.getTag()));
+            limpiezaLista.removeAllViews();
+            limpiezaCasillas.clear();
+            limpiezaPapelera.clear();
+            JSONArray cats = r.optJSONArray("categorias");
+            for (int i = 0; cats != null && i < cats.length(); i++) {
+                JSONObject cat = cats.optJSONObject(i);
+                if (cat == null) continue;
+                String clave = cat.optString("clave");
+                CheckBox b = Estilo.interruptor(c, cat.optString("nombre") + " · " + cat.optString("tamano") + " (" + cat.optInt("cantidad") + ")",
+                        habia ? antes.contains(clave) : cat.optBoolean("segura"));
+                b.setTag(clave);
+                if (cat.optBoolean("papelera")) limpiezaPapelera.add(clave);
+                b.setOnCheckedChangeListener((v, si) -> habilitarLimpiar());
+                limpiezaCasillas.add(b);
+                limpiezaLista.addView(b);
+                limpiezaLista.addView(Estilo.nota(c, cat.optString("detalle")));
+            }
+            limpiezaLimpiar.setVisibility(limpiezaCasillas.isEmpty() ? View.GONE : View.VISIBLE);
+            habilitarLimpiar();
+        } else Estilo.habilitar(limpiezaLimpiar, false);
+        if (trabajando && !limpiezaSiguiendo) {   // mientras la PC trabaja, se consulta cada 1,5 s
+            limpiezaSiguiendo = true;
+            e.main.postDelayed(() -> { limpiezaSiguiendo = false; consultarLimpieza(); }, 1500);
+        }
+    }
+
+    private void habilitarLimpiar() {
+        boolean alguna = false;
+        for (CheckBox b : limpiezaCasillas) alguna |= b.isChecked();
+        Estilo.habilitar(limpiezaLimpiar, alguna);
     }
 
     /** Lee de la PC el ajuste de borrado automático de «Sin guardar». */

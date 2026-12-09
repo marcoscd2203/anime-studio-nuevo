@@ -103,6 +103,9 @@ class Handler(BaseHTTPRequestHandler):
         library = server.library
         if route == "/api/estado":
             self.respond(200, self.status())
+        elif route == "/api/limpieza":
+            from windows import limpieza
+            self.respond(200, limpieza.SERVICIO.estado())
         elif route == "/api/info":
             self.respond(200, self.info())
         elif route == "/api/modelos":
@@ -281,6 +284,25 @@ class Handler(BaseHTTPRequestHandler):
                     family = ""
             result = refine(text, family or "anima", library.characters(), selected, web=body.get("web", True) is not False)
             self.respond(200, {**result, "familia": family or "anima"})
+        elif route in ("/api/limpieza/analizar", "/api/limpieza/limpiar"):
+            from windows import limpieza
+            body = self.read_settings(optional=True) or {}
+            datos = library.data_dir
+            try:
+                galeria = library.root()
+            except LibraryError:
+                galeria = None
+            _, comfy, loras = limpieza.rutas(server.desktop, galeria)
+            if route.endswith("analizar"):
+                keep = [limpieza.modelo_elegido(getattr(server.desktop, "preferences", None))]
+                limpieza.SERVICIO.analizar(datos, galeria, comfy, loras, keep)
+            else:
+                claves = body.get("claves")
+                if not isinstance(claves, list) or not all(isinstance(c, str) for c in claves) or not claves:
+                    raise EngineError("Elegí qué limpiar.", 400)
+                if not limpieza.SERVICIO.limpiar(claves, datos, comfy):
+                    raise EngineError("Ya se está limpiando, o hay que volver a analizar.", 409)
+            self.respond(202, limpieza.SERVICIO.estado())
         elif route == "/api/detener":
             self.read_settings(optional=True)
             self.respond(200, engine.stop())

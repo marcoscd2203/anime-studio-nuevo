@@ -307,6 +307,7 @@ class SettingsPage(Page):
     hide_to_tray = Signal()
     cleanup_ready = Signal(object, bool)    # (categorías, automático)
     cleanup_suggested = Signal(int)         # bytes recomendados para limpiar (aviso semanal)
+    cleanup_progress = Signal(str)          # por dónde va la limpieza
 
     def __init__(self, studio, engine, connection, gallery, config, data_dir):
         super().__init__()
@@ -706,12 +707,14 @@ class SettingsPage(Page):
 
     # Limpieza ------------------------------------------------------------------------------------------------
     def build_cleanup(self):
-        card = Card("Limpieza", "Busca cachés y archivos que sobran. Lo marcado es seguro y el programa lo vuelve a "
-                                "armar si hace falta; lo demás revisalo: va a la Papelera de reciclaje.", icon="delete")
+        card = Card("Limpieza", "Busca cachés y archivos que sobran y modelos sin comprimir. Lo marcado es seguro: el "
+                                "programa lo vuelve a armar si hace falta, o solo se comprime; lo demás revisalo: va a "
+                                "la Papelera de reciclaje.", icon="delete")
         self.cleanup_auto = QCheckBox("Revisar cada semana y avisarme si hay más de 500 MB para limpiar")
         self.cleanup_auto.setChecked(self.engine.preferences.value("limpieza/avisar", True, type=bool))
         self.cleanup_auto.toggled.connect(lambda checked: self.engine.preferences.setValue("limpieza/avisar", checked))
         self.cleanup_status = label("Todavía no se analizó.", "muted", True)
+        self.cleanup_disk = label("", "hint", True)
         self.cleanup_scan = button("Analizar", "refresh", "ghost")
         self.cleanup_scan.clicked.connect(lambda: self.analyze_cleanup(False))
         self.cleanup_run = button("Limpiar lo marcado", "delete", "accent")
@@ -723,8 +726,10 @@ class SettingsPage(Page):
         self.cleanup_found = []
         card.add(self.cleanup_auto)
         card.add(row(self.cleanup_status, self.cleanup_scan, self.cleanup_run, grow=0))
+        card.add(self.cleanup_disk)
         card.body.addLayout(self.cleanup_list)
         self.cleanup_ready.connect(self.show_cleanup)
+        self.cleanup_progress.connect(self.cleanup_status.setText)
         return card
 
     def cleanup_paths(self):
@@ -743,12 +748,14 @@ class SettingsPage(Page):
         self.cleanup_scan.setEnabled(False)
         self.cleanup_status.setText("Analizando…")
         galeria, comfy, loras = self.cleanup_paths()
+        keep = [limpieza.modelo_elegido(self.engine.preferences)]
 
         def work():
             try:
-                found = limpieza.analizar(self.data_dir, galeria, comfy, loras)
+                found = limpieza.analizar(self.data_dir, galeria, comfy, loras, keep)
             except Exception:
                 found = []
+            self._cleanup_disk_text = limpieza.texto_libre(comfy, self.data_dir)
             self.cleanup_ready.emit(found, automatic)
         threading.Thread(target=work, daemon=True).start()
 
@@ -762,7 +769,8 @@ class SettingsPage(Page):
                 item.widget().deleteLater()
         self.cleanup_checks = {}
         for c in found:
-            check = QCheckBox(f"{c['nombre']} · {limpieza.texto_mb(c['bytes'])} ({len(c['archivos'])})")
+            size = ("≈ " if c.get("comprimir") else "") + limpieza.texto_mb(c["bytes"])
+            check = QCheckBox(f"{c['nombre']} · {size} ({len(c['archivos'])})")
             check.setChecked(c["segura"])
             check.setToolTip(c["detalle"])
             check.toggled.connect(self.update_cleanup_total)
@@ -771,6 +779,7 @@ class SettingsPage(Page):
             hint = label(c["detalle"], "hint", True)
             self.cleanup_list.addWidget(hint)
         self.cleanup_run.setVisible(bool(found))
+        self.cleanup_disk.setText(getattr(self, "_cleanup_disk_text", ""))
         self.update_cleanup_total()
         if not found:
             self.cleanup_status.setText("Está todo limpio: no hay nada que valga la pena borrar.")
@@ -797,9 +806,14 @@ class SettingsPage(Page):
         self.cleanup_scan.setEnabled(False)
         self.cleanup_status.setText("Limpiando…")
         found = self.cleanup_found
+        _, comfy, _ = self.cleanup_paths()
 
         def work():
-            freed, errors = limpieza.limpiar(found, keys)
+            try:
+                freed, errors = limpieza.limpiar(found, keys, progreso=self.cleanup_progress.emit, datos=self.data_dir)
+            except Exception:
+                freed, errors = 0, 1
+            self._cleanup_disk_text = limpieza.texto_libre(comfy, self.data_dir)
             self._cleanup_result = (freed, errors)
             self.cleanup_ready.emit([c for c in found if c["clave"] not in keys], False)
         threading.Thread(target=work, daemon=True).start()
@@ -809,7 +823,7 @@ class SettingsPage(Page):
         freed, errors = result
         text = f"Listo: se liberaron {limpieza.texto_mb(freed)}."
         if errors:
-            text += f" {errors} archivo(s) no se pudieron borrar (en uso o sin permiso)."
+            text += f" {errors} archivo(s) no se pudieron tocar (en uso o sin permiso)."
         self.cleanup_status.setText(text)
 
     def build_about(self):

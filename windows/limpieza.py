@@ -3,12 +3,17 @@
 Cada categoría dice si es segura (caché que el programa vuelve a armar, restos de entrenamientos fallidos,
 papelera vieja: viene marcada y se borra) o si conviene revisarla (LoRA que ninguna ficha usa, imágenes sueltas del
 motor, datasets de LoRA ya entrenadas: no viene marcada y va a la Papelera de reciclaje, así se puede recuperar).
-El análisis no toca nada; solo `limpiar` borra, y solo lo que se eligió.
+Aparte, «Comprimir» no borra nada: pasa a NTFS LZX los modelos y LoRA que todavía no lo están (ComfyUI los lee igual).
+Los tamaños son lo que ocupa cada archivo en el disco (ya contando la compresión), o sea lo que de verdad se libera.
+El análisis no toca nada; solo `limpiar` borra o comprime, y solo lo que se eligió.
 """
 import hashlib
 import json
 import os
+import re
 import shutil
+import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -16,16 +21,57 @@ DIA = 86400
 CADA = 7 * DIA            # cada cuánto se analiza solo
 AVISO = 500 * 1024 ** 2   # desde cuánto recomendado avisa (500 MB)
 IMAGENES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+MODELOS = {".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".onnx", ".gguf", ".sft"}
+MINIMO_COMPRIMIR = 20 * 1024 ** 2   # archivos más chicos no valen la pena
+AHORRO_LZX = 0.18                   # lo que suele ahorrar LZX en pesos de modelos (medido: 16-24 %)
+BASE_ENTRENAR = "anima-turbo-v1.1.safetensors"   # el entrenador la carga entera: queda sin comprimir
+
+
+_TAMANO_COMPRIMIDO = None
+
+
+def en_disco(path):
+    """Bytes que el archivo ocupa de verdad en el disco (con la compresión de NTFS); fuera de Windows, el tamaño."""
+    global _TAMANO_COMPRIMIDO
+    path = str(path)
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        if _TAMANO_COMPRIMIDO is None:
+            funcion = ctypes.WinDLL("kernel32", use_last_error=True).GetCompressedFileSizeW
+            funcion.argtypes = (wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD))
+            funcion.restype = wintypes.DWORD
+            _TAMANO_COMPRIMIDO = funcion
+        alto = wintypes.DWORD(0)
+        ctypes.set_last_error(0)
+        bajo = _TAMANO_COMPRIMIDO(path, ctypes.byref(alto))
+        if bajo != 0xFFFFFFFF or ctypes.get_last_error() == 0:
+            return (alto.value << 32) + bajo
+    return os.path.getsize(path)
 
 
 def tamano(path):
     path = Path(path)
     try:
         if path.is_file():
-            return path.stat().st_size
-        return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+            return en_disco(path)
+        total = 0
+        for f in path.rglob("*"):
+            try:
+                if f.is_file():
+                    total += en_disco(f)
+            except OSError:
+                pass
+        return total
     except OSError:
         return 0
+
+
+def comprimido(path):
+    try:
+        return en_disco(path) < Path(path).stat().st_size * 0.97
+    except OSError:
+        return True
 
 
 def antiguedad(path):
@@ -41,10 +87,14 @@ def texto_mb(n):
     return f"{max(n, 0) / 1024 ** 2:.0f} MB"
 
 
-def categoria(clave, nombre, detalle, archivos, segura, papelera=False):
+def categoria(clave, nombre, detalle, archivos, segura, papelera=False, comprimir=False):
     archivos = [Path(a) for a in archivos]
-    return {"clave": clave, "nombre": nombre, "detalle": detalle, "archivos": archivos,
-            "bytes": sum(tamano(a) for a in archivos), "segura": segura, "papelera": papelera}
+    if comprimir:   # no se borra nada: se libera lo que ahorra la compresión (estimado)
+        bytes_ = int(sum(tamano(a) for a in archivos) * AHORRO_LZX)
+    else:
+        bytes_ = sum(tamano(a) for a in archivos)
+    return {"clave": clave, "nombre": nombre, "detalle": detalle, "archivos": archivos, "bytes": bytes_,
+            "segura": segura, "papelera": papelera, "comprimir": comprimir}
 
 
 # Categorías -------------------------------------------------------------------------------------------------
@@ -163,13 +213,7 @@ def loras_sin_uso(datos, loras):
     """LoRA que ninguna ficha, lote ni prompt guardado nombra, bajadas hace más de 14 días."""
     if not loras or not Path(loras).is_dir():
         return []
-    texto = []
-    for json_ in [*Path(datos).glob("*.json"), *(Path(datos) / "entrenamientos").glob("*.json")]:
-        try:
-            texto.append(json_.read_text(encoding="utf-8", errors="ignore").lower())
-        except OSError:
-            pass
-    texto = "\n".join(texto)
+    texto = _texto_fichas(datos)
     if "safetensors" not in texto:   # sin fichas legibles no se puede saber qué se usa: no recomienda nada
         return []
     return [f for f in Path(loras).rglob("*.safetensors")
@@ -192,7 +236,166 @@ def datasets_entrenados(datos):
     return [d for d in carpeta.iterdir() if d.is_dir() and str(d).lower() in entrenados and antiguedad(d) > 30 * DIA]
 
 
-def analizar(datos, galeria=None, comfy=None, loras=None):
+def respaldos_viejos(datos):
+    """Copias de LoRA que el entrenador guarda antes de reentrenar: de cada personaje queda la más nueva; las demás
+    con más de 2 días, y también la última si tiene más de 60."""
+    carpeta = Path(datos) / "entrenamientos" / "respaldos"
+    if not carpeta.is_dir():
+        return []
+    grupos = {}
+    for f in carpeta.glob("*.safetensors"):
+        nombre = re.sub(r"-\d{8}(-\d{6})?$", "", f.stem).lower()
+        grupos.setdefault(nombre, []).append(f)
+    out = []
+    for archivos in grupos.values():
+        archivos.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+        out += [f for f in archivos[1:] if antiguedad(f) > 2 * DIA]
+        if antiguedad(archivos[0]) > 60 * DIA:
+            out.append(archivos[0])
+    return out
+
+
+def _huella(path):
+    """Hash del archivo entero: solo se calcula para archivos del mismo tamaño exacto."""
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for bloque in iter(lambda: f.read(4 * 1024 ** 2), b""):
+            h.update(bloque)
+    return h.hexdigest()
+
+
+def loras_duplicadas(datos, loras):
+    """LoRA idénticas byte a byte con otro nombre. Queda la que nombran las fichas (o la más vieja)."""
+    if not loras or not Path(loras).is_dir():
+        return []
+    por_tamano = {}
+    for f in Path(loras).rglob("*.safetensors"):
+        try:
+            por_tamano.setdefault(f.stat().st_size, []).append(f)
+        except OSError:
+            pass
+    texto = _texto_fichas(datos)
+    out = []
+    for archivos in por_tamano.values():
+        if len(archivos) < 2:
+            continue
+        por_huella = {}
+        for f in archivos:
+            try:
+                por_huella.setdefault(_huella(f), []).append(f)
+            except OSError:
+                pass
+        for iguales in por_huella.values():
+            if len(iguales) < 2:
+                continue
+            iguales.sort(key=lambda f: (f.name.lower() not in texto and f.stem.lower() not in texto, f.stat().st_mtime))
+            out += iguales[1:]
+    return out
+
+
+def descargas_cortadas(datos, comfy):
+    """Descargas que quedaron a medias hace más de 3 días (modelos, LoRA, herramientas, actualizaciones)."""
+    carpetas = [Path(datos) / "herramientas", Path(datos) / "actualizaciones"]
+    if comfy:
+        carpetas.append(Path(comfy) / "models")
+    out = []
+    for carpeta in carpetas:
+        if carpeta.is_dir():
+            for patron in ("*.part", "*.part.json", "*.descargando", "*.tmp"):
+                out += [f for f in carpeta.rglob(patron) if f.is_file() and antiguedad(f) > 3 * DIA]
+    return out
+
+
+def cache_pip():
+    """Caché de descargas de Python (pip): se usó para instalar las herramientas del entrenador."""
+    base = os.environ.get("LOCALAPPDATA")
+    carpeta = Path(base) / "pip" / "cache" if base else None
+    return [d for d in carpeta.iterdir()] if carpeta and carpeta.is_dir() else []
+
+
+def _incomprimibles(datos):
+    try:
+        return set(json.loads((Path(datos) / "limpieza_incomprimibles.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def _marca(path):
+    st = Path(path).stat()
+    return f"{str(path).lower()}|{st.st_size}|{int(st.st_mtime)}"
+
+
+def sin_comprimir(datos, comfy, excluir=()):
+    """Modelos, LoRA y modelos del entrenador que todavía no están comprimidos. Quedan afuera el modelo elegido para
+    crear y la base del entrenador (se cargan más rápido sin comprimir) y lo que ya se probó y no achica."""
+    carpetas = [Path(datos) / "herramientas" / "modelos", Path(datos) / "entrenamientos" / "respaldos"]
+    if comfy:
+        carpetas.insert(0, Path(comfy) / "models")
+    excluir = {str(n).lower() for n in (*excluir, BASE_ENTRENAR) if n}
+    probados = _incomprimibles(datos)
+    out = []
+    for carpeta in carpetas:
+        if not carpeta.is_dir():
+            continue
+        for f in carpeta.rglob("*"):
+            try:
+                if (f.suffix.lower() not in MODELOS or f.name.lower() in excluir or not f.is_file()
+                        or f.stat().st_size < MINIMO_COMPRIMIR or antiguedad(f) < 3600 or comprimido(f)
+                        or _marca(f) in probados):
+                    continue
+            except OSError:
+                continue
+            out.append(f)
+    return out
+
+
+def comprimir(path):
+    """Comprime un archivo con NTFS LZX, sin ventana. Devuelve los bytes ahorrados (0 si no se pudo o no achica)."""
+    if os.name != "nt":
+        return 0
+    antes = en_disco(path)
+    try:
+        subprocess.run(["compact", "/c", "/q", "/i", "/exe:lzx", str(path)], capture_output=True, timeout=3600,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    return max(antes - en_disco(path), 0)
+
+
+def _texto_fichas(datos):
+    texto = []
+    for json_ in [*Path(datos).glob("*.json"), *(Path(datos) / "entrenamientos").glob("*.json")]:
+        try:
+            texto.append(json_.read_text(encoding="utf-8", errors="ignore").lower())
+        except OSError:
+            pass
+    return "\n".join(texto)
+
+
+def espacio_libre(*carpetas):
+    """[(unidad, libres, total)] de los discos donde están las carpetas, sin repetir."""
+    vistos, out = set(), []
+    for carpeta in carpetas:
+        if not carpeta:
+            continue
+        unidad = Path(carpeta).anchor or str(carpeta)
+        if unidad.lower() in vistos or not Path(carpeta).exists():
+            continue
+        vistos.add(unidad.lower())
+        try:
+            uso = shutil.disk_usage(carpeta)
+        except OSError:
+            continue
+        out.append((unidad.rstrip("\\/"), uso.free, uso.total))
+    return out
+
+
+def texto_libre(*carpetas):
+    return " · ".join(f"Libre en {u} {texto_mb(libre)} de {texto_mb(total)}"
+                      for u, libre, total in espacio_libre(*carpetas))
+
+
+def analizar(datos, galeria=None, comfy=None, loras=None, excluir=()):
     """Lista de categorías con algo para limpiar, de la más pesada a la más liviana."""
     pasos = [
         ("miniaturas", "Miniaturas que sobran", "Vistas chicas de imágenes borradas o cambiadas. "
@@ -207,6 +410,18 @@ def analizar(datos, galeria=None, comfy=None, loras=None):
          lambda: registros_viejos(datos, comfy), True, False),
         ("retratos", "Retratos reemplazados", "Retratos anteriores guardados hace más de 90 días al poner uno "
          "nuevo.", lambda: retratos_anteriores(datos), True, False),
+        ("descargas", "Descargas cortadas", "Descargas de modelos o herramientas que quedaron a medias hace más de "
+         "3 días.", lambda: descargas_cortadas(datos, comfy), True, False),
+        ("pip", "Caché de instalación de Python", "Paquetes que se bajaron para instalar las herramientas del "
+         "entrenador. Si hacen falta, se vuelven a bajar.", cache_pip, True, False),
+        ("comprimir", "Modelos y LoRA sin comprimir", "No se borra nada: se comprimen con NTFS LZX (ocupan ~18 % "
+         "menos y se usan igual). Quedan sin comprimir el modelo elegido para crear y la base del entrenador.",
+         lambda: sin_comprimir(datos, comfy, excluir), True, False),
+        ("duplicadas", "LoRA repetidas", "Archivos idénticos con otro nombre; queda el que usan las fichas. "
+         "Van a la Papelera de reciclaje.", lambda: loras_duplicadas(datos, loras), False, True),
+        ("respaldos", "Respaldos de LoRA reentrenadas", "Copias que se guardan antes de reentrenar; de cada "
+         "personaje queda la más nueva. Van a la Papelera de reciclaje.", lambda: respaldos_viejos(datos), False,
+         True),
         ("loras", "LoRA que ninguna ficha usa", "No las nombra ninguna ficha, lote ni prompt guardado. "
          "Revisalas: van a la Papelera de reciclaje.", lambda: loras_sin_uso(datos, loras), False, True),
         ("sueltas", "Imágenes sueltas del motor", "Pruebas y comparaciones en la salida de ComfyUI, fuera de la "
@@ -214,30 +429,49 @@ def analizar(datos, galeria=None, comfy=None, loras=None):
         ("datasets", "Datasets ya entrenados", "Imágenes de LoRA entrenadas hace más de 30 días; solo sirven para "
          "reentrenar. Van a la Papelera de reciclaje.", lambda: datasets_entrenados(datos), False, True),
     ]
-    out = []
+    out, vistos = [], set()
     for clave, nombre, detalle, buscar, segura, papelera in pasos:
         try:
             archivos = buscar()
         except OSError:
             continue
+        # un archivo va en una sola categoría (la primera que lo encuentra): una LoRA repetida y sin uso no se
+        # manda dos veces a la Papelera
+        archivos = [a for a in archivos if str(a).lower() not in vistos]
+        vistos.update(str(a).lower() for a in archivos)
         if archivos:
-            out.append(categoria(clave, nombre, detalle, archivos, segura, papelera))
-    return sorted(out, key=lambda c: -c["bytes"])
+            out.append(categoria(clave, nombre, detalle, archivos, segura, papelera, clave == "comprimir"))
+    # lo que se va a borrar no se comprime
+    for c in out:
+        if c["comprimir"]:
+            borrar = {str(a).lower() for o in out if not o["comprimir"] for a in o["archivos"]}
+            c["archivos"] = [a for a in c["archivos"] if str(a).lower() not in borrar]
+    return sorted([c for c in out if c["archivos"]], key=lambda c: -c["bytes"])
 
 
 def recomendado(categorias):
     return sum(c["bytes"] for c in categorias if c["segura"])
 
 
-def limpiar(categorias, claves, enviar=None):
+def limpiar(categorias, claves, enviar=None, progreso=None, datos=None):
     """Borra las categorías elegidas. Las de revisar van a la Papelera de reciclaje con `enviar(path) -> bool`
-    (por defecto, la de Windows). Devuelve (bytes liberados, cantidad de errores)."""
+    (por defecto, la de Windows); la de comprimir comprime. `progreso(texto)` cuenta por dónde va.
+    Devuelve (bytes liberados, cantidad de errores)."""
     enviar = enviar or a_papelera
     liberado, errores = 0, 0
-    for c in categorias:
-        if c["clave"] not in claves:
-            continue
-        for archivo in c["archivos"]:
+    elegidas = [c for c in categorias if c["clave"] in claves]
+    elegidas.sort(key=lambda c: c["comprimir"])   # primero se borra; comprimir (lo más lento) va al final
+    for c in elegidas:
+        total = len(c["archivos"])
+        for n, archivo in enumerate(c["archivos"], 1):
+            if progreso:
+                progreso(f"{c['nombre']}: {n} de {total}" + (f" · {archivo.name}" if c["comprimir"] else "") + "…")
+            if c["comprimir"]:
+                ahorro = comprimir(archivo) if archivo.exists() else 0
+                liberado += ahorro
+                if not ahorro:   # en uso, o no achica: no se vuelve a proponer
+                    errores += 0 if _anotar_incomprimible(datos, archivo) else 1
+                continue
             peso = tamano(archivo)
             try:
                 if c["papelera"]:
@@ -252,6 +486,24 @@ def limpiar(categorias, claves, enviar=None):
             except OSError:
                 errores += 1
     return liberado, errores
+
+
+def _anotar_incomprimible(datos, archivo):
+    """Anota un archivo que no achicó. Si está abierto (motor usándolo) no se anota y cuenta como error."""
+    try:
+        with open(archivo, "r+b"):
+            pass
+    except OSError:
+        return False
+    if datos:
+        lista = _incomprimibles(datos)
+        try:
+            lista.add(_marca(archivo))
+            (Path(datos) / "limpieza_incomprimibles.json").write_text(json.dumps(sorted(lista)[-500:]),
+                                                                     encoding="utf-8")
+        except OSError:
+            pass
+    return True
 
 
 def a_papelera(path):
@@ -276,10 +528,91 @@ def rutas(engine, galeria):
     """(galería, carpeta de ComfyUI, carpeta de LoRA) a partir del motor configurado."""
     try:
         main = engine.paths()[1]
-    except Exception:
-        main = None
+    except Exception:   # el escritorio del puente no tiene paths(): se lee la preferencia
+        main = _preferencia(getattr(engine, "preferences", None), "motor/main")
     comfy = Path(main).parent if main else None
     return galeria, comfy, (comfy / "models" / "loras") if comfy else None
+
+
+def _preferencia(preferencias, clave):
+    """Lee una preferencia con un QSettings propio sobre el mismo archivo (sirve desde otro hilo)."""
+    try:
+        from PySide6.QtCore import QSettings
+        propias = QSettings(preferencias.fileName(), preferencias.format())
+        return propias.value(clave, "", type=str)
+    except Exception:
+        return ""
+
+
+def modelo_elegido(preferencias):
+    """El modelo con el que se crea (se carga más rápido sin comprimir)."""
+    return _preferencia(preferencias, "crear/modelo")
+
+
+class Servicio:
+    """Análisis y limpieza en segundo plano, para pedirlos desde el celular (el puente consulta `estado`)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.fase, self.categorias, self.texto, self.libre, self.hora = "nada", [], "", "", 0
+
+    def estado(self):
+        with self.lock:
+            return {"estado": self.fase, "texto": self.texto, "libre": self.libre, "hora": self.hora,
+                    "recomendado": texto_mb(recomendado(self.categorias)),
+                    "categorias": [{"clave": c["clave"], "nombre": c["nombre"], "detalle": c["detalle"],
+                                    "bytes": c["bytes"], "tamano": ("≈ " if c["comprimir"] else "") + texto_mb(c["bytes"]),
+                                    "cantidad": len(c["archivos"]), "segura": c["segura"],
+                                    "papelera": c["papelera"], "comprimir": c["comprimir"]} for c in self.categorias]}
+
+    def _correr(self, fase, texto, trabajo):
+        with self.lock:
+            if self.fase in ("analizando", "limpiando"):
+                return False
+            self.fase, self.texto = fase, texto
+        threading.Thread(target=trabajo, daemon=True).start()
+        return True
+
+    def analizar(self, datos, galeria, comfy, loras, excluir=()):
+        def trabajo():
+            try:
+                encontradas = analizar(datos, galeria, comfy, loras, excluir)
+            except Exception:
+                encontradas = []
+            with self.lock:
+                self.fase, self.categorias, self.hora = "listo", encontradas, time.time()
+                self.libre = texto_libre(comfy, datos)
+                total = sum(c["bytes"] for c in encontradas)
+                self.texto = (f"Se pueden liberar {texto_mb(total)}." if encontradas
+                              else "Está todo limpio: no hay nada que valga la pena borrar.")
+        return self._correr("analizando", "Analizando…", trabajo)
+
+    def limpiar(self, claves, datos, comfy=None):
+        with self.lock:
+            categorias = list(self.categorias)
+        if not any(c["clave"] in claves for c in categorias):
+            return False
+
+        def avance(texto):
+            with self.lock:
+                self.texto = texto
+
+        def trabajo():
+            try:
+                liberado, errores = limpiar(categorias, set(claves), progreso=avance, datos=datos)
+            except Exception:
+                liberado, errores = 0, 1
+            texto = f"Listo: se liberaron {texto_mb(liberado)}."
+            if errores:
+                texto += f" {errores} archivo(s) no se pudieron tocar (en uso o sin permiso)."
+            with self.lock:
+                self.fase, self.texto = "listo", texto
+                self.categorias = [c for c in self.categorias if c["clave"] not in claves]
+                self.libre = texto_libre(comfy, datos)
+        return self._correr("limpiando", "Limpiando…", trabajo)
+
+
+SERVICIO = Servicio()
 
 
 def toca_analizar(ultima):
@@ -292,5 +625,7 @@ def toca_analizar(ultima):
 
 if __name__ == "__main__":   # para probar: python -m windows.limpieza
     datos = Path(os.environ.get("LOCALAPPDATA", ".")) / "Anime Studio Nuevo"
-    for c in analizar(datos):
-        print(f"{texto_mb(c['bytes']):>10}  {c['nombre']} ({len(c['archivos'])})")
+    comfy = Path(os.environ.get("KIF_COMFY", r"F:\Kizuna Image Forge\motor\ComfyUI_windows_portable\ComfyUI"))
+    for c in analizar(datos, None, comfy, comfy / "models" / "loras"):
+        print(f"{texto_mb(c['bytes']):>10}  {c['nombre']} ({len(c['archivos'])}) {'segura' if c['segura'] else ''}")
+    print(texto_libre(comfy, datos))
