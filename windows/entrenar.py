@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
                                QSpinBox, QVBoxLayout, QWidget)
 
-from windows.entrenamiento import (MINIMO, Existe, guardar_descripcion, imagenes, minutos_estimados,
+from windows.entrenamiento import (FASES_VIDEO, MINIMO, Existe, guardar_descripcion, imagenes, minutos_estimados,
                                    pasos_sugeridos, sugerir_disparador)
 from windows import ayuda
 from windows.disposicion import Paneles, Rejilla
@@ -42,6 +42,8 @@ class TrainPage(Page):
             "Entrenar LoRA",
             "Entrená una LoRA de Anima con tus imágenes, en esta PC. Mientras entrena, la GPU no genera.",
             self.guide_button()))
+        # Lo que se está entrenando (o preparando) siempre a la vista, fuera del desplazamiento.
+        self.layout_.addWidget(self.build_running())
         content = QWidget()
         layout = QVBoxLayout(content)
         layout.setContentsMargins(0, 0, 8, 0)
@@ -54,14 +56,16 @@ class TrainPage(Page):
         side_layout.setContentsMargins(0, 0, 0, 0)
         side_layout.setSpacing(14)
         side_layout.addWidget(self.build_settings())
-        side_layout.addWidget(self.build_progress(), 1)
+        self.progress_card = self.build_progress()
+        side_layout.addWidget(self.progress_card, 1)
         body = Paneles("entrenar", [760, 620], vertical=[1, 1])
         dataset = self.build_dataset()
         dataset.setMinimumWidth(470)   # más angosto que esto, mejor apilar las columnas
         body.addWidget(dataset, 1)
         body.addWidget(side, 1)
         layout.addWidget(body, 1)
-        self.layout_.addWidget(scroll(content), 1)
+        self.scroll_area = scroll(content)
+        self.layout_.addWidget(self.scroll_area, 1)
         self.setAcceptDrops(True)   # soltar una imagen en la página la identifica
         QShortcut(QKeySequence.StandardKey.Paste, self, self.paste_image,
                   context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -80,6 +84,85 @@ class TrainPage(Page):
         guide = button("Cómo se usa", "info", "ghost", "Abre el capítulo «Entrenar tu propia LoRA» del instructivo")
         guide.clicked.connect(lambda: ayuda.abrir("entrenar"))
         return guide
+
+    def build_running(self):
+        """Tarjeta fija arriba de la página con el entrenamiento en curso: nombre, fase, barra, pasos, tiempo
+        que falta y cola. Se ve solo mientras se entrena o se arma un dataset automático."""
+        self.running_card = Card("Entrenamiento en curso", icon="spark", margins=14, spacing=8)
+        self.running_dot = Dot(12)
+        self.running_dot.set_state("busy")
+        self.running_title = label("", None, True)
+        self.running_title.setStyleSheet("font-weight: 600;")
+        self.running_bar = QProgressBar()
+        self.running_bar.setRange(0, 1000)
+        self.running_bar.setFormat("%p %")
+        self.running_bar.setTextVisible(True)
+        self.running_bar.setMinimumHeight(22)
+        self.running_detail = label("", "muted", True)
+        see = button("Ver registro", "open", "ghost", "Baja hasta la tarjeta «Entrenamiento» con el registro completo")
+        see.clicked.connect(lambda: self.scroll_area.ensureWidgetVisible(self.progress_card))
+        self.running_stop = button("Cancelar", "stop", tip="Cancela el entrenamiento en curso (o el personaje "
+                                   "automático que se está preparando). Lo que esté en cola sigue después.")
+        self.running_stop.clicked.connect(lambda: self.stop())
+        self.running_card.add(row(self.running_dot, self.running_title, None, see, self.running_stop, grow=1))
+        self.running_card.add(self.running_bar)
+        self.running_card.add(self.running_detail)
+        self.running_card.hide()
+        return self.running_card
+
+    def show_running(self, state):
+        auto = state.get("automatico") or {}
+        actual = auto.get("actual")
+        if not state["corriendo"] and not actual:
+            self.running_card.hide()
+            return
+        parts = []
+        value = None   # None: barra en movimiento, sin porcentaje conocido
+        fmt = "%p %"
+        if state["corriendo"]:
+            name = state.get("nombre") or "LoRA"
+            fase = state.get("fase")
+            if fase:
+                value, fmt, text = round(fase["pct"] * 10), f"Fase {fase['n']} de {fase['de']} · %p %", fase["texto"]
+            elif state.get("total"):
+                value, text = round(state["paso"] * 1000 / max(1, state["total"])), "Entrenando"
+            else:
+                text = "Preparando: liberando la GPU y cargando el modelo…"
+            if state.get("total"):
+                parts.append(f"Paso {state['paso']} de {state['total']}")
+            if state.get("restante_min"):
+                parts.append(f"quedan unos {state['restante_min']} min")
+            if state.get("perdida"):
+                parts.append(f"pérdida {state['perdida']}")
+            if state.get("terminando"):
+                parts.append("probando fuerzas y guardando la muestra")
+            if (state.get("trabajo") or {}).get("origen") == "celular":
+                parts.append("enviado desde el celular")
+            parts.append("la generación queda pausada hasta que termine")
+        else:
+            name = actual.get("nombre") or actual.get("consulta") or "personaje"
+            text = actual.get("etapa") or "Preparando…"
+            video = actual.get("video")
+            if video:
+                value = round(float(video.get("pct") or 0) * 10)
+                fmt = f"Video · fase {video.get('fase', 1)} de {len(FASES_VIDEO)} · %p %"
+                if video.get("restante"):
+                    minutes, seconds = divmod(int(video["restante"]), 60)
+                    parts.append(f"faltan ~{minutes} min {seconds:02d} s" if minutes else f"faltan ~{seconds} s")
+            parts.append("armando el dataset; después entrena solo")
+        if auto.get("cola"):
+            parts.append(f"en cola: {', '.join(auto['cola'])}")
+        self.running_title.setText(f"«{name}» · {text}")
+        if value is None:
+            self.running_bar.setRange(0, 0)
+            self.running_bar.setFormat("")
+        else:
+            self.running_bar.setRange(0, 1000)
+            self.running_bar.setValue(max(0, min(1000, value)))
+            self.running_bar.setFormat(fmt)
+        detail = " · ".join(parts)
+        self.running_detail.setText(detail[:1].upper() + detail[1:] + ".")
+        self.running_card.show()
 
     def build_auto(self):
         card = Card("Crear una LoRA", "Decile quién es y el programa hace todo solo: busca su ficha oficial, baja "
@@ -811,6 +894,7 @@ class TrainPage(Page):
         state = self.trainer.estado()
         info, result = state["trabajo"], state["resultado"]
         running = state["corriendo"]
+        self.show_running(state)
         self.show_auto(state.get("automatico"))
         self.show_video(state.get("video"))
         self.start_button.setEnabled(not running)
