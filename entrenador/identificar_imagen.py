@@ -234,7 +234,7 @@ def identificar(ruta, herramientas, etiquetadores, detector, ccip_, yolo=None):
         rgb = np.array(Image.alpha_composite(fondo, imagen).convert("RGB"))
     vistas = [rgb]
     try:
-        vistas += [r for r, de_cara in vd.recortes(rgb, detector) if de_cara][:6]
+        vistas += [r for r, tipo in vd.recortes(rgb, detector) if tipo != "sin_cara"][:6]
         grupo = figuras(rgb, detector, yolo)
     except Exception:  # sin figuras sigue con la imagen entera
         grupo = []
