@@ -1,4 +1,4 @@
-"""Opciones de opciones-de-escena.txt y sus prompts para ComfyUI."""
+"""Opciones de Escena (la lista original está en referencias/opciones-de-escena.txt) y sus prompts para ComfyUI."""
 
 CATALOG = {
     "ropa": ("Vestimenta", {
