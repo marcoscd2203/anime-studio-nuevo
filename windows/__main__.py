@@ -39,7 +39,7 @@ from windows.ui import Dot, ICONS, avatar, button, fade_in, glyph, glyph_icon, l
 from windows.version import VERSION
 from PySide6.QtCore import (QBuffer, QCoreApplication, QEasingCurve, QEvent, QIODevice, QObject, QPointF, QRectF, QSettings, QSize, Qt,
                             QTimer, QUrl, QVariantAnimation, Signal)
-from PySide6.QtGui import (QColor, QDesktopServices, QImage, QImageReader, QLinearGradient, QPainter, QPen,
+from PySide6.QtGui import (QColor, QDesktopServices, QImage, QImageReader, QLinearGradient, QPainter, QPen, QPixmap,
                            QBrush, QConicalGradient, QRadialGradient)
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QApplication, QBoxLayout, QButtonGroup, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
@@ -532,6 +532,40 @@ class StudioWindow(QMainWindow):
             pass
         return busy
 
+    def pulse_tray(self):
+        """El icono de la bandeja late suave (se apaga y se vuelve a encender) mientras el programa se cierra."""
+        tray = self.tray
+        if tray is None or not tray.isVisible():
+            return
+        base = tray.icon().pixmap(64, 64)
+        if base.isNull():
+            return
+        frames = []
+        steps = 16
+        for i in range(steps):
+            opacity = 0.30 + 0.70 * (0.5 + 0.5 * math.cos(2 * math.pi * i / steps))
+            frame = QPixmap(base.size())
+            frame.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(frame)
+            painter.setOpacity(opacity)
+            painter.drawPixmap(0, 0, base)
+            painter.end()
+            frames.append(QIcon(frame))
+        index = [0]
+        timer = QTimer(self)
+        timer.setInterval(85)   # una vuelta completa cada ~1,4 s
+
+        def tick():
+            if not tray.isVisible():
+                timer.stop()
+                return
+            index[0] = (index[0] + 1) % len(frames)
+            tray.setIcon(frames[index[0]])
+
+        timer.timeout.connect(tick)
+        timer.start()
+        self.tray_pulse = timer
+
     def shutdown_softly(self, keep_bridge):
         """Cierra todos los procesos de la app en otro hilo mientras el botón pasa de verde a rojo.
 
@@ -557,6 +591,7 @@ class StudioWindow(QMainWindow):
                 leave()
 
         overlay = ShutdownOverlay(self) if self.isVisible() and not self.isMinimized() else None
+        self.pulse_tray()
 
         def show_step(text):
             if overlay is not None:
