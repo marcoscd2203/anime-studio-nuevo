@@ -128,8 +128,11 @@ def nombre_desde_carpeta(carpeta):
     return nombre[:1].upper() + nombre[1:] if nombre else "LoRA"
 
 
+PASOS_MINIMOS = 500   # menos que esto la LoRA sale floja (el parecido no llega a fijarse)
+
+
 def pasos_sugeridos(cantidad):
-    return int(round(max(300, min(1500, cantidad * 13)) / 50) * 50)
+    return int(round(max(PASOS_MINIMOS, min(1500, cantidad * 13)) / 50) * 50)
 
 
 def minutos_estimados(pasos, resolucion):
@@ -377,7 +380,7 @@ class Entrenador:
                 raise ValueError("Esperá a que termine la generación en curso.")
             try:
                 pasos = int(o.get("pasos") or 0) or pasos_sugeridos(len(imagenes(carpeta)))
-                pasos = max(50, min(5000, pasos))
+                pasos = max(PASOS_MINIMOS, min(5000, pasos))
                 rango = int(o.get("rango") or 16)
                 lr = max(0.00001, min(0.001, float(o.get("lr") or 0.00012)))
                 resolucion = int(o.get("resolucion") or 448)
@@ -718,16 +721,30 @@ class Entrenador:
         cantidad = len(imagenes(carpeta))
         base = info.get("descripcion") or ""
         extra = {}
-        if cantidad < max(12, tarea["cantidad"] // 2):
-            # Pocas o ninguna en Danbooru: Safebooru, Konachan, Yande.re, la web y Pinterest, etiquetadas con WD
-            self._etapa(f"Pocas imágenes en Danbooru: buscando «{nombre}» en otras fuentes…", nombre=nombre)
-            extra = self.otras_fuentes(consulta, carpeta, tarea["cantidad"] - cantidad,
-                                       info.get("personaje", ""), info.get("serie", ""), avisar=self._etapa,
-                                       automatico=True)
+        # Faltan para la meta (40 por defecto): Safebooru, Konachan, Yande.re, la web y Pinterest, etiquetadas con
+        # WD. De la web pasa una de cada cuatro, así que si no alcanza se busca otra vez con las páginas siguientes y
+        # otras frases (hasta tres rondas); las que ya están en la carpeta no se repiten.
+        for ronda in range(3):
+            if cantidad >= tarea["cantidad"]:
+                break
+            self._etapa(f"Hay {cantidad} de {tarea['cantidad']} imágenes: buscando más de «{nombre}» en otras "
+                        f"fuentes{f' (ronda {ronda + 1})' if ronda else ''}…", nombre=nombre)
+            try:
+                nuevo = self.otras_fuentes(consulta, carpeta, tarea["cantidad"] - cantidad,
+                                           info.get("personaje", "") or extra.get("etiqueta", ""),
+                                           info.get("serie", ""), avisar=self._etapa, automatico=True, ronda=ronda)
+            except ValueError:
+                if ronda == 0 and cantidad < 12:
+                    raise
+                break
+            extra = {**nuevo, "base": extra.get("base") or nuevo.get("base"),
+                     "personaje": extra.get("personaje") or nuevo.get("personaje")}
             base = base or extra.get("base") or ""
             if not info.get("descripcion") and extra.get("personaje"):
                 nombre = nombre_personaje(extra["personaje"])
-            cantidad = len(imagenes(carpeta))
+            antes, cantidad = cantidad, len(imagenes(carpeta))
+            if cantidad == antes and ronda:
+                break   # la web ya no da nada nuevo
         if cantidad < 12:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
                              "Konachan, Yande.re, la web y Pinterest; hacen falta 12. Si el nombre se repite en otras obras, "
@@ -756,7 +773,8 @@ class Entrenador:
         except OSError:
             pass
 
-    def otras_fuentes(self, consulta, carpeta, cantidad, personaje="", serie="", avisar=None, automatico=False):
+    def otras_fuentes(self, consulta, carpeta, cantidad, personaje="", serie="", avisar=None, automatico=False,
+                      ronda=0):
         """Suma a la carpeta imágenes de Safebooru, Konachan, Yande.re, la web (Bing) y Pinterest, etiquetadas y
         filtradas por el etiquetador WD (entrenador/imagenes_dataset.py, con el Python del motor).
 
@@ -771,7 +789,7 @@ class Entrenador:
         resuelto = fuentes_extra.resolve_for(consulta, personaje, serie)
         serie = serie or resuelto["serie"]
         avisar(f"Buscando «{consulta}» en Safebooru, Konachan, Yande.re, la web y Pinterest…")
-        urls, usadas = fuentes_extra.image_urls(consulta, personaje, serie, max(10, cantidad))
+        urls, usadas = fuentes_extra.image_urls(consulta, personaje, serie, max(10, cantidad), ronda)
         if not urls:
             raise ValueError(f"No encontré imágenes de «{consulta}» en ninguna fuente (o no hay conexión a internet). "
                              "Probá con la serie entre paréntesis, «Nombre (Serie)», o elegilo con «Por serie».")

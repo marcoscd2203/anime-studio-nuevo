@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QSpinBox, QVBoxLayout, QWidget)
 
 from windows.entrenamiento import (FASES_VIDEO, MINIMO, Existe, guardar_descripcion, imagenes, minutos_estimados,
-                                   pasos_sugeridos, sugerir_disparador)
+                                   PASOS_MINIMOS, pasos_sugeridos, sugerir_disparador)
 from windows import ayuda
 from windows.disposicion import Paneles, Rejilla
 from windows.sugerencias import NameSuggestions
@@ -501,7 +501,7 @@ class TrainPage(Page):
                                   "al escribir el nombre de la LoRA. Si la editás a mano, se respeta.")
         self.base_text.textEdited.connect(lambda text: setattr(self, "base_touched", bool(text.strip())))
         self.steps = QSpinBox()
-        self.steps.setRange(50, 5000)
+        self.steps.setRange(PASOS_MINIMOS, 5000)
         self.steps.setSingleStep(50)
         self.steps.setValue(600)
         self.steps.valueChanged.connect(self.show_estimate)

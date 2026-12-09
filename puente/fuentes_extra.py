@@ -302,9 +302,10 @@ def _moebooru_posts(site, tag, limit):
     return out
 
 
-def _bing(query, limit, only_host=""):
-    """Direcciones de imágenes grandes del buscador de imágenes de Bing (búsqueda segura estricta)."""
-    params = {"q": query, "first": 0, "count": min(150, limit * 2), "mmasync": 1, "adlt": "strict",
+def _bing(query, limit, only_host="", first=0):
+    """Direcciones de imágenes grandes del buscador de imágenes de Bing (búsqueda segura estricta).
+    first: desde qué resultado (las rondas siguientes piden otra página)."""
+    params = {"q": query, "first": first, "count": min(150, limit * 2), "mmasync": 1, "adlt": "strict",
               "qft": "+filterui:imagesize-large"}
     page = html.unescape(_text(f"{BING}?{urlencode(params)}", timeout=10))
     out = []
@@ -324,10 +325,12 @@ def _bing(query, limit, only_host=""):
     return out[:limit]
 
 
-def image_urls(query, tag="", series="", cantidad=40):
+def image_urls(query, tag="", series="", cantidad=40, ronda=0):
     """Direcciones de imágenes del personaje en todas las fuentes extra, intercaladas (para que ninguna domine).
 
-    tag: la etiqueta de booru si se conoce (de Danbooru o de booru_tag); series: la obra, para afinar la web."""
+    tag: la etiqueta de booru si se conoce (de Danbooru o de booru_tag); series: la obra, para afinar la web.
+    ronda: 0 la primera búsqueda; 1 y 2 piden las páginas siguientes y otras frases (fan art, capturas del anime,
+    el nombre japonés), para sumar más cuando el filtro deja pocas (de la web pasa una de cada cuatro)."""
     found = resolve_for(query, tag, series)
     if tag:
         title = re.sub(r"_\(.*?\)$", "", tag).replace("_", " ")
@@ -336,18 +339,26 @@ def image_urls(query, tag="", series="", cantidad=40):
     series = series.replace("_", " ") or found["serie"]
     web_query = " ".join(dict.fromkeys(f"{title} {series}".split()))[:100]
     per = max(20, cantidad)
-    tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com"),
-             "web": lambda: _bing(f"{web_query} anime character", per),
-             "web2": lambda: _bing(f"{web_query} official art", per // 2)}
+    first = ronda * per * 2
+    if ronda == 0:
+        tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com"),
+                 "web": lambda: _bing(f"{web_query} anime character", per),
+                 "web2": lambda: _bing(f"{web_query} official art", per // 2)}
+    else:
+        tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com", first),
+                 "web": lambda: _bing(f"{web_query} {'fanart' if ronda == 1 else 'wallpaper'}", per),
+                 "web2": lambda: _bing(f"{web_query} {'anime screenshot' if ronda == 1 else 'illustration'}", per),
+                 "web5": lambda: _bing(f"{web_query} anime character", per, "", first)}
     # obra confirmada por AniList: también con el apodo y el título en inglés, y en japonés
     alias = next((n for n in found["nombres"] if plain(n) != plain(title)), "")
     english = next((t for t in found["series"][1:2] if plain(t)), "")
     if alias and english:
-        tasks["web3"] = lambda: _bing(f"{alias} {english}"[:100], per // 2)
+        tasks["web3"] = lambda: _bing(f"{alias} {english}"[:100], per // 2 if not ronda else per, "", first)
     native_title = next((t for t in found["series"] if not plain(t)), "")
     if found["nativo"] and native_title:
-        tasks["web4"] = lambda: _bing(f"{found['nativo']} {native_title}", per // 2)
-    if tag:
+        tasks["web4"] = lambda: _bing(f"{found['nativo']} {native_title}" + (" イラスト" if ronda else ""),
+                                      per // 2 if not ronda else per, "", first if ronda > 1 else 0)
+    if tag and not ronda:   # los boorus ya dieron todo lo que tienen en la primera
         tasks["safebooru"] = lambda: _safebooru_posts(tag, per * 2)
         for site in MOEBOORUS:
             tasks[site] = lambda site=site: _moebooru_posts(site, tag, per * 2)
@@ -367,7 +378,8 @@ def image_urls(query, tag="", series="", cantidad=40):
             seen.add(row["url"])
             ordered.append(row)
     names = {"safebooru": "Safebooru", "konachan": "Konachan", "yandere": "Yande.re", "web": "Web (Bing)",
-             "web2": "Web (Bing)", "web3": "Web (Bing)", "web4": "Web (Bing)", "pinterest": "Pinterest"}
+             "web2": "Web (Bing)", "web3": "Web (Bing)", "web4": "Web (Bing)", "web5": "Web (Bing)",
+             "pinterest": "Pinterest"}
     return ordered, list(dict.fromkeys(names[name] for name in used))
 
 

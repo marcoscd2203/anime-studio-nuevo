@@ -4,6 +4,12 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.112 (pedido del 9-12-2026: Azuma Himari salió con pocas imágenes)
+- [x] Diagnóstico: Danbooru tiene 5 aptas de Himari; otras fuentes daban 73 direcciones y el filtro WD dejaba 19 → 22 en total.
+- [x] El automático busca en otras fuentes hasta llegar a la meta (40), en hasta 3 rondas (`image_urls(..., ronda)`: páginas siguientes de Bing y frases nuevas). Las rondas 1 y 2 traen ~109 direcciones nuevas para Himari.
+- [x] Mínimo de 500 pasos (`PASOS_MINIMOS`) en el sugerido, en el tope del servidor y en el control manual.
+- [ ] Reentrenar a Azuma Himari y ver cuántas imágenes junta.
+
 ### 1.6.111 / APK 2.32 (pedido del 9-12-2026: retratos del celular)
 - [x] Cuadros de Personajes cuadrados: retrato entero con el marco de neón (antes se recortaba a 3:4 y se veían esquinas negras).
 - [x] `/api/retrato?f=webp`: miniatura WebP con esquinas transparentes (17 KB contra 24 KB del JPEG); las APK viejas siguen recibiendo JPEG.
