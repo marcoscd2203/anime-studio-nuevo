@@ -133,6 +133,7 @@ PASOS_MINIMOS = 500   # menos que esto la LoRA sale floja (el parecido no llega 
 
 CANTIDAD_IMAGENES = 40      # imágenes por personaje si nunca se eligió otra: buen parecido en unos 15 minutos
 CANTIDAD_MINIMA, CANTIDAD_MAXIMA = 15, 80
+CANTIDAD_VIDEO = 60         # fotogramas de un video: fijo, no sigue a la cantidad elegida
 
 
 def limitar_cantidad(cantidad):
@@ -471,8 +472,8 @@ class Entrenador:
     def encolar(self, consulta, cantidad=None, origen="pc", retrato="", video="", retrato_nuevo=False):
         """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
         Con video (enlace o archivo), el dataset sale de sus fotogramas y el nombre es opcional.
-        cantidad: imágenes (o fotogramas) del dataset; sin ella, la última elegida (40 la primera vez), y la que
-        llega queda recordada para el próximo pedido.
+        cantidad: imágenes del dataset; sin ella, la última elegida (40 la primera vez), y la que llega queda
+        recordada para el próximo pedido. Un video siempre saca 60 fotogramas y no cambia la recordada.
         Devuelve el estado automático; ValueError con el motivo si no se puede."""
         consulta = " ".join(str(consulta or "").replace("_", " ").split())[:100]
         video = str(video or "").strip()
@@ -485,7 +486,10 @@ class Entrenador:
         problema = self.problema_motor()
         if problema and not problema.startswith("Falta " + BASE):   # ese modelo lo descarga asegurar_modelo
             raise ValueError(problema)
-        cantidad = self.cantidad_imagenes() if cantidad in (None, "", 0) else self.guardar_cantidad(cantidad)
+        if video:
+            cantidad = CANTIDAD_VIDEO
+        else:
+            cantidad = self.cantidad_imagenes() if cantidad in (None, "", 0) else self.guardar_cantidad(cantidad)
         if video and not script_entrenador("video_dataset.py").is_file():
             raise ValueError("Falta el módulo de video del entrenador. Reinstalá Kizuna Image Forge.")
         with self.lock:
@@ -952,7 +956,7 @@ class Entrenador:
         args = [python, "-s", "-X", "utf8", "-u", str(script_entrenador("video_dataset.py")),
                 "--url", tarea["video"], "--salida", str(provisorio),
                 "--herramientas", str(self.jobs.parent / "herramientas"), "--personaje", pedido,
-                "--cantidad", str(limitar_cantidad(tarea.get("cantidad")))]
+                "--cantidad", str(CANTIDAD_VIDEO)]
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         self._etapa("Preparando el video…")
         self._video("Abriendo el analizador de video…")

@@ -204,7 +204,7 @@ class TrainPage(Page):
         self.auto_count.setRange(CANTIDAD_MINIMA, CANTIDAD_MAXIMA)
         self.auto_count.setValue(self.trainer.cantidad_imagenes())
         self.auto_count.setSuffix(" imágenes")
-        self.auto_count.setToolTip("Cuántas imágenes junta cada personaje (por nombre, imagen, serie o video). "
+        self.auto_count.setToolTip("Cuántas imágenes junta cada personaje (por nombre, imagen o serie; el video saca siempre 60). "
                                    "40 da buen parecido en unos 15 minutos de entrenamiento. Se recuerda.")
         self.auto_count.valueChanged.connect(self.trainer.guardar_cantidad)
         self.auto_portrait = ""
@@ -345,7 +345,7 @@ class TrainPage(Page):
             return
         name = " ".join(self.auto_name.text().split())
         try:
-            self.trainer.encolar(name, self.auto_count.value(), "pc", self.auto_portrait, video=video, retrato_nuevo=self.new_portrait())
+            self.trainer.encolar(name, None, "pc", self.auto_portrait, video=video, retrato_nuevo=self.new_portrait())
         except ValueError as error:
             QMessageBox.warning(self, "Crear desde video", str(error))
             return

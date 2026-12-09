@@ -175,7 +175,7 @@ final class PantallaEntrenar {
         filaCantidad.addView(cantidadTexto, Estilo.margen(c, dp(44), -2, 0, 0));
         filaCantidad.addView(mas);
         buscador.addView(filaCantidad, Estilo.arriba(c, 10));
-        buscador.addView(Estilo.nota(c, "Vale para foto, nombre, serie y video. 40 da buen parecido en unos 15 minutos; "
+        buscador.addView(Estilo.nota(c, "Vale para foto, nombre y serie (el video saca siempre 60). 40 da buen parecido en unos 15 minutos; "
                 + "más imágenes, más parecido y más tiempo. Se recuerda."), Estilo.arriba(c, 2));
         pintarCantidad();
         raiz.addView(buscador, Estilo.arriba(c, 12));
@@ -827,7 +827,7 @@ final class PantallaEntrenar {
     }
 
     private void encolarVideo(String enlace, String nombre) {
-        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", nombre == null ? "" : nombre.trim(), "cantidad", cantidadImagenes,
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", nombre == null ? "" : nombre.trim(), "cantidad", 60,
                 "retrato", retratoAuto, "video", enlace), (r, b, x) -> {
             if (x != null) { e.error(x); return; }
             retratoAuto = "";

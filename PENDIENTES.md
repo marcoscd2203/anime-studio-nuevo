@@ -5,9 +5,9 @@
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
 ### 1.6.117 / APK 2.36 (pedido del 9-12-2026: elegir cuántas imágenes junta cada personaje)
-- [x] **Cantidad recordada**: `Entrenador.cantidad_imagenes()` y `guardar_cantidad()` la guardan en `entrenamientos/ajustes.json` (40 por defecto, de 15 a 80). `encolar()` sin cantidad usa la recordada y con cantidad la recuerda. Vale para nombre, imagen, serie y video: el video ya no usa 60 fijo, usa la elegida. `estado_auto()` trae `cantidad_imagenes`, y `POST /api/entrenar/cantidad` la guarda.
+- [x] **Cantidad recordada**: `Entrenador.cantidad_imagenes()` y `guardar_cantidad()` la guardan en `entrenamientos/ajustes.json` (40 por defecto, de 15 a 80). `encolar()` sin cantidad usa la recordada y con cantidad la recuerda. Vale para nombre, imagen y serie. El video sigue con 60 fotogramas fijos (`CANTIDAD_VIDEO`) y no cambia la recordada. `estado_auto()` trae `cantidad_imagenes`, y `POST /api/entrenar/cantidad` la guarda.
 - [x] PC: el selector «imágenes» de Entrenar LoRA arranca con la recordada y la guarda al cambiarla. El buscador de datasets también la guarda, y la PC toma la que se elija en el celular.
-- [x] APK: la fila «Imágenes por personaje» con − / + (de a 5) va en «✨ Crear una LoRA» y reemplaza los 40/40/60 fijos de foto, serie y video.
+- [x] APK: la fila «Imágenes por personaje» con − / + (de a 5) va en «✨ Crear una LoRA» y reemplaza los 40 fijos de foto y serie; el video manda 60.
 - [x] APK 2.36 compilada (`--sin-publicar`).
 - [ ] Instalar la 1.6.117 en silencio (en lugar de la 1.6.116) cuando la cola de entrenamiento esté vacía y la GPU libre. Sin subir a GitHub.
 
