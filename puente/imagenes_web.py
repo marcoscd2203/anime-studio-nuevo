@@ -584,7 +584,7 @@ OUTFIT_EXTRA = {"obi", "sash", "floral_print", "midriff", "fur_trim", "frills", 
 
 
 # acciones sobre la ropa, no prendas: con otra escena quedarían fijas (la falda levantada en cada imagen)
-OUTFIT_ACTION = re.compile(r"_(?:lift|pull|aside|grab|tug|removed)$|^(?:unworn|untied|unbuttoned|undressing|asymmetrical)_")
+OUTFIT_ACTION = re.compile(r"_(?:lift|pull|aside|grab|tug|removed)$|^(?:unworn|untied|unbuttoned|undressing|asymmetrical|holding|naked|no)_|_under_")
 
 
 def outfit_line(post, character):
