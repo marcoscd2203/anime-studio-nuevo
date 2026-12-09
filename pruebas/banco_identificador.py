@@ -8,6 +8,10 @@ imágenes reales de cada uno (las etiquetas de Danbooru son la verdad: personaje
   3. vuelve a identificar las de prueba (que no aprendió) y compara.
 
   python pruebas/banco_identificador.py [--por-nivel 20] [--sin-aprender] [--solo-informe]
+  python pruebas/banco_identificador.py --grupos [--cantidad 30]
+
+--grupos arma imágenes con 2 y 3 personajes lado a lado (de las de prueba, que no aprendió) y mide si reconoce a
+cada uno en su lugar, como cuando se le da una imagen grupal: informe_grupos.md.
 
 Deja todo en %LOCALAPPDATA%/Anime Studio Nuevo/banco_identificador: imágenes, resultados y informe.md.
 """
@@ -194,12 +198,100 @@ def aprender(elegidos):
     print("  aprendido:", (proceso.stdout.strip() or proceso.stderr.strip()[-300:]), flush=True)
 
 
+def figura_final(figura, local, cache):
+    """Lo mismo que hace el servidor con cada figura: combinar con la serie y el umbral de la imagen entera."""
+    figura = dict(figura, umbral=local.get("umbral"), series_prob=local.get("series_prob") or {})
+    finales, _, _ = web.combinar(figura, {}, cache)
+    return finales
+
+
+def armar_grupos(elegidos, cantidad, semilla):
+    """Imágenes grupales: 2 o 3 personajes distintos, cada uno recortado en vertical y a la misma altura."""
+    from PIL import Image
+    azar = random.Random(semilla)
+    fuentes = [(p["etiqueta"], ruta) for lista in elegidos.values() for p in lista for ruta in p["probar"][:1]]
+    carpeta = CARPETA / "grupos"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    grupos = []
+    for i in range(cantidad):
+        k = 2 if i % 2 == 0 else 3
+        elegidas = azar.sample(fuentes, k)
+        paneles = []
+        for _, ruta in elegidas:
+            imagen = Image.open(ruta).convert("RGB")
+            w, h = imagen.size
+            if w > h * 0.75:   # a lo retrato, centrado: así quedan uno al lado del otro como en una ilustración
+                ancho = int(h * 0.75)
+                imagen = imagen.crop(((w - ancho) // 2, 0, (w - ancho) // 2 + ancho, h))
+            paneles.append(imagen.resize((max(1, int(imagen.width * 768 / imagen.height)), 768)))
+        lienzo = Image.new("RGB", (sum(x.width for x in paneles), 768), "white")
+        x, bordes = 0, []
+        for panel in paneles:
+            lienzo.paste(panel, (x, 0))
+            bordes.append((x / lienzo.width, (x + panel.width) / lienzo.width))
+            x += panel.width
+        destino = carpeta / f"grupo_{i:02d}.jpg"
+        lienzo.save(destino, quality=92)
+        grupos.append({"imagen": str(destino), "verdad": [e for e, _ in elegidas], "solas": [r for _, r in elegidas],
+                       "bordes": bordes})
+    return grupos
+
+
+def banco_grupos(elegidos, cantidad, semilla):
+    cache = HERRAMIENTAS / "identificar_cache.json"
+    grupos = armar_grupos(elegidos, cantidad, semilla)
+    print(f"Identificando {len(grupos)} imágenes grupales…", flush=True)
+    locales = identificar_todas([g["imagen"] for g in grupos])
+    solas = identificar_todas(sorted({r for g in grupos for r in g["solas"]}))
+    filas = []
+    for g in grupos:
+        local = locales.get(g["imagen"]) or {}
+        figuras = local.get("figuras") or []
+        for j, (verdad, (x0, x1)) in enumerate(zip(g["verdad"], g["bordes"])):
+            centro = [f for f in figuras if x0 <= (f["caja"][0] + f["caja"][2]) / 2 <= x1]
+            finales = figura_final(centro[0], local, cache) if centro else []
+            sola = solas.get(g["solas"][j]) or {}
+            finales_sola = web.combinar(sola, {}, cache)[0] if sola.get("ok") else []
+            filas.append({"grupo": Path(g["imagen"]).name, "personas": len(g["verdad"]), "detectadas": len(figuras),
+                          "verdad": verdad, "encontrada": bool(centro),
+                          "dijo": finales[0]["etiqueta"] if finales else "",
+                          "prob": round(finales[0]["prob"], 3) if finales else 0,
+                          "acierto": bool(finales) and finales[0]["etiqueta"] == verdad,
+                          "seguro": web.es_seguro(finales) if finales else False,
+                          "acierto_sola": bool(finales_sola) and finales_sola[0]["etiqueta"] == verdad,
+                          "en_global": verdad in [c.get("etiqueta") for c in (local.get("personajes") or [])[:5]]})
+    (CARPETA / "filas_grupos.json").write_text(json.dumps(filas, ensure_ascii=False, indent=1), encoding="utf-8")
+    n = len(filas) or 1
+    imagenes = {f["grupo"]: f for f in filas}
+    bien_contadas = sum(1 for f in imagenes.values() if f["detectadas"] == f["personas"])
+    seguros = [f for f in filas if f["seguro"]]
+    tabla = ["| Medida | Valor |", "|---|---|",
+             f"| Imágenes grupales | {len(imagenes)} ({len(filas)} personajes) |",
+             f"| Cantidad de personajes bien contada | {bien_contadas * 100 // max(1, len(imagenes))} % |",
+             f"| Personaje encontrado en su lugar | {sum(f['encontrada'] for f in filas) * 100 // n} % |",
+             f"| Acierta en el grupo | {sum(f['acierto'] for f in filas) * 100 // n} % |",
+             f"| Acierta la misma imagen sola | {sum(f['acierto_sola'] for f in filas) * 100 // n} % |",
+             f"| Está entre los 5 de la imagen entera | {sum(f['en_global'] for f in filas) * 100 // n} % |",
+             f"| «Seguro» en el grupo | {len(seguros) * 100 // n} % |",
+             f"| Seguro y bien | {(sum(f['acierto'] for f in seguros) * 100 // len(seguros)) if seguros else '-'} % |"]
+    fallos = [f"- {f['grupo']}: **{f['verdad']}** → {f['dijo'] or ('sin figura' if not f['encontrada'] else 'nada')} "
+              f"{round(f['prob'] * 100)} %{' (sola acierta)' if f['acierto_sola'] else ''}"
+              for f in filas if not f["acierto"]]
+    informe = [f"# Banco del identificador: imágenes grupales ({time.strftime('%d/%m/%Y %H:%M')})", ""] + tabla + \
+              ["", "Fallos:", ""] + fallos
+    (CARPETA / "informe_grupos.md").write_text("\n".join(informe), encoding="utf-8")
+    print("\n".join(tabla), flush=True)
+    print("Informe:", CARPETA / "informe_grupos.md", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--por-nivel", type=int, default=20)
     parser.add_argument("--semilla", type=int, default=7)
     parser.add_argument("--sin-aprender", action="store_true")
     parser.add_argument("--solo-informe", action="store_true", help="reusar las identificaciones guardadas")
+    parser.add_argument("--grupos", action="store_true", help="probar con imágenes de 2 y 3 personajes")
+    parser.add_argument("--cantidad", type=int, default=30, help="imágenes grupales a armar")
     args = parser.parse_args()
     CARPETA.mkdir(parents=True, exist_ok=True)
     archivo = CARPETA / "personajes.json"
@@ -211,6 +303,9 @@ def main():
         print("Bajando imágenes…", flush=True)
         preparar(elegidos)
         archivo.write_text(json.dumps(elegidos, ensure_ascii=False, indent=1), encoding="utf-8")
+    if args.grupos:
+        banco_grupos(elegidos, args.cantidad, args.semilla)
+        return
     cache = HERRAMIENTAS / "identificar_cache.json"
     rutas = [r for lista in elegidos.values() for p in lista for r in p["probar"]]
     informe = [f"# Banco del identificador ({time.strftime('%d/%m/%Y %H:%M')})", "",

@@ -14,7 +14,7 @@ from puente.escena import (CUSTOM_KEY, CUSTOM_OUTFIT, ICONS as SCENE_ICONS, LOCK
                            SCENE_OPTIONS, TEXT_LIMIT, delete_option, option_kind, refresh_custom, restore_options,
                            save_option, scene_prompt)
 from puente import danbooru
-from puente.biblioteca import Library, LibraryError, normalize
+from puente.biblioteca import Library, LibraryError, is_new, normalize
 from windows.disposicion import Paneles
 from windows.express import ExpressDialog
 from windows.importar import import_old_library, import_portraits, save_portrait
@@ -26,8 +26,8 @@ from windows.ui import (Card, ImageView, Page, button, field, label, page_header
 TILE = 150
 
 
-def portrait_tile(path, size=TILE, badge=False, name=""):
-    """Retrato cuadrado con esquinas redondeadas y marca ◆ si la ficha tiene LoRA."""
+def portrait_tile(path, size=TILE, badge=False, name="", new=False):
+    """Retrato cuadrado con esquinas redondeadas, marca ◆ si la ficha tiene LoRA y «Nuevo» los primeros días."""
     scale = 2
     full = size * scale
     pixmap = QPixmap(full, full)
@@ -63,6 +63,18 @@ def portrait_tile(path, size=TILE, badge=False, name=""):
         font.setPixelSize(13 * scale)
         painter.setFont(font)
         painter.drawText(box, Qt.AlignmentFlag.AlignCenter, "◆")
+    if new:
+        font = QFont()
+        font.setPixelSize(11 * scale)
+        font.setBold(True)
+        painter.setFont(font)
+        width = painter.fontMetrics().horizontalAdvance("NUEVO") + 14 * scale
+        box = QRectF(8 * scale, 8 * scale, width, 20 * scale)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(236, 72, 153, 235))
+        painter.drawRoundedRect(box, 10 * scale, 10 * scale)
+        painter.setPen(QColor("white"))
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, "NUEVO")
     painter.end()
     pixmap.setDevicePixelRatio(scale)
     return pixmap
@@ -449,7 +461,7 @@ class Catalog(Page):
     def icon_key(self, entry):
         path = self.portrait_path(entry)
         stamp = path.stat().st_mtime if path and path.is_file() else 0
-        return (entry["id"], str(path), stamp, bool(entry["loras"])), path, stamp
+        return (entry["id"], str(path), stamp, bool(entry["loras"]), is_new(entry)), path, stamp
 
     def icon(self, entry):
         cache, path, stamp = self.icon_key(entry)
@@ -459,10 +471,10 @@ class Catalog(Page):
 
     def tile(self, path, stamp, entry):
         """Miniatura del retrato guardada en disco: el retrato completo se procesa una sola vez."""
-        badge = bool(entry["loras"])
+        badge, new = bool(entry["loras"]), is_new(entry)
         if not stamp:
-            return portrait_tile(None, TILE, badge, entry["nombre"])
-        key = hashlib.sha1(f"{path}|{stamp}|{badge}|{TILE}|1".encode("utf-8")).hexdigest()[:20]
+            return portrait_tile(None, TILE, badge, entry["nombre"], new)
+        key = hashlib.sha1(f"{path}|{stamp}|{badge}|{new}|{TILE}|1".encode("utf-8")).hexdigest()[:20]
         folder = self.data_dir / "cache" / "fichas"
         file = folder / f"{key}.png"
         self.tiles_used.add(file.name)
@@ -470,7 +482,7 @@ class Catalog(Page):
             pixmap = QPixmap(str(file))
             if not pixmap.isNull():
                 return pixmap
-        pixmap = portrait_tile(path, TILE, badge, entry["nombre"])
+        pixmap = portrait_tile(path, TILE, badge, entry["nombre"], new)
         try:
             folder.mkdir(parents=True, exist_ok=True)
             pixmap.save(str(file), "PNG")
@@ -801,7 +813,8 @@ class Catalog(Page):
     def copy(self):
         if not 0 <= self.current < len(self.entries):
             return
-        entry = normalize(dict(self.entries[self.current], id=None, nombre=self.entries[self.current]["nombre"] + " (copia)"))
+        entry = normalize(dict(self.entries[self.current], id=None, nombre=self.entries[self.current]["nombre"] + " (copia)",
+                                   creado=0))
         source = self.portrait_path(self.entries[self.current])
         entry["retrato"] = save_portrait(QImage(str(source)), self.data_dir / "retratos", entry["id"]) if source else ""
         if self.write(self.entries + [entry]):

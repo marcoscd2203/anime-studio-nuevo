@@ -168,11 +168,18 @@ public final class Inicio extends Activity {
 
     /** «Compartir → Identificar personaje» desde la galería o el navegador: la hoja de Entrenar identifica la imagen. */
     private void recibirCompartida(Intent intent) {
-        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
-        Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-        if (uri == null) return;
+        if (intent == null) return;
+        java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (uri != null) uris.add(uri);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {   // varias fotos: cada una se identifica
+            java.util.ArrayList<Uri> varias = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (varias != null) for (Uri u : varias) if (u != null) uris.add(u);
+        }
+        if (uris.isEmpty()) return;
         intent.setAction(Intent.ACTION_MAIN);
-        PantallaEntrenar.compartida = uri;
+        PantallaEntrenar.compartida = uris;
         if (estudioNativo != null) estudioNativo.abrirEntrenar();
     }
 

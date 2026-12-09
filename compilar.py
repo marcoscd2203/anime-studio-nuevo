@@ -171,6 +171,7 @@ def stage_setup(fichas=None):
             raise SystemExit(f"Falta la LoRA {name} en {loras_dir}")
         shutil.copy2(loras_dir / name, stage / "fichas" / "loras" / name)
     for entry in entries:
+        entry.pop("creado", None)   # en una PC nueva no son «nuevas»: la marca es de las que se crean ahí
         image = source.parent / "retratos" / entry.get("retrato", "") if entry.get("retrato") else None
         if image and image.is_file():
             shutil.copy2(image, portraits / image.name)

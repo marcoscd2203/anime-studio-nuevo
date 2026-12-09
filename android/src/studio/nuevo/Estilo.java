@@ -288,6 +288,14 @@ final class Estilo {
         return b;
     }
 
+    /** Cambia un chip ya creado entre activo e inactivo, con el mismo aspecto que chip(). */
+    static void marcarChip(TextView b, boolean activa) {
+        Context c = b.getContext();
+        b.setTextColor(activa ? Color.WHITE : TEXTO);
+        b.setTypeface(activa ? FUERTE : NORMAL);
+        b.setBackground(tocable(activa ? grad(c, dp(c, 999)) : borde(SUPERFICIE2, BORDE2, dp(c, 1), dp(c, 999)), dp(c, 999)));
+    }
+
     /** .opcion: fila de menú de hoja. */
     static TextView opcion(Context c, String valor, boolean peligro) {
         TextView b = texto(c, valor, 15, peligro ? ERROR : TEXTO, NORMAL);

@@ -93,7 +93,7 @@ final class PantallaPersonajes {
 
     void pintar() {
         StringBuilder f = new StringBuilder();
-        for (JSONObject x : e.fichas) f.append(x.optString("id")).append(':').append(x.optInt("retrato_v")).append(':').append(x.optString("nombre")).append('|');
+        for (JSONObject x : e.fichas) f.append(x.optString("id")).append(':').append(x.optInt("retrato_v")).append(':').append(x.optLong("creado")).append(':').append(x.optString("nombre")).append('|');
         if (!f.toString().equals(firma)) {
             firma = f.toString();
             rejilla.removeAllViews();
@@ -147,7 +147,7 @@ final class PantallaPersonajes {
         final JSONObject ficha;
         private final boolean fila;
         private final ImageView foto;
-        private final TextView orden, sumar;
+        private final TextView orden, sumar, nuevo;
         private boolean cargada;
 
         Celda(JSONObject f, boolean fila) {
@@ -172,13 +172,26 @@ final class PantallaPersonajes {
                 cuerpo.addView(retrato, new LinearLayout.LayoutParams(dp(40), dp(40)));
                 TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 14, Estilo.TEXTO, Estilo.NORMAL));
                 cuerpo.addView(n, Estilo.peso(c, 10));
+                nuevo = esNueva(f) ? marcaNuevo() : null;
+                if (nuevo != null) {
+                    LinearLayout.LayoutParams pn = new LinearLayout.LayoutParams(-2, dp(18));
+                    pn.leftMargin = dp(6);
+                    cuerpo.addView(nuevo, pn);
+                }
             } else {
                 cuerpo.addView(retrato, new LinearLayout.LayoutParams(-1, -2));
                 TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 12, Estilo.TEXTO, Estilo.NORMAL));
                 n.setPadding(dp(8), dp(6), dp(8), dp(7));
                 cuerpo.addView(n, new LinearLayout.LayoutParams(-1, -2));
+                nuevo = esNueva(f) ? marcaNuevo() : null;
             }
             addView(cuerpo, new LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+            if (nuevo != null && !fila) {   // arriba a la izquierda; si la ficha está en Crear, baja bajo el número
+                LayoutParams pn = new LayoutParams(-2, dp(18), Gravity.START | Gravity.TOP);
+                pn.leftMargin = dp(6);
+                pn.topMargin = dp(6);
+                addView(nuevo, pn);
+            }
             orden = Estilo.texto(c, "", 11, Color.WHITE, Estilo.SEMI);
             orden.setGravity(Gravity.CENTER);
             orden.setMinWidth(dp(20));
@@ -199,6 +212,21 @@ final class PantallaPersonajes {
             addView(sumar, ps);
             if (fila) setClipToPadding(false);
             marcar();
+        }
+
+        /** «Nuevo» en las fichas creadas en los últimos 2 días (la PC guarda la fecha de alta en «creado»). */
+        private boolean esNueva(JSONObject f) {
+            long creado = f.optLong("creado");
+            return creado > 0 && System.currentTimeMillis() / 1000 - creado < 2 * 86400;
+        }
+
+        private TextView marcaNuevo() {
+            TextView t = Estilo.texto(c, "NUEVO", 9.5f, Color.WHITE, Estilo.SEMI);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(7), 0, dp(7), 0);
+            t.setBackground(Estilo.redondo(Estilo.ROSA, dp(9)));
+            t.setContentDescription("Personaje nuevo");
+            return t;
         }
 
         private View letra(JSONObject f, boolean fila) {
@@ -224,6 +252,7 @@ final class PantallaPersonajes {
             boolean dentro = i >= 0;
             orden.setText(dentro ? String.valueOf(i + 1) : "");
             orden.setVisibility(dentro ? VISIBLE : GONE);
+            if (nuevo != null && !fila) ((LayoutParams) nuevo.getLayoutParams()).topMargin = dp(dentro ? 30 : 6);
             sumar.setText(dentro ? "✓" : "+");
             sumar.setTextSize(dentro ? 14 : 17);
             sumar.setBackground(Estilo.redondo(dentro ? Estilo.VIOLETA : fila ? Color.rgb(0x26, 0x26, 0x36) : Color.argb(191, 15, 15, 25), dp(14)));

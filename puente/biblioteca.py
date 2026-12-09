@@ -91,12 +91,26 @@ def normalize(entry):
             except (TypeError, ValueError):
                 strength = 1.0
             loras.append({"nombre": item["nombre"], "fuerza": strength})
+    try:   # fecha de alta: la ficha que llega sin id es nueva; las viejas sin fecha quedan en 0 (no «nuevas»)
+        created = max(0, int(entry.get("creado") or 0))
+    except (TypeError, ValueError):
+        created = 0
+    if not created and not entry.get("id"):
+        created = int(time.time())
     return {"id": entry.get("id") or uuid.uuid4().hex[:12], "nombre": str(entry.get("nombre", "")).strip(),
+            "creado": created,
             "positivo": str(entry.get("positivo", "")), "ropa": str(entry.get("ropa", "")),
             "danbooru": str(entry.get("danbooru", "")),
             "negativo": str(entry.get("negativo", "")), "ropa_negativo": str(entry.get("ropa_negativo", "")),
             "trajes": str(entry.get("trajes", "")),  # trajes alternativos, uno por línea: «Nombre: etiquetas»
             "loras": loras, "notas": str(entry.get("notas", "")), "retrato": str(entry.get("retrato", ""))}
+
+
+NEW_DAYS = 2   # días que una ficha recién creada lleva la marca «Nuevo» en su retrato
+
+
+def is_new(entry):
+    return time.time() - (entry.get("creado") or 0) < NEW_DAYS * 86400
 
 
 def write_json(path, data):
@@ -283,6 +297,7 @@ class Library:
                 entries.append(entry)
             else:
                 entry["retrato"] = entries[old]["retrato"]
+                entry["creado"] = entry["creado"] or entries[old].get("creado", 0)   # editar no la vuelve nueva
                 entries[old] = entry
             self.save_characters(entries)
         return entry
@@ -300,7 +315,7 @@ class Library:
             source = self.character(identifier)
             if source is None:
                 raise LibraryError("La ficha ya no existe.", 404)
-            copy = normalize(dict(source, id=None, nombre=source["nombre"] + " (copia)", retrato=""))
+            copy = normalize(dict(source, id=None, nombre=source["nombre"] + " (copia)", retrato="", creado=0))
             old = self.portrait_path(source)
             if old:
                 name = copy["id"] + old.suffix

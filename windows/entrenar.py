@@ -612,10 +612,11 @@ class TrainPage(Page):
                               "Se guarda directo en la carpeta de LoRAs de ComfyUI.")
 
     def identify_image(self, path=None, image=None):
-        """«Desde una imagen»: abre el buscador ya identificando (o eligiendo el archivo)."""
+        """«Desde una imagen»: abre el buscador ya identificando (o eligiendo los archivos). `path` puede ser una
+        lista: cada imagen se identifica en fila."""
         def empezar(dialog):
             if path:
-                dialog.identificar_archivo(path)
+                dialog.identificar_archivos(path if isinstance(path, list) else [path])
             elif image is not None:
                 dialog.identificar_qimage(image)
             else:
@@ -633,7 +634,7 @@ class TrainPage(Page):
         archivos = [u.toLocalFile() for u in mime.urls()
                     if u.isLocalFile() and Path(u.toLocalFile()).suffix.lower() in IMAGENES]
         if archivos:
-            self.identify_image(path=archivos[0])
+            self.identify_image(path=archivos)
         elif mime.hasImage():
             self.identify_image(image=QImage(mime.imageData()))
 
@@ -662,10 +663,22 @@ class TrainPage(Page):
             self.set_portrait("auto", "")
             self.refresh()
 
+        def crear_varias(names, count):
+            """Varias LoRA a la cola de una vez (personajes de una imagen grupal o de varias imágenes). Devuelve
+            los que no entraron con el motivo, para mostrarlos juntos."""
+            fallidos = []
+            for name in names:
+                try:
+                    self.trainer.encolar(name, count, "pc")
+                except ValueError as error:
+                    fallidos.append(f"{name}: {error}")
+            self.refresh()
+            return fallidos
+
         def identificar(data, done):
             self.studio.request("/api/entrenar/identificar", done, raw=data, timeout=900_000)
 
-        actions = {"cargar": cargar, "crear": crear, "imagenes": self.web_dataset,
+        actions = {"cargar": cargar, "crear": crear, "crear_varias": crear_varias, "imagenes": self.web_dataset,
                    "serie": lambda name: self.pick_from_series(name), "identificar": identificar}
         try:
             sets = self.trainer.lista_datasets()

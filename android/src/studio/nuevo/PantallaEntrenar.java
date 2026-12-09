@@ -54,7 +54,7 @@ final class PantallaEntrenar {
 
     private final Runnable sondeo = this::sondear;
     /** Imagen que llegó por «Compartir»: la consume la próxima hoja que se abra. */
-    static android.net.Uri compartida;
+    static java.util.List<android.net.Uri> compartida;
 
     PantallaEntrenar(EstudioNativo e) {
         this.e = e;
@@ -257,9 +257,9 @@ final class PantallaEntrenar {
 
         e.capas.hoja(raiz);
         if (compartida != null) {
-            android.net.Uri uri = compartida;
+            java.util.List<android.net.Uri> uris = compartida;
             compartida = null;
-            identificarCompartida(uri);
+            identificarFotos(uris);
         }
         cargar();
     }
@@ -348,15 +348,193 @@ final class PantallaEntrenar {
     /** Identifica al personaje de una imagen en la PC (etiquetadores locales e internet a la vez). Si es seguro,
      *  ofrece crear la LoRA; si no, muestra los candidatos para completar el buscador. */
     private void identificarImagen() {
-        e.inicio.elegirImagenNativa(datos -> {
-            if (datos == null) return;
-            identificarDatos(PantallaCrear.reducir(datos, 1024));
+        e.inicio.elegirImagenesNativas(this::identificarFotos);
+    }
+
+    /** Una o varias fotos (elegidas o compartidas desde otra app): una sola sigue el camino de siempre; varias se
+     *  identifican en fila y cada personaje queda en «Personajes encontrados» con su casilla. */
+    void identificarFotos(java.util.List<android.net.Uri> uris) {
+        if (uris == null || uris.isEmpty()) return;
+        if (uris.size() == 1) {
+            e.inicio.fotoDataset(uris.get(0), jpeg -> identificarDatos(jpeg == null ? null : PantallaCrear.reducir(jpeg, 1024)));
+            return;
+        }
+        empezarHallados(uris.size());
+        identificarFila(new ArrayList<>(uris), 0);
+    }
+
+    private void identificarFila(List<android.net.Uri> uris, int i) {
+        if (i >= uris.size()) { terminarHallados(); return; }
+        estadoHallados.setText("Identificando la foto " + (i + 1) + " de " + uris.size() + " en la PC y en internet…");
+        e.inicio.fotoDataset(uris.get(i), crudo -> {
+            byte[] jpeg = crudo == null ? null : PantallaCrear.reducir(crudo, 1024);
+            if (jpeg == null) { agregarHallados(null, null, i + 1, "no se pudo leer"); identificarFila(uris, i + 1); return; }
+            android.graphics.Bitmap vista = Imagenes.decodificar(jpeg, 480);
+            e.api.postBytesLargo("/api/entrenar/identificar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
+                agregarHallados(x == null ? r : null, vista, i + 1, x == null ? "" : String.valueOf(x.getMessage()));
+                identificarFila(uris, i + 1);
+            });
         });
     }
 
-    /** Una imagen compartida desde otra app (galería, navegador): se identifica apenas se abre la hoja. */
-    void identificarCompartida(android.net.Uri uri) {
-        e.inicio.fotoDataset(uri, jpeg -> identificarDatos(jpeg == null ? null : PantallaCrear.reducir(jpeg, 1024)));
+    // Personajes encontrados (varias fotos o varios en una foto) ----------------------------------------------
+    private static final class Hallado {
+        JSONArray personajes;
+        int elegido;
+        boolean marcado, seguro;
+
+        String consulta() {
+            JSONObject p = personajes.optJSONObject(elegido);
+            String serie = p.optString("serie");
+            return serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
+        }
+    }
+
+    private final ArrayList<Hallado> hallados = new ArrayList<>();
+    private LinearLayout listaHallados;
+    private TextView estadoHallados, crearHallados;
+
+    private void empezarHallados(int fotos) {
+        hallados.clear();
+        identificado.removeAllViews();
+        identificado.setTag(null);
+        identificado.setVisibility(View.VISIBLE);
+        identificado.addView(Estilo.texto(c, "Personajes encontrados", 15, Estilo.TEXTO, Estilo.NEGRITA));
+        estadoHallados = Estilo.nota(c, fotos > 1 ? "Identificando " + fotos + " fotos…" : "");
+        identificado.addView(estadoHallados);
+        listaHallados = Estilo.columna(c);
+        identificado.addView(listaHallados, Estilo.arriba(c, 6));
+        crearHallados = Estilo.boton(c, "Elegí personajes");
+        crearHallados.setOnClickListener(v -> {
+            ArrayList<String> consultas = new ArrayList<>();
+            for (Hallado h : hallados) if (h.marcado && !consultas.contains(h.consulta())) consultas.add(h.consulta());
+            if (consultas.isEmpty()) return;
+            identificado.removeAllViews();
+            identificado.setVisibility(View.GONE);
+            hallados.clear();
+            encolarVarios(consultas, 0);
+        });
+        identificado.addView(crearHallados, Estilo.arriba(c, 10));
+        contarHallados();
+    }
+
+    /** Un renglón por personaje: cada figura de una foto grupal, o el más probable de una foto sola. Quedan
+     *  tildados los seguros o de más de 50 %; los dudosos y los repetidos, sin tildar para revisarlos. */
+    private void agregarHallados(JSONObject r, android.graphics.Bitmap foto, int numero, String error) {
+        if (r == null) {
+            listaHallados.addView(Estilo.nota(c, "Foto " + numero + ": " + (error.isEmpty() ? "no se pudo identificar" : error)));
+            return;
+        }
+        JSONArray figuras = r.optJSONArray("figuras");
+        if (figuras == null || figuras.length() == 0) {
+            figuras = new JSONArray();
+            figuras.put(EstudioNativo.obj("personajes", r.optJSONArray("personajes"), "seguro", r.optBoolean("seguro")));
+        }
+        for (int k = 0; k < figuras.length(); k++) {
+            JSONObject f = figuras.optJSONObject(k);
+            Hallado h = new Hallado();
+            h.personajes = f.optJSONArray("personajes") == null ? new JSONArray() : f.optJSONArray("personajes");
+            h.seguro = f.optBoolean("seguro");
+            String donde = "Foto " + numero + (figuras.length() > 1 ? ", personaje " + (k + 1) : "");
+            if (h.personajes.length() == 0) {
+                listaHallados.addView(Estilo.nota(c, donde + ": no lo reconozco; escribí su nombre en el buscador."));
+                continue;
+            }
+            boolean repetido = false;
+            for (Hallado otro : hallados) if (otro.marcado && otro.consulta().equals(h.consulta())) repetido = true;
+            h.marcado = (h.seguro || h.personajes.optJSONObject(0).optDouble("prob") >= 0.5) && !repetido;
+            hallados.add(h);
+            listaHallados.addView(filaHallado(h, recorte(foto, f.optJSONArray("caja")), donde + (repetido ? " · repetido" : "")),
+                    Estilo.arriba(c, 8));
+        }
+        contarHallados();
+    }
+
+    private static android.graphics.Bitmap recorte(android.graphics.Bitmap foto, JSONArray caja) {
+        if (foto == null || caja == null || caja.length() < 4) return foto;
+        int w = foto.getWidth(), h = foto.getHeight();
+        int x0 = (int) (caja.optDouble(0) * w), y0 = (int) (caja.optDouble(1) * h);
+        int ancho = Math.max(1, Math.min(w - x0, (int) ((caja.optDouble(2) - caja.optDouble(0)) * w)));
+        int alto = Math.max(1, Math.min(h - y0, (int) (Math.min(caja.optDouble(3) - caja.optDouble(1), 0.45) * h)));
+        try { return android.graphics.Bitmap.createBitmap(foto, x0, y0, ancho, alto); }
+        catch (IllegalArgumentException x) { return foto; }
+    }
+
+    private View filaHallado(Hallado h, android.graphics.Bitmap foto, String donde) {
+        LinearLayout fila = Estilo.fila(c);
+        fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        fila.setPadding(dp(8), dp(8), dp(8), dp(8));
+        fila.setBackground(Estilo.redondo(Estilo.ITEM, dp(12)));
+        if (foto != null) {
+            ImageView miniatura = new ImageView(c);
+            miniatura.setImageBitmap(foto);
+            miniatura.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            miniatura.setClipToOutline(true);
+            miniatura.setBackground(Estilo.redondo(Estilo.SUPERFICIE2, dp(10)));
+            LinearLayout.LayoutParams medida = new LinearLayout.LayoutParams(dp(56), dp(56));
+            medida.rightMargin = dp(10);
+            fila.addView(miniatura, medida);
+        }
+        LinearLayout lado = Estilo.columna(c);
+        fila.addView(lado, new LinearLayout.LayoutParams(0, -2, 1f));
+        android.widget.CheckBox casilla = Estilo.interruptor(c, "", h.marcado);
+        TextView lugar = Estilo.texto(c, donde, 11, Estilo.SUAVE, Estilo.NORMAL);
+        Runnable pintar = () -> {
+            JSONObject p = h.personajes.optJSONObject(h.elegido);
+            String serie = p.optString("serie");
+            casilla.setText(p.optString("nombre") + (serie.isEmpty() ? "" : " · " + serie) + " · "
+                    + Math.round(p.optDouble("prob") * 100) + " %" + (h.seguro && h.elegido == 0 ? "" : " · ¿es?"));
+        };
+        pintar.run();
+        casilla.setOnCheckedChangeListener((b, marcado) -> { h.marcado = marcado; contarHallados(); });
+        lado.addView(casilla);
+        lado.addView(lugar);
+        if (h.personajes.length() > 1) {   // otros candidatos: tocar uno lo cambia
+            Capas.Flujo otros = new Capas.Flujo(c, dp(6));
+            for (int i = 0; i < Math.min(h.personajes.length(), 4); i++) {
+                int indice = i;
+                TextView chip = Estilo.chip(c, h.personajes.optJSONObject(i).optString("nombre"), i == h.elegido);
+                chip.setOnClickListener(v -> {
+                    h.elegido = indice;
+                    for (int j = 0; j < otros.getChildCount(); j++)
+                        if (otros.getChildAt(j) instanceof TextView) Estilo.marcarChip((TextView) otros.getChildAt(j), j == indice);
+                    pintar.run();
+                    casilla.setChecked(true);
+                });
+                otros.addView(chip);
+            }
+            lado.addView(otros, Estilo.arriba(c, 4));
+        }
+        TextView quitar = Estilo.secundarioChico(c, "✕");
+        quitar.setContentDescription("Descartar");
+        quitar.setOnClickListener(v -> {
+            hallados.remove(h);
+            listaHallados.removeView(fila);
+            contarHallados();
+        });
+        LinearLayout.LayoutParams medidaQuitar = new LinearLayout.LayoutParams(-2, -2);
+        medidaQuitar.leftMargin = dp(6);
+        fila.addView(quitar, medidaQuitar);
+        return fila;
+    }
+
+    private void contarHallados() {
+        if (crearHallados == null) return;
+        ArrayList<String> consultas = new ArrayList<>();
+        for (Hallado h : hallados) if (h.marcado && !consultas.contains(h.consulta())) consultas.add(h.consulta());
+        int n = consultas.size();
+        crearHallados.setText(n == 0 ? "Elegí personajes" : n == 1 ? "Crear la LoRA" : "Crear " + n + " LoRA");
+        crearHallados.setEnabled(n > 0);
+        crearHallados.setAlpha(n > 0 ? 1f : 0.5f);
+    }
+
+    private void terminarHallados() {
+        int dudosos = 0;
+        for (Hallado h : hallados) if (!h.marcado) dudosos++;
+        estadoHallados.setText(hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre en el buscador."
+                : "Encontré " + hallados.size() + (hallados.size() == 1 ? " personaje" : " personajes")
+                + ". Destildá o descartá (✕) los que no quieras; tocá otro nombre para cambiarlo."
+                + (dudosos > 0 ? " " + dudosos + " quedaron sin tildar por dudas o repetidos." : ""));
     }
 
     private void identificarDatos(byte[] jpeg) {
@@ -385,6 +563,13 @@ final class PantallaEntrenar {
         e.api.postBytesLargo("/api/entrenar/identificar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
             lado.removeAllViews();
             if (x != null) { lado.addView(Estilo.nota(c, "No se pudo identificar: " + x.getMessage())); return; }
+            JSONArray figuras = r.optJSONArray("figuras");
+            if (figuras != null && figuras.length() > 1) {   // varios personajes en la foto: uno por renglón
+                empezarHallados(1);
+                agregarHallados(r, vista, 1, "");
+                terminarHallados();
+                return;
+            }
             pintarIdentificado(r);
         });
     }
@@ -558,15 +743,23 @@ final class PantallaEntrenar {
     }
 
     private void encolarVarios(List<String> consultas, int i) {
+        encolarVarios(consultas, i, new ArrayList<>());
+    }
+
+    /** Uno tras otro a la cola; si alguno no entra (ya estaba en la cola), sigue con los demás y avisa al final. */
+    private void encolarVarios(List<String> consultas, int i, List<String> fallidos) {
         if (i >= consultas.size()) {
-            e.tostada(consultas.size() == 1 ? "La PC se encarga: busca, descarga, entrena y crea la ficha."
-                    : "En cola " + consultas.size() + " personajes: la PC los entrena uno tras otro.");
+            int entraron = consultas.size() - fallidos.size();
+            if (!fallidos.isEmpty()) e.capas.confirmar("No entraron a la cola", android.text.TextUtils.join("\n", fallidos),
+                    "Entendido", false, () -> { });
+            else e.tostada(entraron == 1 ? "La PC se encarga: busca, descarga, entrena y crea la ficha."
+                    : "En cola " + entraron + " personajes: la PC los entrena uno tras otro.");
             return;
         }
         e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consultas.get(i), "cantidad", 40, "retrato", ""), (r, b, x) -> {
-            if (x != null) { e.error(x); return; }
-            pintarAuto(r);
-            encolarVarios(consultas, i + 1);
+            if (x != null) fallidos.add(consultas.get(i) + ": " + x.getMessage());
+            else pintarAuto(r);
+            encolarVarios(consultas, i + 1, fallidos);
         });
     }
 

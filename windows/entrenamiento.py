@@ -619,6 +619,21 @@ class Entrenador:
         resultado["series"] = list(dict.fromkeys(series + list(resultado.get("series") or [])))[:3]
         resultado["seguro"] = identificar_web.es_seguro(personajes)
         resultado["galeria_armando"] = armando
+        # varios personajes en la misma imagen: cada figura con su propia lista, confirmada igual que la imagen
+        # entera (sin iqdb, que mira la imagen completa; la serie de trace.moe y del etiquetador sí ayuda)
+        for figura in resultado.get("figuras") or []:
+            figura["umbral"] = resultado.get("umbral")
+            figura["series_prob"] = resultado.get("series_prob") or {}
+            try:
+                propios, _, _ = identificar_web.combinar(
+                    figura, {"anime": resultado["anime"]},
+                    cache=self.jobs.parent / "herramientas" / "identificar_cache.json")
+            except (OSError, ValueError):
+                propios = figura["personajes"]
+            figura["personajes"] = propios
+            figura["seguro"] = identificar_web.es_seguro(propios)
+            for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
+                figura.pop(clave, None)
         for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
             resultado.pop(clave, None)
         return resultado

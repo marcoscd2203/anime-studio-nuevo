@@ -13,6 +13,8 @@ Termina con una línea «RESULTADO {json}»:
   etiquetas: {etiqueta: prob} generales (ropa, peinado, accesorios) para que el programa lo busque en internet
   parecidos: [{id, nombre, serie, distancia}] los personajes de la galería CCIP (galeria_ccip.py) que más se le
     parecen, con «umbral» (por debajo es el mismo personaje) y «galeria» (cuántos personajes tiene)
+  figuras: con dos o más personajes en la imagen, uno por figura (de izquierda a derecha) con su «caja»
+    (x0, y0, x1, y1 de 0 a 1) y sus propios personajes, rasgos, etiquetas y parecidos
 
 Lo que los etiquetadores no conocen (personajes con pocas imágenes en Danbooru) lo reconoce el parecido visual
 contra los retratos oficiales de AniList.
@@ -32,6 +34,48 @@ MINIMO_SERIE = 0.3
 MINIMO_GENERAL = 0.3
 CAMIE = "Camais03/camie-tagger-v2"
 CAMIE_CATEGORIAS = {"general": 0, "copyright": 3, "character": 4}
+CARAS_YOLO = ("deepghs/anime_face_detection", "face_detect_v1.4_s")
+
+
+class CarasYolo:
+    """Detector YOLOv8 de caras anime (deepghs, 40 MB): en imágenes grupales encuentra todas las caras donde el
+    lbpcascade se saltea la mitad (banco de grupos: 19 de 20 bien contadas contra 7 de 20)."""
+
+    def __init__(self, carpeta):
+        import onnxruntime as ort
+        carpeta.mkdir(parents=True, exist_ok=True)
+        modelo, umbral = carpeta / "model.onnx", carpeta / "threshold.json"
+        if not (modelo.is_file() and umbral.is_file()):
+            vd.etapa("Descargando el detector de caras (una sola vez, 40 MB)…")
+            import shutil
+            import tempfile
+            from huggingface_hub import hf_hub_download
+            with tempfile.TemporaryDirectory(dir=carpeta) as tmp:
+                for archivo in (umbral, modelo):
+                    shutil.move(hf_hub_download(CARAS_YOLO[0], f"{CARAS_YOLO[1]}/{archivo.name}", local_dir=tmp), archivo)
+        self.umbral = float(json.loads(umbral.read_text(encoding="utf-8")).get("threshold", 0.3))
+        proveedores = [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in ort.get_available_providers()]
+        self.sesion = ort.InferenceSession(str(modelo), providers=proveedores)
+
+    def caras(self, rgb, lado=640):
+        """[(x, y, ancho, alto)] en píxeles de la imagen."""
+        import cv2
+        import numpy as np
+        alto, ancho = rgb.shape[:2]
+        escala = lado / max(alto, ancho)
+        nuevo_ancho, nuevo_alto = max(1, round(ancho * escala)), max(1, round(alto * escala))
+        lienzo = np.full((lado, lado, 3), 114, np.uint8)
+        lienzo[:nuevo_alto, :nuevo_ancho] = cv2.resize(rgb, (nuevo_ancho, nuevo_alto), interpolation=cv2.INTER_AREA)
+        entrada = lienzo.astype(np.float32).transpose(2, 0, 1)[None] / 255
+        salida = self.sesion.run(None, {self.sesion.get_inputs()[0].name: entrada})[0][0]
+        if salida.shape[0] > salida.shape[1]:
+            salida = salida.T
+        cajas, confianza = salida[:4].T, salida[4:].max(0)
+        elegidas = confianza >= self.umbral
+        cajas, confianza = cajas[elegidas] / escala, confianza[elegidas]
+        rectangulos = [[float(cx - w / 2), float(cy - h / 2), float(w), float(h)] for cx, cy, w, h in cajas]
+        indices = cv2.dnn.NMSBoxes(rectangulos, confianza.tolist(), self.umbral, 0.5) if rectangulos else []
+        return [tuple(int(v) for v in rectangulos[i]) for i in np.array(indices).flatten()]
 
 
 class Camie:
@@ -80,6 +124,70 @@ def serie_de(etiqueta):
     return m.group(1).replace("_", " ") if m else ""
 
 
+def figuras(rgb, detector, yolo=None):
+    """Una columna por personaje: desde arriba de la cabeza hasta los pies, centrada en su cara y cortada a mitad de
+    camino de la cara vecina (en una imagen grupal, cada uno sin los de al lado). Vacía si hay una sola cara.
+    Devuelve [(recorte, (x0, y0, x1, y1))] de izquierda a derecha."""
+    import cv2
+    alto, ancho = rgb.shape[:2]
+    if yolo is not None:
+        caras = yolo.caras(rgb)
+    else:
+        escala = 960 / max(alto, ancho)
+        chico = cv2.resize(rgb, (int(ancho * escala), int(alto * escala)), interpolation=cv2.INTER_AREA)
+        gris = cv2.equalizeHist(cv2.cvtColor(chico, cv2.COLOR_RGB2GRAY))
+        caras = [tuple(int(v / escala) for v in c)
+                 for c in detector.detectMultiScale(gris, scaleFactor=1.06, minNeighbors=5, minSize=(28, 28))]
+    if len(caras) < 2:
+        return []
+    mayor = max(w for _, _, w, _ in caras)
+    elegidas = []
+    for x, y, w, h in sorted(caras, key=lambda c: -c[2]):   # sin caras chicas sueltas ni repetidas
+        if w < mayor * 0.4 or any(abs((x + w / 2) - (a + b / 2)) < max(w, b) * 0.8
+                                  and abs((y + h / 2) - (c + d / 2)) < max(h, d) * 1.5 for a, c, b, d in elegidas):
+            continue
+        elegidas.append((x, y, w, h))
+    elegidas = sorted(elegidas[:6], key=lambda c: c[0] + c[2] / 2)
+    if len(elegidas) < 2:
+        return []
+    centros = [x + w / 2 for x, _, w, _ in elegidas]
+    salida = []
+    for i, (x, y, w, h) in enumerate(elegidas):
+        izquierda = (centros[i] + centros[i - 1]) / 2 if i else 0
+        derecha = (centros[i] + centros[i + 1]) / 2 if i + 1 < len(centros) else ancho
+        x0, x1 = int(max(izquierda, centros[i] - w * 2.2, 0)), int(min(derecha, centros[i] + w * 2.2, ancho))
+        y0, y1 = int(max(0, y - h * 0.8)), int(min(alto, y + h * 9))
+        if x1 - x0 >= 24 and y1 - y0 >= 24:
+            salida.append((rgb[y0:y1, x0:x1].copy(), (x0 / ancho, y0 / alto, x1 / ancho, y1 / alto)))
+    return salida if len(salida) >= 2 else []
+
+
+def etiquetar(etiquetadores, vistas):
+    """Personajes, series, rasgos (pelo y ojos) y etiquetas generales: lo más alto de cada etiqueta entre todas las
+    vistas y los etiquetadores."""
+    import numpy as np
+    personajes, series, rasgos, generales = {}, {}, {}, {}
+    for etiquetador in etiquetadores:
+        for vista in vistas:
+            probs = etiquetador.probabilidades(vista)
+            for i in np.flatnonzero(probs >= min(MINIMO_PERSONAJE, MINIMO_SERIE, MINIMO_GENERAL)):
+                etiqueta, categoria, p = etiquetador.nombres[i], etiquetador.categorias[i], float(probs[i])
+                if categoria == 4 and p >= MINIMO_PERSONAJE:
+                    personajes[etiqueta] = max(p, personajes.get(etiqueta, 0))
+                elif categoria == 3 and p >= MINIMO_SERIE:
+                    series[etiqueta] = max(p, series.get(etiqueta, 0))
+                elif categoria == 0 and p >= MINIMO_GENERAL:
+                    generales[etiqueta] = max(p, generales.get(etiqueta, 0))
+                    if p >= 0.4 and vd.FIRMA.search(etiqueta) and etiqueta not in vd.NO_FIRMA:
+                        rasgos[etiqueta] = max(p, rasgos.get(etiqueta, 0))
+    return personajes, series, rasgos, generales
+
+
+def lista_personajes(personajes):
+    return [{"etiqueta": e, "nombre": nombre(e), "serie": serie_de(e), "prob": round(p, 3)}
+            for e, p in sorted(personajes.items(), key=lambda kv: -kv[1])[:5]]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--imagen", required=True, action="append",
@@ -97,6 +205,11 @@ def main():
         except Exception as error:  # sin Camie sigue con WD: identifica menos, pero identifica
             vd.etapa(f"Sin el etiquetador Camie ({error or type(error).__name__}); sigo con WD.")
         detector = cv2.CascadeClassifier(str(caras))
+        try:
+            yolo = CarasYolo(herramientas / "modelos" / "caras_yolo")
+        except Exception as error:  # sin YOLO sigue con el lbpcascade: encuentra menos caras en las grupales
+            vd.etapa(f"Sin el detector de caras YOLO ({error or type(error).__name__}); sigo con el básico.")
+            yolo = None
     except Exception as error:  # el programa muestra el motivo
         print("RESULTADO " + json.dumps({"ok": False, "error": str(error) or type(error).__name__},
                                         ensure_ascii=False), flush=True)
@@ -104,15 +217,14 @@ def main():
     ccip = [None]
     for ruta in args.imagen:
         try:
-            salida = identificar(ruta, herramientas, etiquetadores, detector, ccip)
+            salida = identificar(ruta, herramientas, etiquetadores, detector, ccip, yolo)
         except Exception as error:  # el programa muestra el motivo
             salida = {"ok": False, "error": str(error) or type(error).__name__}
         salida["imagen"] = ruta
         print("RESULTADO " + json.dumps(salida, ensure_ascii=False), flush=True)
 
 
-def identificar(ruta, herramientas, etiquetadores, detector, ccip_):
-    import cv2
+def identificar(ruta, herramientas, etiquetadores, detector, ccip_, yolo=None):
     import numpy as np
     from PIL import Image
     vd.etapa("Mirando la imagen…")
@@ -123,22 +235,19 @@ def identificar(ruta, herramientas, etiquetadores, detector, ccip_):
     vistas = [rgb]
     try:
         vistas += [r for r, de_cara in vd.recortes(rgb, detector) if de_cara][:6]
-    except cv2.error:
-        pass
-    personajes, series, rasgos, generales = {}, {}, {}, {}
-    for etiquetador in etiquetadores:
-        for vista in vistas:
-            probs = etiquetador.probabilidades(vista)
-            for i in np.flatnonzero(probs >= min(MINIMO_PERSONAJE, MINIMO_SERIE, MINIMO_GENERAL)):
-                etiqueta, categoria, p = etiquetador.nombres[i], etiquetador.categorias[i], float(probs[i])
-                if categoria == 4 and p >= MINIMO_PERSONAJE:
-                    personajes[etiqueta] = max(p, personajes.get(etiqueta, 0))
-                elif categoria == 3 and p >= MINIMO_SERIE:
-                    series[etiqueta] = max(p, series.get(etiqueta, 0))
-                elif categoria == 0 and p >= MINIMO_GENERAL:
-                    generales[etiqueta] = max(p, generales.get(etiqueta, 0))
-                    if p >= 0.4 and vd.FIRMA.search(etiqueta) and etiqueta not in vd.NO_FIRMA:
-                        rasgos[etiqueta] = max(p, rasgos.get(etiqueta, 0))
+        grupo = figuras(rgb, detector, yolo)
+    except Exception:  # sin figuras sigue con la imagen entera
+        grupo = []
+    personajes, series, rasgos, generales = etiquetar(etiquetadores, vistas)
+    por_figura = []
+    if grupo:
+        vd.etapa(f"Hay {len(grupo)} personajes: mirando a cada uno…")
+        for recorte, caja in grupo:
+            p_, s_, r_, g_ = etiquetar(etiquetadores, [recorte])
+            por_figura.append({"caja": [round(v, 3) for v in caja], "personajes": lista_personajes(p_),
+                               "rasgos": [e for e, _ in sorted(r_.items(), key=lambda kv: -kv[1])[:4]],
+                               "etiquetas": {e: round(p, 3) for e, p in sorted(g_.items(), key=lambda kv: -kv[1])[:80]},
+                               "parecidos": [], "recorte": recorte})
     parecidos, umbral, galeria = [], None, 0
     try:
         carpeta = galeria_ccip.carpeta_de(herramientas)
@@ -149,13 +258,16 @@ def identificar(ruta, herramientas, etiquetadores, detector, ccip_):
                 ccip_[0] = galeria_ccip.Ccip(carpeta)
             umbral = ccip_[0].umbral
             parecidos = galeria_ccip.parecidos(carpeta, ccip_[0].vectores(vistas[:3]))
+            for figura in por_figura:
+                figura["parecidos"] = galeria_ccip.parecidos(carpeta, ccip_[0].vectores([figura["recorte"]]))
     except Exception as error:  # sin galería quedan los etiquetadores
         vd.etapa(f"Sin la galería de parecidos ({error or type(error).__name__}).")
-    orden = sorted(personajes.items(), key=lambda kv: -kv[1])[:5]
+    for figura in por_figura:
+        figura.pop("recorte")
     return {
         "ok": True,
-        "personajes": [{"etiqueta": e, "nombre": nombre(e), "serie": serie_de(e), "prob": round(p, 3)}
-                       for e, p in orden],
+        "personajes": lista_personajes(personajes),
+        "figuras": por_figura,
         "series": [e.replace("_", " ") for e, _ in sorted(series.items(), key=lambda kv: -kv[1])[:3]],
         "series_prob": {e: round(p, 3) for e, p in sorted(series.items(), key=lambda kv: -kv[1])[:5]},
         "rasgos": [e for e, _ in sorted(rasgos.items(), key=lambda kv: -kv[1])[:4]],
