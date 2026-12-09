@@ -142,12 +142,31 @@ def parecidos(carpeta, vectores, cuantos=8):
 POR_ETIQUETA = 16   # imágenes aprendidas por personaje: las más nuevas
 
 
+def sin_intrusos(vectores, conocidos, umbral):
+    """Quita las imágenes que no son del personaje: en las búsquedas por etiqueta (y más en Pinterest o Bing)
+    se cuelan otros personajes de la serie, grupos recortados mal o fan-art que no se le parece. CCIP separa
+    personajes y no trajes, así que una imagen buena queda cerca de la mayoría del grupo (lo nuevo más lo ya
+    aprendido de esa etiqueta); la que tiene su distancia mediana al resto por encima del umbral del modelo es de
+    otro personaje. Con menos de tres para comparar no se puede votar y pasan todas."""
+    import numpy as np
+    todos = np.concatenate([vectores, conocidos]).astype(np.float32) if len(conocidos) else vectores.astype(np.float32)
+    if len(todos) < 3:
+        return vectores
+    distancias = (1 - todos @ todos.T) / 2
+    np.fill_diagonal(distancias, np.nan)
+    medianas = np.nanmedian(distancias, axis=1)[:len(vectores)]
+    return vectores[medianas <= umbral]
+
+
 def aprender(carpeta, ccip, etiqueta, nombre, serie, imagenes):
     """Suma imágenes verificadas de un personaje (su etiqueta de Danbooru) a lo aprendido."""
     import numpy as np
     vectores = ccip.vectores(imagenes).astype(np.float16)
     aprendidos = Galeria(carpeta, "aprendidos")
     viejos = [i for i, p in enumerate(aprendidos.indice["personajes"]) if p.get("etiqueta") == etiqueta]
+    vectores = sin_intrusos(vectores, aprendidos.vectores[viejos], ccip.umbral)
+    if not len(vectores):
+        return 0
     sobran = set(viejos[:max(0, len(viejos) + len(vectores) - POR_ETIQUETA)])
     quedan = [i for i in range(len(aprendidos)) if i not in sobran]
     aprendidos.indice["personajes"] = [aprendidos.indice["personajes"][i] for i in quedan] +         [{"etiqueta": etiqueta, "nombre": nombre, "serie": serie} for _ in vectores][-POR_ETIQUETA:]
