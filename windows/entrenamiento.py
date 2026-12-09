@@ -242,6 +242,7 @@ class Entrenador:
         self.lock = threading.RLock()
         self.process = None
         self.proceso_galeria = None   # el que arma la galería de parecidos (entrenador/galeria_ccip.py)
+        self.cerrojo_galeria = threading.Lock()   # dos identificaciones a la vez no lanzan dos armados
         self.cola = []           # personajes pedidos en modo automático, en espera
         self.auto = None         # el que se está preparando ahora: consulta, nombre, etapa
         self.auto_ultimo = None  # cómo terminó el último pedido automático
@@ -611,7 +612,10 @@ class Entrenador:
         except (OSError, subprocess.TimeoutExpired) as error:
             raise ValueError(f"No se pudo identificar la imagen. {error}") from None
         finally:
-            temporal.unlink(missing_ok=True)
+            try:
+                temporal.unlink(missing_ok=True)
+            except OSError:   # el antivirus todavía la tiene abierta: queda en herramientas, no corta el resultado
+                pass
         resultado = None
         for linea in proceso.stdout.splitlines():
             if linea.startswith("RESULTADO "):
@@ -656,6 +660,10 @@ class Entrenador:
         """La galería de parecidos (entrenador/galeria_ccip.py: retratos de AniList para reconocer a los personajes
         que los etiquetadores no conocen) se arma sola en segundo plano, con prioridad baja, la primera vez que se
         identifica una imagen; si el programa se cierra a la mitad, sigue la próxima. True mientras se arma."""
+        with self.cerrojo_galeria:
+            return self._lanzar_galeria(python)
+
+    def _lanzar_galeria(self, python):
         if self.proceso_galeria and self.proceso_galeria.poll() is None:
             return True
         script = script_entrenador("galeria_ccip.py")

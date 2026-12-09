@@ -91,6 +91,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(error.status, {"error": str(error)})
         except ExpressError as error:
             self.respond(400, {"error": str(error)})
+        except ConnectionError:   # el celular cerró la conexión a mitad de la respuesta
+            self.close_connection = True
         except OSError:
             self.respond(500, {"error": "No se pudo leer el archivo en la PC."})
 
@@ -239,6 +241,11 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(error.status, {"error": str(error)})
         except ExpressError as error:
             self.respond(400, {"error": str(error)})
+        except ConnectionError:
+            # el celular cerró la conexión mientras se le mandaba la respuesta (la app pasó a segundo plano): no
+            # hay a quién contestar. Antes se intentaba un 500 «No se pudo guardar» que quedaba en el registro
+            # pegado al 200 del mismo pedido.
+            self.close_connection = True
         except OSError:
             self.respond(500, {"error": "No se pudo guardar en la PC."})
         except ValueError as error:  # opciones de Escena inválidas (nombre repetido, vacío…)

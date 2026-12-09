@@ -1353,7 +1353,16 @@ def record_errors():
     threading.excepthook = lambda args: hook(args.exc_type, args.exc_value, args.exc_traceback)
     try:
         import faulthandler
-        record_errors.fault_file = (folder / "errores-graves.log").open("a", encoding="utf-8")
+        grave = folder / "errores-graves.log"
+        if grave.is_file() and grave.stat().st_size > 500_000:
+            grave.replace(grave.with_suffix(".anterior.log"))
+        record_errors.fault_file = grave.open("a", encoding="utf-8")
+        # Cada arranque deja su encabezado: sin hora ni versión no se sabía de cuándo era cada cuelgue. En Windows
+        # faulthandler también anota excepciones que el controlador de la GPU o Qt atrapan solas; si el programa
+        # siguió andando, la próxima línea de arranque llega sin un cierre en el medio.
+        record_errors.fault_file.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} · versión {VERSION} · "
+                                       f"pid {os.getpid()} ===\n")
+        record_errors.fault_file.flush()
         faulthandler.enable(record_errors.fault_file)
     except (OSError, RuntimeError):
         pass
