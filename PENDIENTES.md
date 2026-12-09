@@ -4,7 +4,7 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
-### Próxima versión (pedido del 9-12-2026: identificar grupos, otras fuentes, trajes fieles, errores)
+### 1.6.115 / APK 2.34 (pedido del 9-12-2026: identificar grupos, otras fuentes, trajes fieles, errores)
 - [x] Grupos: cada figura de la imagen se identifica por separado con la serie de la imagen entera; `asignar_figuras()` (`windows/identificar_web.py`) no deja a dos figuras con el mismo personaje (la más segura se lo queda, la otra pasa a su siguiente candidato si tiene ≥ 25 % y queda sin tildar).
 - [x] Galería de parecidos: `sin_intrusos()` en `entrenador/galeria_ccip.py` descarta al aprender las imágenes cuya distancia CCIP mediana al resto (lo nuevo más lo ya aprendido) supera el umbral del modelo. Así lo que llega de Safebooru, Konachan, Yande.re, Bing o Pinterest no enseña a otro personaje. Probado con vectores sintéticos (6 de 8 quedan).
 - [x] K-ON en el banco por serie solo con el elenco principal (`--minimo 600`): Mio, Azusa, Yui, Ritsu, Tsumugi, Ui, Nodoka, Jun y Sawako; 54 imágenes de prueba y 40 grupales bajadas. El elenco viejo quedó en `serie_k_on/personajes.todos.json`.
