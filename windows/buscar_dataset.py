@@ -69,7 +69,7 @@ class BuscarDialog(QDialog):
         self.auto = QCheckBox("Si lo reconoce con seguridad, crear la LoRA sola")
         self.auto.setToolTip("Con la imagen identificada sin dudas, la LoRA va directo a la cola, sin tocar nada más. "
                              "Si hay dudas, muestra los candidatos para que elijas.")
-        self.auto.setChecked(True)
+        self.auto.setChecked(False)   # pedido del usuario: siempre preguntar antes de mandar a la cola
         self.auto.setVisible("identificar" in acciones)
         identificado.addWidget(self.auto)
         layout.addLayout(row(self.vista, identificado))
@@ -282,7 +282,7 @@ class BuscarDialog(QDialog):
 
     def agregar_encontrados(self, ok, datos):
         """Un renglón por personaje: cada figura de una imagen grupal, o el más probable de una imagen sola. Quedan
-        tildados los reconocidos con seguridad o con más de 50 %; los dudosos, destildados para revisarlos."""
+        tildados solo los reconocidos con seguridad; los dudosos, destildados. Nada va a la cola sin tocar «Crear»."""
         numero = self.numero
         if not ok:
             item = QListWidgetItem(f"Imagen {numero}: {datos.get('error') or 'no se pudo identificar'}")
@@ -311,7 +311,7 @@ class BuscarDialog(QDialog):
             repetido = bool(personajes) and self.consulta_de(personajes[0]) in ya
             if personajes:
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                marcado = (hallado["seguro"] or personajes[0]["prob"] >= 0.5) and not repetido
+                marcado = hallado["seguro"] and not repetido   # el resto, sin tildar: siempre se confirma con «Crear»
                 item.setCheckState(Qt.CheckState.Checked if marcado else Qt.CheckState.Unchecked)
                 ya.add(self.consulta_de(personajes[0]))
             hallado["repetido"] = repetido

@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
  * actividad, que se apaga al cerrar la app) con el servicio de seguimiento en primer plano para que Android no
  * la congele. Todo queda en disco (files/identificacion): pendiente.json con cada foto (id, resultado o error)
  * y las fotos id.jpg. Si Android mata la app igual, al volver se retoma: la PC recuerda cada resultado por id.
- * Los reconocidos van a la cola automática desde acá; lo dudoso queda para preguntar en Entrenar.
+ * Nada va a la cola automática desde acá: lo hallado queda en Entrenar y el usuario confirma con «Crear».
  */
 final class Identificacion {
     private Identificacion() { }
@@ -269,24 +269,12 @@ final class Identificacion {
             avisarCambio(c);
             guardar(c, datos);
         }
-        // Los reconocidos van a la cola ya: no esperan a que se abra la app.
-        boolean[] dudas = {false};
-        JSONArray encolados = datos.optJSONArray("encolados");
-        if (encolados == null) encolados = new JSONArray();
-        for (String consulta : reconocidos(fotos, dudas)) {
-            if (contiene(encolados, consulta)) continue;
-            try {
-                byte[] cuerpo = EstudioNativo.obj("consulta", consulta, "cantidad", datos.optInt("cantidad", 40), "retrato", "")
-                        .toString().getBytes(StandardCharsets.UTF_8);
-                conexion.pedir("/api/entrenar/auto", cuerpo, "application/json; charset=utf-8", 4_000_000, 30_000);
-                encolados.put(consulta);
-            } catch (IOException error) {
-                dudas[0] = true;   // no llegó a la cola: queda para elegirlo a mano
-            }
-        }
+        // Nada va a la cola solo: siempre se pregunta (pedido del usuario el 9-12-2026, después de que una foto de
+        // Horikita Suzune mandara a la cola a tres compañeras de la misma serie). Entrenar muestra lo hallado y
+        // el usuario confirma con «Crear».
         try {
-            datos.put("encolados", encolados);
-            datos.put("dudas", dudas[0]);
+            datos.put("encolados", new JSONArray());
+            datos.put("dudas", true);
             datos.put("terminado", true);
         } catch (JSONException ignorada) { }
         guardar(c, datos);

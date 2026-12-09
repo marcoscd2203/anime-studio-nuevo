@@ -4,6 +4,15 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.127 / APK 2.49: quitar de la cola y preguntar siempre (9-12-2026)
+Pedido: «Necesito poder cancelar y eliminar archivos de cola automática que el entrenador agregó por error» y «Que siempre me pregunte antes de mandar». Una foto de Horikita Suzune mandó a la cola a tres compañeras más, y Horikita quedó dos veces: con la serie y sin ella.
+- [x] PC: `quitar_de_cola(consulta, borrar)` saca un pedido que espera o cancela el que se está preparando o esperando la GPU, sin cortar el entrenamiento en curso. Con «borrar» elimina las imágenes que bajó ese pedido: la carpeta entera si la creó él, o solo las nuevas si ya existía, y nunca fuera de `datasets`. La espera de GPU ahora se puede cancelar. `estado_auto` manda `pedidos` con la consulta exacta. Hay un botón nuevo, **Quitar de la cola…**, con casillas y la opción «Borrar también las imágenes que ya bajó». Probado con un entrenador de prueba y carpetas temporales.
+- [x] Duplicados: «Nombre» y «Nombre (Serie)» cuentan como el mismo pedido (`mismo_pedido`). Con dos series distintas, no.
+- [x] Celular: en ✨ Cola automática hay una fila por pedido con ✕ y tres opciones: quitar y borrar las imágenes, quitar, o dejarlo. Si la PC instalada es vieja, se sigue viendo el texto de siempre.
+- [x] Siempre pregunta antes de encolar. `Identificacion.java` ya no manda nada a la cola. Con una foto sola, aunque esté seguro, muestra «¿Creo su LoRA?» con botón. En Personajes encontrados quedan tildados solo los seguros (antes, también los de más del 50 %) y la cola recibe solo lo que se confirma con «Crear». En la PC, «crear la LoRA sola» viene apagada y la lista tilda solo los seguros. Instructivo actualizado.
+- [ ] Instalar la 1.6.127 cuando la GPU quede libre: había un entrenamiento en curso y cola. La APK 2.49 ya está publicada para el celular, pero las ✕ aparecen recién con la PC 1.6.127.
+- [ ] Sacar de la cola lo que entró por error con la foto de Horikita (el usuario elige cuáles) y uno de los dos Horikita.
+
 ### 1.6.126 / APK 2.48: integración de dos sesiones paralelas (9-12-2026)
 Dos sesiones usaron el mismo número 1.6.124 / 2.46 para cambios distintos. La otra siguió con la 1.6.125 / 2.47 (identificación en segundo plano, `Identificacion.java`). Esta instaló encima su 1.6.124 a las 19:15: bajó la PC de versión y reemplazó la APK publicada 2.47 (el celular ya tenía la 2.47).
 - [x] Unidas en la 1.6.126 / APK 2.48 sobre la 2.47. Ninguna función de la 2.47 se perdió: se compararon los métodos de PantallaEntrenar, Identificacion, Avisos, EstudioNativo y Seguimiento. El avance en vivo de esta sesión pasó a `Identificacion.java`: fases, reloj, sondeo de etapas de la PC cada 1,2 s, registro 📱/💻 y «📋 Cómo se identificó» guardado en pendiente.json. La tarjeta 🔍 quedó arriba de todo en Entrenar, y el detalle del entrenamiento y la preparación se reaplicó.

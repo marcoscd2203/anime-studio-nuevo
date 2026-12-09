@@ -239,6 +239,14 @@ def recorte_retrato(path, lado=512):
     return bytes(buffer.data())
 
 
+def mismo_pedido(a, b):
+    """«Horikita Suzune» y «Horikita Suzune (Youkoso…)» son el mismo personaje en la cola."""
+    def nombre(texto):
+        return " ".join(re.sub(r"\s*\(.*?\)\s*", " ", str(texto or "").replace("_", " ")).lower().split())
+    a, b = str(a or "").strip().lower(), str(b or "").strip().lower()
+    return a == b or (nombre(a) == nombre(b) and ("(" not in a or "(" not in b or a == b))
+
+
 class Cancelado(Exception):
     """El usuario canceló el personaje automático que se estaba preparando."""
 
@@ -496,8 +504,8 @@ class Entrenador:
         if video and not script_entrenador("video_dataset.py").is_file():
             raise ValueError("Falta el módulo de video del entrenador. Reinstalá Kizuna Image Forge.")
         with self.lock:
-            pedidos = [c["consulta"].lower() for c in self.cola] + ([self.auto["consulta"].lower()] if self.auto else [])
-            if consulta.lower() in pedidos:
+            pedidos = [c["consulta"] for c in self.cola] + ([self.auto["consulta"]] if self.auto else [])
+            if any(mismo_pedido(consulta, p) for p in pedidos):
                 raise ValueError(f"«{consulta}» ya está en la cola.")
             self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen, "video": video,
                               "retrato": self.retrato(retrato) and Path(str(retrato)).name or "",
@@ -508,17 +516,44 @@ class Entrenador:
                 self.hilo.start()
             return self.estado_auto()
 
-    def quitar_de_cola(self, consulta):
+    def quitar_de_cola(self, consulta, borrar=False):
+        """Saca un personaje de la cola automática. Si es el que se está preparando (o esperando la GPU), corta
+        solo esa preparación: el entrenamiento que corre sigue. Con borrar, también se borran las imágenes que
+        bajó esta vez (la carpeta del dataset si la creó él; si ya existía, solo las nuevas)."""
+        consulta = str(consulta or "").strip()
         with self.lock:
-            self.cola = [c for c in self.cola if c["consulta"].lower() != str(consulta or "").lower()]
+            antes = len(self.cola)
+            self.cola = [c for c in self.cola if c["consulta"].lower() != consulta.lower()]
+            quitado = len(self.cola) < antes
             self._guardar_cola()
+            if not quitado and self.auto and self.auto.get("consulta", "").lower() == consulta.lower():
+                self.cancelar_auto = True
+                self.auto["borrar"] = bool(borrar)
+                self.auto["etapa"] = "Cancelando…"
+                quitado = True
+            if not quitado:
+                raise ValueError(f"«{consulta}» ya no está en la cola.")
             return self.estado_auto()
+
+    def _borrar_preparado(self, auto):
+        """Al cancelar con «borrar»: las imágenes que bajó este pedido (nunca las que ya estaban)."""
+        carpeta = Path(auto.get("carpeta") or "")
+        if not auto.get("carpeta") or not carpeta.is_dir() or carpeta.parent != self.datasets:
+            return
+        previas = set(auto.get("previas") or [])
+        if not previas:
+            shutil.rmtree(carpeta, ignore_errors=True)
+            return
+        for archivo in carpeta.iterdir():
+            if archivo.is_file() and archivo.name not in previas:
+                archivo.unlink(missing_ok=True)
 
     def estado_auto(self):
         with self.lock:
             return {"actual": copy.deepcopy(self.auto) if self.auto else None,
                     "cola": [c["consulta"] + (" (del video)" if c.get("video") else "")
                              + (" (con retrato)" if c.get("retrato") else "") for c in self.cola],
+                    "pedidos": [c["consulta"] for c in self.cola],
                     "ultimo": self.auto_ultimo, "pausado": bool(self.pausa),
                     "fallos": copy.deepcopy(self.auto_fallos),
                     "cantidad_imagenes": self.cantidad_imagenes()}
@@ -613,8 +648,11 @@ class Entrenador:
                 mensaje = self._automatico(tarea)
                 ultimo = {"consulta": tarea["consulta"], "ok": True, "mensaje": mensaje}
             except Cancelado:
+                borrar = bool(self.auto and self.auto.get("borrar"))
+                if borrar:
+                    self._borrar_preparado(self.auto)
                 ultimo = {"consulta": tarea["consulta"], "ok": False, "cancelado": True,
-                          "mensaje": f"«{tarea['consulta']}» cancelado."}
+                          "mensaje": f"«{tarea['consulta']}» cancelado" + (" y sus imágenes borradas." if borrar else ".")}
             except Exception as error:  # noqa: BLE001 — se informa y la cola sigue con el próximo
                 ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": str(error) or type(error).__name__}
             with self.lock:
@@ -864,6 +902,10 @@ class Entrenador:
             from puente.fuentes_extra import resolve
             nombre = resolve(consulta)["nombre"] or consulta   # «Genesis (Tensei Goblin…)» → «Genesis»
         carpeta = self.datasets / (re.sub(r"[^\w .()-]+", "", nombre).strip(" .")[:60] or "personaje")
+        with self.lock:
+            if self.auto is not None:
+                self.auto["carpeta"] = str(carpeta)
+                self.auto["previas"] = [p.name for p in carpeta.iterdir()] if carpeta.is_dir() else []
         carpeta.mkdir(parents=True, exist_ok=True)
         actuales = imagenes(carpeta)
         if info.get("descripcion") and len(actuales) < tarea["cantidad"]:
@@ -1102,7 +1144,9 @@ class Entrenador:
                 self._etapa("Guardando la ficha del entrenamiento anterior…")
             else:
                 break
-            time.sleep(4)
+            for _ in range(8):
+                self._revisar()   # cancelado (o pausado) mientras espera la GPU
+                time.sleep(0.5)
         archivo = self.carpeta_loras() / nombre_archivo(nombre)
         if archivo.exists():
             respaldo = self.jobs / "respaldos"

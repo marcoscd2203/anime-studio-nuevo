@@ -637,7 +637,7 @@ class Handler(BaseHTTPRequestHandler):
                                       "japonés romanizado o en inglés.", 404)
                 self.respond(200, found)
             elif action == "quitar":
-                self.respond(200, trainer.quitar_de_cola(body.get("consulta", "")))
+                self.respond(200, trainer.quitar_de_cola(body.get("consulta", ""), body.get("borrar") is True))
             elif action == "rasgos":
                 # Descripción base del personaje desde internet, a partir de su nombre.
                 try:

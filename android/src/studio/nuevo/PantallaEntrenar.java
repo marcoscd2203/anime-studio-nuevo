@@ -35,6 +35,9 @@ final class PantallaEntrenar {
     private boolean pasosTocados, poniendoPasos, baseTocada, poniendoBase;
     private String baseConsulta = "";
     private TextView baseEstado, autoEstado;
+    /** Una fila por pedido de la cola automática (el que se prepara y los que esperan), cada una con su ✕. */
+    private LinearLayout autoLista;
+    private String autoListaClave = "";
     // retrato elegido antes de entrenar: la ficha se crea (o se actualiza) con esa imagen
     private String retratoAuto = "", retratoManual = "";
     private TextView botonRetratoAuto, botonRetratoManual;
@@ -211,6 +214,9 @@ final class PantallaEntrenar {
         autoEstado = Estilo.nota(c, "");
         autoEstado.setVisibility(View.GONE);
         auto.addView(autoEstado, Estilo.arriba(c, 8));
+        autoLista = Estilo.columna(c);
+        autoLista.setVisibility(View.GONE);
+        auto.addView(autoLista, Estilo.arriba(c, 6));
         videoCaja = Estilo.columna(c);
         videoCaja.setVisibility(View.GONE);
         videoTitulo = Estilo.texto(c, "", 14, Estilo.TEXTO, Estilo.FUERTE);
@@ -498,8 +504,8 @@ final class PantallaEntrenar {
             byte[] jpeg = Identificacion.foto(c, fotos.optJSONObject(i).optString("id"));
             if (jpeg != null) foto = Imagenes.decodificar(jpeg, 320);
         }
-        Avisos.identificacion(c, dudas ? "¿Quién es? Elegí el personaje" : "Personaje identificado",
-                dudas ? enCola + "Tocá para elegir el personaje y crear su LoRA." : enCola + "La PC busca, entrena y crea la ficha.", foto);
+        Avisos.identificacion(c, "¿Quién es? Confirmá el personaje",
+                enCola + "Tocá para confirmar a quién buscabas: nada va a la cola sin tu OK.", foto);
     }
 
     /** La app vuelve a primer plano: retoma una identificación cortada y, si quedó una por elegir, la pregunta. */
@@ -862,7 +868,7 @@ final class PantallaEntrenar {
             }
             boolean repetido = false;
             for (Hallado otro : hallados) if (otro.marcado && otro.consulta().equals(h.consulta())) repetido = true;
-            h.marcado = (h.seguro || h.personajes.optJSONObject(0).optDouble("prob") >= 0.5) && !repetido;
+            h.marcado = h.seguro && !repetido;   // solo los seguros quedan tildados; nada va a la cola sin «Crear»
             hallados.add(h);
             h.vista = filaHallado(h, recorte(foto, f.optJSONArray("caja")), donde + (repetido ? " · repetido" : ""));
             listaHallados.addView(h.vista, Estilo.arriba(c, 8));
@@ -948,36 +954,20 @@ final class PantallaEntrenar {
         crearHallados.setAlpha(n > 0 ? 1f : 0.5f);
     }
 
-    /** Al mandar fotos el proceso arranca solo: los reconocidos van directo a la cola; los dudosos quedan para
-     *  elegir y, si no se reconoció a nadie, se pide el nombre enseguida. */
+    /** Al terminar no se manda nada solo: quedan tildados los reconocidos con seguridad y sin tildar los dudosos,
+     *  y la cola recibe solo lo que el usuario confirma con «Crear». Si no hay nadie seguro, se pregunta con botones. */
     private void terminarHallados(android.graphics.Bitmap foto) {
-        ArrayList<String> consultas = new ArrayList<>();
         ArrayList<String> candidatos = new ArrayList<>();
-        for (java.util.Iterator<Hallado> it = hallados.iterator(); it.hasNext(); ) {
-            Hallado h = it.next();
-            if (h.marcado) {
-                if (!consultas.contains(h.consulta())) consultas.add(h.consulta());
-                listaHallados.removeView(h.vista);
-                it.remove();
-            } else if (!candidatos.contains(h.consulta())) candidatos.add(h.consulta());
+        int seguros = 0;
+        for (Hallado h : hallados) {
+            if (h.marcado) seguros++;
+            else if (!candidatos.contains(h.consulta())) candidatos.add(h.consulta());
         }
-        ArrayList<String> nuevas = new ArrayList<>();   // los que ya mandó a la cola la app con la hoja cerrada, no
-        for (String consulta : consultas) if (!yaEnCola.contains(consulta)) nuevas.add(consulta);
-        if (!nuevas.isEmpty()) encolarVarios(nuevas, 0);
-        String enCola = consultas.isEmpty() ? "" : (consultas.size() == 1 ? "«" + consultas.get(0) + "» ya va a la cola. "
-                : consultas.size() + " personajes ya van a la cola. ");
-        for (String consulta : nuevas) { yaEnCola.add(consulta); Identificacion.encolado(c, consulta); }
-        if (hallados.isEmpty() && !consultas.isEmpty()) {   // todos reconocidos: queda el resumen hasta ocultarlo
-            listaHallados.removeAllViews();
-            estadoHallados.setText(enCola + "La PC busca, entrena y crea la ficha de cada uno.");
-            crearHallados.setVisibility(View.GONE);
-            return;
-        }
-        estadoHallados.setText(enCola + (hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre."
-                : hallados.size() + (hallados.size() == 1 ? " quedó" : " quedaron") + " sin tildar por dudas o repetidos: "
-                + "tildá el correcto o tocá «Es otro personaje»."));
+        estadoHallados.setText(hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre."
+                : (seguros > 0 ? "Tildé " + (seguros == 1 ? "el que reconocí" : "los " + seguros + " que reconocí") + " con seguridad. " : "")
+                + "Revisá la lista: destildá los que no querés, tildá los correctos y tocá «Crear». Nada va a la cola sin tu OK.");
         contarHallados();
-        if (consultas.isEmpty()) {   // nadie seguro: se pregunta con botones (con la app a la vista)
+        if (seguros == 0) {   // nadie seguro: se pregunta con botones (con la app a la vista)
             pregunta = () -> preguntarQuien(candidatos, foto);
             preguntar();
         }
@@ -1034,18 +1024,23 @@ final class PantallaEntrenar {
         }
         if (opciones.getChildCount() > 0) lado.addView(opciones, Estilo.arriba(c, 6));
         if (!seguro) { agregarDescartar(lado); preguntar(); }
-        if (seguro) {
+        if (seguro) {   // reconocido: igual se pregunta antes de mandarlo a la cola
             JSONObject p = personajes.optJSONObject(0);
             String serie = p.optString("serie");
             String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
-            if (!yaEnCola.contains(consulta)) {   // reconocido: arranca solo (una vez, aunque la hoja se vuelva a abrir)
-                yaEnCola.add(consulta);
-                Identificacion.encolado(c, consulta);
-                encolarAuto(consulta);
-            }
             lado.addView(Estilo.nota(c, "Es " + p.optString("nombre") + (serie.isEmpty() ? "" : ", de " + serie)
-                    + " (" + Math.round(p.optDouble("prob") * 100) + " %): ya va a la cola automática."));
-            agregarDescartar(lado, "Ocultar");
+                    + " (" + Math.round(p.optDouble("prob") * 100) + " %). ¿Creo su LoRA?"), Estilo.arriba(c, 6));
+            TextView crear = Estilo.botonChico(c, "✨ Sí, crear la LoRA de " + p.optString("nombre"));
+            crear.setOnClickListener(v -> elegido(consulta));
+            lado.addView(crear, Estilo.arriba(c, 8));
+            TextView otro = Estilo.secundarioChico(c, "✏️ Es otro: escribir el nombre");
+            ArrayList<String> candidatos = new ArrayList<>();
+            candidatos.add(consulta);
+            otro.setOnClickListener(v -> pedirNombre(candidatos));
+            lado.addView(otro, Estilo.arriba(c, 6));
+            agregarDescartar(lado);
+            pregunta = () -> preguntarQuien(candidatos, foto);
+            preguntar();
         }
     }
 
@@ -1353,7 +1348,10 @@ final class PantallaEntrenar {
         if (actual != null && !(conVideo && actual.has("video")))
             s.append(a.optBoolean("pausado") ? "⏸ En pausa · " : "⏳ ").append(actual.optString("etapa", "Preparando…"));
         JSONArray cola = a == null ? null : a.optJSONArray("cola");
-        if (cola != null && cola.length() > 0) {
+        JSONArray pedidos = a == null ? null : a.optJSONArray("pedidos");
+        pintarListaAuto(actual, cola, pedidos);
+        // la PC vieja (sin «pedidos») no sabe quitar por nombre exacto: queda el texto de siempre
+        if (pedidos == null && cola != null && cola.length() > 0) {
             if (s.length() > 0) s.append('\n');
             s.append("En cola: ");
             for (int i = 0; i < cola.length(); i++) s.append(i > 0 ? ", " : "").append(cola.optString(i));
@@ -1365,6 +1363,53 @@ final class PantallaEntrenar {
         }
         autoEstado.setText(s);
         autoEstado.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    /** La cola como lista: el que se prepara arriba y los que esperan debajo, cada uno con ✕ para quitarlo. */
+    private void pintarListaAuto(JSONObject actual, JSONArray cola, JSONArray pedidos) {
+        if (autoLista == null) return;
+        ArrayList<String[]> filas = new ArrayList<>();   // {consulta, texto que se ve}
+        if (pedidos != null && actual != null && !actual.optString("consulta").isEmpty())
+            filas.add(new String[]{actual.optString("consulta"), "⏳ " + actual.optString("consulta") + " · preparándose"});
+        for (int i = 0; pedidos != null && i < pedidos.length(); i++)
+            filas.add(new String[]{pedidos.optString(i), "🕓 " + (cola != null && i < cola.length() ? cola.optString(i) : pedidos.optString(i))});
+        StringBuilder clave = new StringBuilder();
+        for (String[] f : filas) clave.append(f[1]).append('\n');
+        if (clave.toString().equals(autoListaClave)) return;   // sin cambios: no se rearma cada 2-3 s
+        autoListaClave = clave.toString();
+        autoLista.removeAllViews();
+        if (!filas.isEmpty()) autoLista.addView(Estilo.nota(c, "Tocá ✕ para sacar uno de la cola (el entrenamiento en curso sigue)."));
+        for (String[] f : filas) {
+            LinearLayout fila = Estilo.fila(c);
+            fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            TextView nombre = Estilo.texto(c, f[1], 13, Estilo.TEXTO, Estilo.NORMAL);
+            fila.addView(nombre, new LinearLayout.LayoutParams(0, -2, 1f));
+            TextView quitar = Estilo.chicoPeligro(c, "✕");
+            quitar.setContentDescription("Quitar a " + f[0] + " de la cola");
+            quitar.setOnClickListener(v -> preguntarQuitar(f[0]));
+            fila.addView(quitar, Estilo.margen(c, -2, -2, 8, 0));
+            autoLista.addView(fila, Estilo.arriba(c, 6));
+        }
+        autoLista.setVisibility(filas.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void preguntarQuitar(String consulta) {
+        e.capas.menu("¿Sacar «" + consulta + "» de la cola?",
+                new String[]{"🗑 Quitar y borrar las imágenes que bajó", "Quitar (dejar las imágenes)", "No, dejarlo"},
+                new boolean[]{true, false, false}, i -> {
+                    e.capas.cerrarHoja();
+                    if (i < 2) quitarDeCola(consulta, i == 0);
+                });
+    }
+
+    private void quitarDeCola(String consulta, boolean borrar) {
+        e.api.post("/api/entrenar/quitar", EstudioNativo.obj("consulta", consulta, "borrar", borrar), (r, b, x) -> {
+            if (x != null) { e.tostada("No se pudo quitar: " + x.getMessage()); return; }
+            e.tostada("«" + consulta + "» sale de la cola" + (borrar ? " y se borran sus imágenes." : "."));
+            yaEnCola.remove(consulta);
+            autoListaClave = "";
+            reanudarSondeo();
+        });
     }
 
     private void cambiarCantidad(int paso) {

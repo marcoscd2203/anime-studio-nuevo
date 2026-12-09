@@ -593,8 +593,11 @@ class TrainPage(Page):
         self.stop_all_button = button("Cancelar todos", "stop", tip="Cancela el entrenamiento en curso y vacía la cola "
                                       "de personajes automáticos")
         self.stop_all_button.clicked.connect(lambda: self.stop(True))
+        self.remove_button = button("Quitar de la cola…", "stop", tip="Elegí qué personajes sacar de la cola "
+                                    "automática (y si se borran las imágenes que ya bajó). El entrenamiento en curso sigue.")
+        self.remove_button.clicked.connect(self.remove_from_queue)
         card.add(row(self.dot, text, None, self.start_button, self.pause_button, self.stop_button,
-                     self.stop_all_button, grow=1))
+                     self.remove_button, self.stop_all_button, grow=1))
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.bar.setFormat("%p %")
@@ -955,6 +958,42 @@ class TrainPage(Page):
         self.trainer.cancelar(everything)
         self.refresh()
 
+    def remove_from_queue(self):
+        """Diálogo con una casilla por pedido (el que se prepara y los que esperan) y «borrar las imágenes»."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox
+        auto = self.trainer.estado_auto()
+        pedidos = ([auto["actual"]["consulta"]] if auto.get("actual") else []) + list(auto.get("pedidos") or [])
+        if not pedidos:
+            QMessageBox.information(self, "Entrenar LoRA", "La cola automática está vacía.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Quitar de la cola automática")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(label("Tildá los que no querías. El entrenamiento que ya corre no se toca.", "muted", True))
+        casillas = []
+        for i, consulta in enumerate(pedidos):
+            texto = consulta + ("  · preparándose" if i == 0 and auto.get("actual") else "")
+            casilla = QCheckBox(texto)
+            casillas.append((casilla, consulta))
+            layout.addWidget(casilla)
+        borrar = QCheckBox("Borrar también las imágenes que ya bajó")
+        borrar.setChecked(True)
+        layout.addWidget(borrar)
+        botones = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        botones.button(QDialogButtonBox.StandardButton.Ok).setText("Quitar")
+        botones.accepted.connect(dialog.accept)
+        botones.rejected.connect(dialog.reject)
+        layout.addWidget(botones)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        for casilla, consulta in casillas:
+            if casilla.isChecked():
+                try:
+                    self.trainer.quitar_de_cola(consulta, borrar.isChecked())
+                except ValueError:
+                    pass   # ya había salido de la cola
+        self.refresh()
+
     def show_log(self, lines):
         joined = "\n".join(lines)
         if joined != self.log.toPlainText():
@@ -995,6 +1034,7 @@ class TrainPage(Page):
         self.stop_button.setEnabled(running or bool(auto.get("actual")))
         self.show_pause(bool(state.get("pausado")), running or bool(auto.get("actual")))
         self.stop_all_button.setEnabled(running or bool(auto.get("actual")) or bool(auto.get("cola")))
+        self.remove_button.setEnabled(bool(auto.get("actual")) or bool(auto.get("cola")))
         if state["registro"]:
             self.show_log(state["registro"])
         self.show_sample(not running and bool(state.get("muestra")))
