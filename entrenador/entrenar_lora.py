@@ -339,13 +339,22 @@ def etiquetador_wd(o):
     raise FileNotFoundError("falta el etiquetador WD")
 
 
+def guardar_recorte(ruta, rgb):
+    from PIL import Image
+    imagen = Image.fromarray(rgb)
+    if ruta.suffix.lower() in (".jpg", ".jpeg"):
+        imagen.save(ruta, quality=95)
+    else:
+        imagen.save(ruta)
+
+
 def sin_texto(muestras, o):
     """Aparta las imágenes con texto, firma, marco o globo de diálogo. La LoRA aprende todo lo que se repite y la
     descripción no nombra: atado al disparador, el texto sale garabateado en todas las escenas y con Anima Turbo
     (CFG 1) el negativo no lo saca. Mira el .txt y la imagen con el etiquetador WD; si apartarlas deja el dataset
     por debajo de PISO_TEXTO, se quedan las de menos texto y su descripción lo nombra."""
-    from video_dataset import TEXTO, UMBRAL_TEXTO
-    puntaje, encontradas = {}, {}
+    from video_dataset import TEXTO, UMBRAL_TEXTO, recortar_texto
+    puntaje, encontradas, recortadas = {}, {}, 0
     for m in muestras:
         txt = m.with_suffix(".txt")
         texto = txt.read_text(encoding="utf-8-sig") if txt.is_file() else ""
@@ -364,6 +373,19 @@ def sin_texto(muestras, o):
                 if wd.categorias[i] == 0 and probs[i] >= UMBRAL_TEXTO:
                     encontradas[m][wd.nombres[i]] = None
                     puntaje[m] = max(puntaje[m], float(probs[i]))
+            # una firma, un usuario o un marco en el borde: se recorta la imagen en vez de apartarla
+            recorte = recortar_texto(wd, rgb, list(encontradas[m]), 384) if encontradas[m] else None
+            if recorte is not None:
+                guardar_recorte(m, recorte)
+                texto = m.with_suffix(".txt")
+                if texto.is_file():
+                    etiquetas = [t for t in texto.read_text(encoding="utf-8-sig").split(",")
+                                 if t.strip() and not es_texto(t)]
+                    texto.write_text(",".join(etiquetas).strip(), encoding="utf-8")
+                encontradas[m], puntaje[m] = {}, 0.0
+                recortadas += 1
+        if recortadas:
+            print(f"{recortadas} imágenes con firma o marco en el borde: recortadas para usarlas.", flush=True)
         del wd
         gc.collect()
     except Exception as error:  # noqa: BLE001 — sin el etiquetador se filtra solo por las descripciones

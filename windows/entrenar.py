@@ -208,7 +208,10 @@ class TrainPage(Page):
         self.auto_portrait_button = button("Retrato", "image", "ghost",
                                            "Opcional: la imagen que queda como retrato de la ficha al terminar")
         self.auto_portrait_button.clicked.connect(lambda: self.pick_portrait("auto"))
-        card.add(row(label("O también:", "muted"), from_image, series_button, self.video_toggle, None,
+        tag_button = button("Etiquetar imagen", "spark", None,
+                            "Las etiquetas Danbooru en inglés de cualquier imagen, para copiarlas a un prompt")
+        tag_button.clicked.connect(self.tag_image)
+        card.add(row(label("O también:", "muted"), from_image, series_button, self.video_toggle, tag_button, None,
                      self.auto_count, self.auto_portrait_button, grow=None))
         self.auto_new_portrait = self.new_portrait_check()
         card.add(row(None, self.auto_new_portrait, grow=None))
@@ -746,6 +749,16 @@ class TrainPage(Page):
                 dialog.elegir_imagen()
         self.search_dataset(empezar, self.auto_name.text().strip())
 
+    def tag_image(self):
+        """«Etiquetar imagen»: etiquetas Danbooru de cualquier imagen (windows/etiquetar_imagen.py)."""
+        from windows.etiquetar_imagen import EtiquetarDialog
+
+        def pedir(data, done):
+            self.studio.request("/api/entrenar/etiquetar", done, raw=data, timeout=900_000)
+        dialog = EtiquetarDialog(self, pedir)
+        dialog.show()
+        dialog.elegir_imagen()
+
     def dragEnterEvent(self, event):
         mime = event.mimeData()
         if mime.hasImage() or any(u.isLocalFile() and Path(u.toLocalFile()).suffix.lower() in IMAGENES
@@ -801,8 +814,14 @@ class TrainPage(Page):
         def identificar(data, done):
             self.studio.request("/api/entrenar/identificar", done, raw=data, timeout=900_000)
 
+        def borrar_varios(ids):
+            borrados, fallidos = self.trainer.borrar_varios(ids)
+            self.refresh()
+            return borrados, fallidos, self.trainer.lista_datasets()
+
         actions = {"cargar": cargar, "crear": crear, "crear_varias": crear_varias, "imagenes": self.web_dataset,
-                   "serie": lambda name: self.pick_from_series(name), "identificar": identificar}
+                   "serie": lambda name: self.pick_from_series(name), "identificar": identificar,
+                   "borrar_varios": borrar_varios}
         try:
             sets = self.trainer.lista_datasets()
         except OSError:

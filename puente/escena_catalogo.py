@@ -625,6 +625,7 @@ CATALOG = {
         "Haciendo el signo de la paz": "making a peace sign",
         "Manos formando un corazón": "Hands forming a heart",
         "Saludando": "waving",
+        "Sosteniendo su falda hacia arriba": "skirt hold, lifting own clothes",
         "Estirándose": "Stretching",
         "Abrazando un peluche": "Embracing a stuffed animal",
         "De puntillas": "standing on tiptoe",
@@ -1729,6 +1730,8 @@ CATALOG = {
 # Opciones que van al prompt tal cual (sin traducir a etiquetas) y su negativo propio, que se suma al de la ficha.
 VERBATIM = {("contexto", "Masturbing")}
 OPTION_NEGATIVE = {
+    # la falda apenas levantada con las dos manos: sin que se vea la ropa interior ni la levante de más
+    ("pose", "Sosteniendo su falda hacia arriba"): "skirt lift, panties, pantyshot, underwear, upskirt",
     ("contexto", "Masturbing"): ("bad anatomy, extra fingers, missing fingers, "
                                  "fused fingers, malformed hands, twisted wrists, "
                                  "dislocated joints, broken limbs, impossible pose, "

@@ -494,6 +494,9 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.read_body(IMAGE_LIMIT)
                 self.respond(200, {"archivo": trainer.agregar(query.get("id", ""), query.get("nombre", ""), data)})
                 return
+            if action == "etiquetar":
+                self.respond(200, {"ok": True, **trainer.etiquetar(self.read_body(IMAGE_LIMIT))})
+                return
             if action == "identificar":
                 # quién es el personaje de una imagen (etiquetador WD en la PC; si no, la serie por trace.moe)
                 self.respond(200, trainer.identificar(self.read_body(IMAGE_LIMIT)))
@@ -573,6 +576,10 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "descripcion":
                 path = trainer.imagen(ident, body.get("archivo", ""))
                 self.respond(200, {"descripcion": guardar_texto(path, body.get("texto", ""))})
+            elif action == "borrar" and isinstance(body.get("ids"), list):   # varios datasets marcados
+                borrados, fallidos = trainer.borrar_varios(body["ids"])
+                self.respond(200, {"ok": True, "borrados": borrados, "fallidos": fallidos,
+                                   "datasets": trainer.lista_datasets()})
             elif action == "borrar":
                 trainer.borrar(ident, str(body.get("archivo", "")))
                 self.respond(200, {"ok": True, "datasets": trainer.lista_datasets()})

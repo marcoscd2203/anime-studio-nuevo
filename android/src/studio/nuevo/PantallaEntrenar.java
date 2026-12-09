@@ -130,7 +130,13 @@ final class PantallaEntrenar {
         desdeVideo.setOnClickListener(v -> pedirVideo());
         caminos.addView(desdeImagen);
         caminos.addView(porSerie);
+        TextView etiquetarFoto = Estilo.secundarioChico(c, "🏷 Etiquetar una foto");
+        etiquetarFoto.setContentDescription("Las etiquetas Danbooru en inglés de cualquier imagen, para copiarlas");
+        etiquetarFoto.setOnClickListener(v -> e.inicio.elegirImagenesNativas(uris -> {
+            if (uris != null && !uris.isEmpty()) etiquetarFoto(uris.get(0));
+        }));
         caminos.addView(desdeVideo);
+        caminos.addView(etiquetarFoto);
         buscador.addView(caminos, Estilo.arriba(c, 10));
         busqueda = Estilo.campo(c, "O escribí su nombre (ej.: Frieren, Yuuki Konno (Sword Art Online))",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -187,8 +193,11 @@ final class PantallaEntrenar {
         botonDataset = Estilo.botonChico(c, "📷 Fotos y descripciones");
         botonDataset.setOnClickListener(v -> abrirDataset());
         Capas.Flujo acciones = new Capas.Flujo(c, Estilo.dp(c, 8));
+        TextView borrarVarios = Estilo.secundarioChico(c, "🗑 Borrar varios");
+        borrarVarios.setOnClickListener(v -> elegirParaBorrar());
         acciones.addView(botonDataset);
         acciones.addView(nuevo);
+        acciones.addView(borrarVarios);
         manual.addView(acciones, Estilo.arriba(c, 8));
 
         manual.addView(Estilo.campoTitulo(c, "Nombre de la LoRA"), Estilo.arriba(c, 18));
@@ -1398,6 +1407,121 @@ final class PantallaEntrenar {
             dataset = "";
             actualizarDatasets(r);
             e.tostada("Dataset borrado");
+        });
+    }
+
+    /** Etiquetas Danbooru (en inglés, con guion bajo) de cualquier foto, calculadas en la PC sin internet; se copian
+     *  de un toque, con guion bajo o con espacios. */
+    private void etiquetarFoto(android.net.Uri uri) {
+        LinearLayout hoja = Estilo.columna(c);
+        hoja.addView(Estilo.texto(c, "Etiquetas Danbooru", 18, Estilo.TEXTO, Estilo.NEGRITA));
+        android.widget.ImageView vista = new android.widget.ImageView(c);
+        vista.setAdjustViewBounds(true);
+        vista.setMaxHeight(dp(220));
+        hoja.addView(vista, Estilo.arriba(c, 10));
+        TextView estado = Estilo.nota(c, "Leyendo la foto…");
+        hoja.addView(estado, Estilo.arriba(c, 8));
+        TextView salida = Estilo.texto(c, "", 14, Estilo.TEXTO, null);
+        salida.setTextIsSelectable(true);
+        hoja.addView(salida, Estilo.arriba(c, 8));
+        android.widget.CheckBox espacios = Estilo.interruptor(c, "Con espacios en vez de guion bajo", false);
+        hoja.addView(espacios, Estilo.arriba(c, 6));
+        TextView copiar = Estilo.boton(c, "Copiar");
+        Estilo.habilitar(copiar, false);
+        hoja.addView(copiar, Estilo.arriba(c, 12));
+        String[] crudo = {""};
+        Runnable mostrar = () -> {
+            if (!espacios.isChecked()) { salida.setText(crudo[0]); return; }
+            StringBuilder t = new StringBuilder();
+            for (String et : crudo[0].split(", ")) {   // los emoticonos (^_^, >_<) llevan el guion bajo de verdad
+                if (t.length() > 0) t.append(", ");
+                t.append(et.length() <= 3 ? et : et.replace('_', ' '));
+            }
+            salida.setText(t);
+        };
+        espacios.setOnCheckedChangeListener((v, si) -> mostrar.run());
+        copiar.setOnClickListener(v -> {
+            android.content.ClipboardManager portapapeles =
+                    (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (portapapeles == null || salida.length() == 0) return;
+            portapapeles.setPrimaryClip(android.content.ClipData.newPlainText("Etiquetas Danbooru", salida.getText()));
+            e.tostada("Etiquetas copiadas");
+        });
+        e.capas.hoja(hoja);
+        e.inicio.fotoDataset(uri, crudoFoto -> {
+            byte[] jpeg = crudoFoto == null ? null : PantallaCrear.reducir(crudoFoto, 1024);
+            if (jpeg == null) { estado.setText("No se pudo leer la foto."); return; }
+            vista.setImageBitmap(Imagenes.decodificar(jpeg, 480));
+            estado.setText("Etiquetando en la PC… (la primera vez baja los etiquetadores, unos 1,2 GB)");
+            e.api.postBytesLargo("/api/entrenar/etiquetar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
+                if (x != null || r == null || r.optString("texto").isEmpty()) {
+                    estado.setText(x != null ? String.valueOf(x.getMessage()) : "No se pudieron sacar etiquetas de esta foto.");
+                    return;
+                }
+                JSONArray etiquetas = r.optJSONArray("etiquetas");
+                StringBuilder reconoce = new StringBuilder();
+                for (int i = 0; etiquetas != null && i < etiquetas.length(); i++) {
+                    JSONObject et = etiquetas.optJSONObject(i);
+                    if (et == null || "general".equals(et.optString("tipo"))) continue;
+                    reconoce.append(reconoce.length() > 0 ? ", " : " · reconoce: ").append(et.optString("etiqueta"));
+                }
+                estado.setText((etiquetas == null ? 0 : etiquetas.length()) + " etiquetas" + reconoce);
+                crudo[0] = r.optString("texto");
+                mostrar.run();
+                Estilo.habilitar(copiar, true);
+            });
+        });
+    }
+
+    /** Hoja con una casilla por dataset (los de la PC no se borran desde acá): borra de una vez los ya usados. */
+    private void elegirParaBorrar() {
+        LinearLayout hoja = Estilo.columna(c);
+        hoja.addView(Estilo.texto(c, "Borrar datasets", 18, Estilo.TEXTO, Estilo.NEGRITA));
+        hoja.addView(Estilo.nota(c, "Tildá los que ya usaste. Se borran de la PC sus fotos y descripciones; "
+                + "las LoRAs entrenadas y sus fichas no se tocan."), Estilo.arriba(c, 6));
+        java.util.ArrayList<android.widget.CheckBox> casillas = new java.util.ArrayList<>();
+        for (int i = 0; i < datasets.length(); i++) {
+            JSONObject d = datasets.optJSONObject(i);
+            if (d == null || "pc".equals(d.optString("origen"))) continue;
+            android.widget.CheckBox b = Estilo.interruptor(c, d.optString("nombre") + "  ·  " + d.optInt("imagenes") + " fotos", false);
+            b.setTag(d.optString("id"));
+            casillas.add(b);
+            hoja.addView(b);
+        }
+        if (casillas.isEmpty()) hoja.addView(Estilo.nota(c, "No hay datasets para borrar."), Estilo.arriba(c, 10));
+        TextView borrar = Estilo.peligro(c, "Borrar marcados");
+        Estilo.habilitar(borrar, false);
+        for (android.widget.CheckBox b : casillas) b.setOnCheckedChangeListener((v, si) -> {
+            int n = 0;
+            for (android.widget.CheckBox x : casillas) if (x.isChecked()) n++;
+            borrar.setText(n > 1 ? "Borrar " + n + " marcados" : n == 1 ? "Borrar el marcado" : "Borrar marcados");
+            Estilo.habilitar(borrar, n > 0);
+        });
+        borrar.setOnClickListener(v -> {
+            JSONArray ids = new JSONArray();
+            for (android.widget.CheckBox x : casillas) if (x.isChecked()) ids.put(String.valueOf(x.getTag()));
+            if (ids.length() == 0) return;
+            e.capas.confirmar("Borrar datasets", "Se borran " + ids.length() + (ids.length() == 1 ? " dataset" : " datasets")
+                    + " de la PC. No se puede deshacer.", "Borrar", true, () -> borrarDatasets(ids));
+        });
+        hoja.addView(borrar, Estilo.arriba(c, 14));
+        e.capas.hoja(hoja);
+    }
+
+    private void borrarDatasets(JSONArray ids) {
+        e.api.post("/api/entrenar/borrar", EstudioNativo.obj("ids", ids), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            e.capas.cerrarHojas();
+            actualizarDatasets(r);
+            JSONArray fallidos = r == null ? null : r.optJSONArray("fallidos");
+            int borrados = r == null ? 0 : r.optInt("borrados");
+            if (fallidos != null && fallidos.length() > 0) {
+                StringBuilder t = new StringBuilder("Se borraron " + borrados + ". Estos no:");
+                for (int i = 0; i < fallidos.length(); i++) t.append("\n").append(fallidos.optString(i));
+                e.capas.confirmar("Borrar datasets", t.toString(), "Entendido", false, () -> { });
+            } else {
+                e.tostada(borrados == 1 ? "Dataset borrado" : borrados + " datasets borrados");
+            }
         });
     }
 

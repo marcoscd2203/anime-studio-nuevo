@@ -69,6 +69,32 @@ UMBRAL_TEXTO = 0.12
 UMBRAL_TEXTO_VIDEO = 0.3   # los fotogramas ya vienen sin cuadros de diálogo; un cartel al fondo no tira la escena
 
 
+# Firmas, usuarios, logos y marcos van en un borde: recortando ese borde la imagen se puede usar. El texto pintado
+# en el medio (globos, carteles) no se salva así.
+RESCATABLE = re.compile(r"^(signature|artist_name|(.+_)?username|watermark|web_address|dated|(.+_)?logo|"
+                        r"border|framed|(white|black|outside|colored|rounded)_border|pillarboxed|autograph)$")
+# (arriba, abajo, izquierda, derecha) en fracción del lado: primero lo que menos corta
+RECORTES = ((0, .1, 0, 0), (0, 0, 0, .1), (0, 0, .1, 0), (.1, 0, 0, 0), (0, .1, 0, .1), (0, .1, .1, 0),
+            (0, .18, 0, 0), (.06, .06, .06, .06), (0, .16, 0, .16), (0, .16, .16, 0), (.1, .1, .1, .1))
+
+
+def recortar_texto(etiquetador, rgb, textos, lado_minimo=512):
+    """La imagen sin la firma, el usuario o el marco del borde: prueba recortes cada vez más grandes y devuelve el
+    primero en el que el etiquetador ya no ve texto (con la mitad del umbral del filtro), o None si no se salva."""
+    if not textos or not all(RESCATABLE.match(t) for t in textos):
+        return None
+    alto, ancho = rgb.shape[:2]
+    for arriba, abajo, izquierda, derecha in RECORTES:
+        recorte = rgb[int(alto * arriba):alto - int(alto * abajo), int(ancho * izquierda):ancho - int(ancho * derecha)]
+        if min(recorte.shape[:2]) < lado_minimo:
+            continue
+        probs = etiquetador.probabilidades(recorte)
+        # más exigente que el filtro: un recorte que todavía deja ver medio cartel no se acepta
+        if not any(probs[i] >= UMBRAL_TEXTO / 2 and etiquetador.categorias[i] == 0 for i in etiquetador.de_texto):
+            return recorte.copy()
+    return None
+
+
 def con_texto(generales, umbral=UMBRAL_TEXTO):
     """Las etiquetas de texto o marco que el etiquetador ve en la imagen, de la más segura a la menos."""
     return sorted((t for t, p in generales.items() if p >= umbral and TEXTO.match(t)), key=lambda t: -generales[t])

@@ -4,6 +4,16 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.116 / APK 2.35 (pedido del 9-12-2026: etiquetas Danbooru, borrar varios datasets, 40 imágenes, pose)
+- [x] **Etiquetar imagen**: `identificar_imagen.py --solo-etiquetas` y `etiquetas_danbooru()` dan las etiquetas Danbooru (inglés, guion bajo) de cualquier imagen con WD + Camie, sin internet. Mira la imagen entera y hasta 3 caras recortadas (estas solo suman detalles de la cara). El orden es cuenta (`1girl`, `solo`), personaje (máx. 3), obra (máx. 2) y el resto por probabilidad, hasta 60. Los umbrales son 0.35 para WD y 0.6 para Camie; los nombres, 0.5 para WD y 0.92 para Camie, porque Camie inventaba parecidos: en 12 imágenes de Alina pasó de 11 nombres falsos a 1. `Entrenador.etiquetar()` → `POST /api/entrenar/etiquetar`. En la PC está «Etiquetar imagen» en la fila «O también:» de Entrenar LoRA (ventana con miniatura, elegir/soltar/Ctrl+V, «Con espacios en vez de guion bajo», Copiar). En la APK es «🏷 Etiquetar una foto», una hoja con texto seleccionable, el mismo interruptor y Copiar.
+- [x] **Borrar varios datasets**: `Entrenador.borrar_varios()`; `/api/entrenar/borrar` acepta `{"ids": [...]}`. En la PC, «Borrar marcados» en Buscar dataset con casillas; el de la PC no se puede marcar y los que están en uso se saltean. En la APK, «🗑 Borrar varios» (hoja con interruptores y confirmación).
+- [x] **40 imágenes y no 20**: cada ronda pide la página siguiente de Safebooru, Konachan y Yande.re (antes solo la primera). Bing cae a la búsqueda común si la async vuelve vacía. Una firma, un usuario o un marco en el borde se recorta (`recortar_texto()`) en vez de descartar la imagen. Lo repetido se compara también con el original sin recortar y por etiquetas (la misma ilustración recortada en otro booru).
+- [ ] Comprobar de punta a punta, con la 1.6.116 instalada, que un personaje nuevo junta 40 imágenes.
+- [x] Pose «Sosteniendo su falda hacia arriba»: `skirt hold, lifting own clothes`, levemente; al negativo van `skirt lift, panties, pantyshot, underwear, upskirt` para que no exagere.
+- [x] Suou Yuki: ojos `purple_eyes, light_purple_eyes`, guardado con la API.
+- [x] APK 2.35 compilada (`--sin-publicar`).
+- [ ] Instalar la 1.6.116 en silencio cuando la cola de entrenamiento esté vacía y la GPU libre. Sin subir a GitHub.
+
 ### 1.6.115 / APK 2.34 (pedido del 9-12-2026: identificar grupos, otras fuentes, trajes fieles, errores)
 - [x] Grupos: cada figura de la imagen se identifica por separado con la serie de la imagen entera; `asignar_figuras()` (`windows/identificar_web.py`) no deja a dos figuras con el mismo personaje (la más segura se lo queda, la otra pasa a su siguiente candidato si tiene ≥ 25 % y queda sin tildar).
 - [x] Galería de parecidos: `sin_intrusos()` en `entrenador/galeria_ccip.py` descarta al aprender las imágenes cuya distancia CCIP mediana al resto (lo nuevo más lo ya aprendido) supera el umbral del modelo. Así lo que llega de Safebooru, Konachan, Yande.re, Bing o Pinterest no enseña a otro personaje. Probado con vectores sintéticos (6 de 8 quedan).

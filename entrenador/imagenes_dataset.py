@@ -28,7 +28,8 @@ from urllib.request import Request, urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from video_dataset import (FIRMA, FUERA, NO_FIRMA, VARIOS, Etiquetador, con_texto, detalle, distancia,  # noqa: E402
-                           elegir_personaje, etapa, firma, huella, preparar_librerias, preparar_modelos)
+                           elegir_personaje, etapa, firma, huella, preparar_librerias, preparar_modelos,
+                           recortar_texto, repetido)
 
 NAVEGADOR = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
              "Chrome/131.0 Safari/537.36")
@@ -157,7 +158,7 @@ def guardar(c, carpeta, texto):
     import cv2
     rgb = c["imagen"]
     datos, extension = c["datos"], c["extension"]
-    if max(rgb.shape[:2]) > LADO_GUARDADO or extension not in (".png", ".jpg", ".webp"):
+    if not datos or max(rgb.shape[:2]) > LADO_GUARDADO or extension not in (".png", ".jpg", ".webp"):
         escala = LADO_GUARDADO / max(rgb.shape[:2])
         if escala < 1:
             rgb = cv2.resize(rgb, (int(rgb.shape[1] * escala), int(rgb.shape[0] * escala)),
@@ -220,7 +221,7 @@ def main():
 
     etapa("Etiquetando las imágenes con el etiquetador WD…")
     etiquetador = Etiquetador(modelo, tags)
-    candidatos, motivos = [], Counter()
+    candidatos, motivos, motivos_recorte = [], Counter(), Counter()
     for i, (fila, datos) in enumerate(bajadas, 1):
         rgb = decodificar(datos)
         if rgb is None:
@@ -230,10 +231,19 @@ def main():
             motivos["muy chica"] += 1
             continue
         generales, personajes, clase = clasificar(etiquetador, rgb)
+        original = None
+        if clase not in NO_APTO and not DESCARTE & set(generales) and con_texto(generales):
+            # una firma o un usuario en el borde: se recorta y se vuelve a mirar
+            recorte = recortar_texto(etiquetador, rgb, con_texto(generales), LADO_MINIMO)
+            if recorte is not None:
+                original = huella(rgb)
+                rgb, datos = recorte, b""
+                generales, personajes, clase = clasificar(etiquetador, rgb)
+                motivos_recorte["recortadas para sacar la firma"] += 1
         candidatos.append({"id": fila["id"], "fuente": fila["fuente"], "etiquetas": set(fila.get("etiquetas") or []),
                            "imagen": rgb, "datos": datos, "extension": extension_de(datos), "generales": generales,
                            "personajes": personajes, "clase": clase, "firma": firma(generales),
-                           "huella": huella(rgb), "tipo": "imagen"})
+                           "huella": huella(rgb), "original": original, "tipo": "imagen"})
         if i % 4 == 0:
             avance(40 + 45 * i / max(1, len(bajadas)))
 
@@ -269,13 +279,20 @@ def main():
     vistas = huellas_existentes(salida)
     elegidos = []
     for c in buenos:
-        if any(distancia(c["huella"], h) <= HUELLA_IGUAL for h in vistas):
+        # una recortada se compara también con su original (la misma imagen puede venir entera de otra fuente)
+        propias = [c["huella"]] + ([c["original"]] if c["original"] is not None else [])
+        # y con las ya elegidas: la misma ilustración con otro encuadre o tamaño (Safebooru y Yande.re la copian
+        # recortada) da casi las mismas etiquetas aunque la huella cambie
+        if (any(distancia(p, h) <= HUELLA_IGUAL for p in propias for h in vistas)
+                or any(repetido(c, u) for u in elegidos)):
             motivos["repetida"] += 1
             continue
-        vistas.append(c["huella"])
+        vistas.extend(propias)
         elegidos.append(c)
         if len(elegidos) >= cantidad:
             break
+    if motivos_recorte:
+        detalle(f"{motivos_recorte['recortadas para sacar la firma']} con firma o marco en el borde, recortadas.")
     if motivos:
         detalle("Descartadas: " + " · ".join(f"{n} {m}" for m, n in motivos.most_common() if n) + ".")
 

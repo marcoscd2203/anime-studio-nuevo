@@ -41,6 +41,10 @@ SKIP |= {"signature", "artist_name", "twitter_username", "patreon_username", "pi
          "merry_christmas", "congratulations", "announcement_celebration", "milestone_celebration",
          "character_birthday", "thank_you", "countdown", "translated", "subtitled", "sound_effects", "title",
          "qr_code", "autograph", "song_name", "lyrics", "speech_bubble_tail"}
+# Solo una firma o un usuario (van en un borde): la imagen entra al final de la lista y el entrenador le recorta ese
+# borde (entrenar_lora.sin_texto); si el recorte no la limpia, la aparta.
+SIGNED = {"signature", "artist_name", "twitter_username", "patreon_username", "pixiv_username", "watermark",
+          "web_address", "dated"}
 VARIANTS = {"alternate_costume", "alternate_hairstyle", "alternate_hair_color", "alternate_eye_color",
             "alternate_universe", "age_progression", "age_regression", "aged_up", "genderbend",
             "fusion", "costume_switch", "style_parody", "official_alternate_costume",
@@ -132,7 +136,7 @@ def design_match(post, character, series, outfit="", costume=""):
     tags = post_tags(post)
     characters = set(post.get("tag_string_character", "").split())
     allowed = {character}
-    excluded = SKIP | VARIANTS
+    excluded = (SKIP - SIGNED) | VARIANTS
     if character == PEKORA_TAG:
         allowed.add("don-chan_(usada_pekora)")
         allowed.add(PEKORA_COSTUMES[outfit])
@@ -502,7 +506,8 @@ def candidates(character, wanted, series="", outfit="original", pages=5, costume
             found.append({**post, "outfit": outfit})
         if len(found) >= wanted * 3:
             break
-    found.sort(key=lambda post: (not bool(post_tags(post) & OFFICIAL), post.get("rating") != "g",
+    found.sort(key=lambda post: (bool(post_tags(post) & SIGNED), not bool(post_tags(post) & OFFICIAL),
+                                 post.get("rating") != "g",
                                  -(post.get("score") or 0), post["id"]))
     # Adelanta encuadres distintos dentro de cada grupo de procedencia.
     ordered = []

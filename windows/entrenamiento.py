@@ -659,6 +659,49 @@ class Entrenador:
             resultado.pop(clave, None)
         return resultado
 
+    def etiquetar(self, datos):
+        """Las etiquetas Danbooru en inglés de cualquier imagen (entrenador/identificar_imagen.py --solo-etiquetas,
+        con WD y Camie en esta PC, sin internet): {"etiquetas": [{etiqueta, prob, tipo}], "texto": "1girl, solo, …"}."""
+        if not datos or len(datos) < 64:
+            raise ValueError("La imagen está vacía.")
+        python = self.paths()[0]
+        if not python or not Path(python).is_file():
+            raise ValueError("Para etiquetar imágenes hace falta el motor ComfyUI instalado.")
+        script = script_entrenador("identificar_imagen.py")
+        if not script.is_file():
+            raise ValueError("Falta el etiquetador de imágenes: reinstalá el programa.")
+        herramientas = self.jobs.parent / "herramientas"
+        temporal = herramientas / f"_etiquetar-{uuid.uuid4().hex[:8]}.img"
+        temporal.parent.mkdir(parents=True, exist_ok=True)
+        temporal.write_bytes(datos)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            proceso = subprocess.run(
+                [python, "-s", "-X", "utf8", "-u", str(script), "--solo-etiquetas", "--imagen", str(temporal),
+                 "--herramientas", str(herramientas)],
+                stdin=subprocess.DEVNULL, capture_output=True, env=env, text=True, encoding="utf-8",
+                errors="replace", timeout=900,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError(f"No se pudo etiquetar la imagen. {error}") from None
+        finally:
+            try:
+                temporal.unlink(missing_ok=True)
+            except OSError:
+                pass
+        resultado = None
+        for linea in proceso.stdout.splitlines():
+            if linea.startswith("RESULTADO "):
+                try:
+                    resultado = json.loads(linea[10:])
+                except ValueError:
+                    pass
+        if not resultado or not resultado.get("ok"):
+            ultimas = " ".join(l for l in proceso.stdout.splitlines()[-2:] if l.strip())
+            raise ValueError((resultado or {}).get("error") or ultimas or "No se pudo etiquetar la imagen.")
+        resultado.pop("imagen", None)
+        return resultado
+
     def _galeria(self, python):
         """La galería de parecidos (entrenador/galeria_ccip.py: retratos de AniList para reconocer a los personajes
         que los etiquetadores no conocen) se arma sola en segundo plano, con prioridad baja, la primera vez que se
@@ -1346,3 +1389,33 @@ class Entrenador:
         if ident == "pc":
             raise ValueError("La carpeta de la PC se borra desde el Explorador.")
         shutil.rmtree(self.carpeta(ident))
+
+    def en_uso(self):
+        """Carpetas de dataset que no se pueden borrar ahora: la del entrenamiento en curso y la que arma el modo
+        automático."""
+        usadas = set()
+        job = self.trabajo() if self.corriendo() else None
+        info = leer_json(job / "trabajo.json") if job else None
+        if info and info.get("carpeta"):
+            usadas.add(Path(info["carpeta"]).name.lower())
+        if self.auto:
+            usadas.add(str(self.auto.get("nombre") or "").lower())
+        return usadas
+
+    def borrar_varios(self, idents):
+        """Borra varios datasets de una vez (los ya usados). Salta la carpeta de la PC y los que estén en uso.
+        Devuelve (borrados, [motivos de los que no])."""
+        borrados, fallidos = 0, []
+        usadas = self.en_uso()
+        for ident in dict.fromkeys(str(i or "").strip() for i in idents or ()):
+            if not ident:
+                continue
+            if ident.lower() in usadas:
+                fallidos.append(f"{ident}: se está usando ahora")
+                continue
+            try:
+                self.borrar(ident)
+                borrados += 1
+            except (OSError, ValueError) as error:
+                fallidos.append(f"{ident}: {error}")
+        return borrados, fallidos
