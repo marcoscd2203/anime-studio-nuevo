@@ -169,7 +169,8 @@ final class Avisos {
 
     /** Terminó de identificar una foto con Entrenar cerrado o la app minimizada: tocarlo abre Entrenar para elegir. */
     static void identificacion(Context context, String titulo, String texto, Bitmap imagen) {
-        if (!activo(context, "entrenos") || pausados(context)) return;
+        // Es la respuesta a algo que pidió el usuario: sale aunque haya apagado los avisos de entrenamientos.
+        if (pausados(context)) return;
         Notification.Builder aviso = base(context, CANAL_ENTRENOS, titulo, texto)
                 .setContentIntent(abrir(context, "entrenar"))
                 .setCategory(Notification.CATEGORY_STATUS)

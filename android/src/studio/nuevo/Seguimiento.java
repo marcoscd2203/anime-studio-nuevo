@@ -31,6 +31,11 @@ public final class Seguimiento extends Service {
         if (!corriendo && new Conexion(context).vinculada()) iniciar(context, TRABAJO);
     }
 
+    /** Se identifica un personaje desde fotos: el servicio mantiene viva la app hasta que termine. */
+    static void identificacion(Context context) {
+        if (!corriendo) iniciar(context, TRABAJO);
+    }
+
     static void ajustar(Context context) {
         if (Avisos.activo(context, "segundo_plano") && new Conexion(context).vinculada()) iniciar(context, PERSISTENTE);
         else if (corriendo) context.startService(new Intent(context, Seguimiento.class).setAction(DETENER));
@@ -152,7 +157,8 @@ public final class Seguimiento extends Service {
                 if (fallos >= 3) ultimoTexto = "Buscando la PC…";
             }
             boolean esperando = esperandoTrabajo && System.currentTimeMillis() < esperaHasta;
-            if (!persistente && !ocupado && !esperando && !lora) break;
+            boolean identificando = Identificacion.enCurso();
+            if (!persistente && !ocupado && !esperando && !lora && !identificando) break;
             if (!persistente && fallos >= 20) break;
             dormir(ocupado || esperando ? intervalo(true, fallos) : lora && fallos < 3 ? intervaloLora() : intervalo(false, fallos));
         }

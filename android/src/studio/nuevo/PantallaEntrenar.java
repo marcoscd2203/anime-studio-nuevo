@@ -51,17 +51,17 @@ final class PantallaEntrenar {
     private String muestraRuta = "";
     private CheckBox descarga;
     private boolean subiendoFotos;
-    /** La identificación vive fuera de la hoja: cerrar Entrenar o minimizar la app no la corta ni pierde lo hallado.
-     *  Una en curso a la vez (elegir o compartir otra foto mientras tanto mandaba dos pedidos iguales a la PC). */
-    private static boolean identificando, porMostrar;
+    /** La identificación la hace {@link Identificacion} (servicio en primer plano y datos en disco): cerrar
+     *  Entrenar, minimizar o cerrar la app no la corta ni pierde lo hallado. La hoja solo la muestra. */
     private static java.lang.ref.WeakReference<PantallaEntrenar> abierta = new java.lang.ref.WeakReference<>(null);
-    /** Lo que devolvió la PC por foto: {JSONObject o null, byte[] jpeg o null, String error}. */
-    private static final ArrayList<Object[]> encontrados = new ArrayList<>();
-    /** Reconocidos que ya se mandaron a la cola con la hoja cerrada: al mostrar no se mandan de nuevo. */
-    private static final java.util.HashSet<String> yaEnCola = new java.util.HashSet<>();
-    private static int fotosEnCurso;
-    private static String avance = "";
-    private static android.graphics.Bitmap vistaEnCurso;
+    private static java.lang.ref.WeakReference<EstudioNativo> estudio = new java.lang.ref.WeakReference<>(null);
+    /** Resultado (por clave) ya avisado y ya abierto solo al volver: cada uno una vez. */
+    private static String avisada = "", abiertaPor = "";
+    /** Resultado pintado en esta hoja, los reconocidos que ya van a la cola y la pregunta que espera a la app. */
+    private String mostrada = "";
+    private final java.util.HashSet<String> yaEnCola = new java.util.HashSet<>();
+    private Runnable pregunta;
+    private boolean preparandoFotos;
     /** Imágenes por personaje (por foto, nombre, serie o video): la recuerda la PC, la comparten la PC y el celular. */
     private int cantidadImagenes = 40;
     private long cantidadTocada;
@@ -303,12 +303,13 @@ final class PantallaEntrenar {
 
         e.capas.hoja(raiz);
         abierta = new java.lang.ref.WeakReference<>(this);
-        // Volver a esta hoja (desde otra apilada encima) también muestra lo que haya quedado por elegir.
+        estudio = new java.lang.ref.WeakReference<>(e);
+        // Volver a esta hoja (desde otra apilada encima): lo que quedó por elegir y la cola al día enseguida.
         raiz.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {
                 if (abierta.get() != PantallaEntrenar.this) return;
-                if (identificando) pintarAvance();
-                else if (porMostrar && Inicio.visible) mostrarIdentificacion();
+                pintarIdentificacion();
+                reanudarSondeo();
             }
             @Override public void onViewDetachedFromWindow(View v) { }
         });
@@ -316,9 +317,7 @@ final class PantallaEntrenar {
             java.util.List<android.net.Uri> uris = compartida;
             compartida = null;
             identificarFotos(uris);
-        } else if (identificando) pintarAvance();
-        else if (porMostrar) mostrarIdentificacion();
-        else recuperar(e);
+        } else if (!Identificacion.retomar(c)) pintarIdentificacion();
         cargar();
     }
 
@@ -380,9 +379,18 @@ final class PantallaEntrenar {
         JSONObject video = estado.optJSONObject("video");
         boolean videoVivo = video != null && ("en curso".equals(video.optString("estado"))
                 || "en cola".equals(video.optString("estado")));
-        boolean autoVivo = estado.optJSONObject("automatico") != null
-                && estado.optJSONObject("automatico").optJSONObject("actual") != null;
-        if (visible()) e.main.postDelayed(sondeo, videoVivo ? 1500 : estado.optBoolean("corriendo") || autoVivo ? 2500 : 6000);
+        JSONObject auto = estado.optJSONObject("automatico");
+        JSONArray cola = auto == null ? null : auto.optJSONArray("cola");
+        boolean autoVivo = auto != null && (auto.optJSONObject("actual") != null || (cola != null && cola.length() > 0));
+        // La cola y los datasets se ven siempre al día: rápido con algo en marcha, y nunca más de 3 s quieto.
+        if (visible()) e.main.postDelayed(sondeo, videoVivo ? 1500 : estado.optBoolean("corriendo") || autoVivo ? 2000 : 3000);
+    }
+
+    /** Al volver a la hoja (o a la app) se consulta enseguida y el sondeo sigue: antes quedaba cortado. */
+    private void reanudarSondeo() {
+        if (!visible()) return;
+        e.main.removeCallbacks(sondeo);
+        sondear();
     }
 
     private void sondear() {
@@ -404,228 +412,206 @@ final class PantallaEntrenar {
         Estilo.habilitar(entrenar, false);
     }
 
-    /** Identifica al personaje de una imagen en la PC (etiquetadores locales e internet a la vez). Si es seguro,
-     *  ofrece crear la LoRA; si no, muestra los candidatos para completar el buscador. */
+    /** Identifica al personaje de una imagen en la PC (etiquetadores locales e internet a la vez). */
     private void identificarImagen() {
         e.inicio.elegirImagenesNativas(this::identificarFotos);
     }
 
-    /** Una o varias fotos (elegidas o compartidas desde otra app): una sola sigue el camino de siempre; varias se
-     *  identifican en fila y cada personaje queda en «Personajes encontrados» con su casilla. */
+    /** Una o varias fotos (elegidas o compartidas desde otra app): se reducen acá y las identifica
+     *  {@link Identificacion} en segundo plano; cada personaje queda en «Personajes encontrados». */
     void identificarFotos(java.util.List<android.net.Uri> uris) {
         if (uris == null || uris.isEmpty()) return;
-        if (identificando) { e.tostada("Ya se está identificando una imagen: esperá a que termine."); return; }
-        identificando = true;
-        porMostrar = false;
-        encontrados.clear();
-        yaEnCola.clear();
-        fotosEnCurso = uris.size();
-        vistaEnCurso = null;
-        pendiente = EstudioNativo.obj("cantidad", cantidadImagenes, "fotos", new JSONArray());
-        java.io.File carpeta = carpetaPendiente(c);
-        java.io.File[] viejos = carpeta.listFiles();
-        if (viejos != null) for (java.io.File f : viejos) f.delete();
-        identificarFila(e, cantidadImagenes, new ArrayList<>(uris), 0);
-    }
-
-    // Identificación a medias en disco: si la app se cierra (o Android la saca de memoria) mientras la PC
-    // identifica, al volver se le pide a la PC lo que halló (lo recuerda por id) y se pregunta igual.
-    private static JSONObject pendiente;
-
-    private static java.io.File carpetaPendiente(Context c) {
-        java.io.File carpeta = new java.io.File(c.getFilesDir(), "identificacion");
-        carpeta.mkdirs();
-        return carpeta;
-    }
-
-    private static void guardarPendiente(Context c) {
-        if (pendiente == null) return;
-        try (java.io.FileOutputStream salida = new java.io.FileOutputStream(new java.io.File(carpetaPendiente(c), "pendiente.json"))) {
-            salida.write(pendiente.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        } catch (java.io.IOException ignorada) { }
-    }
-
-    private static void borrarPendiente(Context c) {
-        pendiente = null;
-        java.io.File[] archivos = carpetaPendiente(c).listFiles();
-        if (archivos != null) for (java.io.File f : archivos) f.delete();
-    }
-
-    private static byte[] leer(java.io.File archivo) {
-        try { return java.nio.file.Files.readAllBytes(archivo.toPath()); }
-        catch (java.io.IOException | RuntimeException x) { return null; }
-    }
-
-    /** Al abrir la app o Entrenar: retoma una identificación que quedó cortada por cerrar la app. */
-    static void recuperar(EstudioNativo e) {
-        if (identificando || porMostrar || e.cerrado()) return;
-        byte[] texto = leer(new java.io.File(carpetaPendiente(e.inicio), "pendiente.json"));
-        JSONObject guardada;
-        try { guardada = texto == null ? null : new JSONObject(new String(texto, java.nio.charset.StandardCharsets.UTF_8)); }
-        catch (org.json.JSONException x) { guardada = null; }
-        JSONArray fotos = guardada == null ? null : guardada.optJSONArray("fotos");
-        if (fotos == null || fotos.length() == 0) { borrarPendiente(e.inicio); return; }
-        pendiente = guardada;
-        identificando = true;
-        encontrados.clear();
-        yaEnCola.clear();
-        fotosEnCurso = fotos.length();
-        vistaEnCurso = null;
-        avance = "Retomando la identificación que quedó a medias al cerrar la app…";
-        PantallaEntrenar vista = aLaVista(false);
-        if (vista != null) vista.pintarAvance();
-        recuperarFoto(e, guardada.optInt("cantidad", 40), fotos, 0, 0);
-    }
-
-    private static void recuperarFoto(EstudioNativo e, int cantidad, JSONArray fotos, int i, int intentos) {
-        if (e.cerrado()) { identificando = false; return; }
-        if (i >= fotos.length()) { terminarIdentificacion(e, cantidad); return; }
-        JSONObject foto = fotos.optJSONObject(i);
-        String id = foto.optString("id");
-        byte[] jpeg = leer(new java.io.File(carpetaPendiente(e.inicio), id + ".jpg"));
-        if (fotos.length() == 1 && jpeg != null && vistaEnCurso == null) vistaEnCurso = Imagenes.decodificar(jpeg, 320);
-        if (foto.optJSONObject("r") != null || foto.has("error")) {
-            encontrados.add(new Object[]{foto.optJSONObject("r"), jpeg, foto.optString("error")});
-            recuperarFoto(e, cantidad, fotos, i + 1, 0);
+        if (Identificacion.enCurso() || preparandoFotos) {
+            e.tostada("Ya se está identificando una imagen: esperá a que termine.");
             return;
         }
-        e.api.get("/api/entrenar/identificacion?id=" + id, (r, b, x) -> {
-            String estado = x != null ? "sin PC" : r.optString("estado");
-            if ("listo".equals(estado) && r.optJSONObject("resultado") != null) {
-                encontrados.add(new Object[]{r.optJSONObject("resultado"), jpeg, ""});
-                recuperarFoto(e, cantidad, fotos, i + 1, 0);
-            } else if (("pendiente".equals(estado) || "sin PC".equals(estado)) && intentos < 240) {
-                e.main.postDelayed(() -> recuperarFoto(e, cantidad, fotos, i, intentos + 1), 4000);   // sigue en la PC
-            } else {
-                encontrados.add(new Object[]{null, jpeg, "error".equals(estado) ? r.optString("error")
-                        : "sin PC".equals(estado) ? "la PC no respondió" : "la PC ya no la tiene (¿se reinició el programa?)"});
-                recuperarFoto(e, cantidad, fotos, i + 1, 0);
-            }
-        });
+        preparandoFotos = true;
+        mostrada = "";
+        pintarAvanceTexto(null, uris.size() == 1 ? "Preparando la foto…" : "Preparando " + uris.size() + " fotos…");
+        prepararFotos(new ArrayList<>(uris), 0, new ArrayList<>());
     }
 
-    /** Foto por foto, sin depender de la hoja: el avance se pinta en la que esté a la vista, si hay una. */
-    private static void identificarFila(EstudioNativo e, int cantidad, List<android.net.Uri> uris, int i) {
-        if (e.cerrado()) { identificando = false; return; }   // se cerró la app: lo mandado se retoma al volver
-        if (i >= uris.size()) { terminarIdentificacion(e, cantidad); return; }
-        avance = uris.size() == 1 ? "Identificando en la PC y en internet a la vez… (15 a 40 s; "
-                + "la primera vez la PC baja los etiquetadores, unos 1,2 GB)"
-                : "Identificando la foto " + (i + 1) + " de " + uris.size() + " en la PC y en internet…";
-        PantallaEntrenar vista = aLaVista(false);
-        if (vista != null) vista.pintarAvance();
+    private void prepararFotos(List<android.net.Uri> uris, int i, ArrayList<byte[]> jpegs) {
+        if (i >= uris.size()) {
+            preparandoFotos = false;
+            if (jpegs.isEmpty()) { e.tostada("No se pudo leer la imagen."); ocultarIdentificado(); return; }
+            Identificacion.empezar(c, jpegs, cantidadImagenes);
+            return;
+        }
         e.inicio.fotoDataset(uris.get(i), crudo -> {
             byte[] jpeg = crudo == null ? null : PantallaCrear.reducir(crudo, 1024);
-            if (jpeg == null) {
-                encontrados.add(new Object[]{null, null, "no se pudo leer"});
-                identificarFila(e, cantidad, uris, i + 1);
-                return;
-            }
-            if (uris.size() == 1) {
-                vistaEnCurso = Imagenes.decodificar(jpeg, 320);
-                PantallaEntrenar ahora = aLaVista(false);
-                if (ahora != null) ahora.pintarAvance();
-            }
-            if (e.cerrado()) { identificando = false; return; }
-            String id = java.util.UUID.randomUUID().toString().replace("-", "");
-            JSONObject foto = EstudioNativo.obj("id", id);
-            try (java.io.FileOutputStream salida = new java.io.FileOutputStream(new java.io.File(carpetaPendiente(e.inicio), id + ".jpg"))) {
-                salida.write(jpeg);
-            } catch (java.io.IOException ignorada) { }
-            if (pendiente != null) pendiente.optJSONArray("fotos").put(foto);
-            guardarPendiente(e.inicio);
-            e.api.postBytesLargo("/api/entrenar/identificar?id=" + id, jpeg, "image/jpeg", 900_000, (r, b, x) -> {
-                if (x != null && e.cerrado()) { identificando = false; return; }   // cortado al cerrar: se retoma al volver
-                try {
-                    if (x == null) foto.put("r", r);
-                    else foto.put("error", String.valueOf(x.getMessage()));
-                } catch (org.json.JSONException ignorada) { }
-                guardarPendiente(e.inicio);
-                encontrados.add(new Object[]{x == null ? r : null, jpeg, x == null ? "" : String.valueOf(x.getMessage())});
-                identificarFila(e, cantidad, uris, i + 1);
-            });
+            if (jpeg != null) jpegs.add(jpeg);
+            prepararFotos(uris, i + 1, jpegs);
         });
     }
 
-    /** La hoja de Entrenar abierta, arriba de todo y (si se pide) con la app en pantalla; si no, null. */
-    private static PantallaEntrenar aLaVista(boolean conApp) {
+    /** La hoja de Entrenar abierta y arriba de todo (sin otra hoja encima); si no, null. */
+    private static PantallaEntrenar aLaVista() {
         PantallaEntrenar p = abierta.get();
-        if (p == null || p.raiz == null || !p.raiz.isAttachedToWindow() || p.e.cerrado()) return null;
-        return !conApp || Inicio.visible ? p : null;
+        if (p == null || p.raiz == null || !p.raiz.isAttachedToWindow() || p.e.cerrado() || !p.e.capas.hojaAbierta()) return null;
+        return p;
     }
 
-    /** ¿Lo reconoció seguro? Una foto con un personaje solo vale si la PC está segura; varias fotos o varios
-     *  personajes, también con más de 50 % (el mismo criterio que deja tildada la fila). */
-    private static List<String> reconocidos(boolean dudas[]) {
-        ArrayList<String> seguros = new ArrayList<>();
-        for (Object[] f : encontrados) {
-            JSONObject r = (JSONObject) f[0];
-            if (r == null) { dudas[0] = true; continue; }
-            JSONArray figuras = r.optJSONArray("figuras");
-            boolean varias = figuras != null && figuras.length() > 1;
-            if (!varias) {
-                figuras = new JSONArray();
-                figuras.put(EstudioNativo.obj("personajes", r.optJSONArray("personajes"), "seguro", r.optBoolean("seguro")));
-            }
-            boolean flojo = varias || encontrados.size() > 1;
-            for (int k = 0; k < figuras.length(); k++) {
-                JSONObject fig = figuras.optJSONObject(k);
-                JSONArray ps = fig == null ? null : fig.optJSONArray("personajes");
-                JSONObject p = ps == null ? null : ps.optJSONObject(0);
-                if (p == null) { dudas[0] = true; continue; }
-                String serie = p.optString("serie");
-                String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
-                if (fig.optBoolean("seguro") || (flojo && p.optDouble("prob") >= 0.5)) {
-                    if (!seguros.contains(consulta)) seguros.add(consulta);
-                } else dudas[0] = true;
-            }
+    /** Cambió la identificación (empezó, avanzó o terminó): se pinta en Entrenar si está abierta; al terminar,
+     *  aviso con la foto (tocarlo abre Entrenar) y, con la app en pantalla y sin hojas, Entrenar se abre sola. */
+    static void identificacionCambio(Context c) {
+        PantallaEntrenar vista = aLaVista();
+        if (vista != null) vista.pintarIdentificacion();
+        if (Identificacion.enCurso()) return;
+        JSONObject datos = Identificacion.terminada(c);
+        if (datos == null) return;
+        String clave = datos.optString("clave");
+        if (clave.equals(avisada)) return;
+        avisada = clave;
+        if (vista != null && Inicio.visible) return;   // ya está a la vista
+        avisar(c, datos);
+        EstudioNativo e = estudio.get();
+        if (datos.optBoolean("dudas") && Inicio.visible && e != null && !e.cerrado() && !e.capas.hojaAbierta()) {
+            abiertaPor = clave;
+            e.abrirEntrenar();
         }
-        return seguros;
     }
 
-    /** Terminó: con Entrenar a la vista se muestra ahí. Si no, los reconocidos van a la cola enseguida y lo que
-     *  hay que elegir (o el nombre que hay que escribir) espera: se vuelve a preguntar al abrir Entrenar o al
-     *  volver a la app, y un aviso lo recuerda. */
-    private static void terminarIdentificacion(EstudioNativo e, int cantidad) {
-        identificando = false;
-        porMostrar = true;
-        PantallaEntrenar vista = aLaVista(true);
-        if (vista != null) { vista.mostrarIdentificacion(); return; }
-        if (e.cerrado()) return;
-        boolean[] dudas = {false};
-        List<String> seguros = reconocidos(dudas);
-        for (String consulta : seguros) {
-            yaEnCola.add(consulta);
-            e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", cantidad, "retrato", ""),
-                    (r, b, x) -> { if (x != null) yaEnCola.remove(consulta); });
+    private static void avisar(Context c, JSONObject datos) {
+        JSONArray encolados = datos.optJSONArray("encolados");
+        int n = encolados == null ? 0 : encolados.length();
+        String enCola = n == 0 ? "" : n == 1 ? "«" + encolados.optString(0) + "» ya va a la cola. " : n + " personajes ya van a la cola. ";
+        boolean dudas = datos.optBoolean("dudas");
+        JSONArray fotos = datos.optJSONArray("fotos");
+        android.graphics.Bitmap foto = null;
+        for (int i = 0; fotos != null && i < fotos.length() && foto == null; i++) {
+            byte[] jpeg = Identificacion.foto(c, fotos.optJSONObject(i).optString("id"));
+            if (jpeg != null) foto = Imagenes.decodificar(jpeg, 320);
         }
-        String enCola = seguros.isEmpty() ? "" : seguros.size() == 1 ? "«" + seguros.get(0) + "» ya va a la cola. "
-                : seguros.size() + " personajes ya van a la cola. ";
-        if (!dudas[0]) { porMostrar = false; borrarPendiente(e.inicio); }
-        android.graphics.Bitmap foto = vistaEnCurso;
-        if (foto == null) for (Object[] f : encontrados) if (f[1] != null) { foto = Imagenes.decodificar((byte[]) f[1], 320); break; }
-        Avisos.identificacion(e.inicio, dudas[0] ? "¿Quién es? Elegí el personaje" : "Personaje identificado",
-                dudas[0] ? enCola + "Tocá para elegir el personaje y crear su LoRA." : enCola + "La PC busca, entrena y crea la ficha.", foto);
-        if (dudas[0] && Inicio.visible && !e.capas.hojaAbierta()) e.abrirEntrenar();   // la app a la vista: se pregunta ya
+        Avisos.identificacion(c, dudas ? "¿Quién es? Elegí el personaje" : "Personaje identificado",
+                dudas ? enCola + "Tocá para elegir el personaje y crear su LoRA." : enCola + "La PC busca, entrena y crea la ficha.", foto);
     }
 
-    /** La app vuelve a primer plano: si quedó una identificación por elegir, se abre Entrenar y se pregunta. */
+    /** La app vuelve a primer plano: retoma una identificación cortada y, si quedó una por elegir, la pregunta. */
     static void alVolver(EstudioNativo e) {
-        if (!porMostrar && !identificando) { recuperar(e); return; }
-        if (!porMostrar || identificando) return;
-        PantallaEntrenar vista = aLaVista(true);
-        if (vista != null) vista.mostrarIdentificacion();
-        else if (!e.capas.hojaAbierta()) e.abrirEntrenar();
+        estudio = new java.lang.ref.WeakReference<>(e);
+        if (Identificacion.retomar(e.inicio)) return;
+        PantallaEntrenar vista = aLaVista();
+        if (vista != null) {
+            vista.pintarIdentificacion();
+            vista.preguntar();
+            vista.reanudarSondeo();
+            return;
+        }
+        JSONObject datos = Identificacion.terminada(e.inicio);
+        if (datos == null || !datos.optBoolean("dudas")) return;
+        String clave = datos.optString("clave");
+        if (clave.equals(abiertaPor) || e.capas.hojaAbierta() || e.abriendoEntrenar()) return;   // una vez: después queda el aviso
+        abiertaPor = clave;
+        e.abrirEntrenar();
+    }
+
+    /** Pinta en la hoja lo que haya: el avance mientras identifica o el resultado al terminar (una vez por resultado). */
+    private void pintarIdentificacion() {
+        if (preparandoFotos) return;
+        if (Identificacion.enCurso()) {
+            mostrada = "";
+            android.graphics.Bitmap vista = null;
+            if (Identificacion.total() == 1) {
+                JSONObject datos = leerFotos();
+                if (datos != null) {
+                    byte[] jpeg = Identificacion.foto(c, datos.optJSONArray("fotos").optJSONObject(0).optString("id"));
+                    if (jpeg != null) vista = Imagenes.decodificar(jpeg, 320);
+                }
+            }
+            pintarAvanceTexto(vista, Identificacion.avance());
+            return;
+        }
+        JSONObject datos = Identificacion.terminada(c);
+        if (datos == null) {
+            if ("avance".equals(identificado.getTag())) ocultarIdentificado();
+            return;
+        }
+        String clave = datos.optString("clave");
+        if (clave.equals(mostrada)) return;
+        mostrada = clave;
+        avisada = clave;
+        Avisos.quitar(c, Avisos.ID_IDENTIFICAR);
+        yaEnCola.clear();
+        JSONArray encolados = datos.optJSONArray("encolados");
+        for (int i = 0; encolados != null && i < encolados.length(); i++) yaEnCola.add(encolados.optString(i));
+        JSONArray fotos = datos.optJSONArray("fotos");
+        ArrayList<Object[]> lista = new ArrayList<>();
+        for (int i = 0; fotos != null && i < fotos.length(); i++) {
+            JSONObject f = fotos.optJSONObject(i);
+            lista.add(new Object[]{f.optJSONObject("r"), Identificacion.foto(c, f.optString("id")), f.optString("error")});
+        }
+        if (!datos.optBoolean("dudas")) Identificacion.resolver(c);   // todo reconocido y en la cola: nada que elegir
+        if (lista.isEmpty()) { ocultarIdentificado(); return; }
+        Object[] primera = lista.get(0);
+        JSONObject r = (JSONObject) primera[0];
+        JSONArray figuras = r == null ? null : r.optJSONArray("figuras");
+        if (lista.size() == 1 && (figuras == null || figuras.length() <= 1)) {
+            identificado.removeAllViews();
+            identificado.setVisibility(View.VISIBLE);
+            LinearLayout fila = Estilo.fila(c);
+            fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            android.graphics.Bitmap foto = primera[1] == null ? null : Imagenes.decodificar((byte[]) primera[1], 320);
+            if (foto != null) fila.addView(miniatura(foto), medidaMiniatura());
+            LinearLayout lado = Estilo.columna(c);
+            fila.addView(lado, new LinearLayout.LayoutParams(0, -2, 1f));
+            identificado.addView(fila);
+            identificado.setTag(lado);
+            if (r == null) {
+                lado.addView(Estilo.nota(c, "No se pudo identificar: " + primera[2]));
+                TextView escribir = Estilo.secundarioChico(c, "✏️ Escribir el nombre");
+                escribir.setOnClickListener(v -> pedirNombre(null));
+                lado.addView(escribir, Estilo.arriba(c, 6));
+                agregarDescartar(lado);
+            } else pintarIdentificado(r, foto);
+        } else {
+            empezarHallados(lista.size());
+            for (int i = 0; i < lista.size(); i++) {
+                Object[] f = lista.get(i);
+                agregarHallados((JSONObject) f[0], f[1] == null ? null : Imagenes.decodificar((byte[]) f[1], 480),
+                        i + 1, (String) f[2]);
+            }
+            android.graphics.Bitmap foto = primera[1] == null ? null : Imagenes.decodificar((byte[]) primera[1], 320);
+            terminarHallados(foto);
+        }
+    }
+
+    private JSONObject leerFotos() {
+        try {
+            byte[] texto = java.nio.file.Files.readAllBytes(new java.io.File(Identificacion.carpeta(c), "pendiente.json").toPath());
+            JSONObject datos = new JSONObject(new String(texto, java.nio.charset.StandardCharsets.UTF_8));
+            JSONArray fotos = datos.optJSONArray("fotos");
+            return fotos == null || fotos.length() == 0 ? null : datos;
+        } catch (Exception x) { return null; }
+    }
+
+    /** Ya se eligió (o se descartó): se olvida la identificación y se quita el aviso. */
+    private void resuelta() {
+        pregunta = null;
+        Identificacion.resolver(c);
+    }
+
+    private void ocultarIdentificado() {
+        identificado.removeAllViews();
+        identificado.setTag(null);
+        identificado.setVisibility(View.GONE);
+    }
+
+    private void agregarDescartar(LinearLayout donde) {
+        TextView descartar = Estilo.secundarioChico(c, "Descartar");
+        descartar.setOnClickListener(v -> { resuelta(); hallados.clear(); ocultarIdentificado(); });
+        donde.addView(descartar, Estilo.arriba(c, 6));
     }
 
     /** «Identificando…» (con la miniatura si es una foto sola) en la hoja abierta. */
-    private void pintarAvance() {
+    private void pintarAvanceTexto(android.graphics.Bitmap vista, String texto) {
         identificado.removeAllViews();
-        identificado.setTag(null);
+        identificado.setTag("avance");
         identificado.setVisibility(View.VISIBLE);
         LinearLayout fila = Estilo.fila(c);
         fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        if (vistaEnCurso != null && fotosEnCurso == 1) fila.addView(miniatura(vistaEnCurso), medidaMiniatura());
-        fila.addView(Estilo.nota(c, avance), new LinearLayout.LayoutParams(0, -2, 1f));
+        if (vista != null) fila.addView(miniatura(vista), medidaMiniatura());
+        fila.addView(Estilo.nota(c, texto), new LinearLayout.LayoutParams(0, -2, 1f));
         identificado.addView(fila);
     }
 
@@ -644,43 +630,55 @@ final class PantallaEntrenar {
         return medida;
     }
 
-    /** Muestra lo que halló la PC (una vez): una foto con un personaje, como siempre; si no, la lista. */
-    private void mostrarIdentificacion() {
-        if (!porMostrar) return;
-        porMostrar = false;
-        Avisos.quitar(e.inicio, Avisos.ID_IDENTIFICAR);
-        borrarPendiente(e.inicio);
-        ArrayList<Object[]> lista = new ArrayList<>(encontrados);
-        encontrados.clear();
-        if (lista.isEmpty()) return;
-        Object[] primera = lista.get(0);
-        JSONObject r = (JSONObject) primera[0];
-        JSONArray figuras = r == null ? null : r.optJSONArray("figuras");
-        if (lista.size() == 1 && (figuras == null || figuras.length() <= 1)) {
-            identificado.removeAllViews();
-            identificado.setVisibility(View.VISIBLE);
-            LinearLayout fila = Estilo.fila(c);
-            fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            android.graphics.Bitmap foto = vistaEnCurso != null ? vistaEnCurso
-                    : primera[1] == null ? null : Imagenes.decodificar((byte[]) primera[1], 320);
-            if (foto != null) fila.addView(miniatura(foto), medidaMiniatura());
-            LinearLayout lado = Estilo.columna(c);
-            fila.addView(lado, new LinearLayout.LayoutParams(0, -2, 1f));
-            identificado.addView(fila);
-            identificado.setTag(lado);
-            if (r == null) lado.addView(Estilo.nota(c, "No se pudo identificar: " + primera[2]));
-            else pintarIdentificado(r);
-        } else {
-            empezarHallados(lista.size());
-            for (int i = 0; i < lista.size(); i++) {
-                Object[] f = lista.get(i);
-                agregarHallados((JSONObject) f[0], f[1] == null ? null : Imagenes.decodificar((byte[]) f[1], 480),
-                        i + 1, (String) f[2]);
-            }
-            terminarHallados();
+    /** La pregunta «¿Quién es?» se hace solo con la app en pantalla y Entrenar arriba: si no, espera a que vuelva. */
+    private void preguntar() {
+        if (pregunta == null || !Inicio.visible || aLaVista() != this) return;
+        Runnable p = pregunta;
+        pregunta = null;
+        p.run();
+    }
+
+    /** Hoja «¿Quién es?»: la foto y un botón grande por candidato; tocar uno lo manda a la cola directo. */
+    private void preguntarQuien(List<String> candidatos, android.graphics.Bitmap foto) {
+        ArrayList<View> vistas = new ArrayList<>();
+        vistas.add(Estilo.texto(c, "¿Quién es?", 18, Estilo.TEXTO, Estilo.NEGRITA));
+        vistas.add(Estilo.nota(c, candidatos.isEmpty() ? "No lo reconocí con seguridad: escribí su nombre y la PC crea su LoRA."
+                : "Tocá el personaje correcto: la PC busca sus imágenes, entrena y crea la ficha."));
+        if (foto != null) {
+            ImageView imagen = miniatura(foto);
+            imagen.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams medida = new LinearLayout.LayoutParams(-1, dp(180));
+            medida.topMargin = dp(10);
+            imagen.setLayoutParams(medida);
+            vistas.add(imagen);
         }
-        vistaEnCurso = null;
-        yaEnCola.clear();
+        for (String consulta : candidatos) {
+            TextView opcion = Estilo.opcion(c, "👤 " + consulta, false);
+            opcion.setOnClickListener(v -> {
+                e.capas.cerrarHoja();
+                elegido(consulta);
+            });
+            vistas.add(opcion);
+        }
+        TextView otro = Estilo.opcion(c, candidatos.isEmpty() ? "✏️ Escribir el nombre" : "✏️ Es otro: escribir el nombre", false);
+        otro.setOnClickListener(v -> { e.capas.cerrarHoja(); pedirNombre(candidatos); });
+        vistas.add(otro);
+        TextView luego = Estilo.secundario(c, "Más tarde");
+        luego.setOnClickListener(v -> e.capas.cerrarHoja());
+        LinearLayout.LayoutParams medida = new LinearLayout.LayoutParams(-1, -2);
+        medida.topMargin = dp(10);
+        luego.setLayoutParams(medida);
+        vistas.add(luego);
+        e.capas.hoja(vistas.toArray(new View[0]));
+    }
+
+    /** Elegido de la identificación: a la cola automática y se da por resuelta. */
+    private void elegido(String consulta) {
+        ocultarIdentificado();
+        hallados.clear();
+        resuelta();
+        encolarAuto(consulta);
+        busqueda.setText("");
     }
 
     // Personajes encontrados (varias fotos o varios en una foto) ----------------------------------------------
@@ -716,9 +714,9 @@ final class PantallaEntrenar {
             ArrayList<String> consultas = new ArrayList<>();
             for (Hallado h : hallados) if (h.marcado && !consultas.contains(h.consulta())) consultas.add(h.consulta());
             if (consultas.isEmpty()) return;
-            identificado.removeAllViews();
-            identificado.setVisibility(View.GONE);
+            ocultarIdentificado();
             hallados.clear();
+            resuelta();
             encolarVarios(consultas, 0);
         });
         identificado.addView(crearHallados, Estilo.arriba(c, 10));
@@ -726,6 +724,7 @@ final class PantallaEntrenar {
         TextView otro = Estilo.secundarioChico(c, "✏️ Es otro personaje: escribir el nombre");
         otro.setOnClickListener(v -> pedirNombre(null));
         identificado.addView(otro, Estilo.arriba(c, 6));
+        agregarDescartar(identificado);
         contarHallados();
     }
 
@@ -841,7 +840,7 @@ final class PantallaEntrenar {
 
     /** Al mandar fotos el proceso arranca solo: los reconocidos van directo a la cola; los dudosos quedan para
      *  elegir y, si no se reconoció a nadie, se pide el nombre enseguida. */
-    private void terminarHallados() {
+    private void terminarHallados(android.graphics.Bitmap foto) {
         ArrayList<String> consultas = new ArrayList<>();
         ArrayList<String> candidatos = new ArrayList<>();
         for (java.util.Iterator<Hallado> it = hallados.iterator(); it.hasNext(); ) {
@@ -858,15 +857,18 @@ final class PantallaEntrenar {
         String enCola = consultas.isEmpty() ? "" : (consultas.size() == 1 ? "«" + consultas.get(0) + "» ya va a la cola. "
                 : consultas.size() + " personajes ya van a la cola. ");
         if (hallados.isEmpty() && !consultas.isEmpty()) {
-            identificado.removeAllViews();
-            identificado.setVisibility(View.GONE);
+            resuelta();
+            ocultarIdentificado();
             return;
         }
         estadoHallados.setText(enCola + (hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre."
                 : hallados.size() + (hallados.size() == 1 ? " quedó" : " quedaron") + " sin tildar por dudas o repetidos: "
                 + "tildá el correcto o tocá «Es otro personaje»."));
         contarHallados();
-        if (consultas.isEmpty()) pedirNombre(candidatos);
+        if (consultas.isEmpty()) {   // nadie seguro: se pregunta con botones (con la app a la vista)
+            pregunta = () -> preguntarQuien(candidatos, foto);
+            preguntar();
+        }
     }
 
     /** Nombre escrito a mano (con los candidatos como sugerencias): va directo a la cola automática. */
@@ -875,15 +877,11 @@ final class PantallaEntrenar {
                 candidatos == null || candidatos.isEmpty() ? null : candidatos,
                 campo -> Sugerencias.enganchar(e, campo, null), nombre -> {
                     if (nombre == null || nombre.trim().isEmpty()) return;
-                    identificado.removeAllViews();
-                    identificado.setVisibility(View.GONE);
-                    hallados.clear();
-                    encolarAuto(nombre);
-                    busqueda.setText("");
+                    elegido(nombre);
                 });
     }
 
-    private void pintarIdentificado(JSONObject r) {
+    private void pintarIdentificado(JSONObject r, android.graphics.Bitmap foto) {
         LinearLayout lado = identificado.getTag() instanceof LinearLayout ? (LinearLayout) identificado.getTag() : identificado;
         org.json.JSONArray personajes = r.optJSONArray("personajes");
         int n = personajes == null ? 0 : Math.min(personajes.length(), 5);
@@ -899,13 +897,7 @@ final class PantallaEntrenar {
             String serie = p.optString("serie");
             String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
             TextView boton = Estilo.secundarioChico(c, p.optString("nombre") + " · " + Math.round(p.optDouble("prob") * 100) + " %");
-            boton.setOnClickListener(v -> {
-                busqueda.setText(consulta);
-                busqueda.setSelection(consulta.length());
-                e.capas.confirmar("¿Es " + p.optString("nombre") + "?", (serie.isEmpty() ? "" : "De " + serie + ". ")
-                        + "Si es, la PC crea su LoRA sola (va a la cola automática).", "Crear la LoRA", false,
-                        () -> { encolarAuto(consulta); busqueda.setText(""); });
-            });
+            boton.setOnClickListener(v -> elegido(consulta));   // tocar el correcto ya lo manda a la cola
             opciones.addView(boton);
         }
         if (!seguro) {
@@ -926,14 +918,15 @@ final class PantallaEntrenar {
             }
             otro.setOnClickListener(v -> pedirNombre(candidatos));
             opciones.addView(otro);
-            pedirNombre(candidatos);   // el proceso no queda parado: se pregunta enseguida
+            pregunta = () -> preguntarQuien(candidatos, foto);   // el proceso no queda parado: se pregunta con botones
         }
         if (opciones.getChildCount() > 0) lado.addView(opciones, Estilo.arriba(c, 6));
+        if (!seguro) { agregarDescartar(lado); preguntar(); }
         if (seguro) {
             JSONObject p = personajes.optJSONObject(0);
             String serie = p.optString("serie");
             String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
-            if (!yaEnCola.contains(consulta)) encolarAuto(consulta);   // reconocido: arranca solo, sin preguntar
+            if (!yaEnCola.contains(consulta)) { yaEnCola.add(consulta); encolarAuto(consulta); }   // reconocido: arranca solo
             lado.addView(Estilo.nota(c, "Es " + p.optString("nombre") + (serie.isEmpty() ? "" : ", de " + serie)
                     + " (" + Math.round(p.optDouble("prob") * 100) + " %): ya va a la cola automática."));
         }
@@ -947,6 +940,7 @@ final class PantallaEntrenar {
             retratoAuto = "";   // cada personaje de la cola lleva el suyo
             pintarRetratos();
             pintarAuto(r);
+            reanudarSondeo();   // la cola y los datasets al día ya, sin esperar el próximo sondeo
             e.tostada("La PC se encarga: busca, descarga, entrena y crea la ficha.");
         });
     }
@@ -1071,6 +1065,7 @@ final class PantallaEntrenar {
                     "Entendido", false, () -> { });
             else e.tostada(entraron == 1 ? "La PC se encarga: busca, descarga, entrena y crea la ficha."
                     : "En cola " + entraron + " personajes: la PC los entrena uno tras otro.");
+            reanudarSondeo();
             return;
         }
         e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consultas.get(i), "cantidad", cantidadImagenes, "retrato", ""), (r, b, x) -> {

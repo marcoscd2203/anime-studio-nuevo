@@ -320,10 +320,17 @@ final class EstudioNativo extends FrameLayout {
 
     /** Abre la hoja de Entrenar (si llegó una imagen compartida, la identifica al abrir). */
     void abrirEntrenar() {
-        if (cerrado) return;
+        if (cerrado || abriendoEntrenar) return;   // el aviso y la vuelta a la app la pedían a la vez: dos hojas
+        abriendoEntrenar = true;
         if (capas.hojaAbierta()) capas.cerrarHoja();
-        main.postDelayed(() -> new PantallaEntrenar(this).abrir(), 260);
+        main.postDelayed(() -> {
+            abriendoEntrenar = false;
+            if (!cerrado) new PantallaEntrenar(this).abrir();
+        }, 260);
     }
+
+    private boolean abriendoEntrenar;
+    boolean abriendoEntrenar() { return abriendoEntrenar; }
 
     int dp(float v) { return Estilo.dp(getContext(), v); }
 

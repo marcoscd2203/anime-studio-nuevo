@@ -19,11 +19,17 @@ def datos_instalados():
     try:
         import winreg
         clave = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{D050AA93-E558-4868-86BB-98495445D201}_is1"
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, clave) as abierta:
-            carpeta = Path(winreg.QueryValueEx(abierta, "Inno Setup: App Path")[0]) / "datos"
-        if carpeta.is_dir():
-            return carpeta
-    except (OSError, ImportError):
+        # Instalado como administrador la desinstalación queda en HKLM (también en la vista de 32 bits); si no, en HKCU.
+        for raiz, vista in ((winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_64KEY), (winreg.HKEY_LOCAL_MACHINE, winreg.KEY_WOW64_32KEY),
+                            (winreg.HKEY_CURRENT_USER, 0)):
+            try:
+                with winreg.OpenKey(raiz, clave, 0, winreg.KEY_READ | vista) as abierta:
+                    carpeta = Path(winreg.QueryValueEx(abierta, "Inno Setup: App Path")[0]) / "datos"
+                if carpeta.is_dir():
+                    return carpeta
+            except OSError:
+                continue
+    except ImportError:
         pass
     return Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "Anime Studio Nuevo"
 
