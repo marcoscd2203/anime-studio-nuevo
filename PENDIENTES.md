@@ -4,6 +4,17 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.118 / APK 2.38 (pedido del 9-12-2026: la APK no mostraba el proceso de entrenamiento; avisos de entrenamiento)
+- [x] Mientras el automático busca, baja y filtra imágenes (o saca los fotogramas de un video), la tarjeta de estado de Entrenar decía «✅ LoRA lista» del personaje anterior, y el avance solo aparecía abajo, en «Cola automática». Ahora muestra «⏳ Preparando «nombre»» con la etapa y la barra (el porcentaje si es un video), y la muestra vieja se oculta.
+- [x] Notificación fija «Progreso en la PC» (silenciosa, con barra): «⏳ Preparando «X»» con la etapa, «🧠 Entrenando «X»» con % y pasos (o la fase), cuántos quedan en cola, y «🎨 Generando en la PC» con las imágenes listas. Tocarla abre Entrenar (o Crear).
+- [x] Aviso «LoRA entrenadas» cada vez que termina un personaje, uno por cada uno aunque haya varios en cola: «✅ «X» quedó lista» con la muestra grande, o «⚠️ No se pudo entrenar «X»» con el error. Llega con la app abierta o cerrada (el servicio sigue solo mientras hay preparación, entrenamiento o cola, cada 15 s, y 4 min más al terminar).
+- [x] El puente manda en /api/estado `entrenos_terminados` (últimas 24 h, por carpeta de trabajo), `preparando_lora`, `cola_loras` y la fase del entrenamiento; /api/entrenar/muestra acepta ?id=carpeta.
+- [x] Franja de inicio: muestra la preparación y, al terminar, «✅ «X» quedó lista · tocá para ver la muestra» aunque la app se abra después (hasta un día; se va al tocarla).
+- [x] Ajustes › Avisos: interruptores «LoRA terminada (cada personaje)» y «Barra de progreso (entrenar y generar)».
+- [x] Instalada la 1.6.118 en silencio; el puente responde la lista de terminados y la muestra por carpeta (y rechaza rutas raras).
+- [ ] Comprobar en el celular con un personaje nuevo: barra fija durante la preparación y el entrenamiento, y el aviso con la muestra al terminar con la app cerrada.
+- [ ] Si el entrenamiento se arranca desde la PC con la app cerrada y sin «Seguir la PC en segundo plano», el celular se entera recién al abrir la app.
+
 ### 1.6.117 / APK 2.36 (pedido del 9-12-2026: elegir cuántas imágenes junta cada personaje)
 - [x] **Cantidad recordada**: `Entrenador.cantidad_imagenes()` y `guardar_cantidad()` la guardan en `entrenamientos/ajustes.json` (40 por defecto, de 15 a 80). `encolar()` sin cantidad usa la recordada y con cantidad la recuerda. Vale para nombre, imagen y serie. El video sigue con 60 fotogramas fijos (`CANTIDAD_VIDEO`) y no cambia la recordada. `estado_auto()` trae `cantidad_imagenes`, y `POST /api/entrenar/cantidad` la guarda.
 - [x] PC: el selector «imágenes» de Entrenar LoRA arranca con la recordada y la guarda al cambiarla. El buscador de datasets también la guarda, y la PC toma la que se elija en el celular.

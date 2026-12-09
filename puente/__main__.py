@@ -24,7 +24,8 @@ from puente.express_movil import ExpressMovil
 from puente import danbooru
 from puente.loras import family_of
 from puente.perfiles import PROFILES, SAMPLERS, SCHEDULERS, SIZES
-from puente.procesos import entrenamiento_activo, progreso_entrenamiento
+from puente.procesos import (entrenamiento_activo, entrenamiento_terminado, entrenamientos_terminados,
+                             fase_entrenamiento, progreso_entrenamiento)
 from puente.refinador import character_suggestions, plain, refine, suggestion_detail
 from puente.imagenes_web import WebImagesError, base_description, reference_links, save_outfits, search_images
 mimetypes.add_type("image/webp", ".webp")
@@ -482,7 +483,7 @@ class Handler(BaseHTTPRequestHandler):
                     except (OSError, ValueError) as error:
                         self.respond(404, {"error": str(error) or "No se pudo bajar la imagen."})
                 elif action == "muestra":
-                    path = trainer.muestra()
+                    path = trainer.muestra(query.get("id") or None)
                     if not path:
                         self.respond(404, {"error": "No hay imagen de muestra."})
                     else:
@@ -635,6 +636,32 @@ class Handler(BaseHTTPRequestHandler):
             progress = progreso_entrenamiento(training)
             if progress:
                 status["entrenando"].update(paso=progress[0], total=progress[1])
+            phase = fase_entrenamiento(training)
+            if phase:
+                status["entrenando"]["fase"] = {"texto": str(phase.get("texto") or "")[:120], "pct": phase.get("pct")}
+        else:
+            done = entrenamiento_terminado(server.library.data_dir)
+            if done:
+                status["entreno_terminado"] = done
+        # Para los avisos del celular: cada entrenamiento que terminó (aunque haya otro corriendo) y la preparación.
+        status["entrenos_terminados"] = entrenamientos_terminados(server.library.data_dir)
+        trainer = getattr(server.desktop, "trainer", None)
+        if trainer is not None:
+            try:
+                auto = trainer.estado_auto()
+            except Exception:
+                auto = None
+            if auto:
+                actual, queue = auto.get("actual"), auto.get("cola") or []
+                if actual and not training:
+                    prep = {"nombre": str(actual.get("nombre") or actual.get("consulta") or "")[:80],
+                            "etapa": str(actual.get("etapa") or "")[:120], "pausado": bool(auto.get("pausado"))}
+                    video = actual.get("video") or {}
+                    if isinstance(video, dict) and video.get("pct") is not None:
+                        prep["pct"] = video.get("pct")
+                    status["preparando_lora"] = prep
+                if queue:
+                    status["cola_loras"] = len(queue)
         if self.local():
             now = time.time()
             with server.guard:

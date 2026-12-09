@@ -19,12 +19,15 @@ final class Avisos {
     static final String CANAL_RESULTADOS = "resultados_tono2";
     static final String CANAL_CONEXION = "conexion_tono2";
     static final String CANAL_ACTUALIZACIONES = "actualizaciones_tono2";
+    static final String CANAL_ENTRENOS = "entrenos_tono2";
+    static final String CANAL_PROGRESO = "progreso_pc";
     private static final String[] CANALES_VIEJOS = {"resultados", "conexion", "actualizaciones",
             "resultados_tono", "conexion_tono", "actualizaciones_tono", "seguimiento", "progreso"};
     static final int ID_SERVICIO = 1;
     static final int ID_RESULTADO = 2;
     static final int ID_CONEXION = 3;
     static final int ID_ACTUALIZACION = 4;
+    static final int ID_PROGRESO = 6;
 
     static final String AJUSTES = "avisos";
 
@@ -65,7 +68,16 @@ final class Avisos {
         android.media.AudioAttributes audio = new android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-        for (NotificationChannel canal : new NotificationChannel[]{resultados, conexion, actualizaciones}) {
+        NotificationChannel entrenos = new NotificationChannel(CANAL_ENTRENOS, "LoRA entrenadas",
+                NotificationManager.IMPORTANCE_HIGH);
+        entrenos.setDescription("Avisa cada vez que termina el entrenamiento de un personaje, bien o con error.");
+        NotificationChannel progreso = new NotificationChannel(CANAL_PROGRESO, "Progreso en la PC",
+                NotificationManager.IMPORTANCE_LOW);
+        progreso.setDescription("Barra fija mientras la PC prepara imágenes, entrena una LoRA o genera.");
+        progreso.setShowBadge(false);
+        progreso.setSound(null, null);
+        progreso.enableVibration(false);
+        for (NotificationChannel canal : new NotificationChannel[]{resultados, conexion, actualizaciones, entrenos}) {
             canal.setSound(tono, audio);
             canal.enableVibration(true);
             canal.setVibrationPattern(new long[]{0, 90, 70, 90, 70, 160});
@@ -77,6 +89,8 @@ final class Avisos {
         manager.createNotificationChannel(resultados);
         manager.createNotificationChannel(conexion);
         manager.createNotificationChannel(actualizaciones);
+        manager.createNotificationChannel(entrenos);
+        manager.createNotificationChannel(progreso);
     }
 
     static PendingIntent abrir(Context context, String destino) {
@@ -135,6 +149,33 @@ final class Avisos {
                     .bigLargeIcon((android.graphics.drawable.Icon) null));
         }
         mostrar(context, ID_RESULTADO, aviso.build());
+    }
+
+    /** Terminó el entrenamiento de un personaje: un aviso propio por cada uno (con varios en cola no se pisan). */
+    static void entreno(Context context, String clave, String titulo, String texto, Bitmap imagen) {
+        if (!activo(context, "entrenos") || pausados(context)) return;
+        Notification.Builder aviso = base(context, CANAL_ENTRENOS, titulo, texto)
+                .setContentIntent(abrir(context, "entrenar"))
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setGroup("entrenos")
+                .setAutoCancel(true);
+        if (imagen != null) {
+            aviso.setLargeIcon(imagen).setStyle(new Notification.BigPictureStyle().bigPicture(imagen)
+                    .bigLargeIcon((android.graphics.drawable.Icon) null).setSummaryText(texto));
+        } else aviso.setStyle(new Notification.BigTextStyle().bigText(texto));
+        mostrar(context, 1000 + (clave.hashCode() & 0xfff), aviso.build());
+    }
+
+    /** Barra fija con lo que hace la PC (preparar, entrenar, generar); total 0 = sin porcentaje. */
+    static void progreso(Context context, String destino, String titulo, String texto, String extra, int total, int valor) {
+        if (!activo(context, "progreso")) { quitar(context, ID_PROGRESO); return; }
+        Notification.Builder aviso = base(context, CANAL_PROGRESO, titulo, texto)
+                .setContentIntent(abrir(context, destino))
+                .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setProgress(Math.max(0, total), Math.max(0, Math.min(valor, total)), total <= 0);
+        if (extra != null && !extra.isEmpty()) aviso.setSubText(extra);
+        mostrar(context, ID_PROGRESO, aviso.build());
     }
 
     static void fallo(Context context, String texto) {

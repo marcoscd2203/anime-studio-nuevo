@@ -1132,9 +1132,12 @@ class Entrenador:
             return {"ok": bool(detenido or preparacion or quitados), "detenido": detenido,
                     "preparacion": preparacion, "quitados": quitados, "automatico": self.estado_auto()}
 
-    def muestra(self):
-        """Ruta de la imagen de muestra del último trabajo, si terminó bien y la generó."""
+    def muestra(self, carpeta=None):
+        """Ruta de la imagen de muestra del último trabajo (o del de esa carpeta), si terminó bien y la generó."""
         job = self.trabajo()
+        if carpeta:
+            nombre = Path(str(carpeta)).name
+            job = self.jobs / nombre if nombre and nombre == str(carpeta) and (self.jobs / nombre).is_dir() else None
         result = leer_json(job / "resultado.json") if job else None
         if result and result.get("ok") and result.get("muestra") and (job / result["muestra"]).is_file():
             return job / result["muestra"]

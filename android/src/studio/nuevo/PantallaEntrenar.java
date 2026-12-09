@@ -1009,11 +1009,12 @@ final class PantallaEntrenar {
         JSONObject resultado = r.optJSONObject("resultado");
         JSONObject trabajo = r.optJSONObject("trabajo");
         String problema = r.optString("problema");
-        barra.setVisibility(corriendo ? View.VISIBLE : View.GONE);
         JSONObject auto = r.optJSONObject("automatico");
         boolean preparando = auto != null && auto.optJSONObject("actual") != null;
+        barra.setVisibility(corriendo || preparando ? View.VISIBLE : View.GONE);
         JSONArray enCola = auto == null ? null : auto.optJSONArray("cola");
         boolean hayCola = enCola != null && enCola.length() > 0;
+        if (corriendo || preparando || hayCola) Seguimiento.entreno(c);   // sigue y avisa aunque se cierre la app
         boolean pausado = r.optBoolean("pausado");
         detener.setVisibility(corriendo || preparando ? View.VISIBLE : View.GONE);
         pausa.setVisibility(corriendo || preparando || pausado ? View.VISIBLE : View.GONE);
@@ -1036,6 +1037,17 @@ final class PantallaEntrenar {
             estadoDetalle.setText(d);
             if (fase != null) barra.poner((float) fase.optDouble("pct", 0) / 100f, null);
             else barra.poner(total > 0 ? Math.min(1f, paso / (float) total) : -1f, null);
+        } else if (preparando) {
+            // antes de entrenar: busca, baja y filtra imágenes (o saca fotogramas del video); el último resultado no va acá
+            JSONObject actual = auto.optJSONObject("actual");
+            JSONObject video = r.optJSONObject("video");
+            estadoTitulo.setText((pausado || auto.optBoolean("pausado") ? "⏸ En pausa «" : "⏳ Preparando «")
+                    + actual.optString("nombre", actual.optString("consulta", "LoRA")) + "»");
+            String etapa = video != null && !video.optString("accion").isEmpty() ? video.optString("accion")
+                    : actual.optString("etapa", "Empezando…");
+            estadoDetalle.setText(etapa + (video != null ? "" : " · después entrena solo"));
+            if (video != null && video.has("pct")) barra.poner((float) video.optDouble("pct", 0) / 100f, null);
+            else barra.poner(-1f, null);
         } else if (resultado != null && resultado.optBoolean("ok")) {
             estadoTitulo.setText("✅ LoRA lista");
             String extra = trabajo != null && !trabajo.optString("ficha").isEmpty() ? " Ya quedó en la ficha elegida." : "";
@@ -1052,7 +1064,7 @@ final class PantallaEntrenar {
             estadoTitulo.setText("Sin entrenamientos en curso");
             estadoDetalle.setText(problema.isEmpty() ? "Elegí un dataset con al menos " + MINIMO + " fotos y tocá Entrenar." : problema);
         }
-        boolean conMuestra = !corriendo && r.optBoolean("muestra") && trabajo != null;
+        boolean conMuestra = !corriendo && !preparando && r.optBoolean("muestra") && trabajo != null;
         String ruta = conMuestra ? "/api/entrenar/muestra?v=" + (long) trabajo.optDouble("inicio") : "";
         if (!ruta.equals(muestraRuta)) {
             muestraRuta = ruta;
