@@ -475,14 +475,33 @@ def _is_outfit(tag):
     return bool(re.search(r"(^|[\s_])outfit$", tag.casefold()))
 
 
+# Prenda principal de un traje, según su última palabra («armored dress» y «purple dress» son el mismo vestido).
+GARMENT_KINDS = {"dress": "dress", "gown": "dress", "sundress": "dress", "uniform": "uniform", "serafuku": "uniform",
+                 "blazer": "uniform", "kimono": "kimono", "yukata": "kimono", "hakama": "kimono",
+                 "bodysuit": "bodysuit", "plugsuit": "bodysuit", "leotard": "leotard", "armor": "armor",
+                 "bikini": "swimsuit", "swimsuit": "swimsuit", "pajamas": "sleepwear", "nightgown": "sleepwear",
+                 "maid": "maid", "tracksuit": "sport", "gym": "sport"}
+
+
+def _garment_kinds(tag):
+    """Tipos de prenda principal que nombra una etiqueta («roswaal mansion maid uniform» → maid y uniform)."""
+    words = re.split(r"[\s_]+", re.sub(r"\(.*?\)|:[\d.]+", "", tag.casefold()).strip(" ()"))
+    return {GARMENT_KINDS[w] for w in words if w in GARMENT_KINDS}
+
+
 def _first_outfit(tags):
-    """Solo el primer traje: corta donde empieza el segundo («… outfit»)."""
-    kept, outfits = [], 0
+    """Solo el primer traje: corta donde empieza el segundo: «… outfit», o una prenda principal de otro tipo
+    (fluxis de Tohka trae el vestido acorazado y el uniforme en la misma parte, sin decir «outfit»)."""
+    kept, outfits, kinds = [], 0, set()
     for tag in tags:
         if _is_outfit(tag):
             outfits += 1
             if outfits > 1:
                 break
+        current = _garment_kinds(tag)
+        if current and kinds and not current & kinds and not outfits:
+            break
+        kinds = kinds or current
         kept.append(tag)
     return kept
 
@@ -504,6 +523,8 @@ def split_activation(activation, query=""):
     outfit = _split_tags(chunks[index + 1]) if index + 1 < len(chunks) else []
     # Si la identidad trae también los trajes (todo en una sola parte), se separan.
     marker = next((i for i, tag in enumerate(ident) if i and _is_outfit(tag)), None)
+    if marker is None and not outfit:   # todo en una parte sin «outfit»: la ropa empieza en la primera prenda
+        marker = next((i for i, tag in enumerate(ident) if i and _garment_kinds(tag)), None)
     if marker is not None:
         ident, outfit = ident[:marker], ident[marker:] + outfit
     return ", ".join(_unique(ident)), ", ".join(_unique(_first_outfit(outfit)))
