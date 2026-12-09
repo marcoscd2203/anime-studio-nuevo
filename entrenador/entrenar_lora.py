@@ -122,7 +122,9 @@ EXPRESIONES = {
     "flat color", "realistic", "photorealistic", "3d", "pixel art", "monochrome", "greyscale", "traditional media",
 }
 META = re.compile(r"^(holding|looking|hand|hands|arm|arms|finger|fingers|own|paw pose|pointing|waving|text|speech|"
-                  r"motion|sound|cowboy|from|out of frame|crossed legs|leg up|legs up|head tilt|light rays)\b")
+                  r"motion|sound|cowboy|from|out of frame|crossed legs|leg up|legs up|head tilt|light rays|"
+                  # gesto o giro de una imagen (Himari quedó con «turning_head, split_mouth» fijos en la ficha)
+                  r"turning|turned|leaning|bending|bent over|split mouth|wavy mouth|head rest|tilted head)\b")
 
 
 # Expresión por defecto de la ficha: la de la mayoría del arte oficial, o una sonrisa leve con la boca cerrada. Sin

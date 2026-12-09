@@ -4,6 +4,12 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### Próxima versión (pedido del 9-12-2026: Azuma Himari no se parece al anime)
+- [x] Comparada con el arte oficial (Danbooru, tachie del anime): pelo azul verdoso oscuro con dos aros arriba, ojos amarillos, uniforme negro con ribetes rojos, cuello alto blanco, charreteras doradas, cinturón marrón, pollera negra plisada y botas altas negras. La ficha pedía `blue_hair` celeste, un solo moño, gesto fijo (`turning_head`, `split_mouth`, `light_smile`, `closed_mouth`) y le faltaba de la cintura para abajo. La LoRA (300 pasos, 1 oficial, fuerza 0.45) aprendió marco y texto falso.
+- [x] Ficha corregida en vivo y en `fichas/` (respaldo `%TEMP%\personajes.antes-himari.json`): identidad sin gesto, `(aqua_hair:1.2), green_hair, dark_blue_hair, (hair_rings:1.2), double_bun`; ropa con `red_trim, white_collar, high_collar, gold_epaulettes, brown_belt, black_skirt, pleated_skirt, black_boots, thigh_boots`; negativo con marco y texto. Probada contra la ficha vieja con la misma semilla: sale el uniforme del anime. `double_bun` gana a `hair_loop, braid` (esa deja un solo aro).
+- [x] `entrenar_lora.py`: `META` trata como pose `turning…`, `leaning…`, `bending`, `bent over`, `split mouth`, `wavy mouth`, `head rest`, `tilted head`; ya no quedan fijos en la ficha de un personaje nuevo.
+- [ ] Reentrenar a Azuma Himari con la 1.6.114 (40 imágenes, 500 pasos, sin imágenes con texto): la LoRA actual tira el pelo a celeste en algunas semillas. El reentreno conserva el positivo corregido.
+
 ### 1.6.114 (pedido del 9-12-2026: textos garabateados en Alina)
 - [x] Causa: la única referencia oficial de Alina era una tarjeta de festejo y la regla de «la mitad de las oficiales» metió `announcement_celebration`, `border` y `congratulations` en el positivo de la ficha. Además 24 de las 40 imágenes de su dataset tenían texto, firma o marco, y como `RUIDO` borraba esas etiquetas de las descripciones, la LoRA ató el texto al disparador. Con Anima Turbo (CFG 1) el negativo no influye.
 - [x] Fichas corregidas en `personajes.json` (respaldo `personajes.json.antes-sin-texto-20261209-133817`): Alina sin esas tres etiquetas, Azuma Himari sin `black_border`, `border` y `copyright_notice`.
@@ -15,7 +21,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Corregido: el entrenamiento de Alina no arrancaba («No module named 'video_dataset'»): el python_embeded de ComfyUI no suma la carpeta del script a `sys.path`. `entrenar_lora.py` la agrega al empezar; probado corriendo el script con el python_embeded.
 - [x] `fichas/` del repo al día con los datos de esta PC: 129 fichas (Alina y Himari ya sin las etiquetas de texto) y sus 129 retratos, sin `creado`, igual que las arma `stage_setup`. `personajes.txt`, `opciones-de-escena.txt` y `prompts-guardados-anime-studio-anterior.txt` pasaron a `referencias/` con su `LEEME.md` (el programa no los lee).
 - [x] 1.6.114 / APK 2.33 compilada con `--sin-publicar` e instalada en silencio (9-12, 14:28) con la GPU libre y la cola vacía: puertos 8870 y 8188 en 200, `_internal/entrenador/entrenar_lora.py` con el arreglo del import, `Instructivo.html` de la raíz restaurado. Sin subir a GitHub.
-- [ ] Reentrenar la LoRA de Alina Clover con la 1.6.114 instalada (la actual tiene el texto aprendido; el dataset tiene 19 imágenes y el automático tiene que completar hasta 40) y revisar la de Azuma Himari.
+- [ ] Reentrenar la LoRA de Alina Clover con la 1.6.114 instalada (la actual tiene el texto aprendido; el dataset tiene 19 imágenes y el automático tiene que completar hasta 40). Lo de Azuma Himari está arriba.
 
 ### 1.6.113 / APK 2.33 (pedido del 9-12-2026: pausar los entrenamientos)
 - [x] `congelar(pid, pausar)` en `puente/procesos.py`: NtSuspendProcess/NtResumeProcess sobre el proceso y sus hijos (probado: congela, reanuda y se puede cancelar en pausa).
