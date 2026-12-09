@@ -4,6 +4,12 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.110 / APK 2.31 (pedido del 9-12-2026: llevar las mejoras a la APK)
+- [x] Puente: `/api/retratos/pintar`, `estado`, `imagen`, `guardar`, `cancelar` (TrabajoRetratos en `puente/retrato_ficha.py`, un trabajo a la vez; `guardar()` compartido con la ventana de la PC).
+- [x] APK: «🎨 Pintar retrato nuevo» en el menú del retrato y en el de la ficha; hoja con progreso, 3 opciones, Guardar y Cancelar.
+- [x] Rutina en Escena del celular: llega sola por `/api/movil`.
+- [ ] Probar en el teléfono real (pintar, elegir, guardar y cancelar).
+
 ### 1.6.109 (pedido del 9-12-2026: creador de retratos, personalidad, Rutina)
 - [x] Retratos de Yachiho, Kyouka, Himari y Alya repintados (los anteriores en `retratos\anteriores`).
 - [x] Creador de retratos (`puente/retrato_ficha.py` con `Pintor` + `windows/retratos.py` con `CreadorRetratos`). La grilla del Catálogo acepta selección múltiple (Ctrl/Mayús). Hay un botón con el ícono de imagen en el detalle y «Crear retrato…» en el menú. Se pintan de 1 a 4 opciones por ficha. Con personalidad, la pose sale de sus expresiones y gestos; sin ella, de las 4 poses del entrenador. La expresión fija de la ficha sale del prompt. El modelo es el de Crear si es de la familia de las LoRA; si no, Anima Turbo v1.1 o el checkpoint. Usa PreviewImage, así que no deja nada en `output`. Probado con Kyouka (Anima) y Himari Uehara (Anima + Illustrious): 8 s cada uno.

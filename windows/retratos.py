@@ -2,9 +2,7 @@
 
 Por cada personaje pinta una o varias opciones (cada una con otra pose). Se elige una por personaje, o se deja el
 retrato actual; al guardar, el anterior queda en retratos/anteriores."""
-import shutil
 import threading
-import time
 
 from PySide6.QtCore import QObject, QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
@@ -12,7 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QMess
                                QToolButton, QVBoxLayout, QWidget)
 
 from puente.comfy import Comfy, EngineError
-from puente.retrato_ficha import Pintor
+from puente.retrato_ficha import Pintor, guardar
 from windows.ui import button, label, row, scroll
 
 LADO = 150
@@ -191,12 +189,7 @@ class CreadorRetratos(QDialog):
             if elegido < 0 or elegido >= len(self.opciones.get(indice, [])):
                 continue
             try:
-                actual = self.ficha_retrato(entry)
-                if actual:
-                    anteriores = actual.parent / "anteriores"
-                    anteriores.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(actual, anteriores / f"{actual.stem}-{time.strftime('%Y%m%d-%H%M%S')}{actual.suffix}")
-                self.library.save_portrait(entry["id"], self.opciones[indice][elegido])
+                guardar(self.library, entry, self.opciones[indice][elegido])
                 guardados += 1
             except Exception as error:  # noqa: BLE001
                 fallidos.append(f"{entry['nombre']}: {error}")

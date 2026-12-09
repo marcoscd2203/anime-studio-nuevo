@@ -41,7 +41,7 @@ final class PantallaPersonajes {
     private TextView contadorSelector;
 
     // Express
-    private Runnable sondeoExpress;
+    private Runnable sondeoExpress, sondeoRetrato;
 
     PantallaPersonajes(EstudioNativo estudio) {
         e = estudio;
@@ -412,8 +412,9 @@ final class PantallaPersonajes {
     }
 
     private void menuRetrato(JSONObject f) {
-        e.capas.menu("Retrato de " + f.optString("nombre"), new String[]{"📷 Foto del teléfono", "🖼 Desde la galería de la PC"}, null, i -> {
-            if (i == 0) retratoDelTelefono(f);
+        e.capas.menu("Retrato de " + f.optString("nombre"), new String[]{"🎨 Pintar uno nuevo desde la ficha", "📷 Foto del teléfono", "🖼 Desde la galería de la PC"}, null, i -> {
+            if (i == 0) pintarRetrato(f);
+            else if (i == 1) retratoDelTelefono(f);
             else retratoDesdeGaleria(f);
         });
     }
@@ -464,24 +465,108 @@ final class PantallaPersonajes {
     /** Mantener presionado el retrato de una ficha (grilla o detalle): todas sus acciones en un menú. */
     private void menuFicha(JSONObject f) {
         boolean dentro = e.crear.enCrear(f), con = f.optInt("retrato_v") > 0;
-        String[] textos = {"👤 Ver ficha", con ? "🔍 Ver retrato" : null, "✏️ Editar", "📷 Cambiar retrato: foto del teléfono",
+        String[] textos = {"👤 Ver ficha", con ? "🔍 Ver retrato" : null, "✏️ Editar", "🎨 Pintar retrato nuevo", "📷 Cambiar retrato: foto del teléfono",
                 "🖼 Cambiar retrato: galería de la PC", dentro ? "➖ Quitar de Crear" : "➕ Agregar a Crear", "⭐ Usar solo este",
                 "⧉ Duplicar", "🗑 Borrar"};
         boolean[] peligro = new boolean[textos.length];
-        peligro[8] = true;
+        peligro[9] = true;
         e.capas.menu(f.optString("nombre"), textos, peligro, i -> {
             e.capas.cerrarHoja();
             switch (i) {
                 case 0: detalle(f); break;
                 case 1: verRetrato(f); break;
                 case 2: editar(f, null, null); break;
-                case 3: retratoDelTelefono(f); break;
-                case 4: retratoDesdeGaleria(f); break;
-                case 5: { boolean agregar = !e.crear.enCrear(f); if (e.crear.alternar(f) && agregar) { e.capas.cerrarHojas(); e.mostrarVista("crear"); } break; }
-                case 6: e.crear.usarSolo(f); break;
-                case 7: duplicar(f); break;
+                case 3: pintarRetrato(f); break;
+                case 4: retratoDelTelefono(f); break;
+                case 5: retratoDesdeGaleria(f); break;
+                case 6: { boolean agregar = !e.crear.enCrear(f); if (e.crear.alternar(f) && agregar) { e.capas.cerrarHojas(); e.mostrarVista("crear"); } break; }
+                case 7: e.crear.usarSolo(f); break;
+                case 8: duplicar(f); break;
                 default: borrar(f);
             }
+        });
+    }
+
+    /** Creador de retratos: la PC pinta varias opciones desde la ficha (rasgos, traje, personalidad) y se elige una. */
+    private void pintarRetrato(JSONObject f) {
+        e.capas.cerrarHojas();
+        String id = f.optString("id");
+        LinearLayout caja = Estilo.columna(c);
+        caja.addView(Estilo.h3(c, "Retrato nuevo de " + f.optString("nombre")));
+        TextView texto = Estilo.nota(c, "Preparando el motor…");
+        texto.setTextSize(13);
+        caja.addView(texto, Estilo.arriba(c, 8));
+        FrameLayout barra = barra(0);
+        caja.addView(barra, barra.getLayoutParams());
+        ((LinearLayout.LayoutParams) barra.getLayoutParams()).topMargin = dp(8);
+        LinearLayout opciones = Estilo.fila(c);
+        caja.addView(opciones, Estilo.arriba(c, 12));
+        TextView guardar = Estilo.boton(c, "Guardar el elegido");
+        guardar.setEnabled(false);
+        guardar.setAlpha(.45f);
+        caja.addView(guardar, Estilo.arriba(c, 14));
+        TextView cancelar = Estilo.secundario(c, "Cancelar");
+        caja.addView(cancelar, Estilo.arriba(c, 8));
+        int[] elegido = {-1}, trabajo = {0};
+        cancelar.setOnClickListener(x -> {
+            sondeoRetrato = null;
+            e.api.post("/api/retratos/cancelar", new JSONObject(), (a, b, err) -> { });
+            e.capas.cerrarHojas();
+        });
+        guardar.setOnClickListener(x -> {
+            if (elegido[0] < 0) return;
+            guardar.setEnabled(false);
+            e.api.post("/api/retratos/guardar", EstudioNativo.obj("id", id, "n", elegido[0]), (r, b, err) -> {
+                if (err != null) { guardar.setEnabled(true); e.error(err); return; }
+                e.cargarPersonajes(() -> { e.capas.cerrarHojas(); e.tostada("Retrato actualizado; el anterior quedó guardado en la PC."); });
+            });
+        });
+        e.capas.hoja(caja);
+        e.api.post("/api/retratos/pintar", EstudioNativo.obj("ids", new JSONArray().put(id), "cantidad", 3), (res, b, err) -> {
+            if (err != null) { texto.setText(err.getMessage()); return; }
+            trabajo[0] = res.optInt("trabajo");
+            sondeoRetrato = new Runnable() {
+                @Override public void run() {
+                    if (sondeoRetrato != this) return;
+                    if (!caja.isAttachedToWindow()) { sondeoRetrato = null; return; }
+                    e.api.get("/api/retratos/estado", (d, b2, err2) -> {
+                        if (sondeoRetrato != this) return;
+                        if (err2 != null) { texto.setText(err2.getMessage()); e.main.postDelayed(this, 1500); return; }
+                        int total = Math.max(1, d.optInt("total")), hechas = d.optInt("hechas");
+                        anchoBarra(barra, hechas * 100 / total);
+                        JSONArray errores = d.optJSONArray("errores");
+                        texto.setText(errores != null && errores.length() > 0 ? errores.optString(0) : d.optString("texto"));
+                        JSONArray fichas = d.optJSONArray("fichas");
+                        int listas = fichas == null || fichas.length() == 0 ? 0 : fichas.optJSONObject(0).optInt("opciones");
+                        for (int n = opciones.getChildCount(); n < listas; n++) {
+                            final int numero = n;
+                            ImageView v = new ImageView(c);
+                            v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                            v.setClipToOutline(true);
+                            v.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(10)));
+                            v.setPadding(dp(3), dp(3), dp(3), dp(3));
+                            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(150), 1);
+                            lp.setMargins(n == 0 ? 0 : dp(6), 0, 0, 0);
+                            opciones.addView(v, lp);
+                            e.img.en(v, "/api/retratos/imagen?id=" + EstudioNativo.enc(id) + "&n=" + n + "&t=" + trabajo[0], 512, null);
+                            v.setOnClickListener(x -> {
+                                elegido[0] = numero;
+                                for (int k = 0; k < opciones.getChildCount(); k++)
+                                    opciones.getChildAt(k).setBackground(Estilo.redondo(k == numero ? Estilo.VIOLETA : Color.rgb(0x1d, 0x1d, 0x2a), dp(10)));
+                                guardar.setEnabled(true);
+                                guardar.setAlpha(1f);
+                            });
+                        }
+                        if (d.optBoolean("activo")) e.main.postDelayed(this, 1200);
+                        else {
+                            sondeoRetrato = null;
+                            if (listas > 0 && elegido[0] < 0) texto.setText("Tocá la opción que más te guste y guardala.");
+                            cancelar.setText("Cerrar");
+                        }
+                    });
+                }
+            };
+            e.main.postDelayed(sondeoRetrato, 1000);
         });
     }
 

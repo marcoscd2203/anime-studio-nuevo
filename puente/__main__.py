@@ -14,6 +14,7 @@ from pathlib import Path
 from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
+from puente.retrato_ficha import TrabajoRetratos
 from puente.biblioteca import Library, LibraryError, image_kind
 from puente.comfy import Comfy, EngineError
 from puente.escena import (FORMATS, ICONS as SCENE_ICONS, LOCKED_OPTIONS, RANDOM_ANY, SCENE_OPTIONS, custom_summary,
@@ -207,6 +208,11 @@ class Handler(BaseHTTPRequestHandler):
             data = express_image(self.query.get("url", ""), width)
             kind = {".png": "image/png", ".webp": "image/webp"}.get(image_kind(data) or "", "image/jpeg")
             self.send_payload(200, data, kind, cache=True)
+        elif route == "/api/retratos/estado":
+            self.respond(200, server.retratos.estado())
+        elif route == "/api/retratos/imagen":
+            data = server.retratos.imagen(self.query.get("id", ""), self.query.get("n", "0"))
+            self.send_payload(200, data, "image/png")
         elif route == "/api/crear/sesion":
             self.respond(200, library.create_session())
         elif route == "/api/movil":
@@ -288,6 +294,19 @@ class Handler(BaseHTTPRequestHandler):
         elif route == "/api/personajes/retrato":
             data = self.read_body(8_000_000)
             self.respond(200, {"ficha": library.save_portrait(self.query.get("id", ""), data)})
+        elif route == "/api/retratos/pintar":
+            body = self.read_settings()
+            ids = body.get("ids", [])
+            if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+                raise EngineError("Lista de fichas inválida.", 400)
+            modelo = body.get("modelo") if isinstance(body.get("modelo"), str) else ""
+            self.respond(200, server.retratos.empezar(ids, body.get("cantidad", 2), modelo))
+        elif route == "/api/retratos/cancelar":
+            self.read_settings(optional=True)
+            self.respond(200, server.retratos.cancelar())
+        elif route == "/api/retratos/guardar":
+            body = self.read_settings()
+            self.respond(200, {"ficha": server.retratos.guardar(str(body.get("id", "")), body.get("n", 0))})
         elif route == "/api/personajes/retrato-galeria":
             body = self.read_settings()
             self.respond(200, {"ficha": library.portrait_from_gallery(str(body.get("id", "")), body.get("ruta", ""))})
@@ -985,6 +1004,8 @@ def bridge(port=8870, pairing_key=None, engine=None, motor=None, apk=None, disco
         server.log_path = log
         server.express = ExpressMovil(server.library, lambda: desktop_value(desktop, "loras_folder"),
                                       lambda: desktop_value(desktop, "civitai_key") or "")
+        server.retratos = TrabajoRetratos(server.library, lambda: server.engine,
+                                          lambda: desktop_value(desktop, "loras_folder"))
         server.changes = 0
         server.guard = Lock()
         server.clients = {}

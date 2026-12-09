@@ -4,6 +4,9 @@ pinta el entrenador (cara y torso de cerca, en cuadrado, fondo del mundo del per
 No pasa por el lote de Crear: cada retrato es un prompt propio en ComfyUI que se guarda como vista previa (carpeta
 temp de ComfyUI), así los borradores no llenan la galería. El retrato queda en la ficha solo si se elige."""
 import io
+import json
+import shutil
+import threading
 import random
 import time
 from urllib.parse import urlencode
@@ -186,3 +189,108 @@ class Pintor:
                     self.comfy.request("/queue", {"delete": [identificador]})
             except EngineError:
                 pass
+
+
+def guardar(library, entry, datos):
+    """Cambia el retrato de la ficha; el anterior queda en retratos/anteriores con fecha."""
+    actual = library.portrait_path(entry)
+    if actual:
+        anteriores = actual.parent / "anteriores"
+        anteriores.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(actual, anteriores / f"{actual.stem}-{time.strftime('%Y%m%d-%H%M%S')}{actual.suffix}")
+    return library.save_portrait(entry["id"], datos)
+
+
+class TrabajoRetratos:
+    """Creador de retratos para el celular: pinta en segundo plano y guarda las opciones hasta que se elija una.
+    Un solo trabajo a la vez; uno nuevo reemplaza las opciones del anterior."""
+
+    def __init__(self, library, comfy_factory, loras_folder=lambda: None):
+        self.library = library
+        self.comfy_factory = comfy_factory
+        self.loras_folder = loras_folder
+        self.lock = threading.Lock()
+        self.pintor = None
+        self.hilo = None
+        self.numero = 0
+        self.estado_ = {"activo": False, "trabajo": 0, "texto": "", "total": 0, "hechas": 0, "fichas": [],
+                        "errores": []}
+        self.opciones = {}   # id de ficha → [PNG]
+
+    def estado(self):
+        with self.lock:
+            return json_copia(self.estado_)
+
+    def empezar(self, ids, cantidad=2, preferido=""):
+        if self.hilo and self.hilo.is_alive():
+            raise EngineError("Ya se están pintando retratos: esperá a que terminen o cancelalos.", 409)
+        fichas = [self.library.character(str(i)) for i in ids][:12]
+        fichas = [f for f in fichas if f]
+        if not fichas:
+            raise EngineError("Elegí al menos una ficha.", 400)
+        cantidad = max(1, min(4, int(cantidad)))
+        self.numero += 1
+        self.opciones = {}
+        self.pintor = Pintor(self.comfy_factory(), self.loras_folder(), preferido or "")
+        with self.lock:
+            self.estado_ = {"activo": True, "trabajo": self.numero, "texto": "Preparando el motor…",
+                            "total": len(fichas) * cantidad, "hechas": 0, "errores": [],
+                            "fichas": [{"id": f["id"], "nombre": f.get("nombre", ""), "opciones": 0} for f in fichas]}
+        self.hilo = threading.Thread(target=self._trabajo, args=(fichas, cantidad, self.pintor), daemon=True)
+        self.hilo.start()
+        return self.estado()
+
+    def _poner(self, **cambios):
+        with self.lock:
+            self.estado_.update(cambios)
+
+    def _trabajo(self, fichas, cantidad, pintor):
+        try:
+            pintor.preparar()
+        except EngineError as error:
+            texto = str(error)
+            self._poner(activo=False, texto=("El motor está apagado: encendelo y volvé a intentar."
+                                             if "ComfyUI no responde" in texto else texto))
+            return
+        for indice, entry in enumerate(fichas):
+            for opcion in range(cantidad):
+                if pintor.cancelado:
+                    self._poner(activo=False, texto="Cancelado.")
+                    return
+                self._poner(texto=f"Pintando a {entry.get('nombre', '')} ({opcion + 1} de {cantidad})…")
+                try:
+                    datos = pintor.pintar(entry, opcion)
+                except Exception as error:  # noqa: BLE001 — una ficha rara no corta a las demás
+                    if pintor.cancelado:
+                        self._poner(activo=False, texto="Cancelado.")
+                        return
+                    with self.lock:
+                        self.estado_["errores"].append(f"{entry.get('nombre', '')}: {error}")
+                        self.estado_["hechas"] += cantidad - opcion
+                    break
+                self.opciones.setdefault(entry["id"], []).append(datos)
+                with self.lock:
+                    self.estado_["hechas"] += 1
+                    self.estado_["fichas"][indice]["opciones"] = len(self.opciones[entry["id"]])
+        self._poner(activo=False, texto="Listo.")
+
+    def cancelar(self):
+        if self.pintor and self.hilo and self.hilo.is_alive():
+            self.pintor.cancelar()
+        return self.estado()
+
+    def imagen(self, ficha, numero):
+        try:
+            return self.opciones[ficha][int(numero)]
+        except (KeyError, IndexError, ValueError):
+            raise EngineError("Esa opción de retrato ya no está.", 404)
+
+    def guardar(self, ficha, numero):
+        entry = self.library.character(str(ficha))
+        if not entry:
+            raise EngineError("La ficha ya no existe.", 404)
+        return guardar(self.library, entry, self.imagen(ficha, numero))
+
+
+def json_copia(valor):
+    return json.loads(json.dumps(valor))
