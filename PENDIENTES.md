@@ -1,5 +1,13 @@
 # Pendientes de desarrollo
 
+## Reglas de trabajo
+
+- **Todas las pruebas en segundo plano, sin mostrar ventanas ni hacer sonidos** (pedido del 9-12-2026). Vale también para compilar e instalar.
+  - Procesos ocultos, Qt en modo `offscreen`, instaladores `/VERYSILENT` y lógica probada con objetos de prueba y carpetas temporales.
+  - Única excepción: el permiso de Windows (UAC) al instalar como administrador, avisado antes.
+  - Lo que solo se puede probar a la vista queda anotado acá para que lo pruebe el usuario.
+- Antes de compilar o instalar: revisar este archivo y el registro de versiones (`compilar.py` lo controla), y no actualizar con la GPU ocupada.
+
 ## Lo que falta (resumen al 9 de diciembre de 2026)
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
