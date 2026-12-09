@@ -51,6 +51,9 @@ final class PantallaEntrenar {
     private TextView estadoTitulo, estadoDetalle, estadoRegistro, detener, cancelarTodos, pausa, botonDataset, botonFicha, entrenar, subiendo;
     private EditText nombre, disparador, base, pasos, fuerza;
     private ImageView muestra;
+    private LinearLayout pruebas, pruebasFila;
+    private TextView pruebasNota;
+    private String pruebasClave = "";
     private String muestraRuta = "";
     private CheckBox descarga;
     private boolean subiendoFotos;
@@ -233,6 +236,19 @@ final class PantallaEntrenar {
         videoCaja.addView(videoRegistro, Estilo.arriba(c, 8));
         auto.addView(videoCaja, Estilo.arriba(c, 10));
         raiz.addView(auto, Estilo.arriba(c, 12));
+
+        // Imágenes de prueba de las LoRA recién entrenadas: una tira de miniaturas; tocar una la abre grande.
+        pruebas = Estilo.tarjeta(c);
+        pruebas.addView(Estilo.texto(c, "🖼 Pruebas de las LoRA nuevas", 15, Estilo.TEXTO, Estilo.FUERTE));
+        pruebasNota = Estilo.nota(c, "Consultando la PC…");
+        pruebas.addView(pruebasNota, Estilo.arriba(c, 4));
+        android.widget.HorizontalScrollView tira = new android.widget.HorizontalScrollView(c);
+        tira.setHorizontalScrollBarEnabled(false);
+        pruebasFila = Estilo.fila(c);
+        tira.addView(pruebasFila);
+        pruebas.addView(tira, Estilo.arriba(c, 10));
+        raiz.addView(pruebas, Estilo.arriba(c, 12));
+        cargarPruebas();
 
         LinearLayout manual = Estilo.tarjeta(c);
         manual.addView(Estilo.texto(c, "📁 Entrenar con tu dataset", 15, Estilo.TEXTO, Estilo.FUERTE));
@@ -1044,6 +1060,83 @@ final class PantallaEntrenar {
         }
     }
 
+    /** Pide a la PC la lista de pruebas (las más nuevas primero) y rearma la tira si cambió. */
+    private void cargarPruebas() {
+        e.api.get("/api/entrenar/muestras", (r, b, x) -> {
+            if (pruebas == null) return;
+            if (x != null) {   // PC sin la ruta (versión vieja) o sin conexión: la tarjeta no se muestra
+                pruebas.setVisibility(View.GONE);
+                return;
+            }
+            JSONArray lista = r.optJSONArray("muestras");
+            int n = lista == null ? 0 : lista.length();
+            StringBuilder clave = new StringBuilder();
+            for (int i = 0; i < n; i++) clave.append(lista.optJSONObject(i).optString("id")).append('|');
+            pruebas.setVisibility(View.VISIBLE);
+            pruebasNota.setText(n == 0 ? "Todavía no hay LoRA entrenadas con imagen de prueba."
+                    : "La imagen que la PC genera con cada LoRA al terminar de entrenar, de la más nueva a la más vieja. "
+                    + "Tocá una para verla grande.");
+            if (clave.toString().equals(pruebasClave)) return;
+            pruebasClave = clave.toString();
+            pruebasFila.removeAllViews();
+            for (int i = 0; i < n; i++) pruebasFila.addView(celdaPrueba(lista.optJSONObject(i)), Estilo.margen(c, -2, -2, 0, i == 0 ? 0 : 8));
+        });
+    }
+
+    private View celdaPrueba(JSONObject p) {
+        LinearLayout celda = Estilo.columna(c);
+        celda.setClickable(true);
+        ImageView foto = new ImageView(c);
+        foto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        foto.setBackground(Estilo.redondo(Estilo.ITEM, dp(12)));
+        foto.setClipToOutline(true);
+        String ruta = "/api/entrenar/muestra?id=" + Uri.encode(p.optString("id"));
+        e.img.en(foto, ruta, 360, null);
+        celda.addView(foto, new LinearLayout.LayoutParams(dp(112), dp(148)));
+        TextView nombre = Estilo.texto(c, p.optString("nombre"), 12, Estilo.TEXTO, Estilo.NORMAL);
+        nombre.setMaxLines(1);
+        nombre.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        nombre.setMaxWidth(dp(112));
+        celda.addView(nombre, Estilo.arriba(c, 4));
+        TextView cuando = Estilo.texto(c, haceCuanto(p.optDouble("hora")), 11, Estilo.SUAVE, Estilo.NORMAL);
+        celda.addView(cuando);
+        celda.setOnClickListener(v -> { Vibra.toque(v); verPrueba(p, ruta); });
+        return celda;
+    }
+
+    private static String haceCuanto(double hora) {
+        if (hora <= 0) return "";
+        long seg = Math.max(0, System.currentTimeMillis() / 1000 - (long) hora);
+        if (seg < 3600) return "hace " + Math.max(1, seg / 60) + " min";
+        if (seg < 86400) return "hace " + seg / 3600 + " h";
+        long dias = seg / 86400;
+        return dias == 1 ? "ayer" : "hace " + dias + " días";
+    }
+
+    /** Hoja con la prueba grande y sus datos (fuerza, pasos, imágenes). */
+    private void verPrueba(JSONObject p, String ruta) {
+        ImageView grande = new ImageView(c);
+        grande.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        grande.setAdjustViewBounds(true);
+        grande.setMaxHeight(dp(520));
+        e.img.en(grande, ruta, 900, null);
+        StringBuilder datos = new StringBuilder();
+        if (!p.optString("archivo").isEmpty()) datos.append(p.optString("archivo"));
+        if (p.has("fuerza") && !p.isNull("fuerza")) datos.append(datos.length() > 0 ? " · " : "").append("fuerza ").append(p.optDouble("fuerza"));
+        if (p.optInt("pasos") > 0) datos.append(" · ").append(p.optInt("pasos")).append(" pasos");
+        if (p.optInt("imagenes") > 0) datos.append(" · ").append(p.optInt("imagenes")).append(" imágenes");
+        TextView cerrar = Estilo.secundario(c, "Cerrar");
+        cerrar.setOnClickListener(v -> e.capas.cerrarHoja());
+        LinearLayout.LayoutParams medida = new LinearLayout.LayoutParams(-1, -2);
+        medida.topMargin = dp(10);
+        cerrar.setLayoutParams(medida);
+        LinearLayout.LayoutParams medidaFoto = new LinearLayout.LayoutParams(-1, -2);
+        medidaFoto.topMargin = dp(10);
+        grande.setLayoutParams(medidaFoto);
+        e.capas.hoja(Estilo.texto(c, p.optString("nombre"), 18, Estilo.TEXTO, Estilo.NEGRITA),
+                Estilo.nota(c, haceCuanto(p.optDouble("hora")) + (datos.length() > 0 ? " · " + datos : "")), grande, cerrar);
+    }
+
     private void encolarAuto(String consulta) {
         consulta = consulta == null ? "" : consulta.trim();
         if (consulta.isEmpty()) return;
@@ -1513,6 +1606,7 @@ final class PantallaEntrenar {
         String ruta = conMuestra ? "/api/entrenar/muestra?v=" + (long) trabajo.optDouble("inicio") : "";
         if (!ruta.equals(muestraRuta)) {
             muestraRuta = ruta;
+            if (conMuestra) cargarPruebas();   // terminó una LoRA: su prueba entra primera en la tira
             muestra.setImageDrawable(null);
             if (conMuestra) e.img.en(muestra, ruta, 900, null);
         }

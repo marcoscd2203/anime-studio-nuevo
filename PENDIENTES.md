@@ -12,6 +12,14 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.128 / APK 2.51: pruebas de las LoRA nuevas (9-12-2026)
+Pedido: «Agrega también una sección para ver la imagen de prueba de las LoRAs recién entrenadas».
+- [x] PC: `Entrenador.muestras()` arma la lista de trabajos que terminaron bien y tienen imagen de prueba, de la más nueva a la más vieja (hasta 30). El puente la sirve en `GET /api/entrenar/muestras`, y cada imagen sale por la ruta que ya existía, `/api/entrenar/muestra?id=<carpeta>`. Probado con los 65 trabajos reales: 30 muestras, la primera es Karuizawa Kei.
+- [x] Celular: nueva tarjeta «🖼 Pruebas de las LoRA nuevas» en Entrenar, con una tira de miniaturas que muestra nombre y hace cuánto se entrenó. Al tocar una se abre una hoja con la imagen grande, el archivo, la fuerza, los pasos y las imágenes. Se recarga al terminar una LoRA. Con una PC vieja, la tarjeta no aparece.
+- [x] PC: la misma lista en Entrenar, debajo de la cola automática. Doble clic abre la imagen. Probado en modo offscreen.
+- [x] 1.6.127 instalada el 9-12 a las 20:39, cuando terminó Karuizawa Kei. Después, desde el celular llegó «Cancelar todos», que cortó a Gabriel y vació la cola.
+- [ ] Instalar la 1.6.128 (GPU libre) y mirar en el celular cómo se ve la tira.
+
 ### APK 2.50: vibración háptica (9-12-2026)
 Pedido: «Agregá vibración háptica a la APK cuando cambies de menú o pulses el ícono de la aplicación en la interfaz. También al botón de Generar».
 - [x] `Vibra.java` llama directo al vibrador con los efectos del sistema y, si no hay vibrador, usa la respuesta táctil del sistema. Antes las pestañas usaban `CLOCK_TICK`, que casi no se sentía y se apagaba con la «respuesta táctil» desactivada.
@@ -27,8 +35,8 @@ Pedido: «Necesito poder cancelar y eliminar archivos de cola automática que el
 - [x] Duplicados: «Nombre» y «Nombre (Serie)» cuentan como el mismo pedido (`mismo_pedido`). Con dos series distintas, no.
 - [x] Celular: en ✨ Cola automática hay una fila por pedido con ✕ y tres opciones: quitar y borrar las imágenes, quitar, o dejarlo. Si la PC instalada es vieja, se sigue viendo el texto de siempre.
 - [x] Siempre pregunta antes de encolar. `Identificacion.java` ya no manda nada a la cola. Con una foto sola, aunque esté seguro, muestra «¿Creo su LoRA?» con botón. En Personajes encontrados quedan tildados solo los seguros (antes, también los de más del 50 %) y la cola recibe solo lo que se confirma con «Crear». En la PC, «crear la LoRA sola» viene apagada y la lista tilda solo los seguros. Instructivo actualizado.
-- [ ] Instalar la 1.6.127 cuando la GPU quede libre: había un entrenamiento en curso y cola. La APK 2.49 ya está publicada para el celular, pero las ✕ aparecen recién con la PC 1.6.127.
-- [ ] Sacar de la cola lo que entró por error con la foto de Horikita (el usuario elige cuáles) y uno de los dos Horikita.
+- [x] Instalada (9-12, 20:39). Instalar la 1.6.127 cuando la GPU quede libre: había un entrenamiento en curso y cola. La APK 2.49 ya está publicada para el celular, pero las ✕ aparecen recién con la PC 1.6.127.
+- [x] Resuelto con «Cancelar todos» desde el celular. Sacar de la cola lo que entró por error con la foto de Horikita (el usuario elige cuáles) y uno de los dos Horikita.
 
 ### 1.6.126 / APK 2.48: integración de dos sesiones paralelas (9-12-2026)
 Dos sesiones usaron el mismo número 1.6.124 / 2.46 para cambios distintos. La otra siguió con la 1.6.125 / 2.47 (identificación en segundo plano, `Identificacion.java`). Esta instaló encima su 1.6.124 a las 19:15: bajó la PC de versión y reemplazó la APK publicada 2.47 (el celular ya tenía la 2.47).

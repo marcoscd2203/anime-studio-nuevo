@@ -523,6 +523,8 @@ class Handler(BaseHTTPRequestHandler):
                     marca = marcas.get(query.get("id", ""))
                     self.respond(200, {**marca, "pasos": list(marca.get("pasos") or [])} if marca
                                  else {"estado": "desconocido"})
+                elif action == "muestras":
+                    self.respond(200, {"muestras": trainer.muestras()})
                 elif action == "muestra":
                     path = trainer.muestra(query.get("id") or None)
                     if not path:

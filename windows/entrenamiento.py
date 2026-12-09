@@ -1252,6 +1252,32 @@ class Entrenador:
             return job / result["muestra"]
         return None
 
+    def muestras(self, limite=30):
+        """Las imágenes de prueba de las LoRA entrenadas, de la más nueva a la más vieja: una por trabajo que
+        terminó bien y la generó. «id» es la carpeta del trabajo (sirve para muestra(id))."""
+        salida = []
+        try:
+            carpetas = sorted((d for d in self.jobs.iterdir() if d.is_dir()), key=lambda d: d.name, reverse=True)
+        except OSError:
+            return salida
+        for job in carpetas:
+            if len(salida) >= limite:
+                break
+            result = leer_json(job / "resultado.json")
+            if not (isinstance(result, dict) and result.get("ok") and result.get("muestra")
+                    and (job / result["muestra"]).is_file()):
+                continue
+            info = leer_json(job / "trabajo.json") or {}
+            try:
+                hora = (job / result["muestra"]).stat().st_mtime
+            except OSError:
+                hora = 0
+            salida.append({"id": job.name, "nombre": info.get("nombre") or job.name, "archivo": result.get("archivo", ""),
+                           "fuerza": result.get("fuerza") or info.get("fuerza"), "pasos": result.get("pasos"),
+                           "imagenes": result.get("imagenes"), "hora": hora,
+                           "prompt": result.get("prompt_muestra", "")})
+        return salida
+
     def estado(self):
         """Lo que muestran la página de PC y el celular."""
         # Primero si corre y después el resultado: al revés, si el entrenador terminaba justo en el medio, se leía

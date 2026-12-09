@@ -51,6 +51,7 @@ class TrainPage(Page):
         layout.setContentsMargins(0, 0, 8, 0)
         layout.setSpacing(14)
         layout.addWidget(self.build_auto())
+        layout.addWidget(self.build_tests())
         # Imágenes a un lado; ajustes y progreso al otro. El divisor se arrastra y queda guardado; en
         # ventanas angostas las columnas se apilan.
         side = QWidget()
@@ -573,6 +574,58 @@ class TrainPage(Page):
         card.add(self.estimate)
         return card
 
+    def build_tests(self):
+        """Las imágenes de prueba de las LoRA recién entrenadas, de la más nueva a la más vieja."""
+        card = Card("Pruebas de las LoRA nuevas", "La imagen que el programa genera con cada LoRA al terminar de "
+                    "entrenar. Doble clic para abrirla grande.", icon="spark", margins=14, spacing=8)
+        self.tests = QListWidget()
+        self.tests.setViewMode(QListWidget.ViewMode.IconMode)
+        self.tests.setFlow(QListWidget.Flow.LeftToRight)
+        self.tests.setWrapping(False)
+        self.tests.setMovement(QListWidget.Movement.Static)
+        self.tests.setIconSize(QSize(112, 148))
+        self.tests.setGridSize(QSize(132, 196))
+        self.tests.setFixedHeight(220)
+        self.tests.setWordWrap(True)
+        self.tests.itemDoubleClicked.connect(lambda item: QDesktopServices.openUrl(
+            QUrl.fromLocalFile(str(item.data(Qt.ItemDataRole.UserRole)))))
+        self.tests_empty = label("Todavía no hay LoRA entrenadas con imagen de prueba.", "faint", True)
+        card.add(self.tests_empty)
+        card.add(self.tests)
+        self.tests_key = None
+        QTimer.singleShot(0, self.fill_tests)
+        return card
+
+    def fill_tests(self):
+        try:
+            pruebas = self.trainer.muestras()
+        except Exception:  # noqa: BLE001 — la lista es un extra: un trabajo dañado no rompe la página
+            pruebas = []
+        key = tuple(p["id"] for p in pruebas)
+        if key == self.tests_key:
+            return
+        self.tests_key = key
+        self.tests.clear()
+        for p in pruebas:
+            path = self.trainer.muestra(p["id"])
+            if not path:
+                continue
+            reader = QImageReader(str(path))
+            size = reader.size()
+            if size.isValid():
+                reader.setScaledSize(size.scaled(QSize(224, 296), Qt.AspectRatioMode.KeepAspectRatioByExpanding))
+            item = QListWidgetItem(QIcon(QPixmap.fromImage(reader.read())), p["nombre"])
+            datos = [p.get("archivo") or ""]
+            if p.get("fuerza") is not None:
+                datos.append(f"fuerza {p['fuerza']}")
+            if p.get("pasos"):
+                datos.append(f"{p['pasos']} pasos")
+            item.setToolTip(" · ".join(d for d in datos if d))
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            self.tests.addItem(item)
+        self.tests.setVisible(bool(pruebas))
+        self.tests_empty.setVisible(not pruebas)
+
     def build_progress(self):
         card = Card("Entrenamiento", icon="spark")
         self.dot = Dot(12)
@@ -1010,6 +1063,8 @@ class TrainPage(Page):
         key = (str(path), path.stat().st_mtime) if path else None
         if key != self.sample_key:
             self.sample_key = key
+            if path and hasattr(self, "tests"):
+                QTimer.singleShot(0, self.fill_tests)   # terminó una LoRA: su prueba entra primera en la lista
             if path:
                 reader = QImageReader(str(path))
                 size = reader.size()
