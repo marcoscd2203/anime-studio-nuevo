@@ -199,12 +199,15 @@ def lista_personajes(personajes):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--imagen", required=True, action="append",
+    parser.add_argument("--imagen", action="append", default=[],
                         help="una o varias (repetido): los modelos se cargan una sola vez")
     parser.add_argument("--herramientas", required=True)
     parser.add_argument("--solo-etiquetas", action="store_true",
                         help="sólo las etiquetas Danbooru de la imagen (sin galería ni figuras)")
+    parser.add_argument("--carpeta", help="escanear a fondo cada imagen de un dataset y sumar a su .txt lo que ve")
     args = parser.parse_args()
+    if not args.imagen and not args.carpeta:
+        parser.error("hace falta --imagen o --carpeta")
     try:
         herramientas = Path(args.herramientas)
         vd.preparar_librerias(herramientas / "lib")
@@ -216,6 +219,10 @@ def main():
         except Exception as error:  # sin Camie sigue con WD: identifica menos, pero identifica
             vd.etapa(f"Sin el etiquetador Camie ({error or type(error).__name__}); sigo con WD.")
         detector = cv2.CascadeClassifier(str(caras))
+        if args.carpeta:
+            print("RESULTADO " + json.dumps(escanear_carpeta(Path(args.carpeta), etiquetadores, detector),
+                                            ensure_ascii=False), flush=True)
+            return
         if args.solo_etiquetas:
             for ruta in args.imagen:
                 try:
@@ -313,6 +320,70 @@ def etiquetas_danbooru(ruta, etiquetadores, detector):
                                        "tipo": "personaje" if e in nombres else "obra" if e in obras else "general"}
                                       for e in orden],
             "texto": ", ".join(orden)}
+
+
+# Escaneo a fondo del dataset: el entrenador arma sus propias etiquetas mirando cada imagen (WD + Camie, la imagen
+# entera y las caras), en vez de fiarse solo de lo que etiquetó la gente en Danbooru, que casi nunca nombra los
+# detalles finos del diseño (el moño, las medias, el color de la pollera).
+EXTENSIONES = {".png", ".jpg", ".jpeg", ".webp"}
+COLOR_PELO = re.compile(r"^(?:[a-z]+_)?(?:black|brown|blonde|red|orange|pink|purple|blue|aqua|green|white|grey|silver|light_brown|light_blue|light_purple|dark_blue)_hair$")
+COLOR_OJOS = re.compile(r"^(?:[a-z]+_)?(?:black|brown|red|orange|yellow|pink|purple|blue|aqua|green|white|grey|gold|amber)_eyes$")
+# el cuerpo lo deciden la ficha y las medidas oficiales, no lo que exagera un fan art
+CUERPO = re.compile(r"(^|_)(breasts|chest|hips|thighs|waist|curvy|plump|petite|muscular|toned|cleavage|sideboob|underboob)($|_)")
+COLORES = {"black", "brown", "blonde", "red", "orange", "pink", "purple", "blue", "aqua", "green", "white", "grey",
+           "gray", "silver", "yellow", "gold", "beige", "navy", "dark_blue", "light_blue", "light_brown"}
+
+
+def prenda_con_color(etiqueta):
+    """«blue_socks» → «socks» (la prenda), si empieza con un color; si no, ""."""
+    for color in sorted(COLORES, key=len, reverse=True):
+        if etiqueta.startswith(color + "_"):
+            return etiqueta[len(color) + 1:]
+    return ""
+
+
+NO_SUMAR = {"official_art", "anime_screencap", "simple_background", "white_background", "transparent_background",
+            "looking_at_viewer", "general", "sensitive", "questionable", "explicit"}
+
+
+def escanear_carpeta(carpeta, etiquetadores, detector):
+    """Escanea cada imagen de la carpeta y suma a su .txt las etiquetas que ve y la descripción no tenía. No
+    cambia lo que ya estaba (la descripción de Danbooru o de la ficha) ni suma otro color de pelo u ojos que
+    contradiga al de la descripción; tampoco el cuerpo. Las ya escaneadas (escaneo.json) no se repiten."""
+    registro = carpeta / "escaneo.json"
+    try:
+        hechas = json.loads(registro.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        hechas = {}
+    fotos = sorted(p for p in carpeta.iterdir() if p.suffix.lower() in EXTENSIONES and p.name not in hechas)
+    total_sumadas = 0
+    for n, foto in enumerate(fotos, 1):
+        vd.etapa(f"Escaneando a fondo {n} de {len(fotos)}: {foto.name}")
+        print("AVANCE " + json.dumps({"pct": round(100 * (n - 1) / max(1, len(fotos)))}), flush=True)
+        try:
+            vistas = etiquetas_danbooru(str(foto), etiquetadores, detector)
+        except Exception:  # noqa: BLE001 — una imagen rara no corta el escaneo
+            hechas[foto.name] = []
+            continue
+        txt = foto.with_suffix(".txt")
+        actual = [t.strip() for t in txt.read_text(encoding="utf-8-sig").split(",") if t.strip()] if txt.is_file() else []
+        tiene = {t.lower().replace(" ", "_").strip("()").split(":")[0] for t in actual}
+        con_pelo, con_ojos = any(COLOR_PELO.match(t) for t in tiene), any(COLOR_OJOS.match(t) for t in tiene)
+        coloreadas = {prenda_con_color(t) for t in tiene} - {""}   # «blue_socks» ya dice el color de las medias
+        nuevas = []
+        for item in vistas.get("etiquetas", []):
+            t = item["etiqueta"]
+            if (item["tipo"] != "general" or t in tiene or t in FUERA or t in NO_SUMAR or CUENTA.match(t)
+                    or CUERPO.search(t) or (con_pelo and COLOR_PELO.match(t)) or (con_ojos and COLOR_OJOS.match(t))
+                    or prenda_con_color(t) in coloreadas):
+                continue
+            nuevas.append(t)
+        if nuevas:
+            txt.write_text(", ".join(actual + nuevas), encoding="utf-8")
+        hechas[foto.name] = nuevas
+        total_sumadas += len(nuevas)
+        registro.write_text(json.dumps(hechas, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"ok": True, "escaneadas": len(fotos), "sumadas": total_sumadas}
 
 
 def identificar(ruta, herramientas, etiquetadores, detector, ccip_, yolo=None):

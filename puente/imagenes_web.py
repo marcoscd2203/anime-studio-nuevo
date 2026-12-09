@@ -346,8 +346,6 @@ def _body(posts):
             votes["large"] += weight
     if sum(votes.values()) < 3:
         return ""
-    if votes["large"] and votes["medium"] and votes["large"] < votes["medium"] * 1.5:
-        votes["large"] = 0   # el fan art exagera: sin una mayoría clara, el diseño es medio
     return max(votes, key=lambda key: (votes[key], key == "medium"))
 
 

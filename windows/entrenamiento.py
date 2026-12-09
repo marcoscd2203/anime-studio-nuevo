@@ -247,6 +247,64 @@ def mismo_pedido(a, b):
     return a == b or (nombre(a) == nombre(b) and ("(" not in a or "(" not in b or a == b))
 
 
+COPAS = "AA A B C D E F G H I J K".split()
+
+
+def cuerpo_por_medidas(medidas):
+    """Medidas oficiales (busto, cintura y cadera en cm y la copa) a etiquetas Danbooru del cuerpo: (positivas,
+    negativo). Nibutani Shinka, 86-57-83 copa E: large_breasts y narrow_waist; sin cadera ancha ni muslos gruesos
+    (la cadera es menor que el busto) y sin exagerar el pecho."""
+    medidas = medidas if isinstance(medidas, dict) else {}
+    copa = str(medidas.get("copa") or "").strip().upper()
+    try:
+        busto, cintura, cadera = (float(medidas.get(k) or 0) for k in ("busto", "cintura", "cadera"))
+    except (TypeError, ValueError):
+        busto = cintura = cadera = 0
+    nivel = COPAS.index(copa) if copa in COPAS else -1
+    if nivel < 0 and busto and cintura:   # sin copa: la diferencia busto-cintura da una idea
+        nivel = 1 if busto - cintura < 20 else 3 if busto - cintura < 27 else 5 if busto - cintura < 34 else 7
+    positivas, negativas = [], []
+    if nivel >= 0:
+        if nivel <= 1:
+            positivas, negativas = ["flat_chest" if nivel == 0 else "small_breasts"], ["large_breasts", "huge_breasts", "gigantic_breasts"]
+        elif nivel <= 3:
+            positivas, negativas = ["small_breasts" if nivel == 2 else "medium_breasts"], ["large_breasts", "huge_breasts", "gigantic_breasts"]
+        elif nivel <= 6:
+            positivas, negativas = ["medium_breasts" if nivel == 4 else "large_breasts"], ["flat_chest", "small_breasts", "huge_breasts", "gigantic_breasts"]
+        else:
+            positivas, negativas = ["huge_breasts"], ["flat_chest", "small_breasts", "gigantic_breasts"]
+    if cintura and cintura <= 58:
+        positivas.append("narrow_waist")
+    if cadera and busto:
+        if cadera >= busto + 4 or (cintura and cadera - cintura >= 33):
+            positivas.append("wide_hips")
+        else:
+            negativas += ["wide_hips", "thick_thighs", "plump"]
+    return positivas, ", ".join(dict.fromkeys(negativas))
+
+
+CUERPO_DESCRIPCION = re.compile(r"^\(?(flat_chest|small_breasts|medium_breasts|large_breasts|huge_breasts|gigantic_breasts|"
+                                r"narrow_waist|wide_hips|thick_thighs|curvy|plump)(:[\d.]+\))?$")
+
+
+def aplicar_medidas(carpeta):
+    """Con «medidas.json» en el dataset (las medidas oficiales), cada descripción lleva el cuerpo que dicen las
+    medidas en vez del que votó el fan art. Devuelve el negativo del cuerpo ("" sin medidas)."""
+    carpeta = Path(carpeta)
+    medidas = leer_json(carpeta / "medidas.json") if (carpeta / "medidas.json").is_file() else None
+    if not medidas:
+        return ""
+    positivas, negativo = cuerpo_por_medidas(medidas)
+    for txt in carpeta.glob("*.txt"):
+        if txt.name in ("trajes.txt",):
+            continue
+        partes = [t.strip() for t in txt.read_text(encoding="utf-8-sig").split(",") if t.strip()]
+        partes = [t for t in partes if not CUERPO_DESCRIPCION.match(t.replace(" ", "_").lower())]
+        donde = next((i + 1 for i, t in enumerate(partes) if t.lower() == "solo"), min(len(partes), 2))
+        txt.write_text(", ".join(partes[:donde] + positivas + partes[donde:]), encoding="utf-8")
+    return negativo
+
+
 class Cancelado(Exception):
     """El usuario canceló el personaje automático que se estaba preparando."""
 
@@ -954,10 +1012,40 @@ class Entrenador:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
                              "Konachan, Yande.re, la web y Pinterest; hacen falta 12. Si el nombre se repite en otras obras, "
                              "probá con la serie entre paréntesis, «Nombre (Serie)», o elegilo con «Por serie».")
+        self._escanear(carpeta, nombre)
+        negativo = aplicar_medidas(carpeta) or info.get("negativo") or ""
         self._aprender(carpeta, info.get("personaje") or extra.get("personaje"), nombre, info.get("serie") or "")
-        self._entrenar_auto(tarea, carpeta, nombre, base or "1girl, adult, solo", info.get("negativo") or "",
-                            cantidad)
+        self._entrenar_auto(tarea, carpeta, nombre, base or "1girl, adult, solo", negativo, cantidad)
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
+
+    def _escanear(self, carpeta, nombre):
+        """Escaneo a fondo (WD + Camie, la imagen entera y las caras) de cada imagen del dataset: suma a su .txt lo
+        que ve y la descripción no tenía. Así el entrenador arma sus propias etiquetas desde las imágenes, sobre
+        todo de las del diseño original (las «oficial-», que pesan ×3). Si falla, se entrena con lo que había."""
+        python, script = self.paths()[0], script_entrenador("identificar_imagen.py")
+        if not python or not Path(python).is_file() or not script.is_file():
+            return
+        self._etapa(f"Escaneando a fondo las imágenes de «{nombre}» para armar sus etiquetas…", nombre=nombre)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            proceso = subprocess.Popen([python, "-s", "-X", "utf8", "-u", str(script), "--herramientas",
+                                        str(self.jobs.parent / "herramientas"), "--carpeta", str(carpeta)],
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       env=env, text=True, encoding="utf-8", errors="replace",
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except OSError:
+            return
+        self.subproceso = proceso.pid
+        try:
+            for linea in proceso.stdout:
+                if self.cancelar_auto:
+                    terminar(proceso.pid, 5)
+                    raise Cancelado()
+                if linea.startswith("ETAPA: "):
+                    self._etapa(linea[7:].strip(), nombre=nombre)
+            proceso.wait()
+        finally:
+            self.subproceso = 0
 
     def _aprender(self, carpeta, etiqueta, nombre, serie):
         """Cada dataset armado le enseña al identificador cómo se ve ese personaje (galería «aprendidos» de
@@ -1469,7 +1557,27 @@ class Entrenador:
             from puente.escena import DEFAULT_EXPRESSIONS
             if not reentreno and not any(t.lower().replace(" ", "_") in DEFAULT_EXPRESSIONS for t in tags):
                 tags += info.get("expresion") or []  # sin expresión propia, la del arte oficial
+            # un traje completo (porrista, kimono…) nunca es un rasgo: sale del positivo aunque sea un reentreno
+            # (Nibutani Shinka quedaba de porrista en cualquier escena); va a la lista de trajes
+            from puente.imagenes_web import outfit_title
+            tags = [t for t in tags if not outfit_title({t.strip("()").split(":")[0].replace(" ", "_").lower()})
+                    and not t.lower().startswith("pom_pom")]
+            # medidas oficiales en el dataset: el cuerpo de la ficha es el de las medidas
+            medidas = leer_json(Path(str(info.get("carpeta") or "")) / "medidas.json") if info.get("carpeta") else None
+            if medidas:
+                positivas, negativo_cuerpo = cuerpo_por_medidas(medidas)
+                tags = [t for t in tags if not CUERPO_DESCRIPCION.match(t.replace(" ", "_").lower())]
+                donde = next((i + 1 for i, t in enumerate(tags) if t.lower() == trigger.lower()), len(tags))
+                tags = tags[:donde] + positivas + tags[donde:]
+                entry["negativo"] = unir_etiquetas(", ".join(
+                    t for t in str(entry.get("negativo") or "").split(",")
+                    if t.strip() and not CUERPO_DESCRIPCION.match(t.strip().replace(" ", "_").lower())), negativo_cuerpo)
             entry["positivo"] = ", ".join(dict.fromkeys(tags))
+            # la ropa nueva más completa que la de la ficha (que solo la contiene): la del diseño original detallada
+            vieja = {t.strip().lower() for t in str(entry.get("ropa") or "").split(",") if t.strip()}
+            nueva = [t for t in info.get("ropa") or [] if t.strip()]
+            if nueva and vieja < {t.lower() for t in nueva}:
+                entry["ropa"] = ", ".join(nueva)
             if sacadas:
                 entry["ropa"] = unir_etiquetas(entry.get("ropa") or ", ".join(info.get("ropa") or []),
                                                ", ".join(sacadas))

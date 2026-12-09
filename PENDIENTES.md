@@ -26,7 +26,21 @@ Pedido: «Revisa por qué el entrenador está haciendo a Nibutani Shinka de form
   - La ficha de Nibutani ahora sale: `medium_breasts, long_hair, brown_hair, side_ponytail, hairclip, brown_eyes`, con el uniforme escolar en la ropa.
 - [x] `entrenar_lora.py`: `cheerleader` y `pom_pom` van a la ropa en `rasgos_y_ropa`.
 - [x] La imagen oficial que pasó el usuario está en `datos/datasets/Nibutani Shinka/oficial-nibutani-shinka.png`, con su descripción. Pesa ×3 y aporta los detalles finos: moño rojo, medias azules, mocasines, hebilla rosa.
+- [x] Revertido el empate 1,5× del cuerpo: las medidas oficiales del usuario (86-57-83, copa E) dicen `large_breasts`, como había votado el fan art.
+- [x] Pedido: «Que el entrenador cree sus propias etiquetas Danbooru en base a las imágenes que encuentra; que escanee a fondo las imágenes de diseño original».
+  - Antes de entrenar, `identificar_imagen.py --carpeta` escanea cada imagen del dataset con WD + Camie, sobre la imagen entera y las caras, y suma a su .txt lo que ve y la descripción no tenía.
+  - No suma otro color de pelo u ojos, ni otro color de una prenda que ya lo tiene (`blue_socks` contra `black_socks`), ni etiquetas del cuerpo.
+  - Las imágenes ya escaneadas quedan en `escaneo.json` y no se repiten.
+  - Como la ficha sale de la mayoría de las descripciones, y de las oficiales pesadas ×3, ahora las etiquetas salen de lo que se ve en las imágenes.
+  - Probado con la imagen oficial de Nibutani: sumó `plaid_clothes`, `bowtie`, `hair_ornament`, `closed_mouth`, etc.
+- [x] Medidas oficiales: un `medidas.json` en el dataset (busto, cintura, cadera, copa) fija el cuerpo de cada descripción y el negativo.
+  - `cuerpo_por_medidas`: copa E → `large_breasts`; cintura de hasta 58 → `narrow_waist`; cadera menor que el busto → negativo `wide_hips, thick_thighs, plump`.
+  - Nibutani ya tiene su `medidas.json`.
+  - Todavía no hay campo en la interfaz para cargarlas: por ahora se escribe el archivo.
+- [x] Reentreno: la ficha saca del positivo los trajes completos (`cheerleader`, `pom_pom`) aunque sea un reentreno, toma el cuerpo de las medidas y reemplaza la ropa si la nueva es más completa y contiene a la vieja.
+  - Probado con una copia de la ficha real: el positivo queda sin `cheerleader`, con `large_breasts, narrow_waist`; la ropa pasa a ser el uniforme escolar y «Porrista» queda en los trajes.
 - [ ] Reentrenar a Nibutani con la 1.6.129 y comparar la prueba con el diseño oficial.
+- [ ] Campo «Medidas oficiales» en la ficha (PC y celular) que escriba `medidas.json`.
 
 ### 1.6.128 / APK 2.51: pruebas de las LoRA nuevas (9-12-2026)
 Pedido: «Agrega también una sección para ver la imagen de prueba de las LoRAs recién entrenadas».
