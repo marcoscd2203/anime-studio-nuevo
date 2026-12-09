@@ -430,7 +430,7 @@ class Entrenador:
         """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
         Con video (enlace o archivo), el dataset sale de sus fotogramas y el nombre es opcional.
         Devuelve el estado automático; ValueError con el motivo si no se puede."""
-        consulta = " ".join(str(consulta or "").replace("_", " ").split())[:60]
+        consulta = " ".join(str(consulta or "").replace("_", " ").split())[:100]
         video = str(video or "").strip()
         if video and not es_video(video):
             raise ValueError("Pegá el enlace del video (https://…) o elegí un archivo de video.")
@@ -590,7 +590,11 @@ class Entrenador:
             info = base_description(consulta)
         except WebImagesError:
             info = {}   # Danbooru no lo encuentra: se busca en las otras fuentes
-        nombre = nombre_personaje(info["personaje"]) if info.get("descripcion") else consulta
+        if info.get("descripcion"):
+            nombre = nombre_personaje(info["personaje"])
+        else:
+            from puente.fuentes_extra import resolve
+            nombre = resolve(consulta)["nombre"] or consulta   # «Genesis (Tensei Goblin…)» → «Genesis»
         carpeta = self.datasets / (re.sub(r"[^\w .()-]+", "", nombre).strip(" .")[:60] or "personaje")
         carpeta.mkdir(parents=True, exist_ok=True)
         actuales = imagenes(carpeta)
@@ -623,7 +627,8 @@ class Entrenador:
             cantidad = len(imagenes(carpeta))
         if cantidad < 12:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
-                             "Konachan, Yande.re, la web y Pinterest; hacen falta 12.")
+                             "Konachan, Yande.re, la web y Pinterest; hacen falta 12. Si el nombre se repite en otras obras, "
+                             "probá con la serie entre paréntesis, «Nombre (Serie)», o elegilo con «Por serie».")
         self._entrenar_auto(tarea, carpeta, nombre, base or "1girl, adult, solo", info.get("negativo") or "",
                             cantidad)
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
@@ -640,16 +645,21 @@ class Entrenador:
         if not personaje:
             hallado = fuentes_extra.booru_tag(consulta)
             personaje = hallado[0] if hallado else ""
+        resuelto = fuentes_extra.resolve_for(consulta, personaje, serie)
+        serie = serie or resuelto["serie"]
         avisar(f"Buscando «{consulta}» en Safebooru, Konachan, Yande.re, la web y Pinterest…")
         urls, usadas = fuentes_extra.image_urls(consulta, personaje, serie, max(10, cantidad))
         if not urls:
-            raise ValueError(f"No encontré imágenes de «{consulta}» en ninguna fuente (o no hay conexión a internet).")
+            raise ValueError(f"No encontré imágenes de «{consulta}» en ninguna fuente (o no hay conexión a internet). "
+                             "Probá con la serie entre paréntesis, «Nombre (Serie)», o elegilo con «Por serie».")
         python = self.paths()[0]
         if not python or not Path(python).is_file():
             raise ValueError("Para buscar en otras fuentes hace falta el motor instalado (el etiquetador corre ahí).")
         pedido = self.jobs / f"pedido-imagenes-{uuid.uuid4().hex[:8]}.json"
         self.jobs.mkdir(parents=True, exist_ok=True)
-        pedido.write_text(json.dumps({"urls": urls, "personaje": personaje, "consulta": consulta,
+        pedido.write_text(json.dumps({"urls": urls, "personaje": personaje,
+                                      "consulta": (resuelto["nombres"] or [resuelto["nombre"]])[0],
+                                      "referencias": [resuelto["imagen"]] if resuelto["imagen"] else [],
                                       "cantidad": cantidad, "existentes": [p.name for p in imagenes(carpeta)]},
                                      ensure_ascii=False), encoding="utf-8")
         args = [python, "-s", "-X", "utf8", "-u", str(script_entrenador("imagenes_dataset.py")),

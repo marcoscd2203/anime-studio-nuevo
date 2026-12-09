@@ -97,6 +97,18 @@ def clasificar(etiquetador, rgb):
     return generales, personajes, max(clases, key=clases.get) if clases else "general"
 
 
+def firma_referencia(etiquetador, urls):
+    """Pelo y ojos de las imágenes oficiales del personaje (no se guardan en el dataset); vacío si no hay."""
+    cuenta = Counter()
+    for url in urls[:3]:
+        _fila, datos = bajar({"url": url})
+        rgb = decodificar(datos) if datos else None
+        if rgb is not None:
+            generales, _personajes, _clase = clasificar(etiquetador, rgb)
+            cuenta.update(firma(generales))
+    return {t for t, _ in cuenta.most_common(4)}
+
+
 def motivo(c, elegido, principales, buscado):
     g = c["generales"]
     if c["clase"] in NO_APTO:
@@ -228,6 +240,17 @@ def main():
     con_etiqueta = [c for c in candidatos if buscado and buscado in c["etiquetas"]]
     base = con_etiqueta if len(con_etiqueta) >= 5 else candidatos
     principales, elegido = elegir_personaje(base, buscado or pedido.get("consulta", ""))
+    referencia = firma_referencia(etiquetador, pedido.get("referencias") or [])
+    if referencia:
+        # la imagen oficial (AniList) manda sobre el pelo y los ojos más repetidos de la web, que pueden ser de
+        # otro personaje de la obra; el personaje del etiquetador solo vale si coincide con ella
+        detalle("Pelo y ojos de la imagen oficial: " + ", ".join(sorted(referencia)) + ".")
+        if elegido and not buscado:
+            propios = Counter(t for c in base if elegido in c["personajes"] for t in c["firma"])
+            if len(set(t for t, _ in propios.most_common(4)) & referencia) * 2 < len(referencia):
+                elegido = ""
+        if not elegido:
+            principales = referencia
     if elegido:
         detalle(f"El etiquetador reconoce al personaje: {elegido}.")
     if principales:

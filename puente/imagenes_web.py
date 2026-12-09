@@ -161,12 +161,16 @@ def character_source(query):
         return PEKORA_TAG, "hololive", ()
     found = web_character(query)
     if not found:
-        # escrito distinto que en Danbooru (orden japonés, apodo, otro idioma): los nombres de AniList
-        from puente.fuentes_extra import guesses
+        # escrito distinto que en Danbooru (orden japonés, apodo, nombre alternativo, otro idioma, con la serie):
+        # los nombres de AniList, y solo si el personaje de Danbooru es de la misma obra
+        from puente.fuentes_extra import guesses, resolve, series_words
+        wanted = series_words(resolve(query)) if resolve(query)["serie"] else set()
         for name in guesses(query):
             found = web_character(name)
-            if found:
+            have = set(re.split(r"[_():\s]+", " ".join(found[:2]))) if found else set()
+            if found and (not wanted or wanted & have):
                 break
+            found = None
     return found
 
 
@@ -439,7 +443,7 @@ def base_description(query):
     Sale de la ficha corroborada (wiki del personaje y del traje, arte oficial, Safebooru). Devuelve
     {'personaje', 'serie', 'descripcion', 'negativo', 'fuentes', ...}; el nombre no va (lo reemplaza el disparador).
     """
-    query = " ".join(str(query or "").split())[:80]
+    query = " ".join(str(query or "").split())[:100]
     if not query:
         raise WebImagesError("Escribí el nombre del personaje.")
     found = character_source(query)
@@ -605,7 +609,7 @@ def search_images(query, count, add, existing=(), outfit="original"):
     """
     start = time.monotonic()
     count = max(1, min(MAX_IMAGES, int(count or 30)))
-    query = " ".join(str(query or "").split())[:80]
+    query = " ".join(str(query or "").split())[:100]
     if not query:
         raise WebImagesError("Escribí el nombre del personaje a buscar.")
     found = character_source(query)

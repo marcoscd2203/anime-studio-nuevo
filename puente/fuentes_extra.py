@@ -56,36 +56,158 @@ _anilist = {}
 
 
 def anilist(query):
-    """[{'nombres': [...], 'series': [...]}] de AniList: nombre completo, nativo, alias y la obra principal."""
+    """[{'nombres', 'nativo', 'series', 'imagen', 'favoritos', 'exacto'}] de AniList: nombre completo, orden
+    japonés, apodos y nombres alternativos (también los de spoiler), y la obra principal.
+
+    exacto: lo escrito es uno de sus nombres o apodos entero («Genesis» es Tenchi Kaibyaku, no «Mother of
+    Genesis»)."""
     key = plain(query)
     if key in _anilist:
         return _anilist[key]
-    gql = ("query($q:String){Page(perPage:4){characters(search:$q,sort:[SEARCH_MATCH,FAVOURITES_DESC]){"
-           "name{full first last alternative} media(perPage:2,sort:POPULARITY_DESC){nodes{title{romaji english}}}}}}")
+    gql = ("query($q:String){Page(perPage:15){characters(search:$q,sort:[SEARCH_MATCH,FAVOURITES_DESC]){"
+           "favourites name{full first last native alternative alternativeSpoiler} image{large} "
+           "media(perPage:2,sort:POPULARITY_DESC){nodes{title{romaji english native}}}}}}")
     found = []
     try:
         data = _json(ANILIST, {"query": gql, "variables": {"q": query}}, timeout=6)
         for row in (((data or {}).get("data") or {}).get("Page") or {}).get("characters") or []:
             name = row.get("name") or {}
-            names = [name.get("full"), *(name.get("alternative") or [])]
+            names = [name.get("full"), *(name.get("alternative") or []), *(name.get("alternativeSpoiler") or [])]
             if name.get("first") and name.get("last"):
                 names.append(f"{name['last']} {name['first']}")   # orden japonés, el de Danbooru
+            names = [n for n in dict.fromkeys(names) if n and plain(n)]
             series = []
             for node in ((row.get("media") or {}).get("nodes") or []):
                 series += [t for t in (node.get("title") or {}).values() if t]
-            found.append({"nombres": list(dict.fromkeys(n for n in names if n)),
-                          "series": list(dict.fromkeys(series))})
+            image = (row.get("image") or {}).get("large") or ""
+            found.append({"nombres": names, "nativo": name.get("native") or "",
+                          "series": list(dict.fromkeys(series)), "imagen": "" if "/default." in image else image,
+                          "favoritos": row.get("favourites") or 0,
+                          "exacto": any(plain(n) == key for n in names + [name.get("native") or ""])})
     except (OSError, ValueError, TypeError, AttributeError):
         pass
     _anilist[key] = found
     return found
 
 
-def guesses(query):
-    """Nombres para volver a probar en Danbooru: lo escrito y lo que dice AniList, sin repetir."""
+def by_alias(query):
+    """El personaje cuyo nombre o apodo es exactamente lo escrito (el más conocido si hay varios), o None."""
+    exact = [entry for entry in anilist(query) if entry["exacto"]]
+    return max(exact, key=lambda entry: entry["favoritos"]) if exact else None
+
+
+SEPARATORS = (" - ", " – ", " — ", " / ", " | ", ", ", " de ", " del ", " from ", " of ", " en ", " in ")
+_resolved = {}
+
+
+def split_query(query):
+    """[(nombre, serie)] que puede haber escrito el usuario: «Genesis (Tensei Goblin…)», «Genesis - Tensei…»,
+    «Genesis de Tensei…». Lo confirma después AniList: un nombre con «de» adentro no se rompe si la serie no existe."""
+    text = " ".join(str(query or "").split())
     out = []
-    for entry in anilist(query)[:2]:
-        out += entry["nombres"]
+    match = re.match(r"^(.+?)\s*[(\[](.+?)[)\]]?\s*$", text)
+    if match:
+        out.append((match.group(1).strip(), match.group(2).strip()))
+    low = text.lower()
+    for sep in SEPARATORS:
+        start = low.find(sep)
+        while start > 0:
+            name, series = text[:start].strip(" (["), text[start + len(sep):].strip(" )]")
+            if len(plain(name)) >= 2 and len(plain(series)) >= 3:
+                out.append((name, series))
+            start = low.find(sep, start + 1)
+    return list(dict.fromkeys(out))
+
+
+def _same_name(wanted, name):
+    have = plain(name).replace(":", " ").split()
+    return bool(wanted) and bool(have) and (wanted == have or set(wanted) <= set(have) or set(have) <= set(wanted)
+                                            and len(have) >= 2)
+
+
+def anilist_in_series(name, series):
+    """El personaje dentro de la obra, en AniList: {'nombres', 'nativo', 'series', 'imagen'} o None.
+
+    Sirve para los que se buscan por un apodo o un título traducido («Genesis» es Tenchi Kaibyaku en
+    «Tensei Goblin dakedo Shitsumon Aru?»): con el nombre solo, AniList devuelve personajes de otras obras."""
+    gql = ("query($s:String){Page(perPage:3){media(search:$s,sort:[SEARCH_MATCH,POPULARITY_DESC]){"
+           "title{romaji english native} characters(perPage:50,sort:[ROLE,FAVOURITES_DESC]){nodes{"
+           "name{full first last native alternative alternativeSpoiler} image{large}}}}}}")
+    wanted = plain(name).replace(":", " ").split()
+    data = _json(ANILIST, {"query": gql, "variables": {"s": series}}, timeout=8)
+    for media in (((data or {}).get("data") or {}).get("Page") or {}).get("media") or []:
+        titles = [t for t in (media.get("title") or {}).values() if t]
+        for node in ((media.get("characters") or {}).get("nodes") or []):
+            row = node.get("name") or {}
+            names = [row.get("full"), *(row.get("alternative") or []), *(row.get("alternativeSpoiler") or [])]
+            if row.get("first") and row.get("last"):
+                names.append(f"{row['last']} {row['first']}")
+            names = [n for n in dict.fromkeys(names) if n and plain(n)]
+            if any(_same_name(wanted, n) for n in names):
+                image = (node.get("image") or {}).get("large") or ""
+                return {"nombres": names, "nativo": row.get("native") or "", "series": titles,
+                        "imagen": "" if "/default." in image else image}
+    return None
+
+
+def resolve(query):
+    """{'nombre', 'serie', 'nombres', 'nativo', 'series', 'imagen'} de lo escrito.
+
+    Si trae la obra («Genesis (Tensei Goblin dakedo Shitsumon Aru?)») y AniList la confirma, o si lo escrito es un
+    apodo o nombre alternativo exacto, el nombre real, los alias, la obra y la imagen oficial; si no, lo escrito tal
+    cual y la serie vacía."""
+    key = plain(query)
+    if key in _resolved:
+        return _resolved[key]
+    found = {"nombre": " ".join(str(query or "").split()), "serie": "", "nombres": [], "nativo": "", "series": [],
+             "imagen": ""}
+    for name, series in split_query(query):
+        try:
+            hit = anilist_in_series(name, series)
+        except (OSError, ValueError, TypeError, AttributeError):
+            hit = None
+        if hit:
+            found = {"nombre": name, "serie": hit["series"][0] if hit["series"] else series, **hit}
+            break
+    else:
+        # sin la obra: un apodo o nombre alternativo exacto («Genesis», «Emilia-tan», «Rem-rin»)
+        hit = by_alias(found["nombre"])
+        if hit:
+            found.update({field: hit[field] for field in ("nombres", "nativo", "series", "imagen")})
+            found["serie"] = hit["series"][0] if hit["series"] else ""
+    _resolved[key] = found
+    return found
+
+
+def series_words(found):
+    """Palabras de la obra (todas las formas del título) para comparar con etiquetas y series de los boorus."""
+    from puente.refinador import SERIES_SMALL
+    words = set()
+    for title in found.get("series") or [found.get("serie") or ""]:
+        words |= set(plain(title).replace(":", " ").split())
+    return words - SERIES_SMALL
+
+
+def resolve_for(query, tag="", series=""):
+    """resolve(query), pero vacío si ya se conoce el personaje (tag/series de los boorus) y AniList habla de otra
+    obra: «Miku» es hatsune_miku en Danbooru, no la Miku de Gokushufudou."""
+    found = resolve(query)
+    known = set(re.split(r"[_():\s]+", f"{tag} {series}".lower())) - {""}
+    if tag and found["serie"] and not series_words(found) & known:
+        return {**found, "nombre": found["nombre"], "serie": "", "nombres": [], "nativo": "", "series": [],
+                "imagen": ""}
+    return found
+
+
+def guesses(query):
+    """Nombres para volver a probar en Danbooru: los de AniList (dentro de la obra si se escribió), sin repetir."""
+    found = resolve(query)
+    out = list(found["nombres"])
+    if not out:
+        for entry in anilist(found["nombre"])[:2]:
+            out += entry["nombres"]
+    if found["serie"] and plain(found["nombre"]) != plain(query):
+        out.insert(0, found["nombre"])
     return [name for name in dict.fromkeys(out) if plain(name) and plain(name) != plain(query)][:6]
 
 
@@ -97,7 +219,9 @@ def booru_tag(query):
     """(etiqueta, imágenes, sitio) del personaje en Safebooru, Konachan o Yande.re, el que más tenga; o None.
 
     Prueba lo escrito y los nombres de AniList en los dos órdenes (minami_kotori / kotori_minami)."""
-    names = [query, *guesses(query)]
+    found = resolve(query)
+    series = series_words(found)
+    names = [found["nombre"], *guesses(query)]
     wanted = []
     for name in names:
         words = _tag_words(name)
@@ -133,6 +257,13 @@ def booru_tag(query):
                 for item in job.result():
                     # Safebooru mezcla etiquetas generales: solo vale si el nombre entero coincide
                     if item[2] == "safebooru" and not any("_".join(w) == item[0].split("_(")[0] for w in wanted):
+                        continue
+                    # «genesis_(elsword)» no es la Genesis de otra obra: el calificador tiene que ser de la serie
+                    qualifier = re.findall(r"_\(([^)]*)\)", item[0])
+                    if series and qualifier and not series & set(re.split(r"[_:]+", qualifier[-1])):
+                        continue
+                    # con la obra conocida, un apodo de una palabra («genesis») sin calificador es de cualquiera
+                    if series and not qualifier and "_" not in item[0]:
                         continue
                     if not best or item[1] > best[1]:
                         best = item
@@ -197,12 +328,25 @@ def image_urls(query, tag="", series="", cantidad=40):
     """Direcciones de imágenes del personaje en todas las fuentes extra, intercaladas (para que ninguna domine).
 
     tag: la etiqueta de booru si se conoce (de Danbooru o de booru_tag); series: la obra, para afinar la web."""
-    title = re.sub(r"_\(.*?\)$", "", tag).replace("_", " ") if tag else query
-    web_query = " ".join(dict.fromkeys(f"{title} {series.replace('_', ' ')}".split()))[:100]
+    found = resolve_for(query, tag, series)
+    if tag:
+        title = re.sub(r"_\(.*?\)$", "", tag).replace("_", " ")
+    else:
+        title = found["nombres"][0] if found["nombres"] else found["nombre"]
+    series = series.replace("_", " ") or found["serie"]
+    web_query = " ".join(dict.fromkeys(f"{title} {series}".split()))[:100]
     per = max(20, cantidad)
     tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com"),
              "web": lambda: _bing(f"{web_query} anime character", per),
              "web2": lambda: _bing(f"{web_query} official art", per // 2)}
+    # obra confirmada por AniList: también con el apodo y el título en inglés, y en japonés
+    alias = next((n for n in found["nombres"] if plain(n) != plain(title)), "")
+    english = next((t for t in found["series"][1:2] if plain(t)), "")
+    if alias and english:
+        tasks["web3"] = lambda: _bing(f"{alias} {english}"[:100], per // 2)
+    native_title = next((t for t in found["series"] if not plain(t)), "")
+    if found["nativo"] and native_title:
+        tasks["web4"] = lambda: _bing(f"{found['nativo']} {native_title}", per // 2)
     if tag:
         tasks["safebooru"] = lambda: _safebooru_posts(tag, per * 2)
         for site in MOEBOORUS:
@@ -223,7 +367,7 @@ def image_urls(query, tag="", series="", cantidad=40):
             seen.add(row["url"])
             ordered.append(row)
     names = {"safebooru": "Safebooru", "konachan": "Konachan", "yandere": "Yande.re", "web": "Web (Bing)",
-             "web2": "Web (Bing)", "pinterest": "Pinterest"}
+             "web2": "Web (Bing)", "web3": "Web (Bing)", "web4": "Web (Bing)", "pinterest": "Pinterest"}
     return ordered, list(dict.fromkeys(names[name] for name in used))
 
 
@@ -232,3 +376,70 @@ def zip_longest_all(*lists):
         for items in lists:
             if i < len(items):
                 yield items[i]
+
+
+_series = {}
+
+
+def series_characters(query):
+    """Los personajes de una obra, para elegir a cuál crearle la LoRA: {'serie', 'titulos', 'otras', 'personajes':
+    [{'nombre', 'alias', 'rol', 'favoritos', 'imagen', 'consulta'}]}. 'consulta' es «Nombre (Serie)», lo que el
+    entrenador automático resuelve sin confundirse de personaje; principales primero, después los más conocidos."""
+    key = plain(query)
+    if len(key) < 2:
+        return {"serie": "", "titulos": [], "otras": [], "personajes": []}
+    if key in _series:
+        return _series[key]
+    gql = ("query($s:String){Page(perPage:6){media(search:$s,sort:[SEARCH_MATCH,POPULARITY_DESC]){title{romaji english "
+           "native} characters(perPage:50,sort:[ROLE,FAVOURITES_DESC]){edges{role node{favourites "
+           "name{full alternative} image{large}}}}}}}")
+    data = _json(ANILIST, {"query": gql, "variables": {"s": query}}, timeout=10)
+    works = (((data or {}).get("data") or {}).get("Page") or {}).get("media") or []
+    # la misma obra viene como anime y como manga: se toma la primera y se le suman los personajes de las otras
+    # versiones con el mismo título (el manga suele tener más)
+    first = next((work for work in works if ((work.get("characters") or {}).get("edges"))), None)
+    if not first:
+        result = {"serie": "", "titulos": [], "otras": [], "personajes": []}
+        _series[key] = result
+        return result
+    title = first.get("title") or {}
+    main = title.get("romaji") or title.get("english") or title.get("native") or query
+    same = {plain(t) for t in title.values() if t}
+    rows, seen, others = [], set(), []
+    for work in works:
+        titles = work.get("title") or {}
+        if work is not first and not same & {plain(t) for t in titles.values() if t}:
+            name = titles.get("romaji") or titles.get("english")
+            if name and plain(name) not in {plain(o) for o in others} and plain(name) not in same:
+                others.append(name)
+            continue
+        for edge in ((work.get("characters") or {}).get("edges") or []):
+            node = edge.get("node") or {}
+            name = ((node.get("name") or {}).get("full") or "").strip()
+            if not name or plain(name) in seen:
+                continue
+            seen.add(plain(name))
+            image = (node.get("image") or {}).get("large") or ""
+            rows.append({"nombre": name, "alias": [a for a in (node.get("name") or {}).get("alternative") or [] if a][:4],
+                         "rol": {"MAIN": "principal", "SUPPORTING": "secundario"}.get(edge.get("role"), "de fondo"),
+                         "favoritos": node.get("favourites") or 0,
+                         "imagen": "" if "/default." in image else image,
+                         "consulta": f"{name} ({main})"})
+    order = {"principal": 0, "secundario": 1, "de fondo": 2}
+    rows.sort(key=lambda row: (order[row["rol"]], -row["favoritos"]))
+    result = {"serie": main, "titulos": [t for t in dict.fromkeys(title.values()) if t], "otras": others[:4],
+              "personajes": rows[:80]}
+    _series[key] = result
+    return result
+
+
+def character_image(url):
+    """La imagen de un personaje de AniList (para las miniaturas de la lista del celular); solo de su CDN."""
+    host = urlsplit(str(url or "")).hostname or ""
+    if urlsplit(str(url or "")).scheme != "https" or not (host == "anilist.co" or host.endswith(".anilist.co")):
+        raise ValueError("Imagen de origen no permitido.")
+    with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=15) as response:
+        data = response.read(3_000_001)
+    if len(data) > 3_000_000:
+        raise ValueError("La imagen es demasiado grande.")
+    return data

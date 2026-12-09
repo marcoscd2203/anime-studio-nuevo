@@ -39,7 +39,8 @@ final class PantallaEntrenar {
     private String retratoAuto = "", retratoManual = "";
     private TextView botonRetratoAuto, botonRetratoManual;
 
-    private LinearLayout raiz, tarjetaEstado, listaDatasets, grilla;
+    private LinearLayout raiz, tarjetaEstado, listaDatasets, grilla, resultados, avanzados;
+    private EditText busqueda;
     private Barra barra, videoBarra;
     // proceso del video (o del último, un rato): fases, barra con %, qué hace y el registro detallado
     private LinearLayout videoCaja;
@@ -100,21 +101,36 @@ final class PantallaEntrenar {
         tarjetaEstado.addView(botonesCancelar, Estilo.margen(c, -2, -2, 10, 0));
         raiz.addView(tarjetaEstado, Estilo.arriba(c, 12));
 
-        LinearLayout auto = Estilo.tarjeta(c);
-        auto.addView(Estilo.texto(c, "✨ Automático", 15, Estilo.TEXTO, Estilo.FUERTE));
-        auto.addView(Estilo.nota(c, "Escribí el nombre de un personaje conocido: la PC busca su ficha oficial, descarga "
-                + "imágenes fieles al diseño original, entrena la LoRA y la deja en su ficha. O pegá el enlace de un video (ideal para el traje de un "
-                + "video musical): arma el dataset con los fotogramas donde aparece el personaje. Podés sumar varios."), Estilo.arriba(c, 4));
-        TextView crearAuto = Estilo.botonChico(c, "✨ Crear LoRA de un personaje");
-        crearAuto.setOnClickListener(v -> e.capas.pedirTexto("Personaje (ej.: Suisei, Korone, Frieren)", "", "Crear", null,
-                campo -> Sugerencias.enganchar(e, campo, null), this::encolarAuto));
-        auto.addView(crearAuto, Estilo.margen(c, -2, -2, 10, 0));
-        TextView crearVideo = Estilo.botonChico(c, "🎬 Crear LoRA desde un video");
-        crearVideo.setOnClickListener(v -> pedirVideo());
-        auto.addView(crearVideo, Estilo.margen(c, -2, -2, 6, 0));
+        LinearLayout buscador = Estilo.tarjeta(c);
+        buscador.addView(Estilo.texto(c, "🔎 Buscar personaje", 15, Estilo.TEXTO, Estilo.FUERTE));
+        buscador.addView(Estilo.nota(c, "Un solo buscador: tus datasets de la PC y del celular aparecen al instante, aunque no haya "
+                + "internet. Con internet, creá la LoRA sola, bajá solo las imágenes o elegí de la lista de personajes de la serie. "
+                + "Sirven los apodos y «Nombre (Serie)»."), Estilo.arriba(c, 4));
+        busqueda = Estilo.campo(c, "Personaje, apodo o serie (ej.: Frieren, Emilia-tan, Re:Zero)",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        busqueda.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        busqueda.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int n) { }
+            @Override public void onTextChanged(CharSequence t, int a, int b, int n) { }
+            @Override public void afterTextChanged(android.text.Editable t) { pintarBusqueda(); }
+        });
+        buscador.addView(busqueda, Estilo.arriba(c, 10));
+        buscador.addView(Sugerencias.enganchar(e, busqueda, n -> pintarBusqueda()), Estilo.arriba(c, 6));
+        resultados = Estilo.columna(c);
+        buscador.addView(resultados, Estilo.arriba(c, 4));
         botonRetratoAuto = Estilo.botonChico(c, "");
         botonRetratoAuto.setOnClickListener(v -> elegirRetrato(true));
-        auto.addView(botonRetratoAuto, Estilo.margen(c, -2, -2, 6, 0));
+        buscador.addView(botonRetratoAuto, Estilo.margen(c, -2, -2, 10, 0));
+        raiz.addView(buscador, Estilo.arriba(c, 12));
+
+        LinearLayout auto = Estilo.tarjeta(c);
+        auto.addView(Estilo.texto(c, "✨ Cola automática", 15, Estilo.TEXTO, Estilo.FUERTE));
+        auto.addView(Estilo.nota(c, "Los personajes que mandás desde el buscador: la PC busca su ficha oficial, descarga imágenes "
+                + "fieles al diseño, entrena la LoRA y la deja en su ficha, uno tras otro. O pegá el enlace de un video (ideal para "
+                + "el traje de un video musical): arma el dataset con los fotogramas donde aparece el personaje."), Estilo.arriba(c, 4));
+        TextView crearVideo = Estilo.botonChico(c, "🎬 Crear LoRA desde un video");
+        crearVideo.setOnClickListener(v -> pedirVideo());
+        auto.addView(crearVideo, Estilo.margen(c, -2, -2, 10, 0));
         autoEstado = Estilo.nota(c, "");
         autoEstado.setVisibility(View.GONE);
         auto.addView(autoEstado, Estilo.arriba(c, 8));
@@ -135,34 +151,31 @@ final class PantallaEntrenar {
         auto.addView(videoCaja, Estilo.arriba(c, 10));
         raiz.addView(auto, Estilo.arriba(c, 12));
 
-        raiz.addView(Estilo.campoTitulo(c, "Dataset"), Estilo.arriba(c, 18));
+        LinearLayout manual = Estilo.tarjeta(c);
+        manual.addView(Estilo.texto(c, "📁 Entrenar con tu dataset", 15, Estilo.TEXTO, Estilo.FUERTE));
+        manual.addView(Estilo.nota(c, "Elegí un dataset (o buscalo arriba), revisá sus fotos y entrená con tus ajustes."), Estilo.arriba(c, 4));
+        manual.addView(Estilo.campoTitulo(c, "Dataset"), Estilo.arriba(c, 12));
         listaDatasets = Estilo.columna(c);
-        raiz.addView(listaDatasets, Estilo.arriba(c, 6));
+        manual.addView(listaDatasets, Estilo.arriba(c, 6));
         TextView nuevo = Estilo.secundarioChico(c, "＋ Nuevo dataset");
         nuevo.setOnClickListener(v -> e.capas.pedirTexto("Nuevo dataset", "", "Crear", null, this::crearDataset));
         botonDataset = Estilo.botonChico(c, "📷 Fotos y descripciones");
         botonDataset.setOnClickListener(v -> abrirDataset());
-        // Se parte en dos líneas si no entra: en pantallas angostas «De internet» quedaba afuera.
         Capas.Flujo acciones = new Capas.Flujo(c, Estilo.dp(c, 8));
         acciones.addView(botonDataset);
         acciones.addView(nuevo);
-        TextView web = Estilo.secundarioChico(c, "🌐 De internet");
-        web.setContentDescription("Buscar imágenes del personaje en internet para un dataset nuevo");
-        web.setOnClickListener(v -> e.capas.pedirTexto("Personaje a buscar en internet", nombre.getText().toString(), "Buscar", null,
-                campo -> Sugerencias.enganchar(e, campo, null), this::buscarWeb));
-        acciones.addView(web);
-        raiz.addView(acciones, Estilo.arriba(c, 8));
+        manual.addView(acciones, Estilo.arriba(c, 8));
 
-        raiz.addView(Estilo.campoTitulo(c, "Nombre de la LoRA"), Estilo.arriba(c, 18));
+        manual.addView(Estilo.campoTitulo(c, "Nombre de la LoRA"), Estilo.arriba(c, 18));
         nombre = Estilo.campo(c, "Automático: el nombre del dataset", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         nombre.setOnFocusChangeListener((v, foco) -> { if (!foco) buscarBase(nombre.getText().toString()); });
         nombre.setOnEditorActionListener((v, accion, evento) -> { buscarBase(nombre.getText().toString()); return false; });
-        raiz.addView(nombre, Estilo.arriba(c, 6));
-        raiz.addView(Sugerencias.enganchar(e, nombre, n -> buscarBase(n)), Estilo.arriba(c, 6));
-        raiz.addView(Estilo.campoTitulo(c, "Palabra de activación"), Estilo.arriba(c, 14));
+        manual.addView(nombre, Estilo.arriba(c, 6));
+        manual.addView(Sugerencias.enganchar(e, nombre, n -> buscarBase(n)), Estilo.arriba(c, 6));
+        manual.addView(Estilo.campoTitulo(c, "Palabra de activación"), Estilo.arriba(c, 14));
         disparador = Estilo.campo(c, "Automático desde el nombre", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        raiz.addView(disparador, Estilo.arriba(c, 6));
-        raiz.addView(Estilo.campoTitulo(c, "Descripción para fotos sin texto"), Estilo.arriba(c, 14));
+        manual.addView(disparador, Estilo.arriba(c, 6));
+        manual.addView(Estilo.campoTitulo(c, "Descripción para fotos sin texto"), Estilo.arriba(c, 14));
         base = Estilo.campo(c, "1girl, solo", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         base.setText("1girl, solo");
         base.addTextChangedListener(new android.text.TextWatcher() {
@@ -172,45 +185,56 @@ final class PantallaEntrenar {
                 if (!poniendoBase) baseTocada = t.toString().trim().length() > 0;
             }
         });
-        raiz.addView(base, Estilo.arriba(c, 6));
+        manual.addView(base, Estilo.arriba(c, 6));
         baseEstado = Estilo.nota(c, "Se completa sola desde internet con los rasgos y la ropa del personaje según el nombre.");
         baseEstado.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-        raiz.addView(baseEstado, Estilo.arriba(c, 4));
+        manual.addView(baseEstado, Estilo.arriba(c, 4));
 
-        raiz.addView(Estilo.campoTitulo(c, "Pasos"), Estilo.arriba(c, 14));
+        TextView plegar = Estilo.opcion(c, "⚙ Ajustes avanzados  ▸", false);
+        avanzados = Estilo.columna(c);
+        avanzados.setVisibility(View.GONE);
+        plegar.setOnClickListener(v -> {
+            boolean abrir = avanzados.getVisibility() != View.VISIBLE;
+            avanzados.setVisibility(abrir ? View.VISIBLE : View.GONE);
+            plegar.setText("⚙ Ajustes avanzados  " + (abrir ? "▾" : "▸"));
+        });
+        manual.addView(plegar, Estilo.arriba(c, 12));
+        avanzados.addView(Estilo.campoTitulo(c, "Pasos"), Estilo.arriba(c, 4));
         pasos = Estilo.numero(c, "Automático", false);
         pasos.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence t, int a, int b, int n) { }
             @Override public void onTextChanged(CharSequence t, int a, int b, int n) { }
             @Override public void afterTextChanged(android.text.Editable t) { if (!poniendoPasos) pasosTocados = true; }
         });
-        raiz.addView(pasos, Estilo.arriba(c, 6));
-        raiz.addView(Estilo.nota(c, "Se sugiere solo según la cantidad de fotos. Más pasos = más parecido, pero más rígido."), Estilo.arriba(c, 4));
+        avanzados.addView(pasos, Estilo.arriba(c, 6));
+        avanzados.addView(Estilo.nota(c, "Se sugiere solo según la cantidad de fotos. Más pasos = más parecido, pero más rígido."), Estilo.arriba(c, 4));
 
-        raiz.addView(Estilo.campoTitulo(c, "Rango"), Estilo.arriba(c, 14));
-        raiz.addView(selector(RANGOS, rango, v -> rango = v), Estilo.arriba(c, 6));
-        raiz.addView(Estilo.campoTitulo(c, "Resolución"), Estilo.arriba(c, 14));
-        raiz.addView(selector(RESOLUCIONES, resolucion, v -> resolucion = v), Estilo.arriba(c, 6));
+        avanzados.addView(Estilo.campoTitulo(c, "Rango"), Estilo.arriba(c, 14));
+        avanzados.addView(selector(RANGOS, rango, v -> rango = v), Estilo.arriba(c, 6));
+        avanzados.addView(Estilo.campoTitulo(c, "Resolución"), Estilo.arriba(c, 14));
+        avanzados.addView(selector(RESOLUCIONES, resolucion, v -> resolucion = v), Estilo.arriba(c, 6));
         descarga = Estilo.interruptor(c, "Ahorrar VRAM (más lento)", false);
-        raiz.addView(descarga, Estilo.arriba(c, 8));
+        avanzados.addView(descarga, Estilo.arriba(c, 8));
 
-        raiz.addView(Estilo.campoTitulo(c, "Al terminar"), Estilo.arriba(c, 14));
+        manual.addView(avanzados);
+        manual.addView(Estilo.campoTitulo(c, "Al terminar"), Estilo.arriba(c, 14));
         botonFicha = Estilo.opcion(c, "", false);
         botonFicha.setOnClickListener(v -> elegirFicha());
-        raiz.addView(botonFicha, Estilo.arriba(c, 2));
+        manual.addView(botonFicha, Estilo.arriba(c, 2));
         botonRetratoManual = Estilo.botonChico(c, "");
         botonRetratoManual.setOnClickListener(v -> elegirRetrato(false));
-        raiz.addView(botonRetratoManual, Estilo.margen(c, -2, -2, 8, 0));
+        manual.addView(botonRetratoManual, Estilo.margen(c, -2, -2, 8, 0));
         pintarRetratos();
-        raiz.addView(Estilo.campoTitulo(c, "Fuerza máxima en la ficha"), Estilo.arriba(c, 14));
+        avanzados.addView(Estilo.campoTitulo(c, "Fuerza máxima en la ficha"), Estilo.arriba(c, 14));
         fuerza = Estilo.numero(c, "0.9", true);
         fuerza.setText("0.9");
-        raiz.addView(fuerza, Estilo.arriba(c, 6));
+        avanzados.addView(fuerza, Estilo.arriba(c, 6));
         pintarFicha();
 
         entrenar = Estilo.boton(c, "🧠 Entrenar en la PC");
         entrenar.setOnClickListener(v -> iniciar(false));
-        raiz.addView(entrenar, Estilo.arriba(c, 18));
+        manual.addView(entrenar, Estilo.arriba(c, 18));
+        raiz.addView(manual, Estilo.arriba(c, 12));
 
         e.capas.hoja(raiz);
         cargar();
@@ -306,6 +330,127 @@ final class PantallaEntrenar {
             pintarRetratos();
             pintarAuto(r);
             e.tostada("La PC se encarga: busca, descarga, entrena y crea la ficha.");
+        });
+    }
+
+    /** Los personajes de una serie (AniList, por la PC): se tocan los que se quieren y van a la cola como «Nombre (Serie)». */
+    private void buscarSerie(String consulta) {
+        consulta = consulta == null ? "" : consulta.trim();
+        if (consulta.length() < 2) return;
+        e.tostada("Buscando los personajes de «" + consulta + "»…");
+        e.api.postLargo("/api/entrenar/serie", EstudioNativo.obj("consulta", consulta), 30_000, (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            mostrarSerie(r);
+        });
+    }
+
+    private void mostrarSerie(JSONObject r) {
+        JSONArray personajes = r.optJSONArray("personajes");
+        if (personajes == null || personajes.length() == 0) return;
+        ArrayList<String> elegidos = new ArrayList<>();
+        ArrayList<View> vistas = new ArrayList<>();
+        vistas.add(Estilo.texto(c, r.optString("serie"), 18, Estilo.TEXTO, Estilo.NEGRITA));
+        vistas.add(Estilo.nota(c, personajes.length() + " personajes, los principales y los más conocidos primero. "
+                + "Tocá los que quieras y creá sus LoRA."));
+        TextView crear = Estilo.boton(c, "Elegí personajes");
+        crear.setEnabled(false);
+        crear.setAlpha(0.5f);
+        LinearLayout grilla = Estilo.columna(c);
+        LinearLayout fila = null;
+        int lado = 3;
+        for (int i = 0; i < personajes.length(); i++) {
+            JSONObject p = personajes.optJSONObject(i);
+            if (p == null) continue;
+            if (i % lado == 0) {
+                fila = Estilo.fila(c);
+                grilla.addView(fila, Estilo.arriba(c, i == 0 ? 0 : 8));
+            }
+            fila.addView(celdaSerie(p, elegidos, crear), celdaParams(i % lado));
+        }
+        int resto = personajes.length() % lado;
+        if (resto != 0 && fila != null) for (int i = resto; i < lado; i++) fila.addView(new View(c), celdaParams(i));
+        vistas.add(e.capas.espacio(10));
+        vistas.add(grilla);
+        JSONArray otras = r.optJSONArray("otras");
+        if (otras != null && otras.length() > 0) {
+            Capas.Flujo chips = new Capas.Flujo(c, Estilo.dp(c, 6));
+            for (int i = 0; i < otras.length(); i++) {
+                String titulo = otras.optString(i);
+                TextView chip = Estilo.chip(c, titulo, false);
+                chip.setOnClickListener(v -> { e.capas.cerrarHoja(); buscarSerie(titulo); });
+                chips.addView(chip);
+            }
+            vistas.add(e.capas.espacio(10));
+            vistas.add(Estilo.nota(c, "¿Otra obra?"));
+            vistas.add(chips);
+        }
+        crear.setOnClickListener(v -> {
+            if (elegidos.isEmpty()) return;
+            e.capas.cerrarHoja();
+            encolarVarios(new ArrayList<>(elegidos), 0);
+        });
+        vistas.add(e.capas.espacio(12));
+        vistas.add(crear);
+        e.capas.hoja(vistas.toArray(new View[0]));
+    }
+
+    private View celdaSerie(JSONObject p, List<String> elegidos, TextView crear) {
+        LinearLayout celda = Estilo.columna(c);
+        celda.setPadding(dp(4), dp(4), dp(4), dp(6));
+        ImageView foto = new Cuadrada(c);
+        foto.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        foto.setBackground(Estilo.redondo(Estilo.SUPERFICIE2, dp(12)));
+        foto.setClipToOutline(true);
+        String imagen = p.optString("imagen");
+        if (!imagen.isEmpty()) {
+            celda.addView(foto, new LinearLayout.LayoutParams(-1, -2));
+            e.img.en(foto, "/api/entrenar/foto?url=" + EstudioNativo.enc(imagen), 240, null);
+        } else {
+            String inicial = p.optString("nombre").trim();
+            TextView letra = Estilo.texto(c, inicial.isEmpty() ? "?" : inicial.substring(0, 1).toUpperCase(), 34,
+                    Estilo.TEXTO, Estilo.NEGRITA);
+            letra.setGravity(android.view.Gravity.CENTER);
+            letra.setBackground(Estilo.redondo(Estilo.alfa(Estilo.VIOLETA, 0.22f), dp(12)));
+            android.widget.FrameLayout marco = new android.widget.FrameLayout(c);
+            marco.addView(foto, new android.widget.FrameLayout.LayoutParams(-1, -2));
+            marco.addView(letra, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            celda.addView(marco, new LinearLayout.LayoutParams(-1, -2));
+        }
+        TextView nombreP = Estilo.texto(c, p.optString("nombre"), 12, Estilo.TEXTO, Estilo.FUERTE);
+        nombreP.setMaxLines(2);
+        nombreP.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        celda.addView(nombreP, Estilo.arriba(c, 4));
+        JSONArray alias = p.optJSONArray("alias");
+        String detalle = p.optString("rol") + (alias != null && alias.length() > 0 ? " · " + alias.optString(0) : "");
+        TextView rol = Estilo.texto(c, detalle, 10, Estilo.SUAVE, Estilo.NORMAL);
+        rol.setMaxLines(1);
+        rol.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        rol.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        celda.addView(rol);
+        String consulta = p.optString("consulta");
+        Estilo.presionable(celda, 0.96f);
+        celda.setOnClickListener(v -> {
+            boolean marcar = !elegidos.contains(consulta);
+            if (marcar) elegidos.add(consulta); else elegidos.remove(consulta);
+            celda.setBackground(marcar ? Estilo.redondo(Estilo.alfa(Estilo.VIOLETA, 0.35f), dp(14)) : null);
+            int n = elegidos.size();
+            crear.setText(n == 0 ? "Elegí personajes" : n == 1 ? "Crear la LoRA" : "Crear " + n + " LoRA");
+            crear.setEnabled(n > 0);
+            crear.setAlpha(n > 0 ? 1f : 0.5f);
+        });
+        return celda;
+    }
+
+    private void encolarVarios(List<String> consultas, int i) {
+        if (i >= consultas.size()) {
+            e.tostada(consultas.size() == 1 ? "La PC se encarga: busca, descarga, entrena y crea la ficha."
+                    : "En cola " + consultas.size() + " personajes: la PC los entrena uno tras otro.");
+            return;
+        }
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consultas.get(i), "cantidad", 40, "retrato", ""), (r, b, x) -> {
+            if (x != null) { e.error(x); return; }
+            pintarAuto(r);
+            encolarVarios(consultas, i + 1);
         });
     }
 
@@ -563,6 +708,60 @@ final class PantallaEntrenar {
         return null;
     }
 
+    /** Buscador único: los datasets que coinciden (sin internet, al instante) y, con dos letras o más, lo que se puede
+     *  hacer en internet con ese nombre: la LoRA automática, solo las imágenes o los personajes de la serie. */
+    private void pintarBusqueda() {
+        if (resultados == null || busqueda == null) return;
+        resultados.removeAllViews();
+        String q = busqueda.getText().toString().trim().replaceAll("\\s+", " ");
+        String[] palabras = normal(q.replaceAll("\\(.*", "")).split(" ");
+        boolean vacia = normal(q).isEmpty();
+        int hallados = 0;
+        for (int i = 0; i < datasets.length() && hallados < (vacia ? 3 : 6); i++) {
+            JSONObject d = datasets.optJSONObject(i);
+            if (d == null || !coincide(normal(d.optString("nombre")), palabras)) continue;
+            if (hallados++ == 0) resultados.addView(Estilo.texto(c, vacia ? "Tus datasets" : "En esta PC", 12, Estilo.SUAVE, Estilo.FUERTE),
+                    Estilo.arriba(c, 10));
+            String id = d.optString("id");
+            String origen = "pc".equals(d.optString("origen")) ? "💻 " : "📱 ";
+            TextView o = Estilo.opcion(c, origen + d.optString("nombre") + "  ·  " + d.optInt("imagenes") + " fotos", false);
+            if (id.equals(dataset)) o.setTextColor(Estilo.LILA);
+            o.setOnClickListener(v -> {
+                elegirDataset(id);
+                e.tostada("Dataset «" + d.optString("nombre") + "» elegido: abajo están sus fotos y los ajustes.");
+            });
+            resultados.addView(o);
+        }
+        if (vacia) return;
+        if (hallados == 0) resultados.addView(Estilo.nota(c, "Ningún dataset de la PC con ese nombre."), Estilo.arriba(c, 8));
+        if (q.length() < 2) return;
+        resultados.addView(Estilo.texto(c, "En internet", 12, Estilo.SUAVE, Estilo.FUERTE), Estilo.arriba(c, 12));
+        Capas.Flujo acciones = new Capas.Flujo(c, dp(8));
+        TextView crear = Estilo.botonChico(c, "✨ Crear la LoRA");
+        crear.setContentDescription("Buscar, armar el dataset, entrenar y crear la ficha de " + q);
+        crear.setOnClickListener(v -> { encolarAuto(q); busqueda.setText(""); });
+        TextView imagenes = Estilo.secundarioChico(c, "🌐 Solo las imágenes");
+        imagenes.setContentDescription("Bajar imágenes de " + q + " a un dataset nuevo, sin entrenar");
+        imagenes.setOnClickListener(v -> buscarWeb(q));
+        TextView serie = Estilo.secundarioChico(c, "📺 Personajes de la serie");
+        serie.setContentDescription("Ver la lista de personajes de la serie " + q);
+        serie.setOnClickListener(v -> buscarSerie(q));
+        acciones.addView(crear);
+        acciones.addView(imagenes);
+        acciones.addView(serie);
+        resultados.addView(acciones, Estilo.arriba(c, 6));
+    }
+
+    private static String normal(String s) {
+        return java.text.Normalizer.normalize(s == null ? "" : s.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    private static boolean coincide(String nombre, String[] palabras) {
+        for (String p : palabras) if (!p.isEmpty() && !nombre.contains(p)) return false;
+        return true;
+    }
+
     private void pintarDatasets() {
         if (datasetActual() == null) dataset = "";
         if (dataset.isEmpty()) for (int i = 0; i < datasets.length(); i++) {
@@ -586,6 +785,7 @@ final class PantallaEntrenar {
             listaDatasets.addView(o);
         }
         Estilo.habilitar(botonDataset, !dataset.isEmpty());
+        pintarBusqueda();
         Estilo.habilitar(entrenar, !dataset.isEmpty() && !estado.optBoolean("corriendo") && estado.optString("problema").isEmpty());
     }
 

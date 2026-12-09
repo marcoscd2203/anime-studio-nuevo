@@ -37,7 +37,7 @@ from windows.motor import MOTOR_TEXT, Engine, MotorPage
 from windows.tema import ARTE, apply_theme
 from windows.ui import Dot, ICONS, avatar, button, fade_in, glyph, glyph_icon, label, set_animation_style
 from windows.version import VERSION
-from PySide6.QtCore import (QBuffer, QCoreApplication, QEasingCurve, QIODevice, QObject, QPointF, QRectF, QSettings, QSize, Qt,
+from PySide6.QtCore import (QBuffer, QCoreApplication, QEasingCurve, QEvent, QIODevice, QObject, QPointF, QRectF, QSettings, QSize, Qt,
                             QTimer, QUrl, QVariantAnimation, Signal)
 from PySide6.QtGui import (QColor, QDesktopServices, QImage, QImageReader, QLinearGradient, QPainter, QPen,
                            QBrush, QConicalGradient, QRadialGradient)
@@ -259,7 +259,7 @@ class PowerButton(QPushButton):
         if self.color == self.RED:
             self._paint_color(self.GREEN)
         self._wake()
-        self.fade_to(self.RED, 2200, finished)
+        self.fade_to(self.RED, 1200, finished)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -339,21 +339,89 @@ class PowerButton(QPushButton):
         painter.end()
 
 
+class ShutdownOverlay(QWidget):
+    """Tapa la ventana mientras se apaga: cada paso del cierre con su estado (✓ hecho, ● en curso, ○ falta).
+    La ventana no se va hasta que todo quedó cerrado."""
+    STEPS = ("Cortando el entrenamiento…", "Cerrando ComfyUI y liberando la VRAM…",
+             "Cerrando los procesos de la app…", "Listo")
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setObjectName("shutdownoverlay")
+        self.setStyleSheet("QWidget#shutdownoverlay { background: rgba(8, 8, 14, 0.78); }"
+                           "QFrame#shutdowncard { background: #15151f; border: 1px solid #3a3a55; border-radius: 14px; }")
+        outer = QVBoxLayout(self)
+        outer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        card = QFrame()
+        card.setObjectName("shutdowncard")
+        card.setFixedWidth(440)
+        box = QVBoxLayout(card)
+        box.setContentsMargins(26, 22, 26, 22)
+        box.setSpacing(10)
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        head.addWidget(glyph("power", 20, "#f87171"))
+        self.title = label("Apagando Kizuna Image Forge", None)
+        self.title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        head.addWidget(self.title, 1)
+        box.addLayout(head)
+        self.rows = []
+        for text in self.STEPS:
+            row = label("○  " + text, None)
+            row.setStyleSheet("color: #6b6b80;")
+            box.addWidget(row)
+            self.rows.append(row)
+        self.note = label("La ventana se cierra sola cuando termina.", None)
+        self.note.setStyleSheet("color: #8b8ba0; font-size: 11px;")
+        box.addWidget(self.note)
+        outer.addWidget(card, 0, Qt.AlignmentFlag.AlignCenter)
+        window.installEventFilter(self)
+        self.setGeometry(window.rect())
+        self.show()
+        self.raise_()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Resize:
+            self.setGeometry(watched.rect())
+        return False
+
+    def step(self, text):
+        index = next((i for i, s in enumerate(self.STEPS) if text.startswith(s.rstrip("…"))), None)
+        if index is None:
+            return
+        for i, row in enumerate(self.rows):
+            if i < index or (i == index and i == len(self.rows) - 1):
+                row.setText("✓  " + (text if i == index else self.STEPS[i]))
+                row.setStyleSheet("color: #4ade80;")
+            elif i == index:
+                row.setText("●  " + self.STEPS[i])
+                row.setStyleSheet("color: #fbbf24; font-weight: 650;")
+        if index == len(self.rows) - 1:
+            self.title.setText("Todo cerrado")
+            self.note.setText("Cerrando la ventana…")
+
+
 class StudioWindow(QMainWindow):
     motor_closed = Signal()   # lo emite el hilo que apaga ComfyUI; llega en el hilo de la ventana
+    shutdown_step = Signal(str)   # qué está cerrando ahora el hilo de apagado
     tray = None
     exiting = False
+    motor_done = False   # ComfyUI y los procesos de la app ya se cerraron: recién ahí se van la ventana y el icono
 
     def background_enabled(self):
         return self.context.preferences.value("segundo_plano/activo", True, type=bool)
 
     def closeEvent(self, event):
-        if self.tray is not None and not self.exiting and self.background_enabled():
-            event.ignore()
-            self.hide_to_tray()
-        else:
+        if self.motor_done:
             super().closeEvent(event)
             QApplication.instance().quit()
+            return
+        event.ignore()   # la ventana se va recién cuando ComfyUI y los procesos de la app quedaron cerrados
+        if self.tray is not None and not self.exiting and self.background_enabled():
+            self.hide_to_tray()
+        else:
+            self.exit_studio()
 
     def hide_to_tray(self):
         if self.tray is None or not self.background_enabled():
@@ -376,6 +444,11 @@ class StudioWindow(QMainWindow):
         """Cierra el programa entero. El puente queda solo, sin ventana, salvo con el segundo plano apagado."""
         self.exiting = True
         self.keep_bridge = self.background_enabled() if keep_bridge is None else keep_bridge
+        if not self.motor_done:
+            # Salir de la bandeja, cerrar la ventana o actualizar: primero el mismo apagado que el botón de
+            # encendido (ComfyUI, entrenamientos, procesos hijos), con la ventana y el icono todavía a la vista.
+            self.shutdown_softly(keep_bridge=self.keep_bridge)
+            return
         if self.tray is not None:
             self.tray.hide()
         QApplication.instance().quit()
@@ -401,6 +474,13 @@ class StudioWindow(QMainWindow):
         detail = label("", "muted")
         detail.setWordWrap(True)
         box.addWidget(detail)
+        busy = self.active_work()
+        if busy:
+            warning = label("Ahora mismo hay " + ", ".join(busy) + ": se corta y no se guarda.", None)
+            warning.setWordWrap(True)
+            warning.setStyleSheet("color: #fbbf24; font-weight: 650; background: rgba(251, 191, 36, 0.10);"
+                                  " border: 1px solid rgba(251, 191, 36, 0.35); border-radius: 8px; padding: 8px 10px;")
+            box.addWidget(warning)
         check = QCheckBox("Apagar también el puente móvil")
         box.addWidget(check)
 
@@ -416,13 +496,14 @@ class StudioWindow(QMainWindow):
         buttons = QHBoxLayout()
         buttons.addStretch()
         cancel = button("Cancelar", None, "ghost")
-        shutdown = button("Apagar", "power", "danger")
+        shutdown = button("Apagar igual" if busy else "Apagar", "power", "danger")
         cancel.clicked.connect(dialog.reject)
         shutdown.clicked.connect(dialog.accept)
         buttons.addWidget(cancel)
         buttons.addWidget(shutdown)
         box.addLayout(buttons)
-        shutdown.setDefault(True)
+        # Con trabajo en curso, Enter cancela: apagar tiene que ser un clic a propósito.
+        (cancel if busy else shutdown).setDefault(True)
         dialog.setFixedWidth(440)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -431,6 +512,25 @@ class StudioWindow(QMainWindow):
         if getattr(self, "bridge_check", None) is not None:
             self.bridge_check.setChecked(check.isChecked())   # el check de la barra queda igual al del diálogo
         self.shutdown_softly(keep_bridge=not check.isChecked())
+
+    def active_work(self):
+        """Lo que se perdería al apagar: entrenamiento en curso y personajes automáticos en preparación o en cola."""
+        busy = []
+        trainer = getattr(self, "trainer", None)
+        if trainer is None:
+            return busy
+        try:
+            if trainer.corriendo():
+                busy.append("un entrenamiento en curso")
+            auto = trainer.estado_auto()
+            if auto.get("actual"):
+                busy.append(f"un personaje preparándose ({auto['actual'].get('nombre') or auto['actual'].get('consulta')})")
+            if auto.get("cola"):
+                n = len(auto["cola"])
+                busy.append(f"{n} personaje{'s' if n > 1 else ''} en cola")
+        except Exception:
+            pass
+        return busy
 
     def shutdown_softly(self, keep_bridge):
         """Cierra todos los procesos de la app en otro hilo mientras el botón pasa de verde a rojo.
@@ -443,11 +543,37 @@ class StudioWindow(QMainWindow):
             return   # ya se está apagando (p. ej. desde la barra y desde el celular a la vez)
         self.shutting_down = True
         pending = {"motor": True, "color": True}
+        exited = [False]
+
+        def leave():
+            if not exited[0]:
+                exited[0] = True
+                self.motor_done = True
+                self.exit_studio(keep_bridge=keep_bridge)
 
         def done(part):
             pending[part] = False
             if not any(pending.values()):
-                self.exit_studio(keep_bridge=keep_bridge)
+                leave()
+
+        overlay = ShutdownOverlay(self) if self.isVisible() and not self.isMinimized() else None
+
+        def show_step(text):
+            if overlay is not None:
+                overlay.step(text)
+            power = getattr(self, "power_button", None)
+            if power is not None:
+                power.setToolTip(text)
+            if self.tray is not None and self.tray.isVisible():
+                self.tray.setToolTip("Kizuna Image Forge · Apagando: " + text)
+            for name, value in (("motor_title", "Apagando…"), ("motor_detail", text)):
+                widget = getattr(self, name, None)
+                if widget is not None:
+                    widget.setText(value)
+
+        self.shutdown_step.connect(show_step, Qt.ConnectionType.QueuedConnection)
+        # Si algo se cuelga (un proceso que no responde), el programa se cierra igual; main() reintenta al salir.
+        QTimer.singleShot(15_000, leave)
 
         def attempt(action):
             try:
@@ -458,16 +584,22 @@ class StudioWindow(QMainWindow):
         def close_motor():
             trainer = getattr(self, "trainer", None)
             if trainer is not None:
+                self.shutdown_step.emit("Cortando el entrenamiento…")
                 trainer.cancelar_auto = True   # corta la preparación automática (dataset, video)
                 attempt(trainer.detener)
             motor = getattr(self, "managed_motor", None)
             if motor is not None:
+                self.shutdown_step.emit("Cerrando ComfyUI y liberando la VRAM…")
                 attempt(motor.close)
                 attempt(motor.stop_external)
+            self.shutdown_step.emit("Cerrando los procesos de la app…")
             attempt(lambda: cerrar_descendientes(os.getpid()))
+            self.shutdown_step.emit("Listo" + ("; queda el puente móvil" if keep_bridge else ""))
             self.motor_closed.emit()
 
-        self.motor_closed.connect(lambda: done("motor"), Qt.ConnectionType.QueuedConnection)
+        # Con la ventana a la vista, el «Listo» queda medio segundo antes de cerrarla.
+        self.motor_closed.connect(lambda: QTimer.singleShot(600 if overlay is not None else 0, lambda: done("motor")),
+                                  Qt.ConnectionType.QueuedConnection)
         power = getattr(self, "power_button", None)
         threading.Thread(target=close_motor, daemon=True).start()
         if power is not None:
@@ -827,8 +959,11 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     threading.Thread(target=connection.funnel_info, daemon=True).start()
     context.desktop = desktop
 
+    def closing():
+        return bool(getattr(window, "exiting", False) or getattr(window, "shutting_down", False))
+
     def phone_motor(action):
-        if action == "iniciar" and engine.configured():
+        if action == "iniciar" and engine.configured() and not closing():
             engine.start()
         elif action == "apagar":
             # El botón de encendido de la APK es el mismo que el de la barra: cierra todos los procesos de la app y
@@ -847,9 +982,17 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
             gallery.select_path(path)
 
     create.open_gallery.connect(open_generated_in_gallery)
-    create.start_motor.connect(lambda: engine.start())
-    engine.message.connect(lambda text: text and stack.currentWidget() is create and
-                           QMessageBox.warning(window, "Motor ComfyUI", text))
+    create.start_motor.connect(lambda: closing() or engine.start())
+    def motor_warning(text):
+        # Mientras el programa se cierra (apagado, actualización o el instalador) el motor puede contestar
+        # «se está cerrando»: no es un error para el usuario, así que no se muestra ningún cartel.
+        # Solo con la ventana abierta por el usuario: en la bandeja ningún cartel la saca de ahí.
+        if (not text or closing() or "se está cerrando" in text or stack.currentWidget() is not create
+                or not window.isVisible() or window.isMinimized()):
+            return
+        QMessageBox.warning(window, "Motor ComfyUI", text)
+
+    engine.message.connect(motor_warning)
     settings.hide_to_tray.connect(window.hide_to_tray)
     updater = Updater(preferences, lambda: studio.busy() or bool(studio.training()),
                       lambda: "ventana" if window.isVisible() and not window.isMinimized() else "bandeja",
@@ -907,13 +1050,20 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
         state, title, detail = MOTOR_TEXT.get(motor, MOTOR_TEXT["desconocido"])
         window.motor_dot.set_state(state)
         window.power_button.set_running(state in ("ok", "busy"))
+        if getattr(window, "shutting_down", False):
+            return   # el texto lo lleva el apagado, paso por paso
         window.motor_title.setText(f"Motor · {title}")
         window.motor_detail.setText("ComfyUI en el puerto 8188" if state == "ok" else
                                     "Tocá para configurar" if motor in ("apagado", "fallo") else detail[:34])
-        if motor == "apagado" and not auto_started[0]:
-            auto_started[0] = True
-            if engine.auto_start() and engine.configured():
-                engine.start(remember=False)
+        # El arranque automático es solo para la primera lectura al abrir el programa. Antes miraba el primer
+        # «apagado» que apareciera: si el motor ya estaba encendido al abrir, ese «apagado» llegaba recién al
+        # cerrar, el programa intentaba encenderlo de nuevo y el motor contestaba «se está cerrando» con un cartel.
+        if motor == "desconocido":
+            return   # el puente todavía no contestó: no cuenta como primera lectura
+        first = not auto_started[0]
+        auto_started[0] = True
+        if (first and motor == "apagado" and not closing() and engine.auto_start() and engine.configured()):
+            engine.start(remember=False)
 
     def training_state(state):
         training = studio.training()
@@ -1250,7 +1400,13 @@ def main(start_in_tray=False, show_credentials=False, start_motor=False):
     try:
         motor.close()
     except EngineError as error:
-        QMessageBox.critical(None, "No se pudo apagar el motor", str(error))
+        # Sin cartel: el programa ya se cerró (y pudo estar en la bandeja). Queda anotado en errores.log.
+        try:
+            from datetime import datetime
+            with (user_data() / "errores.log").open("a", encoding="utf-8") as file:
+                file.write(f"\n{datetime.now():%Y-%m-%d %H:%M:%S} {VERSION}\nNo se pudo apagar el motor: {error}\n")
+        except OSError:
+            pass
         return 1
     finally:
         if getattr(window, "keep_bridge", False):

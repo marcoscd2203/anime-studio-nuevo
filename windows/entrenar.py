@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QImageReader, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
                                QSpinBox, QVBoxLayout, QWidget)
 
@@ -77,14 +77,18 @@ class TrainPage(Page):
         return guide
 
     def build_auto(self):
-        card = Card("Automático", "Escribí el nombre de un personaje conocido y el programa hace todo: busca su ficha "
+        card = Card("Automático", "Escribí el nombre de un personaje conocido (o un apodo; si se repite en otras obras, "
+                    "con la serie entre paréntesis), o tocá «Por serie» para elegirlo de la lista de personajes de un "
+                    "anime, y el programa hace todo: busca su ficha "
                     "oficial en internet, la corrobora con cientos de ilustraciones, descarga imágenes fieles al diseño "
                     "original con su descripción, entrena la LoRA y la deja en la ficha del personaje (la crea si no "
                     "existe). O pegá el enlace de un video: arma el dataset con los fotogramas donde aparece el "
                     "personaje (ideal para un traje de un video musical). Podés sumar varios: se entrenan uno tras "
                     "otro.", icon="spark")
         self.auto_name = QLineEdit()
-        self.auto_name.setPlaceholderText("Ej.: Suisei, Korone, Frieren, Rem")
+        self.auto_name.setPlaceholderText("Ej.: Frieren, Emilia-tan, Genesis (Tensei Goblin dakedo Shitsumon Aru?)")
+        self.auto_name.setToolTip("El nombre, un apodo o un nombre alternativo. Con la serie entre paréntesis no se "
+                                  "confunde con otro personaje del mismo nombre.")
         self.auto_name.returnPressed.connect(self.start_auto)
         self.auto_suggestions = NameSuggestions(self.auto_name,
                                                 lambda: [entry["nombre"] for entry in self.library.characters()])
@@ -99,7 +103,11 @@ class TrainPage(Page):
         self.auto_portrait_button = button("Retrato", "image", "ghost",
                                            "Opcional: la imagen que queda como retrato de la ficha al terminar")
         self.auto_portrait_button.clicked.connect(lambda: self.pick_portrait("auto"))
-        card.add(row(self.auto_name, self.auto_count, self.auto_portrait_button, self.auto_button, grow=0))
+        series_button = button("Por serie", "search", "ghost",
+                               "Escribí el anime y elegí de la lista de sus personajes a quién crearle la LoRA")
+        series_button.clicked.connect(lambda: self.pick_from_series())
+        card.add(row(self.auto_name, series_button, self.auto_count, self.auto_portrait_button, self.auto_button,
+                     grow=0))
         # Desde un video: fotogramas del personaje, recortados y descritos solos; el nombre de arriba es opcional
         # (decide la ficha; vacío, se usa el personaje que se reconozca con «(video)»).
         self.video_url = QLineEdit()
@@ -192,6 +200,21 @@ class TrainPage(Page):
         self.auto_name.clear()
         self.set_portrait("auto", "")  # cada personaje de la cola lleva el suyo
         self.refresh()
+
+    def pick_from_series(self, consulta=None):
+        """Los personajes de la serie escrita en el campo (o la que se escriba en la ventana)."""
+        from windows.serie import SerieDialog
+
+        def encolar(consulta):
+            self.trainer.encolar(consulta, self.auto_count.value(), "pc", "")
+            self.refresh()
+
+        def usar_nombre(consulta):
+            self.auto_name.setText(consulta)
+            self.auto_name.setFocus()
+        if consulta is None:
+            consulta = self.auto_name.text()
+        SerieDialog(self, " ".join(consulta.split()), encolar, usar_nombre).exec()
 
     def pick_video(self):
         path, _ = QFileDialog.getOpenFileName(self, "Video del personaje", "",
@@ -287,12 +310,11 @@ class TrainPage(Page):
         self.open_button = button("Abrir", "open", tip="Abrir la carpeta en el Explorador")
         self.open_button.clicked.connect(lambda: self.folder.text() and QDesktopServices.openUrl(
             QUrl.fromLocalFile(self.folder.text())))
-        phone = button("Del celular", "phone", tip="Datasets que subiste desde el celular")
-        phone.clicked.connect(lambda: self.phone_menu(phone))
-        self.web_button = button("De internet", "download", tip="Busca imágenes del personaje en internet (Danbooru; si no alcanza, también en Safebooru, "
-                                 "Konachan, Yande.re, la web y Pinterest) "
-                                 "y arma un dataset nuevo con su descripción, listo para entrenar desde cero")
-        self.web_button.clicked.connect(self.web_dataset)
+        self.web_button = button("Buscar", "search", "accent",
+                                 "Un solo buscador: tus datasets de la PC y del celular (sin internet) y, con el mismo "
+                                 "nombre, crear la LoRA sola, bajar solo las imágenes de internet o ver los personajes "
+                                 "de la serie")
+        self.web_button.clicked.connect(self.search_dataset)
         official = button("Referencias", "spark", tip="Suma imágenes del diseño oficial (ficha, arte oficial). Pesan "
                           "el triple que el resto al entrenar y fijan la cara, el pelo y el traje original")
         official.clicked.connect(self.add_references)
@@ -301,7 +323,7 @@ class TrainPage(Page):
         card.add(row(self.folder, reload_button, grow=0))
         actions = QWidget()
         flow = FlowLayout(actions, spacing=8)
-        for widget in (choose, phone, self.web_button, official, self.open_button):
+        for widget in (self.web_button, choose, official, self.open_button):
             flow.addWidget(widget)
         card.add(actions)
         self.count = label("", "muted", True)
@@ -573,32 +595,36 @@ class TrainPage(Page):
         self.estimate.setText(f"Tiempo estimado: unos {minutes} minutos (incluye cargar el modelo). "
                               "Se guarda directo en la carpeta de LoRAs de ComfyUI.")
 
-    def phone_menu(self, anchor):
-        menu = QMenu(self)
-        sets = [d for d in self.trainer.lista_datasets() if d["origen"] == "celular"]
-        for entry in sets:
-            action = menu.addAction(f"{entry['nombre']} · {entry['imagenes']} imágenes")
-            action.triggered.connect(lambda _=False, name=entry["id"]: self.load_folder(self.trainer.datasets / name))
-        if not sets:
-            menu.addAction("Todavía no subiste datasets desde el celular").setEnabled(False)
-        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+    def search_dataset(self):
+        """Buscador único: datasets locales al instante y, con el mismo nombre, las acciones de internet."""
+        from windows.buscar_dataset import BuscarDialog
 
-    def web_dataset(self):
+        def cargar(entry):
+            self.load_folder(self.trainer.carpeta(entry["id"]))
+
+        def crear(name, count):
+            try:
+                self.trainer.encolar(name, count, "pc", self.auto_portrait)
+            except ValueError as error:
+                QMessageBox.warning(self, "Crear LoRA", str(error))
+                return
+            self.set_portrait("auto", "")
+            self.refresh()
+
+        actions = {"cargar": cargar, "crear": crear, "imagenes": self.web_dataset,
+                   "serie": lambda name: self.pick_from_series(name)}
+        try:
+            sets = self.trainer.lista_datasets()
+        except OSError:
+            sets = []
+        BuscarDialog(self, self.name.text().strip(), sets,
+                     lambda: [entry["nombre"] for entry in self.library.characters()], actions,
+                     self.auto_count.value()).exec()
+
+    def web_dataset(self, name, count=30):
         """Dataset desde cero con imágenes de internet (puente /api/entrenar/web)."""
-        dialog = QInputDialog(self)
-        dialog.setWindowTitle("Imágenes de internet")
-        dialog.setLabelText("Nombre del personaje (ej.: Frieren, Rem, Asuka Langley):")
-        dialog.setTextValue(self.name.text())
-        dialog.resize(460, dialog.sizeHint().height())
-        edit = dialog.findChild(QLineEdit)
-        if edit is not None:
-            NameSuggestions(edit, lambda: [entry["nombre"] for entry in self.library.characters()])
-        ok = dialog.exec() == QDialog.DialogCode.Accepted
-        name = " ".join(dialog.textValue().split())
-        if not ok or not name:
-            return
-        count, ok = QInputDialog.getInt(self, "Imágenes de internet", "¿Cuántas imágenes? (de 10 a 80)", 30, 10, 80)
-        if not ok:
+        name = " ".join(str(name or "").split())
+        if not name:
             return
         self.web_button.setEnabled(False)
         self.web_button.setText("Buscando…")
@@ -606,7 +632,7 @@ class TrainPage(Page):
 
         def done(ok, data):
             self.web_button.setEnabled(True)
-            self.web_button.setText("De internet")
+            self.web_button.setText("Buscar")
             if not ok:
                 QMessageBox.warning(self, "Imágenes de internet", data.get("error", "No se pudo buscar en internet."))
                 self.show_count()

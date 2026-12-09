@@ -446,6 +446,13 @@ class Handler(BaseHTTPRequestHandler):
                     path = trainer.imagen(query.get("id", ""), query.get("archivo", ""))
                     side = 768 if query.get("t") == "grande" else 256
                     self.send_payload(200, self.server.library.thumbnail(path, side, "jpg"), "image/jpeg", cache=True)
+                elif action == "foto":
+                    # miniatura de un personaje de la lista por serie (solo del CDN de AniList)
+                    from puente.fuentes_extra import character_image
+                    try:
+                        self.send_payload(200, character_image(query.get("url", "")), "image/jpeg", cache=True)
+                    except (OSError, ValueError) as error:
+                        self.respond(404, {"error": str(error) or "No se pudo bajar la imagen."})
                 elif action == "muestra":
                     path = trainer.muestra()
                     if not path:
@@ -511,6 +518,17 @@ class Handler(BaseHTTPRequestHandler):
                 # Automático: del nombre del personaje (o del enlace de un video) a la LoRA entrenada y su ficha, en cola.
                 self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular",
                                                   str(body.get("retrato", "")), video=str(body.get("video", ""))))
+            elif action == "serie":
+                # los personajes de una obra, para elegir a cuál crearle la LoRA
+                from puente.fuentes_extra import series_characters
+                try:
+                    found = series_characters(str(body.get("consulta", ""))[:100])
+                except (OSError, ValueError) as error:
+                    raise EngineError("No se pudo consultar la lista de personajes (AniList).", 502) from error
+                if not found["personajes"]:
+                    raise EngineError(f"No encontré la serie «{body.get('consulta', '')}». Probá con el título en "
+                                      "japonés romanizado o en inglés.", 404)
+                self.respond(200, found)
             elif action == "quitar":
                 self.respond(200, trainer.quitar_de_cola(body.get("consulta", "")))
             elif action == "rasgos":
