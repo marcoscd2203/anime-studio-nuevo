@@ -127,7 +127,8 @@ def serie_de(etiqueta):
 def figuras(rgb, detector, yolo=None):
     """Una columna por personaje: desde arriba de la cabeza hasta los pies, centrada en su cara y cortada a mitad de
     camino de la cara vecina (en una imagen grupal, cada uno sin los de al lado). Vacía si hay una sola cara.
-    Devuelve [(recorte, (x0, y0, x1, y1))] de izquierda a derecha."""
+    Devuelve [(recorte, (x0, y0, x1, y1), cabeza)] de izquierda a derecha: «cabeza» es la cara con el pelo y los
+    hombros, la vista que más ayuda a los etiquetadores a reconocer al personaje (como en una imagen sola)."""
     import cv2
     alto, ancho = rgb.shape[:2]
     if yolo is not None:
@@ -143,8 +144,13 @@ def figuras(rgb, detector, yolo=None):
     mayor = max(w for _, _, w, _ in caras)
     elegidas = []
     for x, y, w, h in sorted(caras, key=lambda c: -c[2]):   # sin caras chicas sueltas ni repetidas
-        if w < mayor * 0.4 or any(abs((x + w / 2) - (a + b / 2)) < max(w, b) * 0.8
-                                  and abs((y + h / 2) - (c + d / 2)) < max(h, d) * 1.5 for a, c, b, d in elegidas):
+        repetida = any(abs((x + w / 2) - (a + b / 2)) < max(w, b) * 0.8
+                       and abs((y + h / 2) - (c + d / 2)) < max(h, d) * 1.5 for a, c, b, d in elegidas)
+        # una cara chica dentro del cuerpo de otra más grande (debajo de su cara, en su columna) es una miniatura,
+        # un póster o un reflejo; una chica al lado es otro personaje más lejos (antes se perdía con el 40 %)
+        en_cuerpo = w < mayor * 0.5 and any(y + h / 2 > c + d and abs((x + w / 2) - (a + b / 2)) < b * 1.5
+                                            for a, c, b, d in elegidas)
+        if w < mayor * 0.25 or repetida or en_cuerpo:
             continue
         elegidas.append((x, y, w, h))
     elegidas = sorted(elegidas[:6], key=lambda c: c[0] + c[2] / 2)
@@ -158,7 +164,10 @@ def figuras(rgb, detector, yolo=None):
         x0, x1 = int(max(izquierda, centros[i] - w * 2.2, 0)), int(min(derecha, centros[i] + w * 2.2, ancho))
         y0, y1 = int(max(0, y - h * 0.8)), int(min(alto, y + h * 9))
         if x1 - x0 >= 24 and y1 - y0 >= 24:
-            salida.append((rgb[y0:y1, x0:x1].copy(), (x0 / ancho, y0 / alto, x1 / ancho, y1 / alto)))
+            cx0, cx1 = int(max(x0, x - w * 0.9)), int(min(x1, x + w * 1.9))
+            cy0, cy1 = int(max(0, y - h * 0.7)), int(min(alto, y + h * 2.2))
+            cabeza = rgb[cy0:cy1, cx0:cx1].copy() if cx1 - cx0 >= 24 and cy1 - cy0 >= 24 else None
+            salida.append((rgb[y0:y1, x0:x1].copy(), (x0 / ancho, y0 / alto, x1 / ancho, y1 / alto), cabeza))
     return salida if len(salida) >= 2 else []
 
 
@@ -242,12 +251,12 @@ def identificar(ruta, herramientas, etiquetadores, detector, ccip_, yolo=None):
     por_figura = []
     if grupo:
         vd.etapa(f"Hay {len(grupo)} personajes: mirando a cada uno…")
-        for recorte, caja in grupo:
-            p_, s_, r_, g_ = etiquetar(etiquetadores, [recorte])
+        for recorte, caja, cabeza in grupo:
+            p_, s_, r_, g_ = etiquetar(etiquetadores, [recorte] + ([cabeza] if cabeza is not None else []))
             por_figura.append({"caja": [round(v, 3) for v in caja], "personajes": lista_personajes(p_),
                                "rasgos": [e for e, _ in sorted(r_.items(), key=lambda kv: -kv[1])[:4]],
                                "etiquetas": {e: round(p, 3) for e, p in sorted(g_.items(), key=lambda kv: -kv[1])[:80]},
-                               "parecidos": [], "recorte": recorte})
+                               "parecidos": [], "recorte": [recorte] + ([cabeza] if cabeza is not None else [])})
     parecidos, umbral, galeria = [], None, 0
     try:
         carpeta = galeria_ccip.carpeta_de(herramientas)
@@ -259,7 +268,7 @@ def identificar(ruta, herramientas, etiquetadores, detector, ccip_, yolo=None):
             umbral = ccip_[0].umbral
             parecidos = galeria_ccip.parecidos(carpeta, ccip_[0].vectores(vistas[:3]))
             for figura in por_figura:
-                figura["parecidos"] = galeria_ccip.parecidos(carpeta, ccip_[0].vectores([figura["recorte"]]))
+                figura["parecidos"] = galeria_ccip.parecidos(carpeta, ccip_[0].vectores(figura["recorte"]))
     except Exception as error:  # sin galería quedan los etiquetadores
         vd.etapa(f"Sin la galería de parecidos ({error or type(error).__name__}).")
     for figura in por_figura:

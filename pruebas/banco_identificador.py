@@ -19,6 +19,7 @@ import argparse
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import time
@@ -40,6 +41,12 @@ NIVELES = {"conocidos": "3000..", "medianos": "400..2999", "poco_dibujados": "30
 APRENDER, PROBAR = 3, 2
 UA = {"User-Agent": "KizunaImageForge-banco"}
 
+
+
+def misma(a, b):
+    """Misma etiqueta o alias con las mismas palabras («female_alear_(fire_emblem)» = «alear_(female)_(fire_emblem)»)."""
+    palabras = lambda e: sorted(re.findall(r"[a-z0-9]+", str(e or "").lower()))
+    return bool(a) and (a == b or palabras(a) == palabras(b))
 
 def danbooru(ruta, **parametros):
     url = "https://danbooru.donmai.us" + ruta + "?" + urllib.parse.urlencode(parametros)
@@ -154,8 +161,8 @@ def evaluar(elegidos, locales, cache):
                 filas.append({
                     "nivel": nivel, "imagen": ruta, "verdad": p["etiqueta"], "serie_real": p["serie"],
                     "dijo": top.get("etiqueta", ""), "prob": round(top.get("prob", 0), 3), "fuente": top.get("fuente"),
-                    "acierto": top.get("etiqueta") == p["etiqueta"],
-                    "entre_3": p["etiqueta"] in [c["etiqueta"] for c in finales[:3]],
+                    "acierto": misma(top.get("etiqueta"), p["etiqueta"]),
+                    "entre_3": any(misma(c["etiqueta"], p["etiqueta"]) for c in finales[:3]),
                     "serie_ok": bool(serie_dicha) and (serie_dicha in normal(p["serie"]) or
                                                        normal(p["serie"]) in serie_dicha),
                     "seguro": seguro})
@@ -256,10 +263,10 @@ def banco_grupos(elegidos, cantidad, semilla):
                           "verdad": verdad, "encontrada": bool(centro),
                           "dijo": finales[0]["etiqueta"] if finales else "",
                           "prob": round(finales[0]["prob"], 3) if finales else 0,
-                          "acierto": bool(finales) and finales[0]["etiqueta"] == verdad,
+                          "acierto": bool(finales) and misma(finales[0]["etiqueta"], verdad),
                           "seguro": web.es_seguro(finales) if finales else False,
-                          "acierto_sola": bool(finales_sola) and finales_sola[0]["etiqueta"] == verdad,
-                          "en_global": verdad in [c.get("etiqueta") for c in (local.get("personajes") or [])[:5]]})
+                          "acierto_sola": bool(finales_sola) and misma(finales_sola[0]["etiqueta"], verdad),
+                          "en_global": any(misma(c.get("etiqueta"), verdad) for c in (local.get("personajes") or [])[:5])})
     (CARPETA / "filas_grupos.json").write_text(json.dumps(filas, ensure_ascii=False, indent=1), encoding="utf-8")
     n = len(filas) or 1
     imagenes = {f["grupo"]: f for f in filas}
