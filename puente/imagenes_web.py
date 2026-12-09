@@ -84,7 +84,10 @@ def caption(post, character, series, sheet=None):
     fixed = [*sheet["cuerpo"], *sheet["rasgos"],
              *(tag for tag in sheet["ropa"] if not PROP.search(tag) or tag in present)] if sheet else []
     details = [tag for tag in tags if tag not in subjects and tag != "adult" and tag not in fixed]
-    return ", ".join(dict.fromkeys([*subjects, "adult", "solo", *fixed, *details][:48]))
+    # Danbooru las da en orden alfabético: cortar así perdía «very_long_hair» o «white_shirt». Primero el aspecto
+    # (pelo, ojos, ropa), después pose, encuadre y fondo; el entrenador las ordena y acorta para Anima.
+    details.sort(key=lambda tag: not (LOOK.search(tag) and tag not in NOT_LOOK))
+    return ", ".join(dict.fromkeys([*subjects, "adult", "solo", *fixed, *details][:40]))
 
 
 LOOK = re.compile(r"(^|_)(hair|bangs|ponytail|twintails|braids?|bun|sidelocks|ahoge|ears|horns|tail|wings|halo|eyes|"

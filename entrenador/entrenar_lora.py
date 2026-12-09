@@ -123,7 +123,13 @@ def expresion_oficial(oficiales):
 def circunstancial(etiqueta):
     """Encuadre, pose, fondo, expresión o metadato: nada de eso es rasgo fijo del personaje."""
     t = etiqueta.strip().lower().replace("_", " ")
-    return t in CIRCUNSTANCIALES or t in EXPRESIONES or bool(META.match(t)) or t.endswith("background")
+    return (t in CIRCUNSTANCIALES or t in EXPRESIONES or bool(META.match(t)) or t.endswith("background")
+            or bool(ESTILO.search(t)))
+
+
+# Estilo de la ilustración («anime_screencap», «1990s_(style)», «retro_artstyle»): atado al disparador, la LoRA
+# arrastra ese estilo a todas las imágenes y pelea con el que se elige en Crear.
+ESTILO = re.compile(r"(\(style\)$|artstyle|screencap|^\d{4}s$|(^| )(style|medium|coloring|shading)$)")
 
 
 # Etiquetas que ya dicen algo del fondo. Si una descripción no tiene ninguna, el entrenador mira la imagen.
@@ -179,9 +185,78 @@ def descripcion(imagen, disparador, base):
     etiquetas = [t.strip() for t in texto.split(",") if t.strip()]
     if not any(FONDO.search(t.lower()) for t in etiquetas):
         etiquetas += fondo_de(imagen)
-    if disparador and disparador.lower() not in (t.lower() for t in etiquetas):
-        etiquetas.insert(0, disparador)
-    return ", ".join(etiquetas)
+    return ", ".join(ordenar(etiquetas, disparador))
+
+
+# Lo que el etiquetador pone y no enseña nada del personaje ni de la escena: solo alarga la descripción.
+RUIDO = {"heart", "shadow", "zipper_pull_tab", "straight-on", "blush_stickers", "sparkle", "light_particles",
+         "highres", "absurdres", "commentary", "commentary_request", "english_commentary", "translated",
+         "artist_name", "signature", "watermark", "dated", "twitter_username", "web_address", "jpeg_artifacts",
+         "simple_background_(not_white)", "non-web_source", "bad_id", "bad_pixiv_id"}
+CUENTAS = ("1girl", "1boy", "1other")
+# Pelo, ojos y cuerpo: lo que la LoRA tiene que atar al disparador.
+RASGO = re.compile(r"(^|[_ ])(hair|bangs|ponytail|twintails|braids?|bun|sidelocks|ahoge|ears|horns|tail|wings|halo|"
+                   r"eyes|pupils|heterochromia|skin|mole|freckles|scar|tattoo|fang|breasts|chest|eyebrows|eyelashes|"
+                   r"hairband|hairclip|headband|hairpin|scrunchie|antenna)($|[_ ])")
+MAXIMO_ETIQUETAS = 30
+
+
+def clave(etiqueta):
+    return etiqueta.strip().lower().replace(" ", "_")
+
+
+def ordenar(etiquetas, disparador=""):
+    """Descripción corta y ordenada como la lee Anima: cantidad, disparador, rasgos, ropa, lo demás (expresión, pose,
+    encuadre) y el fondo. Sin repetidas, sin ruido del etiquetador, sin la genérica cuando está la precisa
+    («shirt» con «white_shirt», «long_hair» con «very_long_hair») y sin otra cantidad si es una sola chica.
+    Si sobra largo se recorta lo demás, nunca los rasgos, la ropa ni el fondo."""
+    vistas, limpias = set(), []
+    for t in etiquetas:
+        k = clave(t)
+        if not k or k in vistas or k in RUIDO or (disparador and k == clave(disparador)):
+            continue
+        vistas.add(k)
+        limpias.append(t.strip())
+    if "1girl" in vistas and "solo" in vistas:
+        limpias = [t for t in limpias if clave(t) not in ("1boy", "1other")]
+    limpias = sin_ojos_repetidos(sin_colores_repetidos(sin_genericas(limpias)))
+    cuentas, fijos, rasgos, ropa, resto, fondo = [], [], [], [], [], []
+    for t in limpias:
+        k = clave(t)
+        if k in CUENTAS:
+            cuentas.append(t)
+        elif k in ("adult", "solo"):
+            fijos.append(t)
+        elif FONDO.search(k) or k.endswith("background"):
+            fondo.append(t)
+        elif circunstancial(t):
+            resto.append(t)
+        elif ROPA.search(k) and "hair" not in k:
+            ropa.append(t)
+        elif RASGO.search(k):
+            rasgos.append(t)
+        else:
+            resto.append(t)
+    cabeza = [*cuentas, *(t for t in fijos if clave(t) == "adult"), *([disparador] if disparador else []),
+              *(t for t in fijos if clave(t) == "solo")]
+    lugar = max(4, MAXIMO_ETIQUETAS - len(cabeza) - len(rasgos) - len(ropa) - len(fondo))
+    return [*cabeza, *rasgos, *ropa, *resto[:lugar], *fondo]
+
+
+def para_anima(texto):
+    """Como escribe el puente el prompt de Anima: espacios en vez de guiones bajos (menos «score_7») y los
+    paréntesis de la etiqueta escapados («fairy \\(sao\\)»); sin escapar, ComfyUI los toma como peso."""
+    salida = []
+    for t in (x.strip() for x in texto.split(",")):
+        if not t:
+            continue
+        peso = re.fullmatch(r"\((.+):\s*(-?[\d.]+)\)", t)
+        interior = peso.group(1) if peso else t
+        if not re.fullmatch(r"score_\d+(_up)?", interior) and re.search(r"[a-z0-9]_[a-z0-9(]", interior, re.I):
+            interior = interior.replace("_", " ")
+        interior = re.sub(r"(?<!\\)([()])", r"\\\1", interior)
+        salida.append(f"({interior}:{peso.group(2)})" if peso else interior)
+    return ", ".join(salida)
 
 
 def depurar(muestras):
@@ -357,7 +432,7 @@ def entrenar(o):
     with torch.inference_mode():
         clip = nodes.CLIPLoader().load_clip("qwen_3_06b_base.safetensors", device="cpu")[0]
         vae = nodes.VAELoader().load_vae("qwen_image_vae.safetensors")[0]
-        latentes, condicion = nodes_dataset.MakeTrainingDataset.execute(fotos, [vae], [clip], textos).result
+        latentes, condicion = nodes_dataset.MakeTrainingDataset.execute(fotos, [vae], [clip], [para_anima(t) for t in textos]).result
     del fotos, vae, clip
     memoria.unload_all_models()
     gc.collect()
@@ -467,14 +542,15 @@ ROPA = re.compile(r"(^|[_ ])(dress|shirt|skirt|shorts|pants|jacket|coat|cape|clo
                   r"apron|armor|gloves|sleeves?|thighhighs?|pantyhose|socks|kneehighs?|boots|shoes|sneakers|hat|cap|beret|hood|"
                   r"ascot|miniskirt|cuffs|strap|capelet|double-breasted|plaid|wristband|sailor|neckerchief|"
                   r"ribbon|bow|bowtie|necktie|tie|choker|earrings|necklace|scarf|collar|belt|leotard|bodysuit|serafuku|"
-                  r"hakama|tiara|crown|veil|costume|clothes|outfit|bikini|swimsuit|sandals|footwear|legwear|"
+                  r"hakama|tiara|crown|veil|costume|clothes|outfit|bikini|swimsuit|sandals|footwear|legwear|headwear|"
                   r"underwear|bra|panties|frills|fur-trimmed|buttons|zipper|pocket|bag|jewelry|bracelet|"
                   r"wristband|garter|harness|epaulettes|sash|obi|shawl|stole|corset|lace|trim|brooch|chain|print|thighhigh|kneehigh|"
                   # armas y utilería del traje: con otra escena tienen que irse con la ropa, no quedar fijas en la cara
                   r"sword|katana|sheath|sheathed|scabbard|weapon|gun|rifle|staff|spear|polearm|bow_\(weapon\)|shield|"
                   r"rope|shimenawa|mask|zettai|geta|tabi|okobo|zouri|holding|"
                   # el escote es del traje (Miku Lucky Bon Bon): con otra ropa no tiene que quedar
-                  r"cleavage|cutout|neckline|plunging)($|[_ ])")
+                  r"cleavage|cutout|neckline|plunging|warmers|beanie|breastplate|pauldrons|gauntlets|bracer|armlet|"
+                  r"overalls|suspenders|camisole|tank_top|crop_top|t-shirt|blouse|cardigan|parka|robe|nightgown|pajamas)($|[_ ])")
 SUJETOS = {"1girl", "1boy", "1other", "girl", "boy", "woman", "man", "adult", "solo"}
 # Escenas de calibración tomadas de las opciones de escena: la LoRA tiene que aguantar el traje propio, otro traje
 # y otro fondo/luz. Si quema en cualquiera, no sirve para las opciones de escena ni para un prompt nuevo.
@@ -494,7 +570,19 @@ def rasgos_y_ropa(etiquetas):
         # lo que va en el pelo (moño, broche) es del personaje y queda aunque cambie la ropa
         es_ropa = (ROPA.search(t.lower()) and "hair" not in t.lower()) or "costume)" in t.lower()
         (ropa if es_ropa else rasgos).append(t)
-    return sin_colores_repetidos(sin_genericas(rasgos)), sin_genericas(ropa)
+    return sin_ojos_repetidos(sin_colores_repetidos(sin_genericas(rasgos)))[:MAXIMO_RASGOS], sin_genericas(ropa)[:MAXIMO_ROPA]
+
+
+MAXIMO_RASGOS, MAXIMO_ROPA = 14, 10
+
+
+def sin_ojos_repetidos(rasgos):
+    """Un solo color de ojos (el más común), salvo heterocromía: dos colores en el positivo se mezclan o se
+    reparten al azar entre los ojos (Pamiat Merkuria tenía «purple_eyes» y «pink_eyes»)."""
+    if any("heterochromia" in t.lower() for t in rasgos):
+        return rasgos
+    ojos = [t for t in rasgos if clave(t).endswith("_eyes") and color_de(clave(t))]
+    return [t for t in rasgos if t not in ojos[1:]]
 
 
 # Etiqueta genérica que sobra cuando hay una más precisa del mismo objeto: «animal_ears» con «dog_ears», «tail» con
@@ -504,7 +592,10 @@ def rasgos_y_ropa(etiquetas):
 GENERICAS_PELO = {"animal_ears": ("_ears",), "tail": ("_tail",), "braid": ("_braid", "_braids"),
                   "hair_ornament": ("_hair_ornament", "hairclip", "hair_flower"),
                   "multicolored_hair": ("two-tone_hair", "gradient_hair", "streaked_hair", "colored_inner_hair"),
-                  "horns": ("_horns",), "wings": ("_wings",), "earrings": ("_earrings",), "bracelet": ("_bracelet",)}
+                  "horns": ("_horns",), "wings": ("_wings",), "earrings": ("_earrings",), "bracelet": ("_bracelet",),
+                  "long_hair": ("very_long_hair", "absurdly_long_hair"), "breasts": ("_breasts", "flat_chest"),
+                  "hairband": ("_hairband",), "ribbon": ("_ribbon",), "bow": ("_bow",), "bowtie": ("_bowtie",),
+                  "headwear": ("_headwear", "_hat"), "hat": ("_hat", "beanie", "beret", "_cap", "_headwear"), "halo": ("_halo",), "hair_bow": ("_hair_bow",)}
 GENERICAS_ROPA = {"dress", "jacket", "collar", "skirt", "shirt", "gloves", "boots", "thighhighs", "bow", "ribbon",
                   "coat", "hat", "socks", "shoes", "necktie", "choker", "hoodie", "sweater", "vest", "cape"}
 
@@ -521,10 +612,17 @@ def sin_genericas(etiquetas):
             fuera.add(i)
         elif g in GENERICAS_ROPA and any(c.endswith("_" + g) and (color_de(c) or c.startswith(NEUTROS)) for c in otras):
             fuera.add(i)
+        elif g.endswith("_headwear") and g[:-9] + "_hat" in otras:   # «white_headwear» con «white_hat»
+            fuera.add(i)
     return [t for i, t in enumerate(etiquetas) if i not in fuera]
 
 
 GRISES = {"grey_hair", "gray_hair", "silver_hair"}
+
+
+AFINES = ({"blonde", "light_brown"}, {"light_brown", "brown"}, {"blue", "light_blue"}, {"purple", "light_purple"},
+          {"pink", "light_pink"}, {"white", "silver", "grey"}, {"red", "orange"})
+MECHAS = ("multicolored", "two-tone", "gradient", "streaked", "colored_inner", "split-color", "colored_tips")
 
 
 def sin_colores_repetidos(rasgos):
@@ -536,11 +634,14 @@ def sin_colores_repetidos(rasgos):
         return rasgos
     base = pelo[0].lower()
     nombrados = {color_de(t) for t in rasgos if not t.lower().endswith("_hair") and color_de(t)}
+    mechas = any(m in t.lower() for t in rasgos for m in MECHAS)
     fuera = set()
     for t in pelo[1:]:
         c = t.lower()
         if (c in GRISES and base in GRISES | {"white_hair"}) or color_de(c) in nombrados:
             fuera.add(t)
+        elif not mechas and any({base[:-5], c[:-5]} <= grupo for grupo in AFINES):
+            fuera.add(t)   # dos tonos vecinos del mismo pelo liso: el etiquetador duda, no son dos colores
     return [t for t in rasgos if t not in fuera]
 
 
@@ -706,8 +807,8 @@ def generar_muestra(o, destino):
         base = nodes.UNETLoader().load_unet(o.modelo_base, "default")[0]
         lora = comfy.utils.load_torch_file(str(o.salida), safe_load=True)
         clip = nodes.CLIPLoader().load_clip("qwen_3_06b_base.safetensors")[0]
-        positivos = [nodes.CLIPTextEncode().encode(clip, prompt_muestra(o, e))[0] for e in ESCENAS]
-        negativo = nodes.CLIPTextEncode().encode(clip, ", ".join(filter(None, (NEGATIVO, negativo_cuerpo(o.etiquetas)))))[0]
+        positivos = [nodes.CLIPTextEncode().encode(clip, para_anima(prompt_muestra(o, e)))[0] for e in ESCENAS]
+        negativo = nodes.CLIPTextEncode().encode(clip, para_anima(", ".join(filter(None, (NEGATIVO, negativo_cuerpo(o.etiquetas))))))[0]
         vae = nodes.VAELoader().load_vae("qwen_image_vae.safetensors")[0]
         del clip
         cache = {}
