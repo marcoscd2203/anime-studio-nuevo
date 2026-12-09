@@ -53,6 +53,10 @@ final class PantallaEntrenar {
     private boolean subiendoFotos;
     /** Una identificación en curso: elegir o compartir otra foto mientras tanto mandaba dos pedidos iguales a la PC. */
     private boolean identificando;
+    /** Imágenes por personaje (por foto, nombre, serie o video): la recuerda la PC, la comparten la PC y el celular. */
+    private int cantidadImagenes = 40;
+    private long cantidadTocada;
+    private TextView cantidadTexto;
 
     private final Runnable sondeo = this::sondear;
     /** Imagen que llegó por «Compartir»: la consume la próxima hoja que se abra. */
@@ -156,6 +160,24 @@ final class PantallaEntrenar {
         botonRetratoAuto = Estilo.botonChico(c, "");
         botonRetratoAuto.setOnClickListener(v -> elegirRetrato(true));
         buscador.addView(botonRetratoAuto, Estilo.margen(c, -2, -2, 10, 0));
+        LinearLayout filaCantidad = Estilo.fila(c);
+        TextView menos = Estilo.chico(c, "−");
+        TextView mas = Estilo.chico(c, "+");
+        cantidadTexto = Estilo.texto(c, "", 15, Estilo.VIOLETA_CLARO, Estilo.NEGRITA);
+        cantidadTexto.setGravity(android.view.Gravity.CENTER);
+        menos.setContentDescription("Menos imágenes por personaje");
+        mas.setContentDescription("Más imágenes por personaje");
+        menos.setOnClickListener(v -> cambiarCantidad(-5));
+        mas.setOnClickListener(v -> cambiarCantidad(5));
+        TextView rotulo = Estilo.nota(c, "Imágenes por personaje");
+        filaCantidad.addView(rotulo, Estilo.peso(c, 0));
+        filaCantidad.addView(menos);
+        filaCantidad.addView(cantidadTexto, Estilo.margen(c, dp(44), -2, 0, 0));
+        filaCantidad.addView(mas);
+        buscador.addView(filaCantidad, Estilo.arriba(c, 10));
+        buscador.addView(Estilo.nota(c, "Vale para foto, nombre, serie y video. 40 da buen parecido en unos 15 minutos; "
+                + "más imágenes, más parecido y más tiempo. Se recuerda."), Estilo.arriba(c, 2));
+        pintarCantidad();
         raiz.addView(buscador, Estilo.arriba(c, 12));
 
         LinearLayout auto = Estilo.tarjeta(c);
@@ -645,7 +667,7 @@ final class PantallaEntrenar {
     private void encolarAuto(String consulta) {
         consulta = consulta == null ? "" : consulta.trim();
         if (consulta.isEmpty()) return;
-        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", 40, "retrato", retratoAuto), (r, b, x) -> {
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consulta, "cantidad", cantidadImagenes, "retrato", retratoAuto), (r, b, x) -> {
             if (x != null) { e.error(x); return; }
             retratoAuto = "";   // cada personaje de la cola lleva el suyo
             pintarRetratos();
@@ -776,7 +798,7 @@ final class PantallaEntrenar {
                     : "En cola " + entraron + " personajes: la PC los entrena uno tras otro.");
             return;
         }
-        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consultas.get(i), "cantidad", 40, "retrato", ""), (r, b, x) -> {
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", consultas.get(i), "cantidad", cantidadImagenes, "retrato", ""), (r, b, x) -> {
             if (x != null) fallidos.add(consultas.get(i) + ": " + x.getMessage());
             else pintarAuto(r);
             encolarVarios(consultas, i + 1, fallidos);
@@ -805,7 +827,7 @@ final class PantallaEntrenar {
     }
 
     private void encolarVideo(String enlace, String nombre) {
-        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", nombre == null ? "" : nombre.trim(), "cantidad", 60,
+        e.api.post("/api/entrenar/auto", EstudioNativo.obj("consulta", nombre == null ? "" : nombre.trim(), "cantidad", cantidadImagenes,
                 "retrato", retratoAuto, "video", enlace), (r, b, x) -> {
             if (x != null) { e.error(x); return; }
             retratoAuto = "";
@@ -955,8 +977,30 @@ final class PantallaEntrenar {
         autoEstado.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
     }
 
+    private void cambiarCantidad(int paso) {
+        int nueva = Math.max(15, Math.min(80, cantidadImagenes + paso));
+        if (nueva == cantidadImagenes) return;
+        cantidadImagenes = nueva;
+        cantidadTocada = android.os.SystemClock.elapsedRealtime();
+        pintarCantidad();
+        e.api.post("/api/entrenar/cantidad", EstudioNativo.obj("cantidad", nueva), (r, b, x) -> {
+            if (x != null) e.tostada("No se pudo guardar la cantidad en la PC: " + x.getMessage());
+        });
+    }
+
+    private void pintarCantidad() {
+        if (cantidadTexto != null) cantidadTexto.setText(String.valueOf(cantidadImagenes));
+    }
+
     private void mostrarEstado(JSONObject r) {
         estado = r;
+        JSONObject automatico = r.optJSONObject("automatico");
+        // la que recuerda la PC (puede haberla cambiado ahí); no pisa un toque reciente que todavía viaja
+        if (automatico != null && automatico.has("cantidad_imagenes")
+                && android.os.SystemClock.elapsedRealtime() - cantidadTocada > 4000) {
+            cantidadImagenes = automatico.optInt("cantidad_imagenes", cantidadImagenes);
+            pintarCantidad();
+        }
         pintarAuto(r.optJSONObject("automatico"));
         pintarVideo(r.optJSONObject("video"));
         JSONArray lista = r.optJSONArray("datasets");

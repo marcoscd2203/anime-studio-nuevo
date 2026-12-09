@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QSpinBox, QVBoxLayout, QWidget)
 
 from windows.entrenamiento import (FASES_VIDEO, MINIMO, Existe, guardar_descripcion, imagenes, minutos_estimados,
-                                   PASOS_MINIMOS, pasos_sugeridos, sugerir_disparador)
+                                   PASOS_MINIMOS, CANTIDAD_MAXIMA, CANTIDAD_MINIMA, pasos_sugeridos,
+                                   sugerir_disparador)
 from windows import ayuda
 from windows.disposicion import Paneles, Rejilla
 from windows.sugerencias import NameSuggestions
@@ -200,10 +201,12 @@ class TrainPage(Page):
                                    "(ideal para un traje de un video musical)")
         self.video_toggle.setCheckable(True)
         self.auto_count = QSpinBox()
-        self.auto_count.setRange(15, 80)
-        self.auto_count.setValue(40)
+        self.auto_count.setRange(CANTIDAD_MINIMA, CANTIDAD_MAXIMA)
+        self.auto_count.setValue(self.trainer.cantidad_imagenes())
         self.auto_count.setSuffix(" imágenes")
-        self.auto_count.setToolTip("Cuántas imágenes buscar. 40 da buen parecido en unos 15 minutos de entrenamiento.")
+        self.auto_count.setToolTip("Cuántas imágenes junta cada personaje (por nombre, imagen, serie o video). "
+                                   "40 da buen parecido en unos 15 minutos de entrenamiento. Se recuerda.")
+        self.auto_count.valueChanged.connect(self.trainer.guardar_cantidad)
         self.auto_portrait = ""
         self.auto_portrait_button = button("Retrato", "image", "ghost",
                                            "Opcional: la imagen que queda como retrato de la ficha al terminar")
@@ -342,7 +345,7 @@ class TrainPage(Page):
             return
         name = " ".join(self.auto_name.text().split())
         try:
-            self.trainer.encolar(name, 60, "pc", self.auto_portrait, video=video, retrato_nuevo=self.new_portrait())
+            self.trainer.encolar(name, self.auto_count.value(), "pc", self.auto_portrait, video=video, retrato_nuevo=self.new_portrait())
         except ValueError as error:
             QMessageBox.warning(self, "Crear desde video", str(error))
             return
@@ -829,6 +832,7 @@ class TrainPage(Page):
         dialog = BuscarDialog(self, self.name.text().strip() if query is None else query, sets,
                               lambda: [entry["nombre"] for entry in self.library.characters()], actions,
                               self.auto_count.value())
+        dialog.cantidad.valueChanged.connect(self.auto_count.setValue)   # la del buscador también se recuerda
         if start:
             QTimer.singleShot(0, lambda: start(dialog))
         dialog.exec()
@@ -983,6 +987,9 @@ class TrainPage(Page):
         self.show_running(state)
         self.show_auto(state.get("automatico"))
         self.show_video(state.get("video"))
+        elegida = (state.get("automatico") or {}).get("cantidad_imagenes")
+        if isinstance(elegida, int) and elegida != self.auto_count.value() and not self.auto_count.hasFocus():
+            self.auto_count.setValue(elegida)   # la eligió el celular
         self.start_button.setEnabled(not running)
         auto = state.get("automatico") or {}
         self.stop_button.setEnabled(running or bool(auto.get("actual")))

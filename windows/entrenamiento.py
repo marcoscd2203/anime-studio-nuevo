@@ -131,6 +131,17 @@ def nombre_desde_carpeta(carpeta):
 PASOS_MINIMOS = 500   # menos que esto la LoRA sale floja (el parecido no llega a fijarse)
 
 
+CANTIDAD_IMAGENES = 40      # imágenes por personaje si nunca se eligió otra: buen parecido en unos 15 minutos
+CANTIDAD_MINIMA, CANTIDAD_MAXIMA = 15, 80
+
+
+def limitar_cantidad(cantidad):
+    try:
+        return max(CANTIDAD_MINIMA, min(CANTIDAD_MAXIMA, int(cantidad)))
+    except (TypeError, ValueError):
+        return CANTIDAD_IMAGENES
+
+
 def pasos_sugeridos(cantidad):
     return int(round(max(PASOS_MINIMOS, min(1500, cantidad * 13)) / 50) * 50)
 
@@ -256,7 +267,27 @@ class Entrenador:
         # estaba preparando vuelve al principio (el dataset ya descargado se reutiliza); si ya arrancó a entrenar,
         # terminó como pedido y lo sigue el entrenamiento.
         self.archivo_cola = self.jobs / "cola.json"
+        self.archivo_ajustes = self.jobs / "ajustes.json"   # lo que se recuerda entre usos (cantidad de imágenes)
         self._retomar_cola()
+
+    # Cuántas imágenes junta cada personaje (nombre, imagen, serie o video): la elige la PC o el celular y se recuerda
+    def cantidad_imagenes(self):
+        try:
+            return limitar_cantidad((leer_json(self.archivo_ajustes) or {}).get("cantidad_imagenes"))
+        except (OSError, ValueError, AttributeError):
+            return CANTIDAD_IMAGENES
+
+    def guardar_cantidad(self, cantidad):
+        cantidad = limitar_cantidad(cantidad)
+        with self.lock:
+            try:
+                ajustes = leer_json(self.archivo_ajustes) or {}
+                if ajustes.get("cantidad_imagenes") != cantidad:
+                    self.archivo_ajustes.parent.mkdir(parents=True, exist_ok=True)
+                    escribir_json(self.archivo_ajustes, {**ajustes, "cantidad_imagenes": cantidad})
+            except OSError:
+                pass
+        return cantidad
 
     def _guardar_cola(self):
         with self.lock:
@@ -280,7 +311,7 @@ class Entrenador:
         if not pendientes:
             return
         for tarea in pendientes:
-            tarea.setdefault("cantidad", 40)
+            tarea.setdefault("cantidad", CANTIDAD_IMAGENES)
             tarea.setdefault("origen", "pc")
             tarea["retomado"] = True
         self.cola = pendientes
@@ -437,9 +468,11 @@ class Entrenador:
             return info
 
     # Automático: del nombre del personaje a la LoRA y la ficha -------------------------------------
-    def encolar(self, consulta, cantidad=40, origen="pc", retrato="", video="", retrato_nuevo=False):
+    def encolar(self, consulta, cantidad=None, origen="pc", retrato="", video="", retrato_nuevo=False):
         """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
         Con video (enlace o archivo), el dataset sale de sus fotogramas y el nombre es opcional.
+        cantidad: imágenes (o fotogramas) del dataset; sin ella, la última elegida (40 la primera vez), y la que
+        llega queda recordada para el próximo pedido.
         Devuelve el estado automático; ValueError con el motivo si no se puede."""
         consulta = " ".join(str(consulta or "").replace("_", " ").split())[:100]
         video = str(video or "").strip()
@@ -452,10 +485,7 @@ class Entrenador:
         problema = self.problema_motor()
         if problema and not problema.startswith("Falta " + BASE):   # ese modelo lo descarga asegurar_modelo
             raise ValueError(problema)
-        try:
-            cantidad = max(15, min(80, int(cantidad or 40)))
-        except (TypeError, ValueError):
-            cantidad = 40
+        cantidad = self.cantidad_imagenes() if cantidad in (None, "", 0) else self.guardar_cantidad(cantidad)
         if video and not script_entrenador("video_dataset.py").is_file():
             raise ValueError("Falta el módulo de video del entrenador. Reinstalá Kizuna Image Forge.")
         with self.lock:
@@ -482,7 +512,8 @@ class Entrenador:
             return {"actual": copy.deepcopy(self.auto) if self.auto else None,
                     "cola": [c["consulta"] + (" (del video)" if c.get("video") else "")
                              + (" (con retrato)" if c.get("retrato") else "") for c in self.cola],
-                    "ultimo": self.auto_ultimo, "pausado": bool(self.pausa)}
+                    "ultimo": self.auto_ultimo, "pausado": bool(self.pausa),
+                    "cantidad_imagenes": self.cantidad_imagenes()}
 
     def _revisar(self, esperar=True):
         # En pausa, la preparación automática (búsqueda, descargas) se queda acá hasta que se reanude o se cancele.
@@ -921,7 +952,7 @@ class Entrenador:
         args = [python, "-s", "-X", "utf8", "-u", str(script_entrenador("video_dataset.py")),
                 "--url", tarea["video"], "--salida", str(provisorio),
                 "--herramientas", str(self.jobs.parent / "herramientas"), "--personaje", pedido,
-                "--cantidad", str(max(30, min(80, tarea.get("cantidad") or 60)))]
+                "--cantidad", str(limitar_cantidad(tarea.get("cantidad")))]
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         self._etapa("Preparando el video…")
         self._video("Abriendo el analizador de video…")

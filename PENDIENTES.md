@@ -4,6 +4,13 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.117 / APK 2.36 (pedido del 9-12-2026: elegir cuántas imágenes junta cada personaje)
+- [x] **Cantidad recordada**: `Entrenador.cantidad_imagenes()` y `guardar_cantidad()` la guardan en `entrenamientos/ajustes.json` (40 por defecto, de 15 a 80). `encolar()` sin cantidad usa la recordada y con cantidad la recuerda. Vale para nombre, imagen, serie y video: el video ya no usa 60 fijo, usa la elegida. `estado_auto()` trae `cantidad_imagenes`, y `POST /api/entrenar/cantidad` la guarda.
+- [x] PC: el selector «imágenes» de Entrenar LoRA arranca con la recordada y la guarda al cambiarla. El buscador de datasets también la guarda, y la PC toma la que se elija en el celular.
+- [x] APK: la fila «Imágenes por personaje» con − / + (de a 5) va en «✨ Crear una LoRA» y reemplaza los 40/40/60 fijos de foto, serie y video.
+- [x] APK 2.36 compilada (`--sin-publicar`).
+- [ ] Instalar la 1.6.117 en silencio (en lugar de la 1.6.116) cuando la cola de entrenamiento esté vacía y la GPU libre. Sin subir a GitHub.
+
 ### 1.6.116 / APK 2.35 (pedido del 9-12-2026: etiquetas Danbooru, borrar varios datasets, 40 imágenes, pose)
 - [x] **Etiquetar imagen**: `identificar_imagen.py --solo-etiquetas` y `etiquetas_danbooru()` dan las etiquetas Danbooru (inglés, guion bajo) de cualquier imagen con WD + Camie, sin internet. Mira la imagen entera y hasta 3 caras recortadas (estas solo suman detalles de la cara). El orden es cuenta (`1girl`, `solo`), personaje (máx. 3), obra (máx. 2) y el resto por probabilidad, hasta 60. Los umbrales son 0.35 para WD y 0.6 para Camie; los nombres, 0.5 para WD y 0.92 para Camie, porque Camie inventaba parecidos: en 12 imágenes de Alina pasó de 11 nombres falsos a 1. `Entrenador.etiquetar()` → `POST /api/entrenar/etiquetar`. En la PC está «Etiquetar imagen» en la fila «O también:» de Entrenar LoRA (ventana con miniatura, elegir/soltar/Ctrl+V, «Con espacios en vez de guion bajo», Copiar). En la APK es «🏷 Etiquetar una foto», una hoja con texto seleccionable, el mismo interruptor y Copiar.
 - [x] **Borrar varios datasets**: `Entrenador.borrar_varios()`; `/api/entrenar/borrar` acepta `{"ids": [...]}`. En la PC, «Borrar marcados» en Buscar dataset con casillas; el de la PC no se puede marcar y los que están en uso se saltean. En la APK, «🗑 Borrar varios» (hoja con interruptores y confirmación).

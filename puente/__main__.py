@@ -522,7 +522,7 @@ class Handler(BaseHTTPRequestHandler):
                     guardar_texto(trainer.imagen(ident, saved), text)
                     return saved
                 query = body.get("consulta", "") or ident
-                wanted = max(1, min(80, int(body.get("cantidad", 30) or 30)))
+                wanted = max(1, min(80, int(body.get("cantidad") or trainer.cantidad_imagenes())))
                 try:
                     result = search_images(query, wanted, add, existing)
                     save_outfits(trainer.carpeta(ident), result.get("trajes"))
@@ -549,9 +549,12 @@ class Handler(BaseHTTPRequestHandler):
                                   "fuentes": [*base.get("fuentes", []), *extra.get("fuentes", [])],
                                   "otras_fuentes": extra.get("consultadas", [])}
                 self.respond(200, {**result, "id": ident, "datasets": trainer.lista_datasets()})
+            elif action == "cantidad":
+                # cuántas imágenes junta cada personaje; se recuerda para la PC y el celular
+                self.respond(200, {"ok": True, "cantidad_imagenes": trainer.guardar_cantidad(body.get("cantidad"))})
             elif action == "auto":
                 # Automático: del nombre del personaje (o del enlace de un video) a la LoRA entrenada y su ficha, en cola.
-                self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular",
+                self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad"), "celular",
                                                   str(body.get("retrato", "")), video=str(body.get("video", "")),
                                                   retrato_nuevo=bool(body.get("retrato_nuevo"))))
             elif action == "serie":
