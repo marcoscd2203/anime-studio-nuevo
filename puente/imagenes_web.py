@@ -571,17 +571,27 @@ OUTFIT_NAMES = (("school_uniform", "Uniforme escolar"), ("serafuku", "Uniforme e
                 ("yukata", "Yukata"), ("bikini", "Verano"), ("swimsuit", "Verano"), ("maid", "Mucama"),
                 ("santa", "Navidad"), ("pajamas", "Pijama"), ("hoodie", "Casual"), ("sweater", "Invierno casual"),
                 ("coat", "Invierno"), ("dress", "Vestido"), ("suit", "Traje"), ("armor", "Armadura"),
-                ("idol", "Idol"), ("china_dress", "Vestido chino"), ("gym_uniform", "Deportivo"))
+                ("idol", "Idol"), ("china_dress", "Vestido chino"), ("gym_uniform", "Deportivo"),
+                ("wedding_dress", "Vestido de novia"), ("plaid_dress", "Vestido a cuadros"), ("sundress", "Vestido de verano"),
+                ("casual", "Casual"), ("apron", "Delantal"), ("bunny", "Conejita"), ("nurse", "Enfermera"),
+                ("cheerleader", "Porrista"), ("witch", "Bruja"), ("halloween", "Halloween"), ("cardigan", "Casual"),
+                ("jacket", "Casual con chaqueta"), ("shorts", "Casual con shorts"))
+OUTFIT_NAMES = tuple(sorted(OUTFIT_NAMES, key=lambda item: -len(item[0])))   # «wedding_dress» antes que «dress»
 
 
 OUTFIT_EXTRA = {"obi", "sash", "floral_print", "midriff", "fur_trim", "frills", "apron", "bikini", "swimsuit",
                 "yukata", "pajamas", "maid", "maid_headdress", "suit", "crop_top", "tank_top", "overalls"}
 
 
+# acciones sobre la ropa, no prendas: con otra escena quedarían fijas (la falda levantada en cada imagen)
+OUTFIT_ACTION = re.compile(r"_(?:lift|pull|aside|grab|tug|removed)$|^(?:unworn|untied|unbuttoned|undressing|asymmetrical)_")
+
+
 def outfit_line(post, character):
     """«Nombre: etiquetas» con la ropa de una imagen de traje alternativo, para la lista de trajes de la ficha."""
     garments = [tag for tag in post.get("tag_string_general", "").split()
-                if (ROPA_TAG.search(tag) or tag in OUTFIT_EXTRA) and "hair" not in tag and tag not in NOISE][:10]
+                if (ROPA_TAG.search(tag) or tag in OUTFIT_EXTRA) and "hair" not in tag and tag not in NOISE
+                and not OUTFIT_ACTION.search(tag)][:10]
     if not garments:
         return ""
     name = next((tag[len(character) + 2:-1].replace("_", " ").strip().capitalize()
@@ -589,6 +599,38 @@ def outfit_line(post, character):
                  if tag.startswith(character + "_(") and tag.endswith(")")), "")
     name = name or next((title for key, title in OUTFIT_NAMES if any(key in tag for tag in garments)), "")
     return f"{name or garments[0].replace('_', ' ').capitalize()}: {', '.join(garments)}"
+
+
+def outfit_catalog(character, series, official=(), wanted=5, pages=2):
+    """Trajes con nombre (uniforme, yukata, verano, vestido…) que el personaje usa en sus imágenes comunes, para la
+    lista de Escena cuando Danbooru casi no tiene «alternate_costume» (Suou Yuki quedaba con la lista vacía). Solo
+    entran los que aparecen en al menos dos imágenes; la ropa de cada uno es la de su imagen mejor puntuada."""
+    official, counts, best = set(official or ()), {}, {}
+    for page in range(1, pages + 1):
+        rows = _get("/posts.json", {"tags": f"{character} solo", "limit": 200, "page": page,
+                                    "only": "id,rating,score,tag_string_general,tag_string_character,"
+                                            "tag_string_copyright"})
+        if not isinstance(rows, list) or not rows:
+            break
+        for post in rows:
+            if not isinstance(post, dict) or post.get("rating") not in ("g", "s"):
+                continue
+            if series and series not in post.get("tag_string_copyright", "").split():
+                continue
+            tags = post_tags(post)
+            if sum(tag.endswith("_school_uniform") for tag in tags) > 1:
+                continue   # el uniforme de otra serie encima (crossover): no es un traje suyo
+            title = next((title for key, title in OUTFIT_NAMES if any(key in tag for tag in tags)), "")
+            if not title or (official and len(official & tags) >= max(2, len(official) // 2)):
+                continue
+            line = outfit_line(post, character)
+            if not line or not line.startswith(title + ":"):
+                continue
+            counts[title] = counts.get(title, 0) + 1
+            if (post.get("score") or 0) > best.get(title, (-1, ""))[0]:
+                best[title] = (post.get("score") or 0, line)
+    ranked = sorted((title for title, n in counts.items() if n >= 2), key=lambda title: -counts[title])
+    return [best[title][1] for title in ranked[:wanted]]
 
 
 def merge_outfits(current, new):
@@ -666,6 +708,11 @@ def search_images(query, count, add, existing=(), outfit="original"):
     posts = [post for post in posts
              if f"danbooru-{post['id']}" not in existing and f"oficial-danbooru-{post['id']}" not in existing]
     added, skipped, outfits = [], 0, []
+    if sheet and character != PEKORA_TAG:
+        try:   # la lista de trajes de la ficha no depende de cuántas imágenes alternativas entren al dataset
+            outfits.extend(outfit_catalog(character, series, {t for t in sheet["ropa"] if t not in GENERIC_GARMENTS}))
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+            pass
     verified = {}
     fingerprints = []
     official_name = "oficial-" + character.replace("_", "-")
