@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QSettings, Qt, QTimer, QUrl, Signal
@@ -12,7 +13,7 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMessageBox, QT
 
 from puente.perfiles import PROFILES
 
-from windows import ayuda, red
+from windows import ayuda, limpieza, red
 from windows.deteccion import output_folder
 from windows.galeria import save_folder
 from windows.ui import (ANIMATION, ANIMATION_STYLES, Card, Dot, GeneratingOverlay, ImageView, Page, button, field, label,
@@ -304,6 +305,8 @@ def start_with_windows(enabled=None):
 class SettingsPage(Page):
     open_wizard = Signal()
     hide_to_tray = Signal()
+    cleanup_ready = Signal(object, bool)    # (categorías, automático)
+    cleanup_suggested = Signal(int)         # bytes recomendados para limpiar (aviso semanal)
 
     def __init__(self, studio, engine, connection, gallery, config, data_dir):
         super().__init__()
@@ -329,6 +332,7 @@ class SettingsPage(Page):
         layout.addWidget(self.build_startup())
         layout.addWidget(self.build_civitai())
         layout.addWidget(self.build_updates())
+        layout.addWidget(self.build_cleanup())
         layout.addWidget(self.build_about())
         layout.addStretch()
         self.tabs = QTabWidget()
@@ -699,6 +703,114 @@ class SettingsPage(Page):
         updater.installing.connect(lambda version: self.update_install.hide())
         self.update_check.clicked.connect(lambda: updater.check(manual=True))
         self.update_install.clicked.connect(lambda: updater.check(manual=True, install=True))
+
+    # Limpieza ------------------------------------------------------------------------------------------------
+    def build_cleanup(self):
+        card = Card("Limpieza", "Busca cachés y archivos que sobran. Lo marcado es seguro y el programa lo vuelve a "
+                                "armar si hace falta; lo demás revisalo: va a la Papelera de reciclaje.", icon="delete")
+        self.cleanup_auto = QCheckBox("Revisar cada semana y avisarme si hay más de 500 MB para limpiar")
+        self.cleanup_auto.setChecked(self.engine.preferences.value("limpieza/avisar", True, type=bool))
+        self.cleanup_auto.toggled.connect(lambda checked: self.engine.preferences.setValue("limpieza/avisar", checked))
+        self.cleanup_status = label("Todavía no se analizó.", "muted", True)
+        self.cleanup_scan = button("Analizar", "refresh", "ghost")
+        self.cleanup_scan.clicked.connect(lambda: self.analyze_cleanup(False))
+        self.cleanup_run = button("Limpiar lo marcado", "delete", "accent")
+        self.cleanup_run.clicked.connect(self.run_cleanup)
+        self.cleanup_run.hide()
+        self.cleanup_list = QVBoxLayout()
+        self.cleanup_list.setSpacing(6)
+        self.cleanup_checks = {}
+        self.cleanup_found = []
+        card.add(self.cleanup_auto)
+        card.add(row(self.cleanup_status, self.cleanup_scan, self.cleanup_run, grow=0))
+        card.body.addLayout(self.cleanup_list)
+        self.cleanup_ready.connect(self.show_cleanup)
+        return card
+
+    def cleanup_paths(self):
+        return limpieza.rutas(self.engine, getattr(self.gallery, "folder", None))
+
+    def analyze_cleanup(self, automatic=False):
+        """Analiza en segundo plano; con `automatic` solo si toca (una vez por semana) y está activado."""
+        if getattr(self, "_cleanup_busy", False):
+            return
+        if automatic:
+            preferences = self.engine.preferences
+            if not self.cleanup_auto.isChecked() or not limpieza.toca_analizar(preferences.value("limpieza/ultima", 0)):
+                return
+            preferences.setValue("limpieza/ultima", time.time())
+        self._cleanup_busy = True
+        self.cleanup_scan.setEnabled(False)
+        self.cleanup_status.setText("Analizando…")
+        galeria, comfy, loras = self.cleanup_paths()
+
+        def work():
+            try:
+                found = limpieza.analizar(self.data_dir, galeria, comfy, loras)
+            except Exception:
+                found = []
+            self.cleanup_ready.emit(found, automatic)
+        threading.Thread(target=work, daemon=True).start()
+
+    def show_cleanup(self, found, automatic):
+        self._cleanup_busy = False
+        self.cleanup_scan.setEnabled(True)
+        self.cleanup_found = found
+        while self.cleanup_list.count():
+            item = self.cleanup_list.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.cleanup_checks = {}
+        for c in found:
+            check = QCheckBox(f"{c['nombre']} · {limpieza.texto_mb(c['bytes'])} ({len(c['archivos'])})")
+            check.setChecked(c["segura"])
+            check.setToolTip(c["detalle"])
+            check.toggled.connect(self.update_cleanup_total)
+            self.cleanup_checks[c["clave"]] = check
+            self.cleanup_list.addWidget(check)
+            hint = label(c["detalle"], "hint", True)
+            self.cleanup_list.addWidget(hint)
+        self.cleanup_run.setVisible(bool(found))
+        self.update_cleanup_total()
+        if not found:
+            self.cleanup_status.setText("Está todo limpio: no hay nada que valga la pena borrar.")
+        if getattr(self, "_cleanup_result", None):
+            self.report_cleanup()
+        recommended = limpieza.recomendado(found)
+        if automatic and recommended >= limpieza.AVISO:
+            self.cleanup_suggested.emit(recommended)
+
+    def update_cleanup_total(self):
+        chosen = sum(c["bytes"] for c in self.cleanup_found
+                     if self.cleanup_checks.get(c["clave"]) and self.cleanup_checks[c["clave"]].isChecked())
+        total = sum(c["bytes"] for c in self.cleanup_found)
+        if self.cleanup_found:
+            self.cleanup_status.setText(f"Se pueden liberar {limpieza.texto_mb(total)}; lo marcado son "
+                                        f"{limpieza.texto_mb(chosen)}.")
+        self.cleanup_run.setEnabled(chosen > 0)
+
+    def run_cleanup(self):
+        keys = {k for k, check in self.cleanup_checks.items() if check.isChecked()}
+        if not keys:
+            return
+        self.cleanup_run.setEnabled(False)
+        self.cleanup_scan.setEnabled(False)
+        self.cleanup_status.setText("Limpiando…")
+        found = self.cleanup_found
+
+        def work():
+            freed, errors = limpieza.limpiar(found, keys)
+            self._cleanup_result = (freed, errors)
+            self.cleanup_ready.emit([c for c in found if c["clave"] not in keys], False)
+        threading.Thread(target=work, daemon=True).start()
+
+    def report_cleanup(self):
+        result, self._cleanup_result = self._cleanup_result, None
+        freed, errors = result
+        text = f"Listo: se liberaron {limpieza.texto_mb(freed)}."
+        if errors:
+            text += f" {errors} archivo(s) no se pudieron borrar (en uso o sin permiso)."
+        self.cleanup_status.setText(text)
 
     def build_about(self):
         card = Card("Acerca de", icon="info")

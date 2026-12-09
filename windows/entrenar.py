@@ -202,6 +202,8 @@ class TrainPage(Page):
         self.auto_portrait_button.clicked.connect(lambda: self.pick_portrait("auto"))
         card.add(row(label("O también:", "muted"), from_image, series_button, self.video_toggle, None,
                      self.auto_count, self.auto_portrait_button, grow=None))
+        self.auto_new_portrait = self.new_portrait_check()
+        card.add(row(None, self.auto_new_portrait, grow=None))
         # Desde un video: fotogramas del personaje, recortados y descritos solos; el nombre de arriba es opcional
         # (decide la ficha; vacío, se usa el personaje que se reconozca con «(video)»).
         self.video_url = QLineEdit()
@@ -292,7 +294,8 @@ class TrainPage(Page):
             self.auto_name.setFocus()
             return
         try:
-            self.trainer.encolar(name, self.auto_count.value(), "pc", self.auto_portrait)
+            self.trainer.encolar(name, self.auto_count.value(), "pc", self.auto_portrait,
+                                 retrato_nuevo=self.new_portrait())
         except ValueError as error:
             QMessageBox.warning(self, "Crear LoRA", str(error))
             return
@@ -305,7 +308,7 @@ class TrainPage(Page):
         from windows.serie import SerieDialog
 
         def encolar(consulta):
-            self.trainer.encolar(consulta, self.auto_count.value(), "pc", "")
+            self.trainer.encolar(consulta, self.auto_count.value(), "pc", "", retrato_nuevo=self.new_portrait())
             self.refresh()
 
         def usar_nombre(consulta):
@@ -328,7 +331,7 @@ class TrainPage(Page):
             return
         name = " ".join(self.auto_name.text().split())
         try:
-            self.trainer.encolar(name, 60, "pc", self.auto_portrait, video=video)
+            self.trainer.encolar(name, 60, "pc", self.auto_portrait, video=video, retrato_nuevo=self.new_portrait())
         except ValueError as error:
             QMessageBox.warning(self, "Crear desde video", str(error))
             return
@@ -337,6 +340,29 @@ class TrainPage(Page):
         self.set_portrait("auto", "")
         self.refresh()
         QTimer.singleShot(300, self.refresh)   # el hilo ya lo tomó: la barra arranca sin esperar al reloj
+
+    # Retrato nuevo en fichas existentes: la ficha nueva siempre recibe el retrato que pinta el entrenador; una que ya
+    # tiene retrato lo conserva salvo que se marque esto (el anterior queda en retratos/anteriores).
+    def new_portrait_check(self):
+        check = QCheckBox("Retrato nuevo en fichas existentes")
+        check.setToolTip("Al terminar, el entrenador pinta un retrato de cerca con la LoRA nueva (marco con brillo, "
+                         "fondo de su mundo). Las fichas nuevas lo reciben siempre. Marcado, también reemplaza el "
+                         "retrato de una ficha que ya existe; el anterior se guarda en la carpeta «anteriores» de los retratos. "
+                         "Desmarcado, un retrato ya bien hecho no se toca.")
+        check.setChecked(self.preferences.value("entrenar/retrato_nuevo", False, type=bool))
+        check.toggled.connect(self.set_new_portrait)
+        return check
+
+    def set_new_portrait(self, checked):
+        self.preferences.setValue("entrenar/retrato_nuevo", bool(checked))
+        for check in (getattr(self, "auto_new_portrait", None), getattr(self, "manual_new_portrait", None)):
+            if check is not None and check.isChecked() != bool(checked):
+                check.blockSignals(True)
+                check.setChecked(bool(checked))
+                check.blockSignals(False)
+
+    def new_portrait(self):
+        return self.preferences.value("entrenar/retrato_nuevo", False, type=bool)
 
     # Retrato elegido antes de entrenar: queda en la ficha en vez de una imagen del dataset.
     def pick_portrait(self, which):
@@ -526,7 +552,8 @@ class TrainPage(Page):
         self.portrait_button = button("Retrato", "image", "ghost",
                                       "Opcional: la imagen que queda como retrato de la ficha al terminar")
         self.portrait_button.clicked.connect(lambda: self.pick_portrait("manual"))
-        card.add(row(self.offload, None, self.portrait_button))
+        self.manual_new_portrait = self.new_portrait_check()
+        card.add(row(self.offload, None, self.manual_new_portrait, self.portrait_button))
         self.estimate = label("", "faint", True)
         card.add(self.estimate)
         return card
@@ -739,7 +766,7 @@ class TrainPage(Page):
 
         def crear(name, count):
             try:
-                self.trainer.encolar(name, count, "pc", self.auto_portrait)
+                self.trainer.encolar(name, count, "pc", self.auto_portrait, retrato_nuevo=self.new_portrait())
             except ValueError as error:
                 QMessageBox.warning(self, "Crear LoRA", str(error))
                 return
@@ -752,7 +779,7 @@ class TrainPage(Page):
             fallidos = []
             for name in names:
                 try:
-                    self.trainer.encolar(name, count, "pc")
+                    self.trainer.encolar(name, count, "pc", retrato_nuevo=self.new_portrait())
                 except ValueError as error:
                     fallidos.append(f"{name}: {error}")
             self.refresh()
@@ -849,7 +876,8 @@ class TrainPage(Page):
                 "base": self.base_text.text(), "pasos": self.steps.value(), "rango": self.rank.currentData(),
                 "lr": self.lr.value(), "resolucion": self.resolution.currentData(),
                 "descarga": self.offload.isChecked(), "ficha": self.character.currentData() or "",
-                "fuerza": self.strength.value(), "origen": "pc", "retrato": self.portrait_name}
+                "fuerza": self.strength.value(), "origen": "pc", "retrato": self.portrait_name,
+                "retrato_nuevo": self.new_portrait()}
 
     def start(self):
         self.save_caption(quiet=True)

@@ -20,6 +20,7 @@ from puente.procesos import cerrar_descendientes, entrenamiento_activo, terminar
 
 from windows import ayuda
 from windows import actualizador
+from windows import limpieza
 from windows import disposicion
 from windows.disposicion import Barra
 from windows.actualizador import Updater
@@ -1135,6 +1136,17 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
         tray.show()
         tray.activated.connect(lambda reason: window.restore() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         tray.messageClicked.connect(window.restore)
+    # Limpieza inteligente: una vez por semana analiza cachés y restos; si hay más de 500 MB seguros, avisa.
+    def cleanup_found(amount):
+        notify(f"Podés liberar {limpieza.texto_mb(amount)} de espacio",
+               "Hay cachés y restos que sobran. Mirá Ajustes › Limpieza para elegir qué borrar.")
+        settings.cleanup_status.setText(settings.cleanup_status.text() + " (revisión semanal)")
+    settings.cleanup_suggested.connect(cleanup_found)
+    cleanup_timer = QTimer(window)
+    cleanup_timer.setInterval(6 * 3600 * 1000)
+    cleanup_timer.timeout.connect(lambda: settings.analyze_cleanup(True))
+    cleanup_timer.start()
+    QTimer.singleShot(5 * 60 * 1000, lambda: settings.analyze_cleanup(True))
     previous = banner.check_just_updated(preferences)
     if previous:
         QTimer.singleShot(4000, lambda: notify(f"Kizuna Image Forge se actualizó a la {VERSION}",

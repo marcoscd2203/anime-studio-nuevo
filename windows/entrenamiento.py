@@ -396,7 +396,8 @@ class Entrenador:
             info = {"nombre": nombre, "archivo": filename, "disparador": disparador, "carpeta": carpeta,
                     "ficha": str(o.get("ficha") or ""), "fuerza": fuerza, "pasos": pasos,
                     "inicio": time.time(), "procesado": False, "origen": str(o.get("origen") or "pc"),
-                    "negativo_web": str(o.get("negativo") or "")[:400]}
+                    "negativo_web": str(o.get("negativo") or "")[:400],
+                    "retrato_nuevo": bool(o.get("retrato_nuevo"))}
             retrato = self.retrato(o.get("retrato"))
             if retrato:
                 info["retrato"] = str(retrato)   # el retrato que eligió el usuario para la ficha
@@ -427,7 +428,7 @@ class Entrenador:
             return info
 
     # Automático: del nombre del personaje a la LoRA y la ficha -------------------------------------
-    def encolar(self, consulta, cantidad=40, origen="pc", retrato="", video=""):
+    def encolar(self, consulta, cantidad=40, origen="pc", retrato="", video="", retrato_nuevo=False):
         """Suma un personaje a la cola automática: ficha oficial, dataset, entrenamiento y ficha del programa.
         Con video (enlace o archivo), el dataset sale de sus fotogramas y el nombre es opcional.
         Devuelve el estado automático; ValueError con el motivo si no se puede."""
@@ -453,7 +454,8 @@ class Entrenador:
             if consulta.lower() in pedidos:
                 raise ValueError(f"«{consulta}» ya está en la cola.")
             self.cola.append({"consulta": consulta, "cantidad": cantidad, "origen": origen, "video": video,
-                              "retrato": self.retrato(retrato) and Path(str(retrato)).name or ""})
+                              "retrato": self.retrato(retrato) and Path(str(retrato)).name or "",
+                              "retrato_nuevo": bool(retrato_nuevo)})
             self._guardar_cola()
             if not (self.hilo and self.hilo.is_alive()):
                 self.hilo = threading.Thread(target=self._trabajar_cola, name="lora-automatica", daemon=True)
@@ -926,7 +928,8 @@ class Entrenador:
             self._revisar()   # cancelado justo antes de arrancar: no entrena
             self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
                           "ficha": "auto:" + nombre, "negativo": negativo,
-                          "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or ""})
+                          "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or "",
+                          "retrato_nuevo": bool(tarea.get("retrato_nuevo"))})
 
     def detener(self):
         with self.lock:
@@ -1044,10 +1047,26 @@ class Entrenador:
         return True
 
     @staticmethod
+    def respaldar_retrato(library, entry):
+        """Copia el retrato actual a retratos/anteriores antes de reemplazarlo por el que pinta el entrenador."""
+        actual = library.portrait_path(entry)
+        if actual:
+            anteriores = actual.parent / "anteriores"
+            anteriores.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(actual, anteriores / f"{actual.stem}-{time.strftime('%Y%m%d-%H%M%S')}{actual.suffix}")
+
+    @staticmethod
     def retrato_automatico(library, ident, info):
-        """Sin retrato elegido: la muestra que generó la LoRA recién entrenada (o, si no hubo muestra, la primera
-        foto del dataset), recortada a la parte de arriba para que se vea la cara. True si lo puso."""
-        muestra = Path(info.get("trabajo_dir", "")) / "muestra.png"
+        """Sin retrato elegido: el retrato que pintó el entrenador con la LoRA (de cerca, en cuadrado y enmarcado);
+        si no lo hay, la muestra o la primera foto del dataset recortada a la parte de arriba. True si lo puso."""
+        trabajo = Path(info.get("trabajo_dir", ""))
+        if (trabajo / "retrato.png").is_file():
+            try:
+                library.save_portrait(ident, (trabajo / "retrato.png").read_bytes())
+                return True
+            except Exception:  # noqa: BLE001 — dañado: sigue con la muestra
+                pass
+        muestra = trabajo / "muestra.png"
         fotos = [muestra] if muestra.is_file() else (imagenes(info.get("carpeta", "")) if info.get("carpeta") else [])
         for foto in fotos[:3]:
             try:
@@ -1135,8 +1154,13 @@ class Entrenador:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
             entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
-            # el que elegiste antes de entrenar; una ficha que no tenía retrato recibe el automático
-            if not Entrenador.poner_retrato(library, entry["id"], info) and not library.portrait_path(entry):
+            # el que elegiste antes de entrenar; si no, el que pintó el entrenador cuando la ficha no tenía retrato o
+            # se pidió «Retrato nuevo en fichas existentes» (el anterior queda en retratos/anteriores)
+            elegido = bool(info.get("retrato")) and Path(str(info["retrato"])).is_file()
+            if elegido or info.get("retrato_nuevo"):
+                Entrenador.respaldar_retrato(library, entry)
+            if not Entrenador.poner_retrato(library, entry["id"], info) and (
+                    info.get("retrato_nuevo") or not library.portrait_path(entry)):
                 Entrenador.retrato_automatico(library, entry["id"], info)
             return f"Asignada a la ficha «{entry['nombre']}»."
         except Exception as error:  # noqa: BLE001 — la LoRA ya está guardada; solo falló la ficha

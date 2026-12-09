@@ -26,8 +26,9 @@ from windows.ui import (Card, ImageView, Page, button, field, label, page_header
 TILE = 150
 
 
-def portrait_tile(path, size=TILE, badge=False, name="", new=False):
-    """Retrato cuadrado con esquinas redondeadas, marca ◆ si la ficha tiene LoRA y «Nuevo» los primeros días."""
+def portrait_tile(path, size=TILE, badge=False, name="", new=False, color=None):
+    """Retrato cuadrado con esquinas redondeadas, marca ◆ si la ficha tiene LoRA y «Nuevo» los primeros días.
+    Con color, el retrato va con el marco de neón de los retratos del entrenador (puente/marco_retrato.py)."""
     scale = 2
     full = size * scale
     pixmap = QPixmap(full, full)
@@ -38,7 +39,14 @@ def portrait_tile(path, size=TILE, badge=False, name="", new=False):
     clip = QPainterPath()
     clip.addRoundedRect(QRectF(0, 0, full, full), 14 * scale, 14 * scale)
     painter.setClipPath(clip)
-    image = QImage(str(path)) if path else QImage()
+    image = QImage()
+    if path and color:
+        from puente.marco_retrato import retrato_catalogo
+        image = QImage.fromData(retrato_catalogo(path, color, full))
+        if not image.isNull():
+            painter.setClipping(False)
+    if image.isNull() and path:
+        image = QImage(str(path))
     if image.isNull():
         painter.fillRect(0, 0, full, full, QColor(CARD_2))
         painter.setPen(QColor(FAINT))
@@ -54,7 +62,8 @@ def portrait_tile(path, size=TILE, badge=False, name="", new=False):
                         side, side)
         painter.drawImage(QRectF(0, 0, full, full), image, source)
     if badge:
-        box = QRectF(full - 34 * scale, 8 * scale, 26 * scale, 26 * scale)
+        box = QRectF(full - 34 * scale - (8 * scale if color else 0), 8 * scale + (8 * scale if color else 0),
+                     26 * scale, 26 * scale)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(20, 20, 30, 200))
         painter.drawRoundedRect(box, 7 * scale, 7 * scale)
@@ -69,7 +78,7 @@ def portrait_tile(path, size=TILE, badge=False, name="", new=False):
         font.setBold(True)
         painter.setFont(font)
         width = painter.fontMetrics().horizontalAdvance("NUEVO") + 14 * scale
-        box = QRectF(8 * scale, 8 * scale, width, 20 * scale)
+        box = QRectF(8 * scale + (8 * scale if color else 0), 8 * scale + (8 * scale if color else 0), width, 20 * scale)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(236, 72, 153, 235))
         painter.drawRoundedRect(box, 10 * scale, 10 * scale)
@@ -474,7 +483,9 @@ class Catalog(Page):
         badge, new = bool(entry["loras"]), is_new(entry)
         if not stamp:
             return portrait_tile(None, TILE, badge, entry["nombre"], new)
-        key = hashlib.sha1(f"{path}|{stamp}|{badge}|{new}|{TILE}|1".encode("utf-8")).hexdigest()[:20]
+        from puente.marco_retrato import VERSION, color_de
+        color = color_de(entry)
+        key = hashlib.sha1(f"{path}|{stamp}|{badge}|{new}|{TILE}|{color}|marco{VERSION}".encode("utf-8")).hexdigest()[:20]
         folder = self.data_dir / "cache" / "fichas"
         file = folder / f"{key}.png"
         self.tiles_used.add(file.name)
@@ -482,7 +493,7 @@ class Catalog(Page):
             pixmap = QPixmap(str(file))
             if not pixmap.isNull():
                 return pixmap
-        pixmap = portrait_tile(path, TILE, badge, entry["nombre"], new)
+        pixmap = portrait_tile(path, TILE, badge, entry["nombre"], new, color)
         try:
             folder.mkdir(parents=True, exist_ok=True)
             pixmap.save(str(file), "PNG")

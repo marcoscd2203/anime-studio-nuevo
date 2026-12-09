@@ -172,7 +172,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(404, {"error": "La ficha no tiene retrato."})
                 return
             side = 256 if self.query.get("t") == "chico" else 512
-            self.send_payload(200, library.thumbnail(path, side, "jpg"), "image/jpeg", cache=True)
+            self.send_payload(200, library.portrait_thumb(entry, path, side), "image/jpeg", cache=True)
         elif route == "/api/galeria":
             folder = self.query.get("carpeta")
             try:
@@ -521,7 +521,8 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "auto":
                 # Automático: del nombre del personaje (o del enlace de un video) a la LoRA entrenada y su ficha, en cola.
                 self.respond(200, trainer.encolar(body.get("consulta", ""), body.get("cantidad", 40), "celular",
-                                                  str(body.get("retrato", "")), video=str(body.get("video", ""))))
+                                                  str(body.get("retrato", "")), video=str(body.get("video", "")),
+                                                  retrato_nuevo=bool(body.get("retrato_nuevo"))))
             elif action == "serie":
                 # los personajes de una obra, para elegir a cuál crearle la LoRA
                 from puente.fuentes_extra import series_characters

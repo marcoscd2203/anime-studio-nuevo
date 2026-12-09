@@ -14,6 +14,7 @@ import logging
 import os
 import re
 from pathlib import Path
+import subprocess
 import sys
 import time
 import urllib.request
@@ -38,10 +39,31 @@ TURBO = "anima-turbo-v1.1.safetensors"  # modelo para el que se entrenan las LoR
 FASES = (("preparar", "Revisando el dataset", 2), ("imagenes", "Preparando las imágenes", 4),
          ("codificar", "Codificando imágenes y descripciones", 4), ("cargar", "Cargando el modelo", 3),
          ("entrenar", "Entrenando la LoRA", 72), ("guardar", "Guardando la LoRA", 2),
-         ("calibrar", "Calibrando la fuerza", 12), ("muestra", "Guardando la muestra", 1))
-SIN_MUESTRA = ("calibrar", "muestra")
+         ("calibrar", "Calibrando la fuerza", 12), ("muestra", "Guardando la muestra", 1),
+         ("retrato", "Pintando el retrato", 2))
+SIN_MUESTRA = ("calibrar", "muestra", "retrato")
 _fases = {"lista": [], "ultima": 0.0}
 
+
+
+def comprimir(archivo):
+    """Comprime la LoRA con la compresión de NTFS (LZX): ocupa ~25 % menos y ComfyUI la lee igual. Sin ventana;
+    si el disco no la admite (FAT, red) queda como está."""
+    if os.name != "nt":
+        return
+    try:
+        antes = Path(archivo).stat().st_size
+        subprocess.run(["compact", "/c", "/q", "/i", "/exe:lzx", str(archivo)], capture_output=True, timeout=600,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+        import ctypes
+        alto = ctypes.c_ulong(0)
+        bajo = ctypes.windll.kernel32.GetCompressedFileSizeW(str(archivo), ctypes.byref(alto))
+        en_disco = (alto.value << 32) + bajo
+        if 0 < en_disco < antes:
+            print(f"Comprimida {Path(archivo).name}: {antes / 2**20:.0f} MB -> {en_disco / 2**20:.0f} MB en disco.",
+                  flush=True)
+    except (OSError, subprocess.SubprocessError, AttributeError):
+        pass
 
 def tramos(sin_muestra=False):
     """Las fases que van a correr y su tramo de la barra (0-100)."""
@@ -505,6 +527,7 @@ def entrenar(o):
         "ss_dataset_dirs": json.dumps({o.nombre: {"n_repeats": 1, "img_count": len(unicas)}}, ensure_ascii=False),
     })
     os.replace(temporal, salida)
+    comprimir(salida)
     if isinstance(perdidas, dict):
         perdidas = perdidas.get("loss") or next(iter(perdidas.values()), [])
     perdida = [float(x) for x in perdidas[-50:]] if isinstance(perdidas, (list, tuple)) else []
@@ -691,6 +714,77 @@ def prompt_muestra(o, escena=ESCENAS[0]):
     return ", ".join(dict.fromkeys(t.strip() for p in partes for t in p.split(",") if t.strip()))
 
 
+# Retrato de la ficha, con el diseño de los retratos buenos: cuadrado, cara y torso de cerca mirando a cámara, una
+# expresión simpática, el fondo detallado y desenfocado del mundo del personaje y un marco redondeado con brillo.
+FONDOS_RETRATO = (  # (palabras de su ropa, fondo que va con ella)
+    (("armor", "pauldron", "gauntlet", "breastplate", "cape", "cloak"),
+     "fantasy, medieval town, castle, banner, blue_sky, clouds"),
+    (("school_uniform", "serafuku", "sailor_collar", "blazer", "gakuran"),
+     "school, building, window, trees, blue_sky, day"),
+    (("maid", "apron"), "mansion, indoors, window, sunlight"),
+    (("kimono", "miko", "hakama", "yukata", "japanese_clothes"), "shrine, torii, cherry_blossoms, petals"),
+    (("gothic", "lolita", "lace", "idol", "frills", "choker", "corset"),
+     "stage, stage_lights, drum_set, concert, bokeh"),
+)
+FONDO_RETRATO = "cherry_blossoms, petals, falling_petals, building, outdoors, blue_sky"
+POSES_RETRATO = (
+    "smile, blush, closed_mouth, head_tilt, looking_at_viewer",
+    "one_eye_closed, open_mouth, :d, blush, double_v, looking_at_viewer",
+    "smile, open_mouth, blush, v, leaning_forward, looking_at_viewer",
+    "one_eye_closed, smile, open_mouth, hand_on_own_cheek, blush, looking_at_viewer",
+)
+ESTILO_RETRATO = ("close-up, portrait, upper_body, face_focus, detailed_background, blurry_background, "
+                  "depth_of_field, vibrant_colors, shiny_hair, sparkling_eyes, detailed_eyes, anime_coloring")
+NEGATIVO_RETRATO = ("border, frame, multiple_views, from_behind, full_body, lowres, blurry_face, bad_eyes, "
+                    "extra_fingers, simple_background")
+CALIDOS = {"red", "pink", "orange", "yellow"}
+BRILLO_CALIDO, BRILLO_FRIO = (255, 72, 190), (172, 88, 255)   # rosa y violeta, como los retratos de ejemplo
+
+
+def fondo_retrato(ropa):
+    texto = " ".join(ropa).lower()
+    return next((fondo for palabras, fondo in FONDOS_RETRATO if any(p in texto for p in palabras)), FONDO_RETRATO)
+
+
+def prompt_retrato(o, variante=None):
+    base = [t.strip() for t in o.base_texto.split(",") if t.strip()]
+    sujeto = [t for t in base if t.lower() in SUJETOS - {"solo"}] + ["solo"]
+    rasgos, ropa = rasgos_y_ropa(o.etiquetas)
+    if variante is None:   # la misma pose para el mismo personaje: reentrenar no le cambia la cara del retrato
+        variante = sum(map(ord, o.disparador)) % len(POSES_RETRATO)
+    partes = ["masterpiece, best quality, score_7, safe, newest", *sujeto, "adult", o.disparador,
+              *con_refuerzo(rasgos), *ropa, POSES_RETRATO[variante], ESTILO_RETRATO, fondo_retrato(ropa)]
+    return ", ".join(dict.fromkeys(t.strip() for p in partes for t in p.split(",") if t.strip()))
+
+
+def color_brillo(etiquetas):
+    """Rosa si los ojos son de color cálido (rojo, rosa, naranja, ámbar); violeta si son fríos o grises."""
+    ojos = next((color_de(t) for t in etiquetas if clave(t).endswith("_eyes") and color_de(clave(t))), "")
+    return BRILLO_CALIDO if ojos in CALIDOS else BRILLO_FRIO
+
+
+def enmarcar(pixeles, color, lado=1024):
+    """La imagen dentro de un cuadrado redondeado con borde de neón; las esquinas quedan transparentes."""
+    from PIL import Image, ImageChops, ImageDraw, ImageFilter
+    foto = Image.fromarray(pixeles).convert("RGB").resize((lado, lado), Image.LANCZOS)
+    margen, radio, linea = round(lado * 0.022), round(lado * 0.115), max(3, round(lado * 0.006))
+    caja = (margen, margen, lado - 1 - margen, lado - 1 - margen)
+    mascara = Image.new("L", (lado, lado), 0)
+    ImageDraw.Draw(mascara).rounded_rectangle(caja, radio, fill=255)
+    lienzo = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+    lienzo.paste(foto, (0, 0), mascara)
+    # el brillo: el borde grueso desenfocado dos veces (halo amplio y halo cercano) y encima la línea fina clara
+    borde = Image.new("L", (lado, lado), 0)
+    ImageDraw.Draw(borde).rounded_rectangle(caja, radio, outline=255, width=linea * 3)
+    halo = ImageChops.add(borde.filter(ImageFilter.GaussianBlur(lado * 0.014)),
+                          borde.filter(ImageFilter.GaussianBlur(lado * 0.005)))
+    lienzo = Image.alpha_composite(lienzo, Image.merge("RGBA", (*Image.new("RGB", (lado, lado), color).split(), halo)))
+    claro = tuple(round(c + (255 - c) * 0.55) for c in color)
+    fina = Image.new("L", (lado, lado), 0)
+    ImageDraw.Draw(fina).rounded_rectangle(caja, radio, outline=255, width=linea)
+    return Image.alpha_composite(lienzo, Image.merge("RGBA", (*Image.new("RGB", (lado, lado), claro).split(), fina)))
+
+
 def nitidez(pixeles):
     """Energía de trazo (laplaciano) de la figura. Una LoRA pasada de fuerza borra el lineart y la baja."""
     import numpy as np
@@ -809,24 +903,31 @@ def generar_muestra(o, destino):
         clip = nodes.CLIPLoader().load_clip("qwen_3_06b_base.safetensors")[0]
         positivos = [nodes.CLIPTextEncode().encode(clip, para_anima(prompt_muestra(o, e)))[0] for e in ESCENAS]
         negativo = nodes.CLIPTextEncode().encode(clip, para_anima(", ".join(filter(None, (NEGATIVO, negativo_cuerpo(o.etiquetas))))))[0]
+        positivo_retrato = nodes.CLIPTextEncode().encode(clip, para_anima(prompt_retrato(o)))[0]
+        negativo_retrato = nodes.CLIPTextEncode().encode(clip, para_anima(", ".join(filter(None, (
+            NEGATIVO, NEGATIVO_RETRATO, negativo_cuerpo(o.etiquetas))))))[0]
         vae = nodes.VAELoader().load_vae("qwen_image_vae.safetensors")[0]
         del clip
         cache = {}
 
-        def imagen(fuerza, escena):
+        def pintar(fuerza, positivo, negativo_, semilla, ancho=832, alto=1216):
             if fuerza not in cache:
                 cache.clear()
                 cache[fuerza] = comfy.sd.load_lora_for_models(base, None, lora, fuerza, 0)[0]
-            latente = {"samples": torch.zeros([1, 16, 1216 // 8, 832 // 8], device=memoria.intermediate_device())}
-            latente = nodes.common_ksampler(cache[fuerza], o.semilla + escena, pasos, cfg, "er_sde", "simple",
-                                            positivos[escena], negativo, latente, denoise=1.0)[0]
+            latente = {"samples": torch.zeros([1, 16, alto // 8, ancho // 8], device=memoria.intermediate_device())}
+            latente = nodes.common_ksampler(cache[fuerza], semilla, pasos, cfg, "er_sde", "simple",
+                                            positivo, negativo_, latente, denoise=1.0)[0]
             salida = vae.decode(latente["samples"])
             while salida.ndim > 4:
                 salida = salida.reshape(-1, *salida.shape[-3:])
+            return (salida[0].clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
+
+        def imagen(fuerza, escena):
+            pixeles = pintar(fuerza, positivos[escena], negativo, o.semilla + escena)
             hechas[0] += 1
             fase("calibrar", hechas[0] / previstas,
                  f"Calibrando la fuerza: imagen {hechas[0]} de hasta {previstas} (fuerza {fuerza:.2f})")
-            return (salida[0].clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
+            return pixeles
 
         # el fondo sin LoRA: con ella, el aula y la calle no pueden salir como fondo liso (la LoRA lo impone)
         libres = [plano(imagen(0.0, e))[0] if e else 0.0 for e in range(len(ESCENAS))]
@@ -871,9 +972,17 @@ def generar_muestra(o, destino):
                 elegida, pixeles = fuerza, primera
                 break
         tabla[f"{serie[-1]:.2f}"] = 1.0
+        fase("muestra", 0, f"Guardando la muestra (fuerza {elegida:.2f})")
+        Image.fromarray(pixeles).save(destino)
+        # el retrato de la ficha, con la fuerza elegida: de cerca, en cuadrado y enmarcado
+        fase("retrato", 0, "Pintando el retrato de la ficha")
+        try:
+            cara = pintar(elegida, positivo_retrato, negativo_retrato, o.semilla + 7, 1024, 1024)
+            enmarcar(cara, color_brillo(o.etiquetas)).save(Path(destino).with_name("retrato.png"))
+            fase("retrato", 1, "Retrato listo")
+        except Exception:  # noqa: BLE001 — sin retrato queda la muestra recortada, como antes
+            logging.exception("No se pudo pintar el retrato")
         cache.clear()
-    fase("muestra", 0, f"Guardando la muestra (fuerza {elegida:.2f})")
-    Image.fromarray(pixeles).save(destino)
     memoria.unload_all_models()
     arriba = [f for f in serie if f > elegida]
     if arriba and elegida == serie[-1] and tabla[f"{arriba[-1]:.2f}"] < QUEMADA:
@@ -936,6 +1045,9 @@ def main():
                 resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")
                 resultado["muestra"] = "muestra.png"
                 resultado["prompt_muestra"] = prompt_muestra(o)
+                if (trabajo / "retrato.png").is_file():
+                    resultado["retrato"] = "retrato.png"
+                    resultado["prompt_retrato"] = prompt_retrato(o)
                 if getattr(o, "calibracion_fuga", None):
                     resultado["fuga_traje"] = o.calibracion_fuga
             except Exception:  # noqa: BLE001 — la LoRA ya está guardada; la muestra es un extra

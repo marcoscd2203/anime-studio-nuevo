@@ -4,6 +4,17 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.108 (pedido del 9-12-2026: espacio, retratos, limpieza)
+- [x] Backup de los personajes en `D:\Documentos\BackupGD\Kizuna Image Forge\Personajes-2026-12-09.zip` (655 archivos, 13,79 GB, con fichas, retratos y LoRA; `testzip` ok).
+- [x] Espacio en F: borrados Anima Turbo v1.2 y 35 LoRA que ninguna ficha usaba (8 GB, lista confirmada por vos), y las compilaciones viejas `dist\windows` de los worktrees (3,8 GB). Compresión NTFS LZX de las LoRA y de anima-base, anima-aesthetic, NoobAI y ControlNet (las LoRA liberaron ~2,4 GB). Anima Turbo v1.1 queda sin comprimir para no frenar la carga.
+- [ ] Meta de 35 GB: conservando Base, Aesthetic y NoobAI, medir el total en disco después de la compresión y decir qué más haría falta.
+- [x] Retratos del entrenador (`entrenador/entrenar_lora.py`, fase «Pintando el retrato»): busto cuadrado 1024, fondo según la ropa, 4 poses, marco de neón rosa (ojos cálidos) o violeta con esquinas transparentes; `retrato.png` en la carpeta del trabajo. Casilla «Retrato nuevo en fichas existentes» (`entrenar/retrato_nuevo`, PC y cola; el puente acepta `retrato_nuevo`); el anterior va a `retratosnteriores`.
+- [x] Catálogo: `puente/marco_retrato.py` recorta cuadrado (arriba en los verticales) y enmarca con el color de los ojos; PC (`portrait_tile`) y celular (`Library.portrait_thumb`, `/api/retrato`) con caché que respeta `prune_thumbs`.
+- [x] Limpieza inteligente (`windows/limpieza.py` + Ajustes → Limpieza): miniaturas huérfanas y vistas previas viejas, entrenamientos fallidos, papelera vieja, temporales y registros (seguro, marcado); LoRA sin uso, pruebas sueltas de ComfyUI y datasets entrenados (revisar, a la Papelera de reciclaje). Análisis semanal a los 5 min de abrir y aviso si hay más de 500 MB seguros. Medido hoy: 741 MB (348 seguros).
+- [x] Las LoRA nuevas se guardan comprimidas con LZX (`comprimir()` en `entrenar_lora.py`).
+- [ ] Probar en un entrenamiento real el retrato pintado y la casilla con una ficha existente.
+- [ ] Genesis (Tensei Goblin…) falló en la cola: 0 imágenes fieles en todas las fuentes. Probar con «Por serie» o identificar desde una imagen.
+
 ### Próximo (pedido del 9-12-2026)
 - [x] 1.6.107 compilada e instalada en silencio el 09/12/2026 03:47 (commit local, NO subida a GitHub). Para compilar desde un worktree hace falta el enlace `motor` a `F:\Kizuna Image Forge\motor` (el setup busca ahí la LoRA de Romelia).
 - [ ] Etiquetas y prompts del entrenador más cortos y claros para Anima: optimizar y refinar cómo se arman las descripciones del dataset (`.txt` de cada imagen), la descripción base y el prompt de la ficha que sale de la LoRA. Menos etiquetas, sin repetidas ni de relleno; solo lo que Anima entiende mejor (rasgos fijos atados al disparador, lo variable como ropa, pose y fondo). Revisar `entrenador/imagenes_dataset.py`, `entrenador/video_dataset.py`, `puente/danbooru.py` y `windows/entrenamiento.py`. Medir el largo antes y después y probar con un entrenamiento real que la LoRA sale igual o mejor.
