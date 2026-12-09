@@ -51,6 +51,8 @@ final class PantallaEntrenar {
     private String muestraRuta = "";
     private CheckBox descarga;
     private boolean subiendoFotos;
+    /** Una identificación en curso: elegir o compartir otra foto mientras tanto mandaba dos pedidos iguales a la PC. */
+    private boolean identificando;
 
     private final Runnable sondeo = this::sondear;
     /** Imagen que llegó por «Compartir»: la consume la próxima hoja que se abra. */
@@ -360,6 +362,8 @@ final class PantallaEntrenar {
      *  identifican en fila y cada personaje queda en «Personajes encontrados» con su casilla. */
     void identificarFotos(java.util.List<android.net.Uri> uris) {
         if (uris == null || uris.isEmpty()) return;
+        if (identificando) { e.tostada("Ya se está identificando una imagen: esperá a que termine."); return; }
+        identificando = true;
         if (uris.size() == 1) {
             e.inicio.fotoDataset(uris.get(0), jpeg -> identificarDatos(jpeg == null ? null : PantallaCrear.reducir(jpeg, 1024)));
             return;
@@ -534,6 +538,7 @@ final class PantallaEntrenar {
     }
 
     private void terminarHallados() {
+        identificando = false;
         int dudosos = 0;
         for (Hallado h : hallados) if (!h.marcado) dudosos++;
         estadoHallados.setText(hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre en el buscador."
@@ -543,7 +548,7 @@ final class PantallaEntrenar {
     }
 
     private void identificarDatos(byte[] jpeg) {
-        if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
+        if (jpeg == null) { identificando = false; e.tostada("No se pudo leer la imagen."); return; }
         identificado.removeAllViews();
         identificado.setVisibility(View.VISIBLE);
         android.graphics.Bitmap vista = Imagenes.decodificar(jpeg, 320);
@@ -566,6 +571,7 @@ final class PantallaEntrenar {
                 + "la primera vez la PC baja los etiquetadores, unos 1,2 GB)"));
         identificado.setTag(lado);
         e.api.postBytesLargo("/api/entrenar/identificar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
+            identificando = false;
             lado.removeAllViews();
             if (x != null) { lado.addView(Estilo.nota(c, "No se pudo identificar: " + x.getMessage())); return; }
             JSONArray figuras = r.optJSONArray("figuras");

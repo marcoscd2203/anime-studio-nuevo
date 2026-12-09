@@ -649,9 +649,12 @@ class Entrenador:
             except (OSError, ValueError):
                 propios = figura["personajes"]
             figura["personajes"] = propios
-            figura["seguro"] = identificar_web.es_seguro(propios)
             for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
                 figura.pop(clave, None)
+        identificar_web.asignar_figuras(resultado.get("figuras") or [])
+        for figura in resultado.get("figuras") or []:
+            # una figura que perdió su primero contra otra más segura no se usa sola sin preguntar
+            figura["seguro"] = identificar_web.es_seguro(figura["personajes"]) and not figura.pop("reasignada", False)
         for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
             resultado.pop(clave, None)
         return resultado

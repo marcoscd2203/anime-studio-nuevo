@@ -290,6 +290,30 @@ def buscar_imagen(datos):
 
 
 # Combinar todo ------------------------------------------------------------------------------
+def asignar_figuras(figuras: list, minimo: float = 0.25) -> list:
+    """En una imagen de grupo cada figura es un personaje distinto: si dos figuras tienen el mismo primero (pasa
+    con hermanas o con el mismo peinado), se lo queda la que está más segura y la otra pasa a su siguiente
+    candidato que no esté tomado, si tiene al menos «minimo». Sin un segundo razonable se deja como estaba (puede
+    ser el mismo personaje dos veces: cosplay, antes y después)."""
+    def clave(personaje):
+        return str(personaje.get("etiqueta") or personaje.get("nombre") or "").lower()
+    orden = sorted(range(len(figuras)), key=lambda i: -((figuras[i].get("personajes") or [{}])[0].get("prob", 0)))
+    tomados = set()
+    for i in orden:
+        lista = list(figuras[i].get("personajes") or [])
+        if not lista:
+            continue
+        if clave(lista[0]) in tomados:
+            libre = next((k for k, p in enumerate(lista[1:], 1)
+                          if clave(p) not in tomados and p.get("prob", 0) >= minimo), None)
+            if libre is not None:
+                lista.insert(0, lista.pop(libre))
+                figuras[i]["personajes"] = lista
+                figuras[i]["reasignada"] = True
+        tomados.add(clave(lista[0]))
+    return figuras
+
+
 def es_seguro(personajes: list) -> bool:
     """Si el primero se puede usar solo (la LoRA va a la cola sin preguntar). Medido con
     pruebas/banco_identificador.py: con un solo etiquetador local de acuerdo, por debajo de 90 % se
