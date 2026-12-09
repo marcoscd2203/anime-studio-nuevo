@@ -4,6 +4,21 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### Próxima versión (pedido del 9-12-2026: identificar grupos, otras fuentes, trajes fieles, errores)
+- [x] Grupos: cada figura de la imagen se identifica por separado con la serie de la imagen entera; `asignar_figuras()` (`windows/identificar_web.py`) no deja a dos figuras con el mismo personaje (la más segura se lo queda, la otra pasa a su siguiente candidato si tiene ≥ 25 % y queda sin tildar).
+- [x] Galería de parecidos: `sin_intrusos()` en `entrenador/galeria_ccip.py` descarta al aprender las imágenes cuya distancia CCIP mediana al resto (lo nuevo más lo ya aprendido) supera el umbral del modelo. Así lo que llega de Safebooru, Konachan, Yande.re, Bing o Pinterest no enseña a otro personaje. Probado con vectores sintéticos (6 de 8 quedan).
+- [x] K-ON en el banco por serie solo con el elenco principal (`--minimo 600`): Mio, Azusa, Yui, Ritsu, Tsumugi, Ui, Nodoka, Jun y Sawako; 54 imágenes de prueba y 40 grupales bajadas. El elenco viejo quedó en `serie_k_on/personajes.todos.json`.
+- [ ] Correr `pruebas/banco_serie.py` (K-ON) antes y después de aprender, con la GPU libre, y anotar el acierto por imagen y por figura.
+- [x] Trajes: `outfit_catalog()` arma la lista de trajes de la ficha desde las imágenes comunes del personaje (uniforme, verano, vestido, kimono, invierno, armadura…) cuando Danbooru casi no tiene `alternate_costume`; sin crossovers, sin el traje oficial, sin etiquetas de acción (`_lift`, `holding_`, `naked_`, `no_`, `_under_`).
+- [x] Trajes rellenados por la API en todas las fichas que no tenían (bang dream, vocaloid, Love Live, Kaguya-sama, Marin, Kurumi, Asuna, Yachiho, Kyouka, Himari, Nia, Alina, Konno Yuuki…). Romelia von Graham y Yuki (Animates) no están en Danbooru y siguen sin trajes.
+- [x] Suou Yuki fiel al diseño: ojos violeta y media cola (`half_updo`) en lugar de ojos marrones y cola; 9 trajes con los cuatro de las referencias que mandaste (vestido a cuadros, novia, blusa con volantes, falda corsé), guardados también en `datasets/Suou Yuki/referencia-*` para el próximo reentreno (pesan ×3).
+- [ ] Suou Yuki: la ropa base todavía es `white_shirt, green_shirt`; pasarla al uniforme `seiren_academy_school_uniform` y reentrenar con las referencias.
+- [x] Puente: el celular que corta la conexión a mitad de la respuesta ya no deja un 500 «No se pudo guardar en la PC» en el registro (GET y POST).
+- [x] Identificar: no se cae si el antivirus retiene el temporal; un cerrojo evita dos armados de galería a la vez.
+- [x] APK: no manda una segunda identificación mientras la primera sigue (avisa «Ya se está identificando una imagen»). Ese doble pedido era el 500 de las 14:22.
+- [x] `errores-graves.log` con encabezado de fecha, versión y pid en cada arranque, y rotación a los 500 KB.
+- [ ] Compilar e instalar (`--sin-publicar`, en silencio) cuando terminen Himari y Alina; probar la APK nueva identificando una imagen de grupo.
+
 ### Próxima versión (pedido del 9-12-2026: Azuma Himari no se parece al anime)
 - [x] Comparada con el arte oficial (Danbooru, tachie del anime): pelo azul verdoso oscuro con dos aros arriba, ojos amarillos, uniforme negro con ribetes rojos, cuello alto blanco, charreteras doradas, cinturón marrón, pollera negra plisada y botas altas negras. La ficha pedía `blue_hair` celeste, un solo moño, gesto fijo (`turning_head`, `split_mouth`, `light_smile`, `closed_mouth`) y le faltaba de la cintura para abajo. La LoRA (300 pasos, 1 oficial, fuerza 0.45) aprendió marco y texto falso.
 - [x] Ficha corregida en vivo y en `fichas/` (respaldo `%TEMP%\personajes.antes-himari.json`): identidad sin gesto, `(aqua_hair:1.2), green_hair, dark_blue_hair, (hair_rings:1.2), double_bun`; ropa con `red_trim, white_collar, high_collar, gold_epaulettes, brown_belt, black_skirt, pleated_skirt, black_boots, thigh_boots`; negativo con marco y texto. Probada contra la ficha vieja con la misma semilla: sale el uniforme del anime. `double_bun` gana a `hair_loop, braid` (esa deja un solo aro).
