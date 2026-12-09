@@ -432,6 +432,7 @@ TAGS = {
     'epic_panoramic_shot': 'wide shot, scenery',
     'escape_the_storm': 'storm, running',
     'everyday_life': 'slice of life',
+    'daily_routine': 'slice of life',
     'exam_week': 'studying',
     'exchanging_books': 'book',
     'exchanging_glances_with_a_smile': 'smile, eye contact',

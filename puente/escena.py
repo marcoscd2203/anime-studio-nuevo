@@ -394,6 +394,9 @@ DAILY_ROUTINE = ("holding book, book stack", "earphones, listening to music", "h
                  "tucking hair", "drinking straw, bubble tea", "paper bag, shopping")
 CANDID_FACE_WORDS = re.compile(r"(^|_)(?:smile|grin|serious|expressionless|yawning|humming|singing|open_mouth|"
                                r"closed_mouth|parted_lips|closed_eyes|half-closed_eyes|frown|pout|blush)($|_)")
+# «Rutina» (Contexto): algo de su día, como «Desprevenida», pero sin fijar cara ni mirada: la expresión la eligen
+# Escena o la personalidad de la ficha, y puede mirar a cámara. Con varias fichas, una de todos los días.
+ROUTINE = "Rutina"
 ROUTINE_LINE = re.compile(r"^\s*rutina\s*[·—:\-–]\s*(.+)$", re.I | re.M)
 
 
@@ -401,6 +404,11 @@ def routine_of(entry):
     """Rutina de una ficha: las actividades de su día, separadas por «|» en la línea «Rutina · …» de sus notas."""
     found = ROUTINE_LINE.search(str((entry or {}).get("notas", "")))
     return tuple(item.strip(" ,") for item in found.group(1).split("|") if item.strip(" ,")) if found else ()
+
+
+def routine_moment(rng, routine=()):
+    """Una actividad de la rutina de la ficha (o de todos los días), sin cara ni mirada fijas."""
+    return rng.choice(tuple(routine) or DAILY_ROUTINE)
 
 
 def candid_moment(rng, routine=()):
@@ -751,6 +759,7 @@ def scene_tags(choices, rng=None, routine=()):
             name = rng.choice(pool) if rng is not None and pool else choice
             tags[key] = (rng.choice(VARIANTS[name]) if rng is not None and name in VARIANTS and name not in mine
                          else candid_moment(rng, routine) if rng is not None and name == CANDID and name not in mine
+                         else routine_moment(rng, routine) if rng is not None and name == ROUTINE and name not in mine
                          else options[name])
         if rng is not None and key == "fondo" and choice in SCENE_SHOTS and choice not in mine:
             tags[key] = f"{tags[key]}, {rng.choice(SCENE_SHOTS[choice])}"

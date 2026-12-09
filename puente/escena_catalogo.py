@@ -1111,6 +1111,7 @@ CATALOG = {
         "Descubriendo el entorno": "exploring the surroundings",
         "Escuchando música": "listening to music with headphones",
         "Vida cotidiana": "everyday life",
+        "Rutina": "daily routine, everyday life",
         "Momento divertido": "playful moment, having fun",
         "Antes de un concierto": "backstage before a concert",
         "Noche de bodas": "Wedding night",
