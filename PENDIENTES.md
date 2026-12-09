@@ -12,7 +12,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Trajes: `outfit_catalog()` arma la lista de trajes de la ficha desde las imágenes comunes del personaje (uniforme, verano, vestido, kimono, invierno, armadura…) cuando Danbooru casi no tiene `alternate_costume`; sin crossovers, sin el traje oficial, sin etiquetas de acción (`_lift`, `holding_`, `naked_`, `no_`, `_under_`).
 - [x] Trajes rellenados por la API en todas las fichas que no tenían (bang dream, vocaloid, Love Live, Kaguya-sama, Marin, Kurumi, Asuna, Yachiho, Kyouka, Himari, Nia, Alina, Konno Yuuki…). Romelia von Graham y Yuki (Animates) no están en Danbooru y siguen sin trajes.
 - [x] Suou Yuki fiel al diseño: ojos violeta y media cola (`half_updo`) en lugar de ojos marrones y cola; 9 trajes con los cuatro de las referencias que mandaste (vestido a cuadros, novia, blusa con volantes, falda corsé), guardados también en `datasets/Suou Yuki/referencia-*` para el próximo reentreno (pesan ×3).
-- [ ] Suou Yuki: la ropa base todavía es `white_shirt, green_shirt`; pasarla al uniforme `seiren_academy_school_uniform` y reentrenar con las referencias.
+- [x] Suou Yuki: ropa base pasada de `white_shirt, green_shirt` al uniforme de Seiren (`seiren_academy_school_uniform, brown_jacket, white_shirt, black_dress`).
+- [ ] Reentrenar a Suou Yuki con las cuatro referencias de trajes cuando la cola esté libre.
 - [x] Puente: el celular que corta la conexión a mitad de la respuesta ya no deja un 500 «No se pudo guardar en la PC» en el registro (GET y POST).
 - [x] Identificar: no se cae si el antivirus retiene el temporal; un cerrojo evita dos armados de galería a la vez.
 - [x] APK: no manda una segunda identificación mientras la primera sigue (avisa «Ya se está identificando una imagen»). Ese doble pedido era el 500 de las 14:22.
