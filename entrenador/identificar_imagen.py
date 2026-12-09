@@ -11,6 +11,11 @@ Termina con una línea «RESULTADO {json}»:
   series: etiquetas de la obra que reconoció aunque no sepa el personaje
   rasgos: pelo y ojos, para buscarlo a mano si no lo reconoce
   etiquetas: {etiqueta: prob} generales (ropa, peinado, accesorios) para que el programa lo busque en internet
+  parecidos: [{id, nombre, serie, distancia}] los personajes de la galería CCIP (galeria_ccip.py) que más se le
+    parecen, con «umbral» (por debajo es el mismo personaje) y «galeria» (cuántos personajes tiene)
+
+Lo que los etiquetadores no conocen (personajes con pocas imágenes en Danbooru) lo reconoce el parecido visual
+contra los retratos oficiales de AniList.
 """
 import argparse
 import json
@@ -19,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import galeria_ccip  # noqa: E402
 import video_dataset as vd  # noqa: E402
 
 MINIMO_PERSONAJE = 0.25   # más bajo que en el video: acá se muestran candidatos para que elija la persona
@@ -76,59 +82,86 @@ def serie_de(etiqueta):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--imagen", required=True)
+    parser.add_argument("--imagen", required=True, action="append",
+                        help="una o varias (repetido): los modelos se cargan una sola vez")
     parser.add_argument("--herramientas", required=True)
     args = parser.parse_args()
     try:
         herramientas = Path(args.herramientas)
         vd.preparar_librerias(herramientas / "lib")
         modelo, tags, caras = vd.preparar_modelos(herramientas / "modelos")
-        vd.etapa("Mirando la imagen…")
         import cv2
-        import numpy as np
-        from PIL import Image
-        with Image.open(args.imagen) as imagen:
-            imagen = imagen.convert("RGBA")
-            fondo = Image.new("RGBA", imagen.size, (255, 255, 255, 255))
-            rgb = np.array(Image.alpha_composite(fondo, imagen).convert("RGB"))
         etiquetadores = [vd.Etiquetador(modelo, tags)]
         try:
             etiquetadores.append(Camie(herramientas / "modelos" / "camie"))
         except Exception as error:  # sin Camie sigue con WD: identifica menos, pero identifica
             vd.etapa(f"Sin el etiquetador Camie ({error or type(error).__name__}); sigo con WD.")
         detector = cv2.CascadeClassifier(str(caras))
-        vistas = [rgb]
-        try:
-            vistas += [r for r, de_cara in vd.recortes(rgb, detector) if de_cara][:6]
-        except cv2.error:
-            pass
-        personajes, series, rasgos, generales = {}, {}, {}, {}
-        for etiquetador in etiquetadores:
-            for vista in vistas:
-                probs = etiquetador.probabilidades(vista)
-                for i in np.flatnonzero(probs >= min(MINIMO_PERSONAJE, MINIMO_SERIE, MINIMO_GENERAL)):
-                    etiqueta, categoria, p = etiquetador.nombres[i], etiquetador.categorias[i], float(probs[i])
-                    if categoria == 4 and p >= MINIMO_PERSONAJE:
-                        personajes[etiqueta] = max(p, personajes.get(etiqueta, 0))
-                    elif categoria == 3 and p >= MINIMO_SERIE:
-                        series[etiqueta] = max(p, series.get(etiqueta, 0))
-                    elif categoria == 0 and p >= MINIMO_GENERAL:
-                        generales[etiqueta] = max(p, generales.get(etiqueta, 0))
-                        if p >= 0.4 and vd.FIRMA.search(etiqueta) and etiqueta not in vd.NO_FIRMA:
-                            rasgos[etiqueta] = max(p, rasgos.get(etiqueta, 0))
-        orden = sorted(personajes.items(), key=lambda kv: -kv[1])[:5]
-        salida = {
-            "ok": True,
-            "personajes": [{"etiqueta": e, "nombre": nombre(e), "serie": serie_de(e), "prob": round(p, 3)}
-                           for e, p in orden],
-            "series": [e.replace("_", " ") for e, _ in sorted(series.items(), key=lambda kv: -kv[1])[:3]],
-            "series_prob": {e: round(p, 3) for e, p in sorted(series.items(), key=lambda kv: -kv[1])[:5]},
-            "rasgos": [e for e, _ in sorted(rasgos.items(), key=lambda kv: -kv[1])[:4]],
-            "etiquetas": {e: round(p, 3) for e, p in sorted(generales.items(), key=lambda kv: -kv[1])[:80]},
-        }
     except Exception as error:  # el programa muestra el motivo
-        salida = {"ok": False, "error": str(error) or type(error).__name__}
-    print("RESULTADO " + json.dumps(salida, ensure_ascii=False), flush=True)
+        print("RESULTADO " + json.dumps({"ok": False, "error": str(error) or type(error).__name__},
+                                        ensure_ascii=False), flush=True)
+        return
+    ccip = [None]
+    for ruta in args.imagen:
+        try:
+            salida = identificar(ruta, herramientas, etiquetadores, detector, ccip)
+        except Exception as error:  # el programa muestra el motivo
+            salida = {"ok": False, "error": str(error) or type(error).__name__}
+        salida["imagen"] = ruta
+        print("RESULTADO " + json.dumps(salida, ensure_ascii=False), flush=True)
+
+
+def identificar(ruta, herramientas, etiquetadores, detector, ccip_):
+    import cv2
+    import numpy as np
+    from PIL import Image
+    vd.etapa("Mirando la imagen…")
+    with Image.open(ruta) as imagen:
+        imagen = imagen.convert("RGBA")
+        fondo = Image.new("RGBA", imagen.size, (255, 255, 255, 255))
+        rgb = np.array(Image.alpha_composite(fondo, imagen).convert("RGB"))
+    vistas = [rgb]
+    try:
+        vistas += [r for r, de_cara in vd.recortes(rgb, detector) if de_cara][:6]
+    except cv2.error:
+        pass
+    personajes, series, rasgos, generales = {}, {}, {}, {}
+    for etiquetador in etiquetadores:
+        for vista in vistas:
+            probs = etiquetador.probabilidades(vista)
+            for i in np.flatnonzero(probs >= min(MINIMO_PERSONAJE, MINIMO_SERIE, MINIMO_GENERAL)):
+                etiqueta, categoria, p = etiquetador.nombres[i], etiquetador.categorias[i], float(probs[i])
+                if categoria == 4 and p >= MINIMO_PERSONAJE:
+                    personajes[etiqueta] = max(p, personajes.get(etiqueta, 0))
+                elif categoria == 3 and p >= MINIMO_SERIE:
+                    series[etiqueta] = max(p, series.get(etiqueta, 0))
+                elif categoria == 0 and p >= MINIMO_GENERAL:
+                    generales[etiqueta] = max(p, generales.get(etiqueta, 0))
+                    if p >= 0.4 and vd.FIRMA.search(etiqueta) and etiqueta not in vd.NO_FIRMA:
+                        rasgos[etiqueta] = max(p, rasgos.get(etiqueta, 0))
+    parecidos, umbral, galeria = [], None, 0
+    try:
+        carpeta = galeria_ccip.carpeta_de(herramientas)
+        galeria = len(galeria_ccip.Galeria(carpeta))
+        if galeria or (carpeta / "aprendidos.npy").is_file():
+            vd.etapa("Comparando con la galería de personajes…")
+            if ccip_[0] is None:
+                ccip_[0] = galeria_ccip.Ccip(carpeta)
+            umbral = ccip_[0].umbral
+            parecidos = galeria_ccip.parecidos(carpeta, ccip_[0].vectores(vistas[:3]))
+    except Exception as error:  # sin galería quedan los etiquetadores
+        vd.etapa(f"Sin la galería de parecidos ({error or type(error).__name__}).")
+    orden = sorted(personajes.items(), key=lambda kv: -kv[1])[:5]
+    return {
+        "ok": True,
+        "personajes": [{"etiqueta": e, "nombre": nombre(e), "serie": serie_de(e), "prob": round(p, 3)}
+                       for e, p in orden],
+        "series": [e.replace("_", " ") for e, _ in sorted(series.items(), key=lambda kv: -kv[1])[:3]],
+        "series_prob": {e: round(p, 3) for e, p in sorted(series.items(), key=lambda kv: -kv[1])[:5]},
+        "rasgos": [e for e, _ in sorted(rasgos.items(), key=lambda kv: -kv[1])[:4]],
+        "etiquetas": {e: round(p, 3) for e, p in sorted(generales.items(), key=lambda kv: -kv[1])[:80]},
+        "parecidos": parecidos, "umbral": umbral, "galeria": galeria,
+    }
 
 
 if __name__ == "__main__":

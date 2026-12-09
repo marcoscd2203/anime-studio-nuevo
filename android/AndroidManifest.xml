@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="studio.nuevo" android:versionCode="228" android:versionName="2.28">
+    package="studio.nuevo" android:versionCode="229" android:versionName="2.29">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="37" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -25,6 +25,11 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter android:label="Identificar personaje">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
         <service android:name="studio.nuevo.Seguimiento" android:exported="false"

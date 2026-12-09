@@ -307,6 +307,14 @@ final class EstudioNativo extends FrameLayout {
         String destino = android.net.Uri.parse(urlBase).getFragment();
         mostrarVista(destino == null || destino.isEmpty() ? "crear" : destino);
         iniciar();
+        if (PantallaEntrenar.compartida != null) main.postDelayed(this::abrirEntrenar, 900);
+    }
+
+    /** Abre la hoja de Entrenar (si llegó una imagen compartida, la identifica al abrir). */
+    void abrirEntrenar() {
+        if (cerrado) return;
+        if (capas.hojaAbierta()) capas.cerrarHoja();
+        main.postDelayed(() -> new PantallaEntrenar(this).abrir(), 260);
     }
 
     int dp(float v) { return Estilo.dp(getContext(), v); }

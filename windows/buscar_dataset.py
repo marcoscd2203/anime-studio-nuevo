@@ -173,6 +173,7 @@ class BuscarDialog(QDialog):
             item = QListWidgetItem(f"{p['nombre']}" + (f"  ·  {p['serie']}" if p.get("serie") else "")
                                    + f"  ·  {round(p['prob'] * 100)} %")
             item.setToolTip("Encontrado por: " + ", ".join({"local": "esta PC", "iqdb": "búsqueda de la imagen",
+                                                             "parecido": "parecido con su retrato",
                                                              "serie": "personajes de la serie"}.get(f, f)
                                                             for f in str(p.get("fuente") or "local").split("+")))
             item.setData(Qt.ItemDataRole.UserRole, consulta)
@@ -196,6 +197,10 @@ class BuscarDialog(QDialog):
                                  "No reconozco al personaje ni la serie: escribí su nombre." if not personajes else
                                  "No lo reconozco con seguridad: ¿es alguno de estos? Si no, escribí su nombre.")
                                 + (f" Rasgos: {rasgos}." if rasgos else ""))
+        if datos.get("galeria_armando") and not seguro:
+            self.mostrar_estado(self.estado_imagen.text() + " La galería de retratos para reconocer personajes poco "
+                                f"conocidos se está armando ({datos.get('galeria') or 0} personajes): probá de "
+                                "nuevo más tarde.")
         self.candidatos.setVisible(self.candidatos.count() > 0)
         if self.candidatos.count():
             self.candidatos.setCurrentRow(0)

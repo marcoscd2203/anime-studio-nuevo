@@ -238,6 +238,7 @@ class Entrenador:
         self.puntero = self.jobs / "actual.json"
         self.lock = threading.RLock()
         self.process = None
+        self.proceso_galeria = None   # el que arma la galería de parecidos (entrenador/galeria_ccip.py)
         self.cola = []           # personajes pedidos en modo automático, en espera
         self.auto = None         # el que se está preparando ahora: consulta, nombre, etapa
         self.auto_ultimo = None  # cómo terminó el último pedido automático
@@ -580,6 +581,7 @@ class Entrenador:
         script = script_entrenador("identificar_imagen.py")
         if not script.is_file():
             raise ValueError("Falta el identificador de imágenes: reinstalá el programa.")
+        armando = self._galeria(python)
         temporal = self.jobs.parent / "herramientas" / f"_identificar-{uuid.uuid4().hex[:8]}.img"
         temporal.parent.mkdir(parents=True, exist_ok=True)
         temporal.write_bytes(datos)
@@ -615,11 +617,38 @@ class Entrenador:
             personajes, series = resultado["personajes"], []
         resultado["personajes"] = personajes
         resultado["series"] = list(dict.fromkeys(series + list(resultado.get("series") or [])))[:3]
-        primero, segundo = (personajes + [{}, {}])[:2]
-        resultado["seguro"] = bool(primero) and primero["prob"] >= 0.7 and primero["prob"] - segundo.get("prob", 0) >= 0.12
-        resultado.pop("etiquetas", None)
-        resultado.pop("series_prob", None)
+        resultado["seguro"] = identificar_web.es_seguro(personajes)
+        resultado["galeria_armando"] = armando
+        for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
+            resultado.pop(clave, None)
         return resultado
+
+    def _galeria(self, python):
+        """La galería de parecidos (entrenador/galeria_ccip.py: retratos de AniList para reconocer a los personajes
+        que los etiquetadores no conocen) se arma sola en segundo plano, con prioridad baja, la primera vez que se
+        identifica una imagen; si el programa se cierra a la mitad, sigue la próxima. True mientras se arma."""
+        if self.proceso_galeria and self.proceso_galeria.poll() is None:
+            return True
+        script = script_entrenador("galeria_ccip.py")
+        herramientas = self.jobs.parent / "herramientas"
+        try:
+            datos = json.loads((herramientas / "modelos" / "ccip" / "galeria.json").read_text(encoding="utf-8"))
+            if datos.get("completa") or (datos.get("hasta") and datos.get("series", 0) >= datos["hasta"]):
+                return False
+        except (OSError, ValueError):
+            pass
+        if not script.is_file():
+            return False
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            self.proceso_galeria = subprocess.Popen(
+                [python, "-s", "-X", "utf8", "-u", str(script), "--herramientas", str(herramientas)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
+                creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+                if os.name == "nt" else 0)
+        except OSError:
+            return False
+        return True
 
     def asegurar_modelo(self):
         """Descarga Anima Turbo v1.1 (el modelo para el que se entrenan las LoRA) si el motor no lo tiene."""
@@ -671,6 +700,7 @@ class Entrenador:
         self._revisar()
         cantidad = len(imagenes(carpeta))
         base = info.get("descripcion") or ""
+        extra = {}
         if cantidad < max(12, tarea["cantidad"] // 2):
             # Pocas o ninguna en Danbooru: Safebooru, Konachan, Yande.re, la web y Pinterest, etiquetadas con WD
             self._etapa(f"Pocas imágenes en Danbooru: buscando «{nombre}» en otras fuentes…", nombre=nombre)
@@ -685,9 +715,29 @@ class Entrenador:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
                              "Konachan, Yande.re, la web y Pinterest; hacen falta 12. Si el nombre se repite en otras obras, "
                              "probá con la serie entre paréntesis, «Nombre (Serie)», o elegilo con «Por serie».")
+        self._aprender(carpeta, info.get("personaje") or extra.get("personaje"), nombre, info.get("serie") or "")
         self._entrenar_auto(tarea, carpeta, nombre, base or "1girl, adult, solo", info.get("negativo") or "",
                             cantidad)
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
+
+    def _aprender(self, carpeta, etiqueta, nombre, serie):
+        """Cada dataset armado le enseña al identificador cómo se ve ese personaje (galería «aprendidos» de
+        entrenador/galeria_ccip.py): la próxima imagen suya se reconoce aunque los etiquetadores no lo conozcan.
+        En segundo plano y con prioridad baja; si falla, el entrenamiento sigue igual."""
+        etiqueta = str(etiqueta or "").strip().replace(" ", "_")
+        python, script = self.paths()[0], script_entrenador("galeria_ccip.py")
+        if not etiqueta or not python or not Path(python).is_file() or not script.is_file():
+            return
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            subprocess.Popen([python, "-s", "-X", "utf8", "-u", str(script), "--herramientas",
+                              str(self.jobs.parent / "herramientas"), "--aprender", str(carpeta),
+                              "--etiqueta", etiqueta, "--nombre", nombre, "--serie", serie],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
+                             creationflags=(subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS)
+                             if os.name == "nt" else 0)
+        except OSError:
+            pass
 
     def otras_fuentes(self, consulta, carpeta, cantidad, personaje="", serie="", avisar=None, automatico=False):
         """Suma a la carpeta imágenes de Safebooru, Konachan, Yande.re, la web (Bing) y Pinterest, etiquetadas y

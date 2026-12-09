@@ -53,6 +53,8 @@ final class PantallaEntrenar {
     private boolean subiendoFotos;
 
     private final Runnable sondeo = this::sondear;
+    /** Imagen que llegó por «Compartir»: la consume la próxima hoja que se abra. */
+    static android.net.Uri compartida;
 
     PantallaEntrenar(EstudioNativo e) {
         this.e = e;
@@ -102,11 +104,29 @@ final class PantallaEntrenar {
         raiz.addView(tarjetaEstado, Estilo.arriba(c, 12));
 
         LinearLayout buscador = Estilo.tarjeta(c);
-        buscador.addView(Estilo.texto(c, "🔎 Buscar personaje", 15, Estilo.TEXTO, Estilo.FUERTE));
-        buscador.addView(Estilo.nota(c, "Un solo buscador: tus datasets de la PC y del celular aparecen al instante, aunque no haya "
-                + "internet. Con internet, creá la LoRA sola, bajá solo las imágenes o elegí de la lista de personajes de la serie. "
-                + "Sirven los apodos y «Nombre (Serie)»."), Estilo.arriba(c, 4));
-        busqueda = Estilo.campo(c, "Personaje, apodo o serie (ej.: Frieren, Emilia-tan, Re:Zero)",
+        buscador.addView(Estilo.texto(c, "✨ Crear una LoRA", 15, Estilo.TEXTO, Estilo.FUERTE));
+        buscador.addView(Estilo.nota(c, "Decile quién es y la PC hace todo sola: busca su ficha oficial, baja imágenes fieles "
+                + "al diseño, entrena y la deja en su ficha. ¿No sabés cómo se llama? Mandale una foto."), Estilo.arriba(c, 4));
+        Capas.Flujo caminos = new Capas.Flujo(c, dp(8));
+        TextView desdeImagen = Estilo.botonChico(c, "🖼 Desde una foto");
+        desdeImagen.setContentDescription("Identificar al personaje de una foto y crear su LoRA");
+        desdeImagen.setOnClickListener(v -> identificarImagen());
+        TextView porSerie = Estilo.secundarioChico(c, "📺 Por serie");
+        porSerie.setContentDescription("Elegir de la lista de personajes de un anime");
+        porSerie.setOnClickListener(v -> {
+            String q = busqueda.getText().toString().trim();
+            if (q.length() >= 2) { buscarSerie(q); return; }
+            busqueda.requestFocus();
+            e.tostada("Escribí el anime abajo y tocá «📺 Personajes de la serie».");
+        });
+        TextView desdeVideo = Estilo.secundarioChico(c, "🎬 Desde un video");
+        desdeVideo.setContentDescription("Crear la LoRA con los fotogramas de un video");
+        desdeVideo.setOnClickListener(v -> pedirVideo());
+        caminos.addView(desdeImagen);
+        caminos.addView(porSerie);
+        caminos.addView(desdeVideo);
+        buscador.addView(caminos, Estilo.arriba(c, 10));
+        busqueda = Estilo.campo(c, "O escribí su nombre (ej.: Frieren, Yuuki Konno (Sword Art Online))",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         busqueda.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         busqueda.addTextChangedListener(new android.text.TextWatcher() {
@@ -114,11 +134,8 @@ final class PantallaEntrenar {
             @Override public void onTextChanged(CharSequence t, int a, int b, int n) { }
             @Override public void afterTextChanged(android.text.Editable t) { pintarBusqueda(); }
         });
-        buscador.addView(busqueda, Estilo.arriba(c, 10));
+        buscador.addView(busqueda, Estilo.arriba(c, 12));
         buscador.addView(Sugerencias.enganchar(e, busqueda, n -> pintarBusqueda()), Estilo.arriba(c, 6));
-        TextView desdeImagen = Estilo.secundarioChico(c, "🖼 Desde una imagen");
-        desdeImagen.setOnClickListener(v -> identificarImagen());
-        buscador.addView(desdeImagen, Estilo.margen(c, -2, -2, 8, 0));
         identificado = Estilo.columna(c);
         identificado.setVisibility(View.GONE);
         buscador.addView(identificado, Estilo.arriba(c, 8));
@@ -131,12 +148,8 @@ final class PantallaEntrenar {
 
         LinearLayout auto = Estilo.tarjeta(c);
         auto.addView(Estilo.texto(c, "✨ Cola automática", 15, Estilo.TEXTO, Estilo.FUERTE));
-        auto.addView(Estilo.nota(c, "Los personajes que mandás desde el buscador: la PC busca su ficha oficial, descarga imágenes "
-                + "fieles al diseño, entrena la LoRA y la deja en su ficha, uno tras otro. O pegá el enlace de un video (ideal para "
-                + "el traje de un video musical): arma el dataset con los fotogramas donde aparece el personaje."), Estilo.arriba(c, 4));
-        TextView crearVideo = Estilo.botonChico(c, "🎬 Crear LoRA desde un video");
-        crearVideo.setOnClickListener(v -> pedirVideo());
-        auto.addView(crearVideo, Estilo.margen(c, -2, -2, 10, 0));
+        auto.addView(Estilo.nota(c, "Lo que mandás a crear: la PC lo hace uno tras otro, aunque cierres la app. Acá ves en qué va."),
+                Estilo.arriba(c, 4));
         autoEstado = Estilo.nota(c, "");
         autoEstado.setVisibility(View.GONE);
         auto.addView(autoEstado, Estilo.arriba(c, 8));
@@ -243,6 +256,11 @@ final class PantallaEntrenar {
         raiz.addView(manual, Estilo.arriba(c, 12));
 
         e.capas.hoja(raiz);
+        if (compartida != null) {
+            android.net.Uri uri = compartida;
+            compartida = null;
+            identificarCompartida(uri);
+        }
         cargar();
     }
 
@@ -332,21 +350,47 @@ final class PantallaEntrenar {
     private void identificarImagen() {
         e.inicio.elegirImagenNativa(datos -> {
             if (datos == null) return;
-            byte[] jpeg = PantallaCrear.reducir(datos, 1024);
-            if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
-            identificado.removeAllViews();
-            identificado.setVisibility(View.VISIBLE);
-            identificado.addView(Estilo.nota(c, "Identificando en la PC y en internet a la vez… (15 a 40 s; "
-                    + "la primera vez la PC baja los etiquetadores, unos 1,2 GB)"));
-            e.api.postBytesLargo("/api/entrenar/identificar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
-                identificado.removeAllViews();
-                if (x != null) { identificado.addView(Estilo.nota(c, "No se pudo identificar: " + x.getMessage())); return; }
-                pintarIdentificado(r);
-            });
+            identificarDatos(PantallaCrear.reducir(datos, 1024));
+        });
+    }
+
+    /** Una imagen compartida desde otra app (galería, navegador): se identifica apenas se abre la hoja. */
+    void identificarCompartida(android.net.Uri uri) {
+        e.inicio.fotoDataset(uri, jpeg -> identificarDatos(jpeg == null ? null : PantallaCrear.reducir(jpeg, 1024)));
+    }
+
+    private void identificarDatos(byte[] jpeg) {
+        if (jpeg == null) { e.tostada("No se pudo leer la imagen."); return; }
+        identificado.removeAllViews();
+        identificado.setVisibility(View.VISIBLE);
+        android.graphics.Bitmap vista = Imagenes.decodificar(jpeg, 320);
+        LinearLayout fila = Estilo.fila(c);
+        fila.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        if (vista != null) {
+            ImageView miniatura = new ImageView(c);
+            miniatura.setImageBitmap(vista);
+            miniatura.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            miniatura.setClipToOutline(true);
+            miniatura.setBackground(Estilo.redondo(Estilo.ITEM, dp(10)));
+            LinearLayout.LayoutParams medida = new LinearLayout.LayoutParams(dp(64), dp(64));
+            medida.rightMargin = dp(12);
+            fila.addView(miniatura, medida);
+        }
+        LinearLayout lado = Estilo.columna(c);
+        fila.addView(lado, new LinearLayout.LayoutParams(0, -2, 1f));
+        identificado.addView(fila);
+        lado.addView(Estilo.nota(c, "Identificando en la PC y en internet a la vez… (15 a 40 s; "
+                + "la primera vez la PC baja los etiquetadores, unos 1,2 GB)"));
+        identificado.setTag(lado);
+        e.api.postBytesLargo("/api/entrenar/identificar", jpeg, "image/jpeg", 900_000, (r, b, x) -> {
+            lado.removeAllViews();
+            if (x != null) { lado.addView(Estilo.nota(c, "No se pudo identificar: " + x.getMessage())); return; }
+            pintarIdentificado(r);
         });
     }
 
     private void pintarIdentificado(JSONObject r) {
+        LinearLayout lado = identificado.getTag() instanceof LinearLayout ? (LinearLayout) identificado.getTag() : identificado;
         org.json.JSONArray personajes = r.optJSONArray("personajes");
         int n = personajes == null ? 0 : Math.min(personajes.length(), 5);
         boolean seguro = n > 0 && r.optBoolean("seguro");
@@ -354,14 +398,20 @@ final class PantallaEntrenar {
                 ? "No estoy del todo seguro: tocá el correcto o escribí su nombre."
                 : n > 0 ? "No lo reconozco con seguridad: ¿es alguno de estos? Si no, escribí su nombre."
                 : "No reconozco al personaje: escribí su nombre.";
-        if (!aviso.isEmpty()) identificado.addView(Estilo.nota(c, aviso));
+        if (!aviso.isEmpty()) lado.addView(Estilo.nota(c, aviso));
         Capas.Flujo opciones = new Capas.Flujo(c, Estilo.dp(c, 8));
         for (int i = 0; i < n; i++) {
             JSONObject p = personajes.optJSONObject(i);
             String serie = p.optString("serie");
             String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
             TextView boton = Estilo.secundarioChico(c, p.optString("nombre") + " · " + Math.round(p.optDouble("prob") * 100) + " %");
-            boton.setOnClickListener(v -> { busqueda.setText(consulta); busqueda.setSelection(consulta.length()); });
+            boton.setOnClickListener(v -> {
+                busqueda.setText(consulta);
+                busqueda.setSelection(consulta.length());
+                e.capas.confirmar("¿Es " + p.optString("nombre") + "?", (serie.isEmpty() ? "" : "De " + serie + ". ")
+                        + "Si es, la PC crea su LoRA sola (va a la cola automática).", "Crear la LoRA", false,
+                        () -> { encolarAuto(consulta); busqueda.setText(""); });
+            });
             opciones.addView(boton);
         }
         if (!seguro) {
@@ -373,7 +423,7 @@ final class PantallaEntrenar {
                 opciones.addView(boton);
             }
         }
-        if (opciones.getChildCount() > 0) identificado.addView(opciones, Estilo.arriba(c, 6));
+        if (opciones.getChildCount() > 0) lado.addView(opciones, Estilo.arriba(c, 6));
         if (seguro) {
             JSONObject p = personajes.optJSONObject(0);
             String serie = p.optString("serie");
@@ -382,7 +432,8 @@ final class PantallaEntrenar {
             busqueda.setSelection(consulta.length());
             e.capas.confirmar("Es " + p.optString("nombre"), (serie.isEmpty() ? "" : "De " + serie + ". ")
                     + Math.round(p.optDouble("prob") * 100) + " % seguro. ¿Crear su LoRA? Va a la cola automática.",
-                    "Crear la LoRA", false, () -> encolarAuto(consulta));
+                    "Crear la LoRA", false, () -> { encolarAuto(consulta); busqueda.setText(""); });
+            lado.addView(Estilo.nota(c, "Es " + p.optString("nombre") + (serie.isEmpty() ? "" : ", de " + serie) + "."));
         }
     }
 

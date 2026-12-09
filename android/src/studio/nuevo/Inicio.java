@@ -123,6 +123,7 @@ public final class Inicio extends Activity {
         apiNativa = new ApiNativa(conexion, trabajos);
         Avisos.crearCanales(this);
         destino = getIntent().getStringExtra("destino");
+        recibirCompartida(getIntent());
 
         // Borde a borde: el contenido no queda debajo de la barra de estado, la de navegación, el recorte ni el teclado.
         raiz = new FrameLayout(this);
@@ -165,8 +166,19 @@ public final class Inicio extends Activity {
         }).start();
     }
 
+    /** «Compartir → Identificar personaje» desde la galería o el navegador: la hoja de Entrenar identifica la imagen. */
+    private void recibirCompartida(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri == null) return;
+        intent.setAction(Intent.ACTION_MAIN);
+        PantallaEntrenar.compartida = uri;
+        if (estudioNativo != null) estudioNativo.abrirEntrenar();
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        recibirCompartida(intent);
         String nuevo = intent.getStringExtra("destino");
         if (nuevo != null && estudioNativo != null) {
             estudioNativo.mostrarSeccion(nuevo.replaceAll("[^a-z]", ""));

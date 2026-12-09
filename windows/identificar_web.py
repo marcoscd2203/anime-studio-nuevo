@@ -163,6 +163,39 @@ class Danbooru:
             return ""
         return self.cacheado(f"titulo:{titulo}", calcular)
 
+    def etiqueta_de_anilist(self, personaje):
+        """La etiqueta de Danbooru de un personaje de AniList («Yachiho Azuma» de «Mato Seihei no Slave» →
+        azuma_yachiho): apellido_nombre o nombre_apellido, con la serie entre paréntesis si Danbooru la usa para
+        distinguirlo. Si Danbooru no lo tiene, el nombre al estilo Danbooru igual sirve para buscarlo."""
+        def calcular():
+            nombres = [personaje.get("nombre") or ""] + list(personaje.get("otros") or [])
+            formas = []
+            for completo in nombres:
+                partes = re.sub(r"[^\w' -]+", "", completo.lower()).split()
+                if not partes:
+                    continue
+                formas += ["_".join(reversed(partes)), "_".join(partes)] if len(partes) > 1 else [partes[0]]
+            formas = list(dict.fromkeys(formas))
+            if not formas:
+                return ""
+            series = [s for s in dict.fromkeys(self.serie_por_titulo(t) for t in
+                                               (personaje.get("serie"), personaje.get("serie_en")) if t) if s]
+            pruebas = [f"{f}_({s})" for f in formas[:2] for s in series] + formas
+            info = self.etiquetas(pruebas)
+            for prueba in pruebas:   # primero la forma con la serie: la etiqueta sola puede ser de otro personaje
+                categoria, publicaciones = info.get(prueba, (-1, 0))
+                if categoria == 4 and publicaciones:
+                    if "_(" in prueba or not series or self.serie_de(prueba) in series:
+                        return prueba
+            for forma in formas[:2]:
+                for r in self.get("/autocomplete.json", **{"search[query]": forma, "search[type]": "tag_query",
+                                                           "limit": 6}) or []:
+                    valor = r.get("value") or ""
+                    if r.get("category") == 4 and (valor == forma or valor.startswith(forma + "_(")) and                             (not series or self.serie_de(valor) in series):
+                        return valor
+            return formas[0]
+        return self.cacheado(f"anilist:{personaje.get('id')}", calcular)
+
 
 def parecido(perfil, etiquetas):
     """Qué tanto calza el perfil de un personaje con la imagen, de -0,6 a 1. Penaliza que falte un rasgo que el
@@ -187,6 +220,12 @@ def color_choca(perfil, etiquetas, parte, minimo=0.6):
     if not del_personaje or not visto or etiquetas[visto] < minimo:
         return False
     return all(etiquetas.get(e, 0) < 0.3 for e in del_personaje) and perfil.get(visto, 0) < 0.2
+
+
+def de_distancia(distancia, umbral):
+    """La distancia CCIP llevada a confianza: muy por debajo del umbral es el mismo personaje sin duda; en el
+    umbral, probable; un poco más arriba, apenas un candidato."""
+    return max(0.0, min(0.97, 0.97 - (distancia - umbral * 0.62) * 4.5))
 
 
 def de_parecido(valor):
@@ -251,6 +290,18 @@ def buscar_imagen(datos):
 
 
 # Combinar todo ------------------------------------------------------------------------------
+def es_seguro(personajes: list) -> bool:
+    """Si el primero se puede usar solo (la LoRA va a la cola sin preguntar). Medido con
+    pruebas/banco_identificador.py: con un solo etiquetador local de acuerdo, por debajo de 90 % se
+    equivocaba 1 de cada 3 veces (personajes nuevos que confunde con otros del mismo pelo); con otra
+    fuente que lo confirma (serie, parecido, iqdb, trace.moe) alcanza con 70 %."""
+    primero, segundo = (list(personajes) + [{}, {}])[:2]
+    if not primero:
+        return False
+    minimo = 0.9 if primero.get("fuente", "local") == "local" else 0.7
+    return primero["prob"] >= minimo and primero["prob"] - segundo.get("prob", 0) >= 0.12
+
+
 def combinar(local, web, cache=None, avisar=None):
     """Junta lo que vio el etiquetador local con iqdb, trace.moe y Danbooru. Devuelve la lista final de
     candidatos [{etiqueta, nombre, serie, prob, fuente}] (prob = confianza 0–1) y las series encontradas."""
@@ -265,6 +316,27 @@ def combinar(local, web, cache=None, avisar=None):
 
     for etiqueta, p in personajes.items():
         candidatos.setdefault(etiqueta, {})["local"] = p
+
+    # parecido visual con la galería de retratos (CCIP): reconoce a los que los etiquetadores no conocen
+    umbral = local.get("umbral") or 0.178
+    for parecido_ in local.get("parecidos") or []:
+        confianza = de_distancia(parecido_["distancia"], umbral)
+        if confianza < 0.15:
+            continue
+        try:
+            etiqueta = parecido_.get("etiqueta") or db.etiqueta_de_anilist(parecido_)
+            serie = parecido_.get("serie", "") if parecido_.get("etiqueta") else                 db.serie_por_titulo(parecido_["serie"]) if parecido_.get("serie") else ""
+        except (OSError, ValueError):
+            etiqueta = serie = ""
+        if not etiqueta:
+            continue
+        sumar(candidatos.setdefault(etiqueta, {}), "parecido", confianza)
+        candidatos[etiqueta].setdefault("anilist", parecido_)
+        if parecido_.get("etiqueta"):   # retrato aprendido de un dataset: la distancia más chica
+            previa = candidatos[etiqueta].get("aprendido", 9)
+            candidatos[etiqueta]["aprendido"] = min(previa, parecido_["distancia"])
+        if serie and confianza >= 0.5:
+            sumar(series, serie, confianza * 0.8)
     for etiqueta, p in (local.get("series_prob") or {}).items():
         if p >= 0.6 and etiqueta != "original":
             sumar(series, etiqueta, p * 0.8)   # el etiquetador local a veces nombra una serie parecida
@@ -329,7 +401,15 @@ def combinar(local, web, cache=None, avisar=None):
         confianza = max(fuentes.get("local", 0) * (0.35 + 0.65 * calce),
                         fuentes.get("iqdb", 0) * (0.7 + 0.3 * calce),
                         fuentes.get("serie", 0) * calce * 0.85)
-        origen = [f for f in ("local", "iqdb", "serie") if fuentes.get(f)]
+        visual = fuentes.get("parecido", 0)
+        if visual:   # el parecido es visual: los rasgos de Danbooru solo lo corrigen un poco
+            visual *= 0.85 + 0.15 * calce if perfil else 1.0
+            # si los etiquetadores reconocen con fuerza a otro, el parecido es de alguien que no está en la galería
+            # salvo un retrato aprendido casi idéntico: ahí el etiquetador confunde a uno nuevo con uno conocido
+            freno = 0.8 if fuentes.get("aprendido", 9) >= 0.08 else 0.8 * max(0.0, fuentes["aprendido"] - 0.03) / 0.05
+            visual *= 1 - freno * max([p for e, p in personajes.items() if e != etiqueta], default=0)
+            confianza = 1 - (1 - confianza) * (1 - visual)
+        origen = [f for f in ("local", "iqdb", "parecido", "serie") if fuentes.get(f)]
         evaluados[etiqueta] = {"etiqueta": etiqueta, "nombre": nombre(etiqueta),
                                "parecido": None if valor is None else round(valor, 3),
                                "prob": round(confianza, 3), "fuente": "+".join(origen)}
@@ -361,6 +441,7 @@ def combinar(local, web, cache=None, avisar=None):
             c["serie"] = titulo_serie(db.serie_de(c["etiqueta"]))
         except (OSError, ValueError):
             c["serie"] = ""
+        c["serie"] = c["serie"] or (candidatos[c["etiqueta"]].get("anilist") or {}).get("serie", "")
     for c in finales[3:]:
         c["serie"] = ""
     db.guardar()
