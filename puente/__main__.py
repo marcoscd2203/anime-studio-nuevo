@@ -662,6 +662,12 @@ class Handler(BaseHTTPRequestHandler):
                     status["preparando_lora"] = prep
                 if queue:
                     status["cola_loras"] = len(queue)
+                # Preparaciones que no llegaron a entrenar (sin imágenes, sin conexión…), de las últimas 6 horas.
+                limite = time.time() - 6 * 3600
+                status["preparaciones_fallidas"] = [
+                    {"id": str(f.get("id")), "nombre": str(f.get("nombre") or "")[:80],
+                     "mensaje": str(f.get("mensaje") or "")[:300], "fin": int(f.get("hora") or 0)}
+                    for f in reversed(auto.get("fallos") or []) if (f.get("hora") or 0) >= limite]
         if self.local():
             now = time.time()
             with server.guard:

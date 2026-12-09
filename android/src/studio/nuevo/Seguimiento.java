@@ -105,7 +105,7 @@ public final class Seguimiento extends Service {
                     apkRevisada = apk;
                     Actualizador.revisar(this, false);
                 }
-                avisarEntrenos(conexion, estado.optJSONArray("entrenos_terminados"));
+                avisarEntrenos(conexion, estado.optJSONArray("entrenos_terminados"), estado.optJSONArray("preparaciones_fallidas"));
                 JSONObject trabajo = estado.optJSONObject("trabajo");
                 String fase = trabajo == null ? "libre" : trabajo.optString("estado", "libre");
                 ocupado = "en_cola".equals(fase) || "generando".equals(fase) || "cancelando".equals(fase);
@@ -159,8 +159,8 @@ public final class Seguimiento extends Service {
         terminar();
     }
 
-    /** Cada entrenamiento que terminó y todavía no se avisó: un aviso por personaje, con la muestra si salió bien. */
-    private void avisarEntrenos(Conexion conexion, org.json.JSONArray lista) {
+    /** Cada entrenamiento que terminó y cada preparación que no llegó a entrenar (p. ej. sin imágenes), una vez cada uno. */
+    private void avisarEntrenos(Conexion conexion, org.json.JSONArray lista, org.json.JSONArray fallidas) {
         if (lista == null) return;   // PC vieja
         android.content.SharedPreferences prefs = getSharedPreferences("seguimiento", MODE_PRIVATE);
         String guardados = prefs.getString("entrenos_avisados", null);
@@ -187,6 +187,19 @@ public final class Seguimiento extends Service {
                 Avisos.entreno(this, id, "⚠️ No se pudo entrenar " + nombre,
                         error.isEmpty() ? "Abrí Entrenar para ver el registro." : error, null);
             }
+        }
+        for (int i = fallidas == null ? -1 : fallidas.length() - 1; i >= 0; i--) {
+            JSONObject fallo = fallidas.optJSONObject(i);
+            String id = fallo == null ? "" : fallo.optString("id");
+            if (id.isEmpty() || !avisados.add(id)) continue;
+            cambio = true;
+            if (primeraVez || ahora - fallo.optLong("fin") > 6 * 3600) continue;
+            String nombre = fallo.optString("nombre");
+            String mensaje = fallo.optString("mensaje");
+            boolean sinImagenes = mensaje.contains("imágenes");
+            Avisos.entreno(this, id, (sinImagenes ? "🔍 Sin imágenes de " : "⚠️ No se pudo preparar ")
+                            + (nombre.isEmpty() ? "el personaje" : "«" + nombre + "»"),
+                    mensaje.isEmpty() ? "Abrí Entrenar para ver qué pasó." : mensaje, null);
         }
         if (!cambio) return;
         java.util.List<String> todos = new java.util.ArrayList<>(avisados);

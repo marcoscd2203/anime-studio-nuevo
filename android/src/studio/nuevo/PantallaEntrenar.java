@@ -422,6 +422,7 @@ final class PantallaEntrenar {
         JSONArray personajes;
         int elegido;
         boolean marcado, seguro;
+        View vista;
 
         String consulta() {
             JSONObject p = personajes.optJSONObject(elegido);
@@ -455,6 +456,10 @@ final class PantallaEntrenar {
             encolarVarios(consultas, 0);
         });
         identificado.addView(crearHallados, Estilo.arriba(c, 10));
+        // Si las fotos son de alguien que no aparece en la lista: el nombre escrito va directo a la cola.
+        TextView otro = Estilo.secundarioChico(c, "✏️ Es otro personaje: escribir el nombre");
+        otro.setOnClickListener(v -> pedirNombre(null));
+        identificado.addView(otro, Estilo.arriba(c, 6));
         contarHallados();
     }
 
@@ -484,8 +489,8 @@ final class PantallaEntrenar {
             for (Hallado otro : hallados) if (otro.marcado && otro.consulta().equals(h.consulta())) repetido = true;
             h.marcado = (h.seguro || h.personajes.optJSONObject(0).optDouble("prob") >= 0.5) && !repetido;
             hallados.add(h);
-            listaHallados.addView(filaHallado(h, recorte(foto, f.optJSONArray("caja")), donde + (repetido ? " · repetido" : "")),
-                    Estilo.arriba(c, 8));
+            h.vista = filaHallado(h, recorte(foto, f.optJSONArray("caja")), donde + (repetido ? " · repetido" : ""));
+            listaHallados.addView(h.vista, Estilo.arriba(c, 8));
         }
         contarHallados();
     }
@@ -568,14 +573,47 @@ final class PantallaEntrenar {
         crearHallados.setAlpha(n > 0 ? 1f : 0.5f);
     }
 
+    /** Al mandar fotos el proceso arranca solo: los reconocidos van directo a la cola; los dudosos quedan para
+     *  elegir y, si no se reconoció a nadie, se pide el nombre enseguida. */
     private void terminarHallados() {
         identificando = false;
-        int dudosos = 0;
-        for (Hallado h : hallados) if (!h.marcado) dudosos++;
-        estadoHallados.setText(hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre en el buscador."
-                : "Encontré " + hallados.size() + (hallados.size() == 1 ? " personaje" : " personajes")
-                + ". Destildá o descartá (✕) los que no quieras; tocá otro nombre para cambiarlo."
-                + (dudosos > 0 ? " " + dudosos + " quedaron sin tildar por dudas o repetidos." : ""));
+        ArrayList<String> consultas = new ArrayList<>();
+        ArrayList<String> candidatos = new ArrayList<>();
+        for (java.util.Iterator<Hallado> it = hallados.iterator(); it.hasNext(); ) {
+            Hallado h = it.next();
+            if (h.marcado) {
+                if (!consultas.contains(h.consulta())) consultas.add(h.consulta());
+                listaHallados.removeView(h.vista);
+                it.remove();
+            } else if (!candidatos.contains(h.consulta())) candidatos.add(h.consulta());
+        }
+        if (!consultas.isEmpty()) encolarVarios(consultas, 0);
+        String enCola = consultas.isEmpty() ? "" : (consultas.size() == 1 ? "«" + consultas.get(0) + "» ya va a la cola. "
+                : consultas.size() + " personajes ya van a la cola. ");
+        if (hallados.isEmpty() && !consultas.isEmpty()) {
+            identificado.removeAllViews();
+            identificado.setVisibility(View.GONE);
+            return;
+        }
+        estadoHallados.setText(enCola + (hallados.isEmpty() ? "No reconocí a ningún personaje: escribí su nombre."
+                : hallados.size() + (hallados.size() == 1 ? " quedó" : " quedaron") + " sin tildar por dudas o repetidos: "
+                + "tildá el correcto o tocá «Es otro personaje»."));
+        contarHallados();
+        if (consultas.isEmpty()) pedirNombre(candidatos);
+    }
+
+    /** Nombre escrito a mano (con los candidatos como sugerencias): va directo a la cola automática. */
+    private void pedirNombre(List<String> candidatos) {
+        e.capas.pedirTexto("¿Quién es? Nombre del personaje (mejor con la serie entre paréntesis)", "", "Crear la LoRA",
+                candidatos == null || candidatos.isEmpty() ? null : candidatos,
+                campo -> Sugerencias.enganchar(e, campo, null), nombre -> {
+                    if (nombre == null || nombre.trim().isEmpty()) return;
+                    identificado.removeAllViews();
+                    identificado.setVisibility(View.GONE);
+                    hallados.clear();
+                    encolarAuto(nombre);
+                    busqueda.setText("");
+                });
     }
 
     private void identificarDatos(byte[] jpeg) {
@@ -649,18 +687,26 @@ final class PantallaEntrenar {
                 boton.setOnClickListener(v -> { busqueda.setText(titulo); busqueda.setSelection(titulo.length()); });
                 opciones.addView(boton);
             }
+            // Ninguno de los candidatos: el nombre escrito va directo a la cola (con el aviso fijo de la preparación).
+            TextView otro = Estilo.secundarioChico(c, n > 0 ? "✏️ Es otro: escribir el nombre" : "✏️ Escribir el nombre");
+            ArrayList<String> candidatos = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                JSONObject p = personajes.optJSONObject(i);
+                candidatos.add(p.optString("serie").isEmpty() ? p.optString("nombre")
+                        : p.optString("nombre") + " (" + p.optString("serie") + ")");
+            }
+            otro.setOnClickListener(v -> pedirNombre(candidatos));
+            opciones.addView(otro);
+            pedirNombre(candidatos);   // el proceso no queda parado: se pregunta enseguida
         }
         if (opciones.getChildCount() > 0) lado.addView(opciones, Estilo.arriba(c, 6));
         if (seguro) {
             JSONObject p = personajes.optJSONObject(0);
             String serie = p.optString("serie");
             String consulta = serie.isEmpty() ? p.optString("nombre") : p.optString("nombre") + " (" + serie + ")";
-            busqueda.setText(consulta);
-            busqueda.setSelection(consulta.length());
-            e.capas.confirmar("Es " + p.optString("nombre"), (serie.isEmpty() ? "" : "De " + serie + ". ")
-                    + Math.round(p.optDouble("prob") * 100) + " % seguro. ¿Crear su LoRA? Va a la cola automática.",
-                    "Crear la LoRA", false, () -> { encolarAuto(consulta); busqueda.setText(""); });
-            lado.addView(Estilo.nota(c, "Es " + p.optString("nombre") + (serie.isEmpty() ? "" : ", de " + serie) + "."));
+            encolarAuto(consulta);   // reconocido: arranca solo, sin preguntar
+            lado.addView(Estilo.nota(c, "Es " + p.optString("nombre") + (serie.isEmpty() ? "" : ", de " + serie)
+                    + " (" + Math.round(p.optDouble("prob") * 100) + " %): ya va a la cola automática."));
         }
     }
 
@@ -955,6 +1001,9 @@ final class PantallaEntrenar {
     }
 
     private void pintarAuto(JSONObject a) {
+        // Recién encolado: el servicio sigue la preparación (barra fija) y avisa si no encuentra imágenes.
+        if (a != null && (a.optJSONObject("actual") != null || a.optJSONArray("cola") != null && a.optJSONArray("cola").length() > 0))
+            Seguimiento.entreno(c);
         if (autoEstado == null) return;
         StringBuilder s = new StringBuilder();
         JSONObject actual = a == null ? null : a.optJSONObject("actual");

@@ -258,6 +258,7 @@ class Entrenador:
         self.cola = []           # personajes pedidos en modo automático, en espera
         self.auto = None         # el que se está preparando ahora: consulta, nombre, etapa
         self.auto_ultimo = None  # cómo terminó el último pedido automático
+        self.auto_fallos = []    # preparaciones que no llegaron a entrenar, para avisar al celular
         self.hilo = None
         self.cancelar_auto = False  # pide cortar la preparación del personaje automático en curso
         self.tarea = None           # el pedido de self.auto tal como se encoló, para guardarlo
@@ -294,10 +295,11 @@ class Entrenador:
         with self.lock:
             pendientes = ([self.tarea] if self.tarea else []) + self.cola
             ultimo = {k: v for k, v in (self.auto_ultimo or {}).items() if k != "video"} or None
+            fallos = list(self.auto_fallos)
             try:
-                if pendientes or ultimo:
+                if pendientes or ultimo or fallos:
                     self.archivo_cola.parent.mkdir(parents=True, exist_ok=True)
-                    escribir_json(self.archivo_cola, {"pendientes": pendientes, "ultimo": ultimo})
+                    escribir_json(self.archivo_cola, {"pendientes": pendientes, "ultimo": ultimo, "fallos": fallos})
                 elif self.archivo_cola.exists():
                     self.archivo_cola.unlink()
             except OSError:
@@ -309,6 +311,7 @@ class Entrenador:
                       if isinstance(t, dict) and str(t.get("consulta") or "").strip()]
         if isinstance(guardado.get("ultimo"), dict):
             self.auto_ultimo = guardado["ultimo"]
+        self.auto_fallos = [f for f in guardado.get("fallos") or [] if isinstance(f, dict) and f.get("id")][-10:]
         if not pendientes:
             return
         for tarea in pendientes:
@@ -517,6 +520,7 @@ class Entrenador:
                     "cola": [c["consulta"] + (" (del video)" if c.get("video") else "")
                              + (" (con retrato)" if c.get("retrato") else "") for c in self.cola],
                     "ultimo": self.auto_ultimo, "pausado": bool(self.pausa),
+                    "fallos": copy.deepcopy(self.auto_fallos),
                     "cantidad_imagenes": self.cantidad_imagenes()}
 
     def _revisar(self, esperar=True):
@@ -603,11 +607,18 @@ class Entrenador:
                 mensaje = self._automatico(tarea)
                 ultimo = {"consulta": tarea["consulta"], "ok": True, "mensaje": mensaje}
             except Cancelado:
-                ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": f"«{tarea['consulta']}» cancelado."}
+                ultimo = {"consulta": tarea["consulta"], "ok": False, "cancelado": True,
+                          "mensaje": f"«{tarea['consulta']}» cancelado."}
             except Exception as error:  # noqa: BLE001 — se informa y la cola sigue con el próximo
                 ultimo = {"consulta": tarea["consulta"], "ok": False, "mensaje": str(error) or type(error).__name__}
             with self.lock:
                 self.auto_ultimo = {**ultimo, "hora": time.time()}
+                if not ultimo["ok"] and not ultimo.get("cancelado"):
+                    # El celular avisa una vez por cada uno (p. ej. «No encontré imágenes de…»).
+                    hora = self.auto_ultimo["hora"]
+                    self.auto_fallos = (self.auto_fallos + [{
+                        "id": f"prep-{hora:.3f}", "nombre": (self.auto or {}).get("nombre") or tarea["consulta"],
+                        "mensaje": ultimo["mensaje"], "hora": hora}])[-10:]
                 if self.auto and self.auto.get("video"):
                     video = self.auto["video"]
                     if not ultimo["ok"]:
