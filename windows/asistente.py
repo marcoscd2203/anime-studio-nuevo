@@ -1,12 +1,15 @@
-"""Asistente de primer uso: motor, modelos, galería y conexión con el celular."""
+"""Asistente de configuración: guía el primer uso paso a paso y, después, abre en un resumen para cambiar lo que
+haga falta (motor, modelos, LoRA de los personajes, red y celular)."""
+import json
 import os
-from pathlib import Path
-
+import shutil
+import sys
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QProgressBar, QStackedWidget, QVBoxLayout, QWidget)
 
 from puente.perfiles import PROFILES
@@ -17,8 +20,168 @@ from windows.modelos import ModelEditor, model_title
 from windows.version import VERSION
 from windows.ui import Card, Dot, avatar, button, divider, glyph, label, row
 
-STEPS = ["Bienvenida", "Motor", "Modelos", "Red y firewall", "Instalar la APK", "Vincular el celular", "Listo"]
+STEPS = ["Bienvenida", "Motor", "Modelos", "Personajes", "Red y firewall", "Celular", "Listo"]
+BIENVENIDA, MOTOR, MODELOS, PERSONAJES, RED, CELULAR, LISTO = range(len(STEPS))
 
+
+def _gb(n):
+    if n < 1e9:
+        return f"{max(1, round(n / 1e6))} MB"
+    return f"{n / 1e9:.1f} GB".replace(".", ",")
+
+
+def _libre(carpeta):
+    """Espacio libre en la unidad de la carpeta (aunque todavía no exista)."""
+    carpeta = Path(carpeta)
+    while not carpeta.exists() and carpeta.parent != carpeta:
+        carpeta = carpeta.parent
+    try:
+        return shutil.disk_usage(carpeta).free
+    except OSError:
+        return None
+
+
+# LoRA de los personajes ------------------------------------------------------------------------------------------
+
+def catalogo_loras():
+    """De dónde bajar las LoRA que usan las fichas (fichas/loras.json, lo arma compilar.py en el setup)."""
+    base = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent.parent / "build" / "setup")
+    try:
+        items = json.loads((base / "fichas" / "loras.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [item for item in items if isinstance(item, dict) and item.get("archivo") and item.get("descarga")]
+
+
+def loras_faltantes(main):
+    if not main or not Path(main).is_file():
+        return []
+    carpeta = instalacion.carpeta_models(main) / "loras"
+    presentes = {path.name.lower() for path in carpeta.rglob("*") if path.is_file()} if carpeta.is_dir() else set()
+    return [item for item in catalogo_loras() if item["archivo"].lower() not in presentes]
+
+
+# Descargas: siguen aunque se cierre el asistente --------------------------------------------------------------------
+
+class Descarga(QObject):
+    """Motor y modelos (windows.instalacion) en un hilo. Al terminar deja el motor configurado aunque el asistente ya
+    no esté abierto."""
+    progreso = Signal(str, float, float)
+    terminado = Signal(bool, str, object)
+
+    def __init__(self):
+        super().__init__()
+        self.actual = None
+        self.tipo = None
+        self.ultimo = ("", 0.0, 0.0)
+        self.engine = None
+        self.progreso.connect(lambda *datos: setattr(self, "ultimo", datos))
+        self.terminado.connect(self._configurar)
+
+    def activa(self):
+        return self.actual is not None
+
+    def iniciar(self, tipo, engine, **opciones):
+        if self.actual:
+            return
+        self.tipo, self.engine, self.ultimo = tipo, engine, ("Preparando la descarga…", 0.0, 0.0)
+        self.actual = instalacion.Instalador(avisar=lambda t, h=0, n=0: self.progreso.emit(t, float(h), float(n)),
+                                             **opciones)
+
+        def correr(instalador):
+            resultado = (False, "No se pudo instalar.", None)
+            try:
+                resultado = (True, "", instalador.correr())
+            except instalacion.InstalacionError as error:
+                resultado = (False, str(error), None)
+            except Exception as error:
+                resultado = (False, f"No se pudo instalar: {error}", None)
+            finally:
+                self.actual = None
+                self.terminado.emit(*resultado)
+
+        threading.Thread(target=correr, args=(self.actual,), daemon=True).start()
+
+    def _configurar(self, ok, error, rutas):
+        if ok and rutas and self.engine is not None and self.tipo == "motor":
+            python, main = (str(p) for p in rutas)
+            self.engine.set_paths(python, main)
+
+    def cancelar(self):
+        if self.actual:
+            self.actual.cancelar.set()
+
+
+class DescargaLoras(QObject):
+    """Baja de Civitai, una por una y verificando el SHA-256, las LoRA de los personajes que faltan."""
+    progreso = Signal(str, float, float)
+    terminado = Signal(int, list)          # cuántas quedaron, errores
+
+    def __init__(self):
+        super().__init__()
+        self.cancelar_evento = None
+        self.ultimo = ("", 0.0, 0.0)
+        self.progreso.connect(lambda *datos: setattr(self, "ultimo", datos))
+
+    def activa(self):
+        return self.cancelar_evento is not None
+
+    def iniciar(self, items, models, clave=""):
+        if self.cancelar_evento is not None or not items:
+            return
+        from puente import express
+        self.cancelar_evento = cancelar = threading.Event()
+        total = float(sum(int(item.get("tamano") or 0) for item in items)) or 1.0
+        self.ultimo = ("Preparando la descarga…", 0.0, total)
+
+        def correr():
+            listas, errores, hecho = 0, [], 0.0
+            for numero, item in enumerate(items, 1):
+                if cancelar.is_set():
+                    break
+                texto = f"Bajando {numero} de {len(items)}: {item.get('nombre') or item['archivo']}"
+                self.progreso.emit(texto, hecho, total)
+                try:
+                    express.download(dict(item), models, clave, cancel=cancelar,
+                                     progress=lambda h, n, base=hecho: self.progreso.emit(texto, base + h, total))
+                    listas += 1
+                except express.ExpressError as error:
+                    if cancelar.is_set():
+                        break
+                    errores.append(f"{item['archivo']}: {error}")
+                    if "clave" in str(error).lower() and not clave:
+                        errores.append("Civitai pide una clave de API para seguir: cargala y volvé a intentar.")
+                        break
+                except Exception as error:
+                    errores.append(f"{item['archivo']}: {error}")
+                hecho += int(item.get("tamano") or 0)
+            self.cancelar_evento = None
+            self.terminado.emit(listas, errores)
+
+        threading.Thread(target=correr, daemon=True).start()
+
+    def cancelar(self):
+        if self.cancelar_evento is not None:
+            self.cancelar_evento.set()
+
+
+_DESCARGAS = {}
+
+
+def descarga():
+    if "motor" not in _DESCARGAS:
+        _DESCARGAS["motor"] = Descarga()
+    return _DESCARGAS["motor"]
+
+
+def descarga_loras():
+    if "loras" not in _DESCARGAS:
+        _DESCARGAS["loras"] = DescargaLoras()
+    return _DESCARGAS["loras"]
+
+
+# Piezas de la interfaz ------------------------------------------------------------------------------------------
 
 class Check(QWidget):
     """Renglón con indicador de estado."""
@@ -39,51 +202,49 @@ class Check(QWidget):
             self.text.setText(text)
 
 
-class Descarga(QObject):
-    """Corre windows.instalacion en un hilo y avisa el progreso a la interfaz."""
-    progreso = Signal(str, float, float)
-    terminado = Signal(bool, str, object)
+class PasoRail(QWidget):
+    """Paso de la barra lateral: se toca para ir a ese paso y muestra cómo está."""
+    clicked = Signal()
 
-    def __init__(self):
+    def __init__(self, number, name):
         super().__init__()
-        self.actual = None
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setSpacing(8)
+        self.text = label(f"{number}   {name}", "muted")
+        self.dot = Dot(8)
+        self.dot.setVisible(False)
+        layout.addWidget(self.text, 1)
+        layout.addWidget(self.dot)
 
-    def activa(self):
-        return self.actual is not None
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
+        super().mousePressEvent(event)
 
-    def iniciar(self, **opciones):
-        if self.actual:
-            return
-        self.actual = instalacion.Instalador(avisar=lambda t, h=0, n=0: self.progreso.emit(t, float(h), float(n)),
-                                             **opciones)
-
-        def correr(instalador):
-            try:
-                rutas = instalador.correr()
-                self.terminado.emit(True, "", rutas)
-            except instalacion.InstalacionError as error:
-                self.terminado.emit(False, str(error), None)
-            except Exception as error:
-                self.terminado.emit(False, f"No se pudo instalar: {error}", None)
-            finally:
-                self.actual = None
-
-        threading.Thread(target=correr, args=(self.actual,), daemon=True).start()
-
-    def cancelar(self):
-        if self.actual:
-            self.actual.cancelar.set()
+    def set_state(self, state):
+        self.dot.setVisible(state is not None)
+        if state is not None:
+            self.dot.set_state(state)
 
 
 class Wizard(QDialog):
-    def __init__(self, parent, context):
+    abierto = False
+    gpu_lista = Signal(str)
+
+    def __init__(self, parent, context, paso=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        Wizard.abierto = True
         self.context = context
         self.studio = context.studio
         self.engine = context.engine
         self.connection = context.connection
-        self.setWindowTitle(f"Configurar Kizuna Image Forge {VERSION}")
-        self.resize(1000, 740)
+        self.primera = not context.preferences.value("asistente/completado", False, type=bool)
+        self.setWindowTitle(f"{'Configurar' if self.primera else 'Configuración de'} Kizuna Image Forge {VERSION}")
+        self.resize(1000, 760)
         self.setMinimumSize(920, 680)
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -93,38 +254,39 @@ class Wizard(QDialog):
         rail.setObjectName("sidebar")
         rail.setFixedWidth(250)
         rail_layout = QVBoxLayout(rail)
-        rail_layout.setContentsMargins(22, 26, 18, 22)
-        rail_layout.setSpacing(6)
+        rail_layout.setContentsMargins(18, 26, 18, 22)
+        rail_layout.setSpacing(4)
         logo = QLabel()
         logo.setPixmap(avatar(84))
         rail_layout.addWidget(logo, 0, Qt.AlignmentFlag.AlignHCenter)
         rail_layout.addWidget(label("Configuración", "brand"), 0, Qt.AlignmentFlag.AlignHCenter)
         rail_layout.addSpacing(14)
-        self.step_labels = []
+        self.step_items = []
         for index, name in enumerate(STEPS):
-            item = label(f"{index + 1}   {name}", "muted")
-            item.setContentsMargins(10, 7, 10, 7)
+            item = PasoRail(index + 1, "Resumen" if index == LISTO and not self.primera else name)
+            item.clicked.connect(lambda index=index: self.go(index))
             rail_layout.addWidget(item)
-            self.step_labels.append(item)
+            self.step_items.append(item)
         rail_layout.addStretch()
-        rail_layout.addWidget(label("Podés volver a abrir este asistente desde Ajustes.", "faint", True))
+        rail_layout.addWidget(label("Tocá cualquier paso para ir directo. Este asistente se vuelve a abrir desde "
+                                    "Ajustes.", "faint", True))
         outer.addWidget(rail)
 
         main = QVBoxLayout()
         main.setContentsMargins(34, 30, 34, 24)
         main.setSpacing(16)
         self.pages = QStackedWidget()
-        for build in (self.page_welcome, self.page_motor, self.page_models, self.page_network,
-                      self.page_apk, self.page_pair, self.page_done):
+        for build in (self.page_welcome, self.page_motor, self.page_models, self.page_characters,
+                      self.page_network, self.page_phone, self.page_done):
             self.pages.addWidget(build())
         main.addWidget(self.pages, 1)
         main.addWidget(divider())
         self.back = button("Atrás", "back", "ghost")
         self.skip = button("Omitir este paso", None, "ghost")
         self.next = button("Comenzar", None, "accent")
-        self.next.setMinimumWidth(150)
+        self.next.setMinimumWidth(170)
         self.back.clicked.connect(lambda: self.go(self.pages.currentIndex() - 1))
-        self.skip.clicked.connect(lambda: self.go(self.pages.currentIndex() + 1))
+        self.skip.clicked.connect(self.skip_step)
         self.next.clicked.connect(self.advance)
         main.addLayout(row(self.back, None, self.skip, self.next))
         outer.addLayout(main, 1)
@@ -139,53 +301,74 @@ class Wizard(QDialog):
         self.connection.funnel_changed.connect(self.show_funnel)
         self.connection.phone_seen.connect(self.phone_connected)
         self.connection.code_changed.connect(lambda code: self.code.setText(code))
+        self.gpu_lista.connect(self.show_gpu)
         self.paired = None
-        self.descarga = Descarga()
+        self.descarga = descarga()
         self.descarga.progreso.connect(self.progreso_descarga)
         self.descarga.terminado.connect(self.fin_descarga)
-        self.descarga_tipo = None
+        self.loras = descarga_loras()
+        self.loras.progreso.connect(self.progreso_loras)
+        self.loras.terminado.connect(self.fin_loras)
         self.auto_motor = False
         self.auto_modelos = False
-        self.go(0)
+        self.gpu_texto = None
+        self.mostrar_descarga_en_curso()
+        self.go(BIENVENIDA if self.primera else (LISTO if paso is None else paso))
 
     # Navegación --------------------------------------------------------------------
     def go(self, index):
         index = max(0, min(index, len(STEPS) - 1))
         self.pages.setCurrentIndex(index)
-        for position, item in enumerate(self.step_labels):
+        for position, item in enumerate(self.step_items):
             if position == index:
-                item.setStyleSheet("color: white; font-weight: 700; background: rgba(139, 92, 246, 0.28); border-radius: 10px;")
-            elif position < index:
-                item.setStyleSheet("color: #c4b5fd;")
+                item.setStyleSheet("background: rgba(139, 92, 246, 0.28); border-radius: 10px;")
+                item.text.setStyleSheet("color: white; font-weight: 700;")
             else:
                 item.setStyleSheet("")
-        self.back.setVisible(0 < index < len(STEPS) - 1)
-        self.skip.setVisible(0 < index < len(STEPS) - 1)
-        self.next.setText({0: "Comenzar", len(STEPS) - 1: "Empezar a crear"}.get(index, "Siguiente"))
-        enter = {1: self.enter_motor, 2: self.enter_models, 3: self.enter_network, 4: self.enter_apk,
-                 5: self.enter_pair, 6: self.enter_done}.get(index)
+                item.text.setStyleSheet("")
+        middle = 0 < index < LISTO
+        self.back.setVisible(self.primera and middle)
+        self.skip.setVisible(self.primera and middle)
+        self.skip.setText("No uso el celular" if index == CELULAR else "Omitir este paso")
+        if self.primera:
+            self.next.setText({BIENVENIDA: "Comenzar", LISTO: "Empezar a crear"}.get(index, "Siguiente"))
+        else:
+            self.next.setText("Cerrar" if index == LISTO else "Volver al resumen")
+        enter = {MOTOR: self.enter_motor, MODELOS: self.enter_models, PERSONAJES: self.enter_characters,
+                 RED: self.enter_network, CELULAR: self.enter_phone, LISTO: self.enter_done}.get(index)
         if enter:
             enter()
+        self.refresh_rail()
 
     def advance(self):
         index = self.pages.currentIndex()
-        if index == 2:
+        if index == MODELOS:
             self.apply_pending_models()
-        if index == len(STEPS) - 1:
-            self.context.preferences.setValue("asistente/completado", True)
+        if index == LISTO:
             self.accept()
-            return
-        self.go(index + 1)
+        elif self.primera:
+            self.go(index + 1)
+        else:
+            self.go(LISTO)
 
-    def closeEvent(self, event):
-        self.descarga.cancelar()
-        self.context.preferences.setValue("asistente/completado", True)
-        super().closeEvent(event)
+    def skip_step(self):
+        index = self.pages.currentIndex()
+        self.go(LISTO if index == CELULAR else index + 1)
 
-    def reject(self):
-        self.descarga.cancelar()
-        self.context.preferences.setValue("asistente/completado", True)
-        super().reject()
+    def done(self, result):
+        # Queda «completado» solo con el motor configurado: si no, el asistente vuelve a aparecer al abrir el
+        # programa. Las descargas en curso siguen y terminan de configurar el motor solas.
+        if self.engine.configured():
+            self.context.preferences.setValue("asistente/completado", True)
+        for signal, slot in ((self.descarga.progreso, self.progreso_descarga),
+                             (self.descarga.terminado, self.fin_descarga),
+                             (self.loras.progreso, self.progreso_loras), (self.loras.terminado, self.fin_loras)):
+            try:
+                signal.disconnect(slot)
+            except (RuntimeError, TypeError):
+                pass
+        Wizard.abierto = False
+        super().done(result)
 
     @staticmethod
     def page(title, subtitle):
@@ -193,74 +376,92 @@ class Wizard(QDialog):
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(14)
-        layout.addWidget(label(title, "h1"))
-        layout.addWidget(label(subtitle, "muted", True))
+        widget.title = label(title, "h1")
+        widget.subtitle = label(subtitle, "muted", True)
+        layout.addWidget(widget.title)
+        layout.addWidget(widget.subtitle)
         return widget, layout
+
+    # Estado de cada paso (barra lateral y resumen) ---------------------------------
+    def states(self):
+        motor = self.studio.motor
+        python, main = self.engine.paths()
+        result = {}
+        if self.descarga.activa() and self.descarga.tipo == "motor":
+            result[MOTOR] = ("busy", "Descargando el motor…")
+        elif motor in ("administrado", "externo"):
+            result[MOTOR] = ("ok", "Motor ComfyUI funcionando")
+        elif self.engine.configured():
+            result[MOTOR] = ("warn", "Motor configurado, todavía no está encendido")
+        else:
+            result[MOTOR] = ("error", "Falta el motor: sin él no se puede generar")
+        models = self.studio.models
+        configured = sum(self.context.model_settings.is_custom(model) for model in models)
+        if self.descarga.activa() and self.descarga.tipo == "modelos":
+            result[MODELOS] = ("busy", "Descargando Anima Turbo y Anima Aesthetic…")
+        elif models:
+            result[MODELOS] = ("ok" if configured == len(models) else "warn",
+                               f"{configured} de {len(models)} modelos con su configuración guardada")
+        else:
+            result[MODELOS] = ("off", "Los modelos aparecen con el motor encendido")
+        if self.loras.activa():
+            result[PERSONAJES] = ("busy", "Bajando las LoRA de los personajes…")
+        elif not main or not Path(main).is_file():
+            result[PERSONAJES] = ("off", "Las LoRA de los personajes se bajan con el motor instalado")
+        else:
+            missing = loras_faltantes(main)
+            result[PERSONAJES] = (("warn", f"{'Falta' if len(missing) == 1 else 'Faltan'} {len(missing)} LoRA de personajes "
+                                           f"({_gb(sum(int(i.get('tamano') or 0) for i in missing))})")
+                                  if missing else ("ok", "Los personajes tienen todas sus LoRA"))
+        last = self.connection.last or {}
+        if not last:
+            result[RED] = ("off", "Red y firewall sin revisar")
+        elif last.get("firewall_ok") and not last.get("publicas"):
+            result[RED] = ("ok", "Red y firewall listos para el celular")
+        else:
+            result[RED] = ("warn", "La red o el firewall bloquean al celular")
+        phones = self.connection.connected() if hasattr(self.connection, "connected") else []
+        phone = self.paired or (phones[0]["ip"] if phones else None)
+        result[CELULAR] = (("ok", f"Celular conectado ({phone})") if phone else
+                           ("off", "Celular sin conectar (opcional)"))
+        return result
+
+    def refresh_rail(self):
+        states = self.states()
+        for index, item in enumerate(self.step_items):
+            item.set_state(states[index][0] if index in states else None)
 
     # 1. Bienvenida -----------------------------------------------------------------
     def page_welcome(self):
         widget, layout = self.page("Bienvenido a Kizuna Image Forge",
-                                   "En unos minutos dejamos todo listo para generar en la PC y desde el celular.")
+                                   "En unos minutos dejamos todo listo para generar en la PC y desde el celular. "
+                                   "Cada paso se puede omitir y completar después.")
         card = Card(margins=20, spacing=14)
         for icon, title, text in (
-                ("motor", "Motor ComfyUI", "Buscamos tu instalación de ComfyUI y la probamos. Si no hay, la descargamos "
-                                            "e instalamos sola con Anima Turbo y Anima Aesthetic."),
-                ("spark", "Modelos", "Cada modelo queda con su configuración recomendada: pasos, CFG, sampler y tamaño."),
-                ("check", "Red y firewall", "Revisamos que Windows deje entrar al teléfono por el Wi‑Fi."),
-                ("phone", "Celular", "Instalás la APK desde el navegador del teléfono y la vinculás con un código.")):
+                ("motor", "1 · Motor", "Si no tenés ComfyUI, lo descargamos e instalamos solo, adaptado a tu placa de "
+                                       "video, con los modelos Anima."),
+                ("spark", "2 · Modelos", "Cada modelo queda con su configuración recomendada: pasos, CFG y tamaño."),
+                ("download", "3 · Personajes", "Bajamos las LoRA que usan las fichas para que cada personaje salga "
+                                               "parecido."),
+                ("check", "4 · Red", "Revisamos que Windows deje entrar al teléfono por el Wi‑Fi."),
+                ("phone", "5 · Celular", "Instalás la app desde el navegador del teléfono y la vinculás con un código. "
+                                         "Si no lo usás, lo salteás.")):
             text_box = QVBoxLayout()
             text_box.setSpacing(1)
             text_box.addWidget(label(title, "h2"))
             text_box.addWidget(label(text, "muted", True))
             card.add(row(glyph(icon, 16, "#a78bfa"), text_box, spacing=16))
         layout.addWidget(card)
+        layout.addWidget(label("Hace falta internet. Lo ideal: placa Nvidia con 8 GB y unos 35 GB libres en el disco.",
+                               "faint", True))
         layout.addStretch()
         return widget
 
     # 2. Motor ----------------------------------------------------------------------
     def page_motor(self):
-        widget, layout = self.page("Motor de imágenes", "Kizuna Image Forge usa ComfyUI para generar. Elegí la instalación "
-                                                        "y probala.")
-        auto = Card("Instalación automática", icon="download")
-        self.dest = Path(self.context.preferences.value("motor/carpeta", "", type=str)
-                         or instalacion.carpeta_predeterminada())
-        self.dest_label = label("", "faint", True)
-        cambiar = button("Cambiar…", "folder", "ghost")
-        cambiar.clicked.connect(self.elegir_destino)
-        auto.add(row(self.dest_label, cambiar, grow=0))
-        self.chk_turbo = QCheckBox("Anima Turbo (rápido, 10 pasos)")
-        self.chk_aesthetic = QCheckBox("Anima Aesthetic (máxima calidad, 30 pasos)")
-        for chk in (self.chk_turbo, self.chk_aesthetic):
-            chk.setChecked(True)
-        self.chk_traer = QCheckBox("Traer LoRA, checkpoints y ControlNet de la instalación actual")
-        self.chk_traer.setChecked(True)
-        auto.add(row(self.chk_turbo, self.chk_aesthetic, None))
-        auto.add(self.chk_traer)
-        self.inst_estado = label("ComfyUI portable + Anima Turbo + Anima Aesthetic + codificador y VAE (≈ 16 GB). "
-                                 "Reanuda si se corta y verifica cada archivo.", "muted", True)
-        self.inst_barra = QProgressBar()
-        self.inst_barra.hide()
-        self.inst_boton = button("Descargar e instalar", "download", "accent")
-        self.inst_boton.clicked.connect(self.alternar_instalacion)
-        auto.add(row(self.inst_estado, self.inst_boton, grow=0))
-        auto.add(self.inst_barra)
-        layout.addWidget(auto)
-        card = Card("Instalaciones encontradas", icon="search")
-        self.search_status = label("", "muted")
-        self.search_again = button("Buscar de nuevo", "refresh", "ghost")
-        self.search_again.clicked.connect(self.search)
-        card.header.addWidget(self.search_again)
-        card.add(self.search_status)
-        self.installs = QListWidget()
-        self.installs.setFixedHeight(76)
-        self.installs.currentItemChanged.connect(self.pick_install)
-        card.add(self.installs)
-        manual = button("Elegir main.py a mano…", "folder", "ghost")
-        manual.clicked.connect(self.manual_install)
-        self.chosen = label("", "faint", True)
-        card.add(row(manual, self.chosen, grow=1))
-        layout.addWidget(card)
-        test = Card("Prueba", icon="play")
+        widget, layout = self.page("Motor de imágenes", "Kizuna Image Forge genera con ComfyUI. Si ya lo tenés, se usa "
+                                                        "ese; si no, «Descargar e instalar» hace todo solo.")
+        test = Card("Estado", icon="play")
         self.motor_check = Check("Todavía no se probó el motor.")
         self.test_button = button("Iniciar y probar", "play", "accent")
         self.test_button.clicked.connect(self.test_motor)
@@ -268,11 +469,55 @@ class Wizard(QDialog):
         self.motor_error = label("", "error", True)
         self.motor_error.hide()
         test.add(self.motor_error)
-        self.auto = QCheckBox("Iniciar ComfyUI cada vez que abro Kizuna Image Forge")
+        self.auto = QCheckBox("Encender ComfyUI cada vez que abro Kizuna Image Forge")
         self.auto.setChecked(self.engine.auto_start())
         self.auto.toggled.connect(lambda checked: self.engine.preferences.setValue("motor/auto", checked))
         test.add(self.auto)
         layout.addWidget(test)
+
+        auto = Card("Instalación automática (recomendada)", icon="download")
+        self.dest = Path(self.context.preferences.value("motor/carpeta", "", type=str)
+                         or instalacion.carpeta_predeterminada())
+        self.equipo = label("Revisando la placa de video…", "muted", True)
+        auto.add(self.equipo)
+        self.dest_label = label("", "faint", True)
+        cambiar = button("Cambiar carpeta…", "folder", "ghost")
+        cambiar.clicked.connect(self.elegir_destino)
+        auto.add(row(self.dest_label, cambiar, grow=0))
+        self.chk_turbo = QCheckBox("Anima Turbo · rápido (4,2 GB)")
+        self.chk_aesthetic = QCheckBox("Anima Aesthetic · máxima calidad (4,2 GB)")
+        self.chk_traer = QCheckBox("Traer LoRA, checkpoints y ControlNet de la instalación actual")
+        self.chk_traer.setChecked(True)
+        for chk in (self.chk_turbo, self.chk_aesthetic):
+            chk.setChecked(True)
+            chk.toggled.connect(self.mostrar_destino)
+        auto.add(row(self.chk_turbo, self.chk_aesthetic, None))
+        auto.add(self.chk_traer)
+        self.inst_estado = label("Reanuda si se corta y verifica cada archivo. Podés cerrar el asistente: la descarga "
+                                 "sigue y el motor queda configurado al terminar.", "muted", True)
+        self.inst_barra = QProgressBar()
+        self.inst_barra.hide()
+        self.inst_boton = button("Descargar e instalar", "download", "accent")
+        self.inst_boton.clicked.connect(self.alternar_instalacion)
+        auto.add(row(self.inst_estado, self.inst_boton, grow=0))
+        auto.add(self.inst_barra)
+        layout.addWidget(auto)
+
+        card = Card("Ya tengo ComfyUI", icon="search")
+        self.search_status = label("", "muted")
+        self.search_again = button("Buscar de nuevo", "refresh", "ghost")
+        self.search_again.clicked.connect(self.search)
+        card.header.addWidget(self.search_again)
+        card.add(self.search_status)
+        self.installs = QListWidget()
+        self.installs.setFixedHeight(70)
+        self.installs.currentItemChanged.connect(self.pick_install)
+        card.add(self.installs)
+        manual = button("Elegir main.py a mano…", "folder", "ghost")
+        manual.clicked.connect(self.manual_install)
+        self.chosen = label("", "faint", True)
+        card.add(row(manual, self.chosen, grow=1))
+        layout.addWidget(card)
         layout.addStretch()
         return widget
 
@@ -280,11 +525,30 @@ class Wizard(QDialog):
         self.mostrar_destino()
         self.auto.setChecked(self.engine.auto_start())
         self.update_motor(self.studio.motor)
+        if self.gpu_texto is None:
+            self.gpu_texto = ""
+            threading.Thread(target=self.detect_gpu, daemon=True).start()
         python, main = self.engine.paths()
         if self.installs.count() == 0:
             if main:
                 self.add_install(python, main)
             self.search()
+
+    def detect_gpu(self):
+        try:
+            nombres = instalacion.placas()
+            perfil = instalacion.perfil_gpu(nombres)
+        except Exception:
+            nombres, perfil = [], "nvidia"
+        texto = "Placa de video: " + (", ".join(nombres) if nombres else "no se pudo leer (se usa la versión Nvidia)")
+        aviso = instalacion.AVISO_PERFIL.get(perfil)
+        if aviso:
+            texto += ". " + aviso.split(":")[0] + "."
+        self.gpu_lista.emit(texto)
+
+    def show_gpu(self, texto):
+        self.gpu_texto = texto
+        self.mostrar_destino()
 
     def search(self):
         self.search_again.setEnabled(False)
@@ -307,8 +571,9 @@ class Wizard(QDialog):
         for python, main in installs:
             self.add_install(python, main)
         count = self.installs.count()
-        self.search_status.setText("No se encontró ComfyUI. Elegí el main.py a mano." if not count else
-                                   f"{count} instalación{'es' if count != 1 else ''} disponible{'s' if count != 1 else ''}.")
+        self.search_status.setText("No hay ComfyUI en esta PC: usá «Descargar e instalar»." if not count else
+                                   f"{count} instalación{'es' if count != 1 else ''} encontrada{'s' if count != 1 else ''}. "
+                                   "Elegí cuál usar.")
         python, main = self.engine.paths()
         for index in range(count):
             if self.installs.item(index).data(Qt.ItemDataRole.UserRole)[1].lower() == main.lower():
@@ -317,8 +582,9 @@ class Wizard(QDialog):
         else:
             if count:
                 self.installs.setCurrentRow(0)
-        if not count and not self.auto_motor and not self.descarga.activa() and self.pages.currentIndex() == 1:
-            self.auto_motor = True      # sin ComfyUI en la PC: se instala solo
+        if (not count and self.primera and not self.auto_motor and not self.descarga.activa()
+                and self.pages.currentIndex() == MOTOR):
+            self.auto_motor = True      # PC nueva sin ComfyUI: se instala solo
             self.instalar_motor()
 
     def pick_install(self, item, _=None):
@@ -327,6 +593,8 @@ class Wizard(QDialog):
             self.engine.set_paths(python, main)
             self.chosen.setText(f"Seleccionado: {Path(main).parent}")
             self.ensure_gallery(main)
+            self.mostrar_destino()
+            self.refresh_rail()
 
     def manual_install(self):
         path, _ = QFileDialog.getOpenFileName(self, "main.py de ComfyUI", "", "ComfyUI (main.py)")
@@ -357,32 +625,38 @@ class Wizard(QDialog):
         if self.studio.motor in ("administrado", "externo"):
             self.update_motor(self.studio.motor)
             return
+        if not self.engine.configured():
+            self.motor_check.set("error", "Primero instalá el motor o elegí tu ComfyUI abajo.")
+            return
         self.test_button.setEnabled(False)
         self.motor_check.set("busy", "Iniciando ComfyUI…")
         self.engine.start(lambda ok: self.test_button.setEnabled(not ok), remember=False)
 
     def motor_message(self, text):
-        if text and self.pages.currentIndex() == 1:
+        if text and self.pages.currentIndex() == MOTOR:
             self.motor_error.setText(text)
             self.motor_error.show()
             self.motor_check.set("error", "No se pudo iniciar el motor.")
             self.test_button.setEnabled(True)
 
     def update_motor(self, motor):
-        states = {"administrado": ("ok", "ComfyUI funciona. Los modelos se cargan solos."),
+        states = {"administrado": ("ok", "ComfyUI funciona. Podés seguir."),
                   "externo": ("ok", "Hay un ComfyUI abierto por fuera y responde."),
                   "iniciando": ("busy", "Iniciando ComfyUI… la primera carga puede tardar un minuto."),
                   "fallo": ("error", "ComfyUI se detuvo. Revisá el registro en Motor y modelos."),
-                  "apagado": ("off", "ComfyUI está apagado.")}
+                  "apagado": ("off", "ComfyUI está instalado y apagado. Probalo con «Iniciar y probar».")}
         state, text = states.get(motor, ("off", "Esperando al puente local…"))
+        if motor == "apagado" and not self.engine.configured():
+            state, text = "error", "Todavía no hay motor: descargalo o elegí tu ComfyUI."
         self.motor_check.set(state, text)
         self.test_button.setEnabled(motor in ("apagado", "fallo"))
         self.test_button.setText("Iniciar y probar" if motor != "fallo" else "Reintentar")
+        self.refresh_rail()
 
     # 3. Modelos --------------------------------------------------------------------
     def page_models(self):
-        widget, layout = self.page("Modelos", "Detectamos el perfil de cada modelo y le asignamos su configuración "
-                                              "recomendada. Podés ajustar cualquiera antes de seguir.")
+        widget, layout = self.page("Modelos", "Cada modelo recibe su configuración recomendada. Podés tocar uno para "
+                                              "ajustarlo; si no sabés qué cambiar, dejalo así.")
         card = Card(margins=16)
         body = QHBoxLayout()
         body.setSpacing(16)
@@ -432,22 +706,43 @@ class Wizard(QDialog):
         else:
             self.editor.load(None)
         if not self.studio.online:
-            text = "El motor no está activo. Volvé al paso anterior e iniciá ComfyUI, o seguí y configuralo después."
+            text = "El motor está apagado: encendelo en el paso Motor para ver los modelos, o seguí y configuralos después."
         elif not models:
             text = "ComfyUI no tiene modelos de Anima ni checkpoints. Copialos en su carpeta models y recargá."
         else:
             text = f"{len(models)} modelo{'s' if len(models) != 1 else ''} detectado{'s' if len(models) != 1 else ''}."
-        if self.descarga_tipo != "modelos":
+        if not (self.descarga.activa() and self.descarga.tipo == "modelos"):
             self.models_hint.setText(text)
         self.model_list.setVisible(bool(models))
         self.editor.setVisible(bool(models))
+        self.refresh_rail()
+
+    def pick_model(self, item, _=None):
+        self.editor.load(item.data(Qt.ItemDataRole.UserRole) if item else None)
+
+    def apply_pending_models(self):
+        if not self.apply_all.isChecked():
+            return
+        settings = self.context.model_settings
+        for model in self.studio.models:
+            if not settings.is_custom(model):
+                settings.reset(model)
 
     # Instalación automática ---------------------------------------------------------
-    def mostrar_destino(self):
-        self.dest_label.setText(f"Carpeta: {self.dest}")
+    def mostrar_destino(self, *_):
         python, main = self.engine.paths()
         otra = bool(main) and Path(main).is_file() and not Path(main).resolve().is_relative_to(self.dest.resolve())
         self.chk_traer.setVisible(otra)
+        libre = _libre(self.dest)
+        necesita = 12e9 + 4.2e9 * len(self.modelos_elegidos())
+        texto = f"Carpeta: {self.dest}"
+        if libre is not None:
+            texto += f" · libres {_gb(libre)} (hacen falta unos {_gb(necesita)})"
+        self.dest_label.setText(texto)
+        self.dest_label.setObjectName("error" if libre is not None and libre < necesita else "faint")
+        self.dest_label.style().polish(self.dest_label)
+        if self.gpu_texto:
+            self.equipo.setText(self.gpu_texto)
 
     def elegir_destino(self):
         carpeta = QFileDialog.getExistingDirectory(self, "Carpeta para el motor y los modelos", str(self.dest))
@@ -467,27 +762,44 @@ class Wizard(QDialog):
         else:
             self.instalar_motor()
 
+    def boton_descargando(self, activo):
+        self.inst_boton.setEnabled(True)
+        self.inst_boton.setText("Cancelar" if activo else "Descargar e instalar")
+        self.inst_boton.setObjectName("ghost" if activo else "accent")
+        self.inst_boton.style().polish(self.inst_boton)
+        self.inst_barra.setVisible(activo)
+
     def instalar_motor(self):
         python, main = self.engine.paths()
         actual = instalacion.carpeta_models(main) if main and Path(main).is_file() else None
         traer = actual if actual and self.chk_traer.isVisible() and self.chk_traer.isChecked() else None
         self.context.preferences.setValue("motor/carpeta", str(self.dest))
-        self.descarga_tipo = "motor"
-        self.inst_boton.setText("Cancelar")
-        self.inst_boton.setObjectName("ghost")
-        self.inst_boton.style().polish(self.inst_boton)
-        self.inst_barra.show()
+        self.boton_descargando(True)
         self.inst_estado.setText("Preparando la instalación…")
-        self.descarga.iniciar(destino=self.dest, motor=True, modelos=self.modelos_elegidos(), traer=traer,
-                              buscar_en=[actual] if actual else [])
+        self.descarga.iniciar("motor", self.engine, destino=self.dest, motor=True, modelos=self.modelos_elegidos(),
+                              traer=traer, buscar_en=[actual] if actual else [])
+        self.refresh_rail()
 
     def instalar_modelos(self, models):
-        self.descarga_tipo = "modelos"
         self.models_barra.show()
-        self.descarga.iniciar(destino=models, motor=False, modelos=("anima_turbo", "anima_aesthetic"))
+        self.descarga.iniciar("modelos", self.engine, destino=models, motor=False,
+                              modelos=("anima_turbo", "anima_aesthetic"))
+        self.refresh_rail()
+
+    def mostrar_descarga_en_curso(self):
+        """Al volver a abrir el asistente con una descarga andando, se muestra dónde va."""
+        if self.descarga.activa():
+            if self.descarga.tipo == "motor":
+                self.boton_descargando(True)
+            else:
+                self.models_barra.show()
+            self.progreso_descarga(*self.descarga.ultimo)
+        if self.loras.activa():
+            self.loras_boton_estado(True)
+            self.progreso_loras(*self.loras.ultimo)
 
     def progreso_descarga(self, texto, hecho, total):
-        barra, estado = ((self.inst_barra, self.inst_estado) if self.descarga_tipo == "motor"
+        barra, estado = ((self.inst_barra, self.inst_estado) if self.descarga.tipo == "motor"
                          else (self.models_barra, self.models_hint))
         estado.setText(texto)
         if total:
@@ -497,13 +809,12 @@ class Wizard(QDialog):
             barra.setRange(0, 0)
 
     def fin_descarga(self, ok, error, rutas):
-        tipo, self.descarga_tipo = self.descarga_tipo, None
-        if tipo == "motor":
-            self.inst_boton.setEnabled(True)
-            self.inst_boton.setText("Descargar e instalar" if not ok else "Reinstalar o completar")
-            self.inst_boton.setObjectName("accent" if not ok else "ghost")
-            self.inst_boton.style().polish(self.inst_boton)
-            self.inst_barra.hide()
+        if self.descarga.tipo == "motor":
+            self.boton_descargando(False)
+            if ok:
+                self.inst_boton.setText("Reinstalar o completar")
+                self.inst_boton.setObjectName("ghost")
+                self.inst_boton.style().polish(self.inst_boton)
             self.inst_estado.setText("ComfyUI y los modelos Anima quedaron instalados." if ok else error)
             if ok and rutas:
                 python, main = (str(p) for p in rutas)
@@ -521,6 +832,7 @@ class Wizard(QDialog):
             self.models_hint.setText("Anima Turbo y Anima Aesthetic quedaron instalados." if ok else error)
             if ok:
                 self.studio.load_catalog()
+        self.refresh_rail()
 
     def revisar_modelos(self):
         """Si el motor configurado no tiene Anima Turbo / Aesthetic, se descargan solos."""
@@ -532,21 +844,108 @@ class Wizard(QDialog):
             self.auto_modelos = True
             self.instalar_modelos(models)
 
-    def pick_model(self, item, _=None):
-        self.editor.load(item.data(Qt.ItemDataRole.UserRole) if item else None)
+    # 4. Personajes -----------------------------------------------------------------
+    def page_characters(self):
+        widget, layout = self.page("LoRA de los personajes", "Las fichas de personajes usan LoRA para que cada uno salga "
+                                                             "parecido. Sin su LoRA el personaje se genera igual, pero "
+                                                             "menos fiel.")
+        card = Card(margins=20, spacing=12)
+        self.loras_check = Check("")
+        card.add(self.loras_check)
+        self.loras_detalle = label("", "faint", True)
+        card.add(self.loras_detalle)
+        self.loras_barra = QProgressBar()
+        self.loras_barra.hide()
+        card.add(self.loras_barra)
+        self.loras_boton = button("Descargar las que faltan", "download", "accent")
+        self.loras_boton.clicked.connect(self.alternar_loras)
+        card.add(row(None, self.loras_boton))
+        self.loras_errores = label("", "error", True)
+        self.loras_errores.hide()
+        card.add(self.loras_errores)
+        layout.addWidget(card)
+        clave = Card("Clave de Civitai (opcional)", icon="open", margins=20, spacing=10)
+        clave.add(label("Algunas LoRA de Civitai solo se bajan con una cuenta. Si te lo pide, creá una clave gratis en "
+                        "civitai.com → Account settings → API Keys y pegala acá.", "muted", True))
+        self.civitai = QLineEdit(self.context.preferences.value("civitai/clave", "", type=str))
+        self.civitai.setPlaceholderText("Clave de API de Civitai")
+        self.civitai.setEchoMode(QLineEdit.EchoMode.Password)
+        self.civitai.editingFinished.connect(
+            lambda: self.context.preferences.setValue("civitai/clave", self.civitai.text().strip()))
+        clave.add(self.civitai)
+        layout.addWidget(clave)
+        layout.addStretch()
+        return widget
 
-    def apply_pending_models(self):
-        if not self.apply_all.isChecked():
+    def enter_characters(self):
+        if self.loras.activa():
             return
-        settings = self.context.model_settings
-        for model in self.studio.models:
-            if not settings.is_custom(model):
-                settings.reset(model)
+        python, main = self.engine.paths()
+        catalog = catalogo_loras()
+        self.loras_errores.hide()
+        if not main or not Path(main).is_file():
+            self.loras_check.set("off", "Primero hace falta el motor (paso anterior): las LoRA van en su carpeta.")
+            self.loras_detalle.setText("")
+            self.loras_boton.setEnabled(False)
+            return
+        missing = loras_faltantes(main)
+        if not catalog:
+            self.loras_check.set("off", "Esta instalación no trae la lista de LoRA para descargar.")
+            self.loras_detalle.setText("")
+        elif not missing:
+            self.loras_check.set("ok", f"Están las {len(catalog)} LoRA que usan los personajes.")
+            self.loras_detalle.setText("")
+        else:
+            size = sum(int(item.get("tamano") or 0) for item in missing)
+            names = sorted({name for item in missing for name in item.get("personajes", [])})
+            self.loras_check.set("warn", f"{'Falta' if len(missing) == 1 else 'Faltan'} {len(missing)} de "
+                                         f"{len(catalog)} LoRA ({_gb(size)}).")
+            muestra = ", ".join(names[:8]) + (f" y {len(names) - 8} más" if len(names) > 8 else "")
+            libre = _libre(instalacion.carpeta_models(main))
+            extra = f" Libres en el disco: {_gb(libre)}." if libre is not None else ""
+            self.loras_detalle.setText(f"Personajes: {muestra}.{extra} Podés seguir mientras se bajan.")
+        self.loras_boton_estado(False, bool(missing))
 
-    # 4. Red y firewall -------------------------------------------------------------
+    def loras_boton_estado(self, activo, hay=True):
+        self.loras_boton.setEnabled(activo or hay)
+        self.loras_boton.setText("Cancelar" if activo else "Descargar las que faltan")
+        self.loras_boton.setObjectName("ghost" if activo else "accent")
+        self.loras_boton.style().polish(self.loras_boton)
+        self.loras_barra.setVisible(activo)
+
+    def alternar_loras(self):
+        if self.loras.activa():
+            self.loras.cancelar()
+            self.loras_boton.setEnabled(False)
+            return
+        python, main = self.engine.paths()
+        missing = loras_faltantes(main)
+        if not missing:
+            return
+        self.context.preferences.setValue("civitai/clave", self.civitai.text().strip())
+        self.loras_errores.hide()
+        self.loras_boton_estado(True)
+        self.loras.iniciar(missing, instalacion.carpeta_models(main), self.civitai.text().strip())
+        self.refresh_rail()
+
+    def progreso_loras(self, texto, hecho, total):
+        self.loras_check.set("busy", texto)
+        self.loras_barra.setRange(0, 1000)
+        self.loras_barra.setValue(int(hecho / total * 1000) if total else 0)
+
+    def fin_loras(self, listas, errores):
+        self.loras_boton_estado(False)
+        self.enter_characters()
+        if errores:
+            self.loras_errores.setText(f"Se bajaron {listas}. No se pudieron bajar {len(errores)}:\n"
+                                       + "\n".join(errores[:6]))
+            self.loras_errores.show()
+        self.refresh_rail()
+
+    # 5. Red y firewall -------------------------------------------------------------
     def page_network(self):
-        widget, layout = self.page("Red y firewall", "Configurá el acceso por Wi‑Fi o habilitá HTTPS con Funnel para "
-                                                     "conectarte desde otras redes.")
+        widget, layout = self.page("Red y firewall", "Para que el celular llegue a la PC por el Wi‑Fi, la red tiene que "
+                                                     "ser privada y el firewall tiene que dejarlo pasar.")
         card = Card(margins=20, spacing=12)
         self.net_address = Check("")
         self.net_profile = Check("Revisando el tipo de red…")
@@ -563,8 +962,8 @@ class Wizard(QDialog):
                               "Windows te va a pedir permiso de administrador.", "hint", True)
         card.add(self.net_note)
         layout.addWidget(card)
-        funnel = Card("Funnel HTTPS", "Publica el acceso remoto de Kizuna Image Forge con una dirección HTTPS de Tailscale.",
-                      icon="open", margins=20, spacing=10)
+        funnel = Card("Fuera de casa (opcional)", "Con Tailscale Funnel el celular llega a la PC desde cualquier red, "
+                                                  "con una dirección HTTPS.", icon="open", margins=20, spacing=10)
         self.funnel_status = Check("Consultando estado de Funnel…")
         funnel.add(self.funnel_status)
         self.funnel_url = label("", "code")
@@ -576,9 +975,8 @@ class Wizard(QDialog):
         self.funnel_toggle = button("Activar Funnel HTTPS", "open", "accent")
         self.funnel_toggle.clicked.connect(self.connection.toggle_funnel)
         funnel.add(row(self.funnel_toggle, None))
-        funnel.add(label("Requiere Tailscale instalado y con sesión iniciada en esta PC. La URL será accesible desde "
-                         "Internet; la app móvil pide el código y la guarda sola al conectarse por Wi‑Fi.",
-                         "hint", True))
+        funnel.add(label("Requiere Tailscale instalado y con sesión iniciada en esta PC. La app del celular guarda la "
+                         "dirección sola la primera vez que se conecta por Wi‑Fi.", "hint", True))
         layout.addWidget(funnel)
         layout.addStretch()
         return widget
@@ -606,6 +1004,7 @@ class Wizard(QDialog):
     def show_diagnosis(self, result):
         if "error" in result:
             self.net_firewall.set("warn", result["error"])
+            self.refresh_rail()
             return
         public = result["publicas"]
         self.net_profile.set("ok" if not public else "warn",
@@ -617,6 +1016,9 @@ class Wizard(QDialog):
         needs = not result["firewall_ok"] or bool(public)
         self.net_fix.setVisible(needs)
         self.net_fix.setEnabled(True)
+        self.refresh_rail()
+        if self.pages.currentIndex() == LISTO:
+            self.enter_done()
 
     def fix_network(self):
         self.net_fix.setEnabled(False)
@@ -628,20 +1030,20 @@ class Wizard(QDialog):
             self.net_firewall.set("error", message or "Windows no aplicó los cambios.")
             self.net_fix.setEnabled(True)
 
-    # 5. APK ------------------------------------------------------------------------
-    def page_apk(self):
-        widget, layout = self.page("Instalar la app en el celular", "La PC sirve la APK por el Wi‑Fi. No hace falta cable.")
-        card = Card(margins=22, spacing=14)
-        steps = [("1", "Conectá el teléfono al mismo Wi‑Fi que esta PC."),
-                 ("2", "Abrí el navegador del teléfono (Chrome) y entrá a:"),
-                 ("3", "Tocá «Descargar». Si Android lo pide, permití instalar apps desde el navegador."),
-                 ("4", "Abrí la app «Kizuna Image Forge». Requiere Android 10 o posterior.")]
-        for number, text in steps:
-            badge = label(number, "badge")
+    # 6. Celular --------------------------------------------------------------------
+    def page_phone(self):
+        widget, layout = self.page("Celular", "La app del celular manda pedidos, entrena personajes y ve la galería. "
+                                              "Es opcional: si no la usás, tocá «No uso el celular».")
+        card = Card("1 · Instalá la app", icon="phone", margins=20, spacing=10)
+        steps = [("a", "Conectá el teléfono al mismo Wi‑Fi que esta PC y abrí Chrome en esta dirección:"),
+                 ("b", "Tocá «Descargar» y abrí el archivo. Si Android lo pide, permití instalar apps desde Chrome "
+                       "(Android 10 o posterior).")]
+        for letter, text in steps:
+            badge = label(letter, "badge")
             badge.setFixedWidth(28)
             badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
             card.add(row(badge, label(text, None, True), spacing=12))
-            if number == "2":
+            if letter == "a":
                 self.apk_url = label("", "code")
                 self.apk_url.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                 copy = button("Copiar", "copy", "ghost")
@@ -650,50 +1052,43 @@ class Wizard(QDialog):
         self.apk_missing = label("Esta instalación no incluye la APK. Copiala al teléfono a mano.", "error", True)
         card.add(self.apk_missing)
         layout.addWidget(card)
-        layout.addWidget(label("Si el navegador no carga la página, volvé al paso Red y firewall.", "faint", True))
-        layout.addStretch()
-        return widget
-
-    def enter_apk(self):
-        self.apk_url.setText(f"http://{self.connection.best_address()}:{red.HTTP_PORT}")
-        self.apk_missing.setVisible(not (self.context.apk and Path(self.context.apk).is_file()))
-
-    # 6. Vincular -------------------------------------------------------------------
-    def page_pair(self):
-        widget, layout = self.page("Vincular el celular", "En la app tocá «Buscar PC en el Wi‑Fi» y escribí este código.")
-        card = Card(margins=24, spacing=16)
+        pair = Card("2 · Vinculala", "En la app tocá «Buscar PC en el Wi‑Fi» y escribí este código.", icon="check",
+                    margins=20, spacing=12)
         self.code = label(self.connection.code, "code")
-        self.code.setStyleSheet("font-size: 30pt; letter-spacing: 8px; padding: 14px 26px;")
+        self.code.setStyleSheet("font-size: 28pt; letter-spacing: 8px; padding: 12px 24px;")
         self.code.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        card.add(row(None, self.code, None))
+        pair.add(row(None, self.code, None))
         self.pair_address = label("", "muted")
         self.pair_address.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        card.add(self.pair_address)
-        card.add(divider())
+        pair.add(self.pair_address)
         self.pair_check = Check("Esperando que el teléfono se conecte…")
-        card.add(self.pair_check)
-        card.add(label("El código queda guardado en el teléfono: la app se reconecta sola cada vez que la abrís, "
-                       "aunque reinicies la PC.", "faint", True))
-        layout.addWidget(card)
+        pair.add(self.pair_check)
+        pair.add(label("La app guarda el código y se reconecta sola, aunque reinicies la PC. Si el teléfono no "
+                       "encuentra la PC, revisá el paso Red y firewall.", "faint", True))
+        layout.addWidget(pair)
         layout.addStretch()
         self.pulse = QTimer(self, interval=600)
         self.pulse.timeout.connect(self.blink)
         self.blink_on = False
         return widget
 
-    def enter_pair(self):
+    def enter_phone(self):
         best = self.connection.best_address()
+        self.apk_url.setText(f"http://{best}:{red.HTTP_PORT}" if best else "La PC no tiene red local: conectala al Wi‑Fi.")
+        self.apk_missing.setVisible(not (self.context.apk and Path(self.context.apk).is_file()))
         self.code.setText(self.connection.code)
         self.pair_address.setText(f"Si la búsqueda no encuentra la PC, escribí la dirección {best}" if best else "")
+        self.update_pairing(None)
         if self.paired:
             self.phone_connected(self.paired)
         else:
             self.pulse.start()
 
     def blink(self):
-        if self.paired:
+        if self.paired or self.pages.currentIndex() != CELULAR:
             self.pulse.stop()
-            return
+            if self.paired:
+                return
         self.blink_on = not self.blink_on
         self.pair_check.set("busy" if self.blink_on else "off")
 
@@ -707,40 +1102,38 @@ class Wizard(QDialog):
         self.paired = ip
         self.pulse.stop()
         self.pair_check.set("ok", f"¡Listo! El teléfono {ip} se conectó a la PC.")
+        self.refresh_rail()
 
-    # 7. Listo ----------------------------------------------------------------------
+    # 7. Listo / Resumen ------------------------------------------------------------
     def page_done(self):
-        widget, layout = self.page("Todo listo", "Este es el estado de la configuración.")
-        card = Card(margins=22, spacing=12)
-        self.done_motor = Check("")
-        self.done_models = Check("")
+        widget, layout = self.page("Todo listo" if self.primera else "Resumen de la configuración",
+                                   "Así quedó cada parte. Lo que esté en amarillo o rojo se arregla con su botón."
+                                   if self.primera else "Tocá «Cambiar» en lo que quieras revisar o ajustar.")
+        card = Card(margins=22, spacing=10)
+        self.done_rows = {}
+        for step in (MOTOR, MODELOS, PERSONAJES, RED, CELULAR):
+            check = Check("")
+            go = button("Cambiar", None, "ghost")
+            go.setMinimumWidth(110)
+            go.clicked.connect(lambda _=False, step=step: self.go(step))
+            card.add(row(check, go, grow=0))
+            self.done_rows[step] = (check, go)
         self.done_gallery = Check("")
-        self.done_network = Check("")
-        self.done_phone = Check("")
-        for check in (self.done_motor, self.done_models, self.done_gallery, self.done_network, self.done_phone):
-            card.add(check)
+        card.add(self.done_gallery)
         layout.addWidget(card)
-        layout.addWidget(label("Lo pendiente se puede completar después en Motor y modelos o en Ajustes.", "faint", True))
+        layout.addWidget(label("Más opciones (limpieza, actualizaciones, inicio con Windows) en Ajustes.", "faint", True))
         layout.addStretch()
         return widget
 
     def enter_done(self):
-        motor = self.studio.motor
-        self.done_motor.set("ok" if motor in ("administrado", "externo") else "warn" if self.engine.configured() else "error",
-                            "Motor ComfyUI funcionando" if motor in ("administrado", "externo") else
-                            "Motor configurado, todavía no está activo" if self.engine.configured() else
-                            "Falta configurar el motor")
-        models = self.studio.models
-        configured = sum(self.context.model_settings.is_custom(model) for model in models)
-        self.done_models.set("ok" if models and configured == len(models) else "warn",
-                             f"{configured} de {len(models)} modelos con configuración guardada" if models else
-                             "Los modelos se configuran cuando el motor está activo")
+        states = self.states()
+        for step, (check, go) in self.done_rows.items():
+            state, text = states[step]
+            check.set(state, text)
+            go.setText("Arreglar" if state in ("error", "warn") else "Ver" if state == "busy" else "Cambiar")
+            go.setObjectName("accent" if state == "error" else "ghost")
+            go.style().polish(go)
         folder = self.context.gallery.folder
-        self.done_gallery.set("ok" if Path(folder).is_dir() else "warn", f"Galería: {folder}")
-        result = self.connection.last or {}
-        network_ok = result.get("firewall_ok") and not result.get("publicas")
-        self.done_network.set("ok" if network_ok else "warn",
-                              "Red y firewall listos para el celular" if network_ok else
-                              "Red o firewall sin revisar o con problemas")
-        self.done_phone.set("ok" if self.paired else "off",
-                            f"Celular vinculado ({self.paired})" if self.paired else "Celular sin vincular todavía")
+        self.done_gallery.set("ok" if Path(folder).is_dir() else "warn", f"Las imágenes se guardan en {folder}")
+        if not self.connection.last:
+            self.connection.diagnose()

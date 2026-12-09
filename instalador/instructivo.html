@@ -113,31 +113,32 @@
   <tr><th>Elemento</th><th>Necesario</th></tr>
   <tr><td>Sistema</td><td>Windows 10 u 11 de 64 bits.</td></tr>
   <tr><td>Placa de video</td><td>NVIDIA con 8 GB de memoria de video o más (recomendado). También hay variantes para AMD e Intel, más lentas. Al instalar, el programa reconoce la placa y adapta ComfyUI: las NVIDIA viejas (GTX 900 y GTX 1000, como una GTX 1060) reciben un PyTorch compatible y funcionan más lento. Las AMD anteriores a la RX 7000 (por ejemplo una RX 580) quedan en modo procesador: cada imagen tarda varios minutos y no se puede entrenar. Si ya lo tenías instalado en una de esas placas, abrí <strong>Ajustes → Asistente de configuración</strong> y tocá <strong>Reinstalar o completar</strong>: el motor se adapta solo.</td></tr>
-  <tr><td>Disco</td><td>Unos <strong>25 GB libres</strong>: el motor y los modelos ocupan cerca de 16 GB, y el resto queda para las imágenes.</td></tr>
-  <tr><td>Internet</td><td>Solo la primera vez, para descargar el motor y los modelos (unos 16 GB). Después funciona sin conexión.</td></tr>
+  <tr><td>Disco</td><td>Unos <strong>35 GB libres</strong>: el motor y los modelos ocupan cerca de 16 GB, las LoRA de los personajes (opcionales) unos 12 GB, y el resto queda para las imágenes. El instalador avisa si el disco anda justo; el motor puede ir a otro disco.</td></tr>
+  <tr><td>Internet</td><td>Solo la primera vez, para descargar el motor y los modelos (unos 16 GB) y, si querés, las LoRA de los personajes. Después funciona sin conexión.</td></tr>
   <tr><td>Celular (opcional)</td><td>Android 10 o posterior, conectado a la <strong>misma red Wi‑Fi</strong> que la PC.</td></tr>
 </table>
 
 <h2 id="instalar">3. Instalar</h2>
 <ol>
   <li>Ejecutá <code>KizunaImageForge-Setup-{{VERSION}}.exe</code>. Pide permiso de administrador: el programa lo necesita para abrir el firewall al celular.</li>
-  <li>Elegí la carpeta (la propuesta sirve) y si querés un acceso directo en el escritorio.</li>
+  <li>Elegí la carpeta (la propuesta sirve). El acceso directo en el escritorio viene marcado. Si en el disco quedan menos de 25 GB, el instalador avisa: podés seguir y, en el asistente, mandar el motor a otro disco.</li>
   <li>Al terminar, dejá marcado <strong>Abrir Kizuna Image Forge</strong>.</li>
 </ol>
 <div class="tarjeta ok">El instalador viene <strong>limpio</strong>: no trae imágenes, ajustes ni configuraciones de otra persona. Sí trae la <strong>lista completa de personajes</strong> con sus retratos, lista para usar.</div>
 
 <h2 id="asistente">4. Primer inicio: el asistente</h2>
-<p>La primera vez se abre solo el <strong>asistente de configuración</strong>. Seguí los pasos con <strong>Siguiente</strong>; casi todo es automático.</p>
+<p>La primera vez se abre solo el <strong>asistente de configuración</strong>. A la izquierda están los pasos, cada uno con un punto de color: <strong>verde</strong> listo, <strong>amarillo</strong> conviene revisarlo, <strong>rojo</strong> falta, <strong>gris</strong> opcional o todavía sin revisar. Avanzás con <strong>Siguiente</strong>, salteás con <strong>Omitir este paso</strong> o tocás cualquier paso de la izquierda para ir directo.</p>
 <table>
   <tr><th>Paso</th><th>Qué hace</th></tr>
-  <tr><td><strong>Motor</strong></td><td>Busca ComfyUI en la PC. En una PC nueva no lo encuentra y <strong>empieza a descargarlo solo</strong>, junto con los modelos Anima Turbo, Anima Aesthetic, el codificador de texto y el VAE. Son unos 16 GB: la descarga usa varias conexiones, verifica cada archivo y se puede reanudar si se corta. Por defecto se guarda en <code>%LOCALAPPDATA%\Anime Studio Nuevo\motor</code>; con <strong>Cambiar…</strong> elegís otra carpeta o disco antes de empezar.</td></tr>
+  <tr><td><strong>Motor</strong></td><td>Arriba muestra si el motor funciona, con <strong>Iniciar y probar</strong>. En <strong>Instalación automática</strong> ves tu placa de video, la carpeta y cuánto espacio libre queda. En una PC nueva sin ComfyUI <strong>la descarga empieza sola</strong>: ComfyUI adaptado a tu placa, Anima Turbo, Anima Aesthetic, el codificador de texto y el VAE (unos 16 GB). Usa varias conexiones, verifica cada archivo y sigue desde donde quedó si se corta. Por defecto va a <code>%LOCALAPPDATA%\Anime Studio Nuevo\motor</code>; con <strong>Cambiar carpeta…</strong> elegís otro disco antes de empezar. Si ya tenés ComfyUI, aparece en <strong>Ya tengo ComfyUI</strong> para elegirlo.</td></tr>
   <tr><td><strong>Modelos</strong></td><td>Reconoce cada modelo y le pone la configuración recomendada (pasos, CFG, sampler). No hace falta tocar nada.</td></tr>
-  <tr><td><strong>Red y firewall</strong></td><td>Revisa que la red sea privada y que Windows deje pasar la conexión del celular. Si algo falta, <strong>Reparar ahora</strong> lo arregla (pide permiso de administrador una vez).</td></tr>
-  <tr><td><strong>Instalar la APK</strong></td><td>Muestra la dirección que tenés que abrir en el navegador del celular para bajar la app. Ver <a href="#celular">App de celular</a>.</td></tr>
-  <tr><td><strong>Vincular el celular</strong></td><td>Muestra un código de 6 dígitos y avisa en vivo cuando el teléfono se conecta.</td></tr>
-  <tr><td><strong>Listo</strong></td><td>Resume lo que quedó configurado. Lo que hayas salteado (por ejemplo, el celular) se puede hacer después.</td></tr>
+  <tr><td><strong>Personajes</strong></td><td>Dice cuántas LoRA de personajes faltan, cuánto pesan y qué personajes las usan. <strong>Descargar las que faltan</strong> las baja de Civitai (unos 12 GB en total) y verifica cada una. Sin su LoRA un personaje se genera igual, pero menos parecido. Si Civitai pide una cuenta, pegá tu <strong>clave de API</strong> (civitai.com → Account settings → API Keys).</td></tr>
+  <tr><td><strong>Red y firewall</strong></td><td>Revisa que la red sea privada y que Windows deje pasar la conexión del celular. Si algo falta, <strong>Reparar ahora</strong> lo arregla (pide permiso de administrador una vez). Opcional: Tailscale Funnel para usar el celular fuera de casa.</td></tr>
+  <tr><td><strong>Celular</strong></td><td>Muestra la dirección para bajar la app desde el navegador del teléfono y el <strong>código de 6 dígitos</strong> para vincularla; avisa en vivo cuando el teléfono se conecta. Si no lo usás, tocá <strong>No uso el celular</strong>. Ver <a href="#celular">App de celular</a>.</td></tr>
+  <tr><td><strong>Listo</strong></td><td>Resume cómo quedó cada parte. Lo pendiente tiene un botón <strong>Arreglar</strong> que lleva directo a su paso. <strong>Empezar a crear</strong> cierra el asistente.</td></tr>
 </table>
-<div class="tarjeta">El asistente se puede volver a abrir cuando quieras desde <strong>Ajustes → Asistente de configuración</strong>.</div>
+<div class="tarjeta ok">Las descargas <strong>siguen aunque cierres el asistente</strong>: al terminar, una notificación avisa y el motor queda configurado y se enciende solo. Si cerrás el asistente antes de tener el motor, vuelve a aparecer la próxima vez que abras el programa.</div>
+<div class="tarjeta">Para <strong>cambiar la configuración</strong> después, abrí <strong>Ajustes → Asistente de configuración</strong>: se abre en un <strong>resumen</strong> con el estado de cada parte y un botón <strong>Cambiar</strong> en cada una. Al terminar en un paso, <strong>Volver al resumen</strong>.</div>
 
 <h2 id="crear">5. Crear imágenes</h2>
 <ol>
@@ -502,12 +503,18 @@
 <p><strong>Salir</strong> desde el icono de la bandeja, cerrar la ventana con el segundo plano desactivado o actualizar hacen el mismo apagado: primero se cierran ComfyUI y los procesos de la app, y recién después desaparecen la ventana y el icono. No aparece ningún otro cartel durante el cierre, y si el programa estaba oculto en la bandeja se cierra desde ahí sin abrir la ventana. Mientras se cierra, el icono de la bandeja late suave hasta que desaparece.</p>
 
 <h3 id="limpieza">Limpieza: liberar espacio</h3>
-<p>En <strong>Ajustes → General → Limpieza</strong>, <strong>Analizar</strong> busca lo que sobra y dice cuánto ocupa cada cosa. Lo seguro viene <strong>marcado</strong> y se borra al tocar <strong>Limpiar lo marcado</strong>; lo que conviene revisar viene sin marcar y, si lo marcás, va a la <strong>Papelera de reciclaje</strong> (se puede recuperar):</p>
+<p>En <strong>Ajustes → General → Limpieza</strong> (también en <strong>Ajustes</strong> de la app del celular), <strong>Analizar</strong> busca lo que sobra, dice cuánto ocupa de verdad en el disco y cuánto espacio libre queda. Muestra primero lo más pesado y, en cada grupo, los archivos más grandes con su motivo. Lo seguro viene <strong>marcado</strong> y se borra al tocar <strong>Limpiar lo marcado</strong>; lo que conviene revisar viene sin marcar y, si lo marcás, va a la <strong>Papelera de reciclaje</strong> (se puede recuperar):</p>
 <ul>
-  <li><strong>Seguro:</strong> miniaturas de imágenes borradas o cambiadas (el programa las vuelve a armar si hacen falta), vistas previas del celular de más de 3 días, entrenamientos que no terminaron, la papelera de la galería de hace más de 30 días, temporales del motor, registros viejos y retratos reemplazados hace más de 90 días.</li>
-  <li><strong>Para revisar:</strong> LoRA que ninguna ficha, lote ni prompt guardado nombra; imágenes y carpetas sueltas en la salida de ComfyUI fuera de la galería (pruebas, comparaciones), y datasets de LoRA entrenadas hace más de 30 días (solo sirven para reentrenar).</li>
+  <li><strong>Seguro:</strong> miniaturas que sobran, entrenamientos que no terminaron, videos a medio procesar, la papelera de la galería de hace más de 30 días, temporales del motor, registros viejos, retratos reemplazados hace más de 90 días, descargas cortadas y la caché de instalación de Python.</li>
+  <li><strong>Comprimir modelos:</strong> no borra nada. Comprime modelos y LoRA con la compresión de Windows (ocupan cerca de 18 % menos y se usan igual). Quedan sin comprimir el modelo elegido para crear y la base del entrenador.</li>
+  <li><strong>Para revisar:</strong> LoRA repetidas (queda la que usan las fichas), respaldos de LoRA reentrenadas (queda el más nuevo), LoRA que ninguna ficha usa, imágenes sueltas en la salida de ComfyUI y <strong>datasets que ya no se usan</strong>: los de LoRA ya entrenadas sin fotos nuevas desde entonces, los de personajes que ya no existen y los que nunca se entrenaron en más de un mes. Nunca entra el dataset que se está entrenando ni los que esperan en la cola.</li>
 </ul>
-<p>Nunca toca tus imágenes de la galería, las fichas, los modelos ni las LoRA que usás. Con <strong>Revisar cada semana</strong> activado (viene así), el programa analiza solo una vez por semana y, si hay más de 500 MB seguros para borrar, avisa con una notificación de Windows; no borra nada sin que lo toques.</p>
+<p>Nunca toca tus imágenes de la galería, las fichas, los modelos ni las LoRA que usás. Dos interruptores, iguales en la PC y en el celular:</p>
+<ul>
+  <li><strong>Revisar cada semana y avisar</strong> (viene activado): analiza solo una vez por semana y, si hay más de 500 MB para liberar, avisa con una notificación.</li>
+  <li><strong>Limpiar sola lo seguro</strong>: en esa revisión semanal borra lo seguro sin preguntar. Lo que va a la Papelera de reciclaje siempre espera a que lo revises.</li>
+</ul>
+<p>Si el disco queda con poco espacio, la tarjeta de limpieza lo muestra en rojo.</p>
 
 <h3 id="actualizaciones">Actualizaciones del programa</h3>
 <p>El programa se actualiza solo desde GitHub. Con la ventana abierta o en el área de notificaciones, revisa <strong>cada 5 minutos</strong> si hay versión nueva. Cuando sale una:</p>
@@ -522,7 +529,7 @@
 <p>La app de Android es un <strong>control remoto completo</strong> del programa: la imagen se genera en la PC y llega al celular. No necesita internet, solo la misma red Wi‑Fi.</p>
 <h3>Instalarla</h3>
 <ol>
-  <li>Con el programa abierto en la PC, mirá la dirección en el paso <strong>Instalar la APK</strong> del asistente o en <strong>Ajustes → General</strong>. Tiene la forma <code>http://192.168.x.x:8870</code>.</li>
+  <li>Con el programa abierto en la PC, mirá la dirección en el paso <strong>Celular</strong> del asistente o en <strong>Ajustes → General</strong>. Tiene la forma <code>http://192.168.x.x:8870</code>.</li>
   <li>En el celular, conectado al <strong>mismo Wi‑Fi</strong>, abrí esa dirección en el navegador (Chrome) y tocá la descarga de la APK.</li>
   <li>Abrí el archivo descargado. Android puede pedir permiso para <strong>instalar apps de origen desconocido</strong> desde el navegador: aceptalo (es la forma normal de instalar una app que no viene de Play Store).</li>
   <li>Si aparece un aviso de Play Protect, tocá <strong>Más detalles → Instalar de todas formas</strong>.</li>

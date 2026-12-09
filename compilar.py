@@ -179,9 +179,49 @@ def stage_setup(fichas=None):
             entry["retrato"] = ""
     (stage / "fichas" / "personajes.json").write_text(json.dumps(entries, ensure_ascii=False, indent=1),
                                                       encoding="utf-8")
+    catalog = lora_catalog(entries, loras_dir, incluidas)
+    (stage / "fichas" / "loras.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1), encoding="utf-8")
     shutil.copy2(build_guide(), stage / "Instructivo.html")
     print(f"Setup: {len(entries)} fichas, {len(list(portraits.iterdir()))} retratos, "
-          f"LoRAs: {', '.join(incluidas)}")
+          f"LoRAs: {', '.join(incluidas)}; catálogo para descargar: {len(catalog)} LoRA "
+          f"({sum(item['tamano'] for item in catalog) / 1e9:.1f} GB)")
+
+
+def lora_catalog(entries, loras_dir, incluidas):
+    """De dónde bajar cada LoRA que usan las fichas (sale del .civitai.json de esta PC): en una PC nueva el asistente
+    ofrece descargarlas. Solo descargas directas de Civitai, con tamaño y SHA-256 para verificarlas."""
+    import re
+    import urllib.parse
+    users = {}
+    for entry in entries:
+        for lora in entry.get("loras") or []:
+            if isinstance(lora, dict) and lora.get("nombre"):
+                users.setdefault(lora["nombre"], []).append(entry.get("nombre", ""))
+    catalog = []
+    for name, characters in sorted(users.items()):
+        archivo, meta_path = loras_dir / name, loras_dir / (name + ".civitai.json")
+        if name in incluidas or not archivo.is_file() or not meta_path.is_file():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        url = str(meta.get("download_url") or "")
+        if not url:   # las bajadas con Express guardan la página: civitai.com/models/ID?modelVersionId=V
+            page = urllib.parse.urlparse(str(meta.get("pagina") or ""))
+            version = urllib.parse.parse_qs(page.query).get("modelVersionId", [""])[0]
+            if page.hostname == "civitai.com" and version.isdigit():
+                url = f"https://civitai.com/api/download/models/{version}"
+        if not re.match(r"^https://civitai\.com/api/download/models/\d+", url):
+            continue
+        page = str(meta.get("pagina") or "")
+        if not page and str(meta.get("model_id") or "").isdigit():
+            page = f"https://civitai.com/models/{meta['model_id']}?modelVersionId={meta.get('version_id', '')}"
+        catalog.append({"archivo": name, "descarga": url, "pagina": page, "sha256": str(meta.get("sha256") or "").lower(),
+                        "tamano": archivo.stat().st_size, "nombre": str(meta.get("nombre") or meta.get("name") or name),
+                        "base": str(meta.get("base_model") or ""), "fuente": "civitai", "tipo": "LORA",
+                        "familia": "", "personajes": sorted(set(characters))})
+    return catalog
 
 def setup(iscc, sdk=None, jdk=None, fichas=None):
     """El único setup (usuarios nuevos y actualizaciones): programa, APK, fichas, LoRA propias e instructivo."""

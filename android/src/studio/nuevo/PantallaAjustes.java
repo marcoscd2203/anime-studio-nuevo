@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.text.InputType;
 import android.view.View;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -60,7 +61,9 @@ final class PantallaAjustes {
     private final TextView actInstalar, actPermisoBoton;
     private final CheckBox actAutomatica;
     private boolean pintandoAvisos;
-    private final TextView limpiezaEstado, limpiezaLibre, limpiezaLimpiar, limpiezaAnalizar;
+    private final TextView limpiezaEstado, limpiezaLibre, limpiezaAlerta, limpiezaLimpiar, limpiezaAnalizar;
+    private final CheckBox limpiezaAvisar, limpiezaAuto;
+    private String limpiezaHuella = "";
     private final LinearLayout limpiezaLista;
     private final ArrayList<CheckBox> limpiezaCasillas = new ArrayList<>();
     private final HashSet<String> limpiezaPapelera = new HashSet<>();
@@ -222,6 +225,9 @@ final class PantallaAjustes {
         limpiezaLibre = Estilo.texto(c, "", 12.5f, Estilo.SUAVE, Estilo.NORMAL);
         limpiezaLibre.setVisibility(View.GONE);
         t.addView(limpiezaLibre, Estilo.arriba(c, 4));
+        limpiezaAlerta = Estilo.texto(c, "", 13, Estilo.ERROR, Estilo.NORMAL);
+        limpiezaAlerta.setVisibility(View.GONE);
+        t.addView(limpiezaAlerta, Estilo.arriba(c, 4));
         limpiezaLista = Estilo.columna(c);
         t.addView(limpiezaLista, Estilo.arriba(c, 6));
         LinearLayout lb = Estilo.fila(c);
@@ -233,6 +239,16 @@ final class PantallaAjustes {
         lb.addView(limpiezaAnalizar);
         lb.addView(limpiezaLimpiar, Estilo.margen(c, -2, -2, 0, 8));
         t.addView(lb, Estilo.arriba(c, 10));
+        limpiezaAvisar = Estilo.interruptor(c, "Revisar cada semana y avisar si hay más de 500 MB", true);
+        limpiezaAuto = Estilo.interruptor(c, "Limpiar sola lo seguro en esa revisión", false);
+        limpiezaAvisar.setOnCheckedChangeListener((v, si) -> {
+            Estilo.habilitar(limpiezaAuto, si);
+            guardarLimpieza("avisar", si);
+        });
+        limpiezaAuto.setOnCheckedChangeListener((v, si) -> guardarLimpieza("auto", si));
+        t.addView(limpiezaAvisar, Estilo.arriba(c, 12));
+        t.addView(limpiezaAuto, Estilo.arriba(c, 2));
+        t.addView(Estilo.nota(c, "Lo que va a la Papelera de reciclaje siempre espera a que lo revises."));
 
         // Notificaciones -----------------------------------------------------------------------------------
         t = tarjeta(col, "Notificaciones");
@@ -395,6 +411,22 @@ final class PantallaAjustes {
         });
     }
 
+    private void guardarLimpieza(String clave, boolean valor) {
+        e.api.post("/api/limpieza/ajustes", EstudioNativo.obj(clave, valor), (r, b, x) -> {
+            if (x != null) { e.error(x); consultarLimpieza(); }
+        });
+    }
+
+    private void marcar(CheckBox b, boolean valor) {
+        if (b.isChecked() == valor) return;
+        CompoundButton.OnCheckedChangeListener oyente = b == limpiezaAvisar
+                ? (v, si) -> { Estilo.habilitar(limpiezaAuto, si); guardarLimpieza("avisar", si); }
+                : (v, si) -> guardarLimpieza("auto", si);
+        b.setOnCheckedChangeListener(null);
+        b.setChecked(valor);
+        b.setOnCheckedChangeListener(oyente);
+    }
+
     private void limpiarMarcado() {
         JSONArray claves = new JSONArray();
         boolean papelera = false;
@@ -417,8 +449,25 @@ final class PantallaAjustes {
         String libre = r.optString("libre");
         limpiezaLibre.setText(libre);
         limpiezaLibre.setVisibility(libre.isEmpty() ? View.GONE : View.VISIBLE);
+        String alerta = r.optString("alerta");
+        limpiezaAlerta.setText(alerta);
+        limpiezaAlerta.setVisibility(alerta.isEmpty() ? View.GONE : View.VISIBLE);
+        if (r.has("avisar")) {
+            marcar(limpiezaAvisar, r.optBoolean("avisar", true));
+            marcar(limpiezaAuto, r.optBoolean("auto"));
+            Estilo.habilitar(limpiezaAuto, limpiezaAvisar.isChecked());
+        }
         Estilo.habilitar(limpiezaAnalizar, !trabajando);
+        // La lista se arma de nuevo solo si cambió el análisis (no en cada consulta).
+        JSONArray catsHuella = r.optJSONArray("categorias");
+        String huella = r.optLong("hora") + "|" + (catsHuella == null ? "" : catsHuella.length());
+        if (catsHuella != null) for (int i = 0; i < catsHuella.length(); i++) {
+            JSONObject cat = catsHuella.optJSONObject(i);
+            if (cat != null) huella += "|" + cat.optString("clave") + cat.optLong("bytes");
+        }
+        if (!trabajando && huella.equals(limpiezaHuella)) { habilitarLimpiar(); return; }
         if (!trabajando) {
+            limpiezaHuella = huella;
             HashSet<String> antes = new HashSet<>();
             boolean habia = !limpiezaCasillas.isEmpty();
             for (CheckBox b : limpiezaCasillas) if (b.isChecked()) antes.add(String.valueOf(b.getTag()));
@@ -437,7 +486,18 @@ final class PantallaAjustes {
                 b.setOnCheckedChangeListener((v, si) -> habilitarLimpiar());
                 limpiezaCasillas.add(b);
                 limpiezaLista.addView(b);
-                limpiezaLista.addView(Estilo.nota(c, cat.optString("detalle")));
+                StringBuilder nota = new StringBuilder(cat.optString("detalle"));
+                JSONArray muestra = cat.optJSONArray("muestra");
+                String sep = "\nLo más pesado: ";
+                for (int k = 0; muestra != null && k < muestra.length(); k++) {
+                    JSONObject m = muestra.optJSONObject(k);
+                    if (m == null || (m.optString("tamano").equals("0 MB") && m.optString("motivo").isEmpty())) continue;
+                    nota.append(sep).append(m.optString("nombre")).append(" (").append(m.optString("tamano"));
+                    if (!m.optString("motivo").isEmpty()) nota.append(", ").append(m.optString("motivo"));
+                    nota.append(")");
+                    sep = " · ";
+                }
+                limpiezaLista.addView(Estilo.nota(c, nota.toString()));
             }
             limpiezaLimpiar.setVisibility(limpiezaCasillas.isEmpty() ? View.GONE : View.VISIBLE);
             habilitarLimpiar();

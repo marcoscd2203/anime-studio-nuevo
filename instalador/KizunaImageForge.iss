@@ -48,13 +48,13 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Messages]
 es.WelcomeLabel1=Bienvenido a Kizuna Image Forge
-es.WelcomeLabel2=Este asistente instalará Kizuna Image Forge en tu PC, con la lista completa de personajes, la app para el celular y un instructivo de uso.%n%nAl abrirlo por primera vez, el asistente descarga el motor y los modelos (unos 16 GB, hace falta internet), configura todo solo y te guía para conectar el celular.%n%nRecomendado: placa de video NVIDIA con 8 GB y 25 GB libres en el disco.
+es.WelcomeLabel2=Este asistente instalará Kizuna Image Forge en tu PC, con la lista completa de personajes, la app para el celular y un instructivo de uso.%n%nAl abrirlo por primera vez, el asistente de configuración descarga el motor y los modelos (unos 16 GB, hace falta internet), ofrece bajar las LoRA de los personajes y te guía para conectar el celular. Cada paso se puede omitir y completar después.%n%nRecomendado: Windows 10 u 11 de 64 bits, placa de video NVIDIA con 8 GB y unos 35 GB libres en el disco.
 es.FinishedHeadingLabel=Kizuna Image Forge está listo
-es.FinishedLabel=Abrí Kizuna Image Forge: el asistente descarga el motor y los modelos y deja todo configurado. El instructivo explica cómo usar el programa y la app del celular.
+es.FinishedLabel=Abrí Kizuna Image Forge: el asistente de configuración descarga el motor y los modelos y deja todo listo. Si lo cerrás antes de terminar, vuelve a aparecer la próxima vez. El instructivo explica cómo usar el programa y la app del celular.
 es.FinishedLabelNoIcons=Kizuna Image Forge se instaló correctamente.
 
 [Tasks]
-Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Flags: unchecked
+Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"
 
 [Files]
 Source: "{#Art}\banner.png"; Flags: dontcopy
@@ -83,7 +83,7 @@ Filename: "{app}\KizunaImageForge.exe"; Parameters: "--registrar-actualizador"; 
 ; Actualización automática (/ABRIR=ventana|bandeja|puente): vuelve a abrir el programa como estaba.
 Filename: "{app}\KizunaImageForge.exe"; Parameters: "{code:ArgsAbrir}"; Flags: nowait; Check: AbrirTrasActualizar
 Filename: "{app}\KizunaImageForge.exe"; Description: "Abrir Kizuna Image Forge"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\Instructivo.html"; Description: "Leer el instructivo"; Flags: shellexec nowait postinstall skipifsilent
+Filename: "{app}\Instructivo.html"; Description: "Leer el instructivo"; Flags: shellexec nowait postinstall skipifsilent unchecked runasoriginaluser
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -WindowStyle Hidden -Command ""Get-NetFirewallApplicationFilter | Where-Object Program -eq '{app}\KizunaImageForge.exe' | Get-NetFirewallRule | Remove-NetFirewallRule; Get-NetFirewallRule -Group 'Kizuna Image Forge' | Remove-NetFirewallRule; Get-NetFirewallRule -Group 'Anime Studio Nuevo' -ErrorAction SilentlyContinue | Remove-NetFirewallRule"""; Flags: runhidden waituntilterminated; RunOnceId: "QuitarFirewall"
@@ -122,6 +122,30 @@ begin
     Result := '--solo-puente'
   else
     Result := '';
+end;
+
+// Espacio: el programa pesa poco, pero el motor y los modelos (que el asistente baja a %LOCALAPPDATA% salvo que se
+// elija otra carpeta) necesitan unos 25 GB. Avisa antes de instalar; no impide seguir (el motor puede ir a otro disco).
+function PocoEspacio(Carpeta: String; var Libre: Int64): Boolean;
+var
+  Total: Int64;
+begin
+  Result := GetSpaceOnDisk64(AddBackslash(ExtractFileDrive(Carpeta)), Libre, Total) and (Libre < Int64(25) * 1024 * 1024 * 1024);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Libre: Int64;
+begin
+  Result := True;
+  if (CurPageID = wpSelectDir) and not WizardSilent then
+  begin
+    if PocoEspacio(ExpandConstant('{localappdata}'), Libre) then
+      Result := SuppressibleMsgBox('En la unidad ' + ExtractFileDrive(ExpandConstant('{localappdata}')) + ' quedan ' +
+        IntToStr(Libre div (1024 * 1024 * 1024)) + ' GB libres. El motor y los modelos necesitan unos 25 GB: ' +
+        'al abrir el programa, en el asistente, elegí otra carpeta (otro disco) para el motor.' + #13#10#13#10 +
+        '¿Seguir con la instalación?', mbConfirmation, MB_YESNO, IDYES) = IDYES;
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

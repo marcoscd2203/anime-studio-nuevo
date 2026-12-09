@@ -26,6 +26,7 @@ from windows.disposicion import Barra
 from windows.actualizador import Updater
 from windows.ajustes import Connection, SettingsPage
 from windows.api import Studio
+from windows import asistente
 from windows.asistente import Wizard
 from windows.catalogo import Catalog, Scene
 from windows.crear import Create
@@ -105,6 +106,7 @@ class Desktop(QObject):
     """Lo que el puente le pide al escritorio cuando atiende al celular."""
     motor_requested = Signal(str)
     settings_requested = Signal(object, object)   # modelo, valores (None = recomendados)
+    cleanup_settings_changed = Signal()            # el celular cambió los ajustes de limpieza
 
     def __init__(self, model_settings, loras_folder, preferences):
         super().__init__()
@@ -1064,8 +1066,32 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     settings.add_models(motor_page.models_card)
     create.open_model_settings.connect(lambda: (stack.setCurrentWidget(settings), settings.show_models_tab()))
 
-    def open_wizard():
-        Wizard(window, context).exec()
+    def open_wizard(step=None):
+        if Wizard.abierto:
+            return
+        Wizard(window, context, step).exec()
+
+    def wizard_download_done(ok, error, paths):
+        # Con el asistente cerrado, la descarga siguió sola: el motor ya quedó configurado y se enciende.
+        if Wizard.abierto:
+            return
+        kind = asistente.descarga().tipo
+        if ok and kind == "motor":
+            notify("El motor quedó instalado", "ComfyUI y los modelos Anima están listos. Se enciende solo.")
+            QTimer.singleShot(1500, lambda: context.engine.configured() and context.engine.start())
+        elif ok:
+            notify("Modelos instalados", "Anima Turbo y Anima Aesthetic quedaron listos.")
+            QTimer.singleShot(1500, lambda: studio.online and studio.load_catalog())
+        else:
+            notify("La descarga no terminó", f"{error} Abrí el asistente de configuración para reintentar.")
+
+    def wizard_loras_done(done, errors):
+        if not Wizard.abierto:
+            notify("LoRA de los personajes", f"Se bajaron {done}." + (f" Fallaron {len(errors)}: abrí el asistente "
+                                                                       "para ver cuáles." if errors else ""))
+
+    asistente.descarga().terminado.connect(wizard_download_done)
+    asistente.descarga_loras().terminado.connect(wizard_loras_done)
 
     settings.open_wizard.connect(open_wizard)
     window.open_wizard = open_wizard
@@ -1142,6 +1168,20 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
                "Hay cachés y restos que sobran. Mirá Ajustes › Limpieza para elegir qué borrar.")
         settings.cleanup_status.setText(settings.cleanup_status.text() + " (revisión semanal)")
     settings.cleanup_suggested.connect(cleanup_found)
+    settings.cleanup_cleaned.connect(lambda text: notify("Limpieza automática", text))
+    desktop.cleanup_settings_changed.connect(settings.load_cleanup_settings)
+    # El servicio de limpieza (PC y celular) sabe si la GPU trabaja (no comprime modelos que el motor puede estar
+    # leyendo) y qué datasets usa el entrenador (no los ofrece).
+    limpieza.SERVICIO.ocupado = lambda: studio.busy() or bool(studio.training()) or trainer.corriendo()
+    limpieza.SERVICIO.en_uso = trainer.en_uso
+
+    def low_space(event):
+        alert = limpieza.SERVICIO.estado()["alerta"]
+        today = time.strftime("%Y-%m-%d")
+        if event == "analizado" and alert and preferences.value("limpieza/alerta_dia", "", type=str) != today:
+            preferences.setValue("limpieza/alerta_dia", today)
+            notify("Queda poco espacio en el disco", alert + " Mirá Ajustes › Limpieza.")
+    settings.cleanup_event.connect(low_space)
     cleanup_timer = QTimer(window)
     cleanup_timer.setInterval(6 * 3600 * 1000)
     cleanup_timer.timeout.connect(lambda: settings.analyze_cleanup(True))
@@ -1435,7 +1475,8 @@ def main(start_in_tray=False, show_credentials=False, start_motor=False):
             context.server = server
             wizard_done = context.preferences.value("asistente/completado", False, type=bool)
             hidden = context.preferences.value("bandeja/iniciar_oculto", False, type=bool) and wizard_done
-            if (start_in_tray or hidden) and window.tray is not None and window.background_enabled()                     and QSystemTrayIcon.isSystemTrayAvailable():
+            # Sin configurar todavía (PC nueva), se abre la ventana con el asistente aunque pidan la bandeja.
+            if (start_in_tray or hidden) and wizard_done and window.tray is not None and window.background_enabled()                     and QSystemTrayIcon.isSystemTrayAvailable():
                 window.hide_to_tray()
             else:
                 window.show()

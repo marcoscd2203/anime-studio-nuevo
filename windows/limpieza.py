@@ -88,13 +88,22 @@ def texto_mb(n):
 
 
 def categoria(clave, nombre, detalle, archivos, segura, papelera=False, comprimir=False):
-    archivos = [Path(a) for a in archivos]
-    if comprimir:   # no se borra nada: se libera lo que ahorra la compresión (estimado)
-        bytes_ = int(sum(tamano(a) for a in archivos) * AHORRO_LZX)
-    else:
-        bytes_ = sum(tamano(a) for a in archivos)
-    return {"clave": clave, "nombre": nombre, "detalle": detalle, "archivos": archivos, "bytes": bytes_,
-            "segura": segura, "papelera": papelera, "comprimir": comprimir}
+    """`archivos` son rutas o (ruta, motivo). La muestra son los 3 más pesados, para ver qué hay adentro."""
+    motivos = {}
+    rutas_ = []
+    for a in archivos:
+        ruta, motivo = (a if isinstance(a, tuple) else (a, ""))
+        rutas_.append(Path(ruta))
+        if motivo:
+            motivos[str(Path(ruta)).lower()] = motivo
+    pesos = [(tamano(a), a) for a in rutas_]
+    total = sum(p for p, _ in pesos)
+    factor = AHORRO_LZX if comprimir else 1   # comprimir no borra: se libera lo que ahorra (estimado)
+    muestra = [{"nombre": a.name, "tamano": texto_mb(int(p * factor)),
+                "motivo": motivos.get(str(a).lower(), "")}
+               for p, a in sorted(pesos, key=lambda x: -x[0])[:3]]
+    return {"clave": clave, "nombre": nombre, "detalle": detalle, "archivos": rutas_, "bytes": int(total * factor),
+            "segura": segura, "papelera": papelera, "comprimir": comprimir, "muestra": muestra}
 
 
 # Categorías -------------------------------------------------------------------------------------------------
@@ -220,20 +229,90 @@ def loras_sin_uso(datos, loras):
             if f.name.lower() not in texto and f.stem.lower() not in texto and antiguedad(f) > 14 * DIA]
 
 
-def datasets_entrenados(datos):
-    """Imágenes de datasets cuya LoRA ya se entrenó hace más de 30 días (sirven solo para reentrenar)."""
+def _clave_nombre(texto):
+    return re.sub(r"[^0-9a-z]+", "", str(texto or "").lower())
+
+
+def _ultimo_cambio(carpeta):
+    """La fecha más nueva entre la carpeta y lo que tiene adentro (agregar o describir fotos la cambia)."""
+    ultimo = 0
+    for base, _, nombres in os.walk(carpeta):
+        try:
+            ultimo = max(ultimo, os.stat(base).st_mtime)
+        except OSError:
+            pass
+        for nombre in nombres:
+            try:
+                ultimo = max(ultimo, os.stat(os.path.join(base, nombre)).st_mtime)
+            except OSError:
+                pass
+    return ultimo
+
+
+def _ocupados(datos, en_uso=()):
+    """Nombres (normalizados) de datasets que no se tocan: el entrenamiento en curso, el modo automático y la cola."""
+    ocupados = {_clave_nombre(n) for n in en_uso if n}
+    carpeta = Path(datos) / "entrenamientos"
+    for nombre in ("cola.json", "actual.json"):
+        try:
+            texto = (carpeta / nombre).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for valor in re.findall(r'"(?:nombre|carpeta|personaje|dataset)"\s*:\s*"([^"]+)"', texto):
+            ocupados.add(_clave_nombre(Path(valor.replace("\\\\", "/")).name))
+    return ocupados
+
+
+def datasets_sin_uso(datos, en_uso=()):
+    """Datasets que ya no se usan, con el motivo de cada uno:
+    - la LoRA ya se entrenó y desde entonces no se agregaron ni describieron fotos (más de 3 días);
+    - su personaje ya no existe (no hay ficha con ese nombre) y nadie los tocó en 7 días;
+    - nunca se entrenaron y nadie los tocó en 30 días.
+    Nunca entra el dataset que se entrena ahora, el del modo automático ni los que esperan en la cola."""
     carpeta = Path(datos) / "datasets"
     if not carpeta.is_dir():
         return []
-    entrenados = set()
-    for resultado in (Path(datos) / "entrenamientos").glob("*/trabajo.json"):
+    entrenados = {}
+    for trabajo_json in (Path(datos) / "entrenamientos").glob("*/trabajo.json"):
+        resultado = trabajo_json.parent / "resultado.json"
+        if not resultado.is_file():
+            continue
         try:
-            trabajo = json.loads(resultado.read_text(encoding="utf-8"))
+            trabajo = json.loads(trabajo_json.read_text(encoding="utf-8"))
+            cuando = resultado.stat().st_mtime
         except (OSError, ValueError):
             continue
-        if (resultado.parent / "resultado.json").is_file() and trabajo.get("carpeta"):
-            entrenados.add(str(Path(trabajo["carpeta"])).lower())
-    return [d for d in carpeta.iterdir() if d.is_dir() and str(d).lower() in entrenados and antiguedad(d) > 30 * DIA]
+        if isinstance(trabajo, dict) and trabajo.get("carpeta"):
+            clave = _clave_nombre(Path(trabajo["carpeta"]).name)
+            entrenados[clave] = max(entrenados.get(clave, 0), cuando)
+    try:
+        fichas = json.loads((Path(datos) / "personajes.json").read_text(encoding="utf-8"))
+        personajes = {_clave_nombre(f.get("nombre")) for f in fichas if isinstance(f, dict)}
+    except (OSError, ValueError, TypeError):
+        personajes = None   # sin fichas legibles no se juzga por personaje
+    ocupados = _ocupados(datos, en_uso)
+    ahora, out = time.time(), []
+    for d in carpeta.iterdir():
+        if not d.is_dir() or d.name.startswith("_"):
+            continue
+        clave = _clave_nombre(d.name)
+        if clave in ocupados:
+            continue
+        cambio = _ultimo_cambio(d)
+        quieto = ahora - cambio
+        if clave in entrenados and cambio <= entrenados[clave] + 600 and ahora - entrenados[clave] > 3 * DIA:
+            out.append((d, "ya entrenado"))
+        elif personajes is not None and clave not in personajes and quieto > 7 * DIA:
+            out.append((d, "su personaje ya no existe"))
+        elif clave not in entrenados and quieto > 30 * DIA:
+            out.append((d, "sin entrenar hace más de un mes"))
+    return out
+
+
+def videos_a_medias(datos):
+    """Carpetas provisorias que deja el armado de datasets desde videos si se corta (más de un día)."""
+    carpeta = Path(datos) / "datasets"
+    return [d for d in carpeta.glob("_video-*") if d.is_dir() and antiguedad(d) > DIA] if carpeta.is_dir() else []
 
 
 def respaldos_viejos(datos):
@@ -264,10 +343,19 @@ def _huella(path):
     return h.hexdigest()
 
 
+def _huellas_guardadas(datos):
+    try:
+        return json.loads((Path(datos) / "limpieza_huellas.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 def loras_duplicadas(datos, loras):
-    """LoRA idénticas byte a byte con otro nombre. Queda la que nombran las fichas (o la más vieja)."""
+    """LoRA idénticas byte a byte con otro nombre. Queda la que nombran las fichas (o la más vieja).
+    Las huellas quedan guardadas por ruta, tamaño y fecha: el próximo análisis no vuelve a leer los archivos."""
     if not loras or not Path(loras).is_dir():
         return []
+    guardadas, nuevas = _huellas_guardadas(datos), {}
     por_tamano = {}
     for f in Path(loras).rglob("*.safetensors"):
         try:
@@ -282,7 +370,10 @@ def loras_duplicadas(datos, loras):
         por_huella = {}
         for f in archivos:
             try:
-                por_huella.setdefault(_huella(f), []).append(f)
+                marca = _marca(f)
+                huella = guardadas.get(marca) or _huella(f)
+                nuevas[marca] = huella
+                por_huella.setdefault(huella, []).append(f)
             except OSError:
                 pass
         for iguales in por_huella.values():
@@ -290,6 +381,11 @@ def loras_duplicadas(datos, loras):
                 continue
             iguales.sort(key=lambda f: (f.name.lower() not in texto and f.stem.lower() not in texto, f.stat().st_mtime))
             out += iguales[1:]
+    if nuevas != {k: v for k, v in guardadas.items() if k in nuevas} or len(nuevas) != len(guardadas):
+        try:
+            (Path(datos) / "limpieza_huellas.json").write_text(json.dumps(nuevas), encoding="utf-8")
+        except OSError:
+            pass
     return out
 
 
@@ -395,13 +491,25 @@ def texto_libre(*carpetas):
                       for u, libre, total in espacio_libre(*carpetas))
 
 
-def analizar(datos, galeria=None, comfy=None, loras=None, excluir=()):
-    """Lista de categorías con algo para limpiar, de la más pesada a la más liviana."""
+POCO_ESPACIO = 15 * 1024 ** 3   # con menos, un modelo nuevo o un entrenamiento puede quedarse sin lugar
+
+
+def alerta_espacio(*carpetas):
+    """Aviso si a algún disco del programa le queda poco lugar ("" si está bien)."""
+    poco = [f"{u} ({texto_mb(libre)})" for u, libre, _ in espacio_libre(*carpetas) if libre < POCO_ESPACIO]
+    return ("Queda poco espacio en " + " y ".join(poco) + ": conviene limpiar.") if poco else ""
+
+
+def analizar(datos, galeria=None, comfy=None, loras=None, excluir=(), en_uso=()):
+    """Lista de categorías con algo para limpiar, de la más pesada a la más liviana. Las búsquedas corren en
+    paralelo (casi todo es esperar al disco) y cada una que falle no frena a las demás."""
     pasos = [
         ("miniaturas", "Miniaturas que sobran", "Vistas chicas de imágenes borradas o cambiadas. "
          "El programa las vuelve a armar si hacen falta.", lambda: miniaturas_sobrantes(datos, galeria), True, False),
         ("entrenamientos", "Entrenamientos que no terminaron", "Carpetas de entrenamientos cortados o fallidos "
          "de hace más de 2 días.", lambda: entrenamientos_fallidos(datos), True, False),
+        ("videos", "Videos a medio procesar", "Carpetas provisorias que quedaron al armar un dataset desde un "
+         "video que se cortó.", lambda: videos_a_medias(datos), True, False),
         ("papelera", "Papelera vieja de la galería", "Imágenes borradas hace más de 30 días.",
          lambda: papelera_vieja(galeria), True, False),
         ("temporales", "Temporales del motor", "Vistas previas que ComfyUI deja en su carpeta temp.",
@@ -426,39 +534,48 @@ def analizar(datos, galeria=None, comfy=None, loras=None, excluir=()):
          "Revisalas: van a la Papelera de reciclaje.", lambda: loras_sin_uso(datos, loras), False, True),
         ("sueltas", "Imágenes sueltas del motor", "Pruebas y comparaciones en la salida de ComfyUI, fuera de la "
          "galería. Van a la Papelera de reciclaje.", lambda: sueltas_motor(comfy, galeria), False, True),
-        ("datasets", "Datasets ya entrenados", "Imágenes de LoRA entrenadas hace más de 30 días; solo sirven para "
-         "reentrenar. Van a la Papelera de reciclaje.", lambda: datasets_entrenados(datos), False, True),
+        ("datasets", "Datasets que ya no se usan", "Fotos de LoRA ya entrenadas (sin cambios desde entonces), de "
+         "personajes que ya no existen o sin entrenar hace más de un mes. Nunca el que se entrena ni los de la "
+         "cola. Van a la Papelera de reciclaje.", lambda: datasets_sin_uso(datos, en_uso), False, True),
     ]
-    out, vistos = [], set()
-    for clave, nombre, detalle, buscar, segura, papelera in pasos:
+    from concurrent.futures import ThreadPoolExecutor
+
+    def buscar(paso):
         try:
-            archivos = buscar()
-        except OSError:
-            continue
+            return paso[3]()
+        except Exception:   # una búsqueda rota no tira el análisis entero
+            return []
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        resultados = list(pool.map(buscar, pasos))
+    out, vistos = [], set()
+    for (clave, nombre, detalle, _, segura, papelera), archivos in zip(pasos, resultados):
         # un archivo va en una sola categoría (la primera que lo encuentra): una LoRA repetida y sin uso no se
         # manda dos veces a la Papelera
-        archivos = [a for a in archivos if str(a).lower() not in vistos]
-        vistos.update(str(a).lower() for a in archivos)
+        archivos = [a for a in archivos if str(a[0] if isinstance(a, tuple) else a).lower() not in vistos]
+        vistos.update(str(a[0] if isinstance(a, tuple) else a).lower() for a in archivos)
         if archivos:
-            out.append(categoria(clave, nombre, detalle, archivos, segura, papelera, clave == "comprimir"))
+            out.append((clave, nombre, detalle, archivos, segura, papelera))
     # lo que se va a borrar no se comprime
-    for c in out:
-        if c["comprimir"]:
-            borrar = {str(a).lower() for o in out if not o["comprimir"] for a in o["archivos"]}
-            c["archivos"] = [a for a in c["archivos"] if str(a).lower() not in borrar]
-    return sorted([c for c in out if c["archivos"]], key=lambda c: -c["bytes"])
+    borrar = {str(a[0] if isinstance(a, tuple) else a).lower() for c in out if c[0] != "comprimir" for a in c[3]}
+    out = [(c[0], c[1], c[2], [a for a in c[3] if c[0] != "comprimir" or str(a).lower() not in borrar], c[4], c[5])
+           for c in out]
+    with ThreadPoolExecutor(max_workers=6) as pool:   # medir lo que ocupa cada cosa también es esperar al disco
+        categorias = list(pool.map(lambda c: categoria(*c, comprimir=c[0] == "comprimir"), [c for c in out if c[3]]))
+    return sorted(categorias, key=lambda c: -c["bytes"])
 
 
 def recomendado(categorias):
     return sum(c["bytes"] for c in categorias if c["segura"])
 
 
-def limpiar(categorias, claves, enviar=None, progreso=None, datos=None):
+def limpiar(categorias, claves, enviar=None, progreso=None, datos=None, ocupado=None):
     """Borra las categorías elegidas. Las de revisar van a la Papelera de reciclaje con `enviar(path) -> bool`
     (por defecto, la de Windows); la de comprimir comprime. `progreso(texto)` cuenta por dónde va.
-    Devuelve (bytes liberados, cantidad de errores)."""
+    `ocupado()` True (la GPU genera o entrena) frena la compresión: el motor puede estar leyendo esos modelos;
+    lo que falte se ofrece en el próximo análisis. Devuelve (bytes liberados, cantidad de errores, pendientes)."""
     enviar = enviar or a_papelera
-    liberado, errores = 0, 0
+    liberado, errores, pendientes = 0, 0, 0
     elegidas = [c for c in categorias if c["clave"] in claves]
     elegidas.sort(key=lambda c: c["comprimir"])   # primero se borra; comprimir (lo más lento) va al final
     for c in elegidas:
@@ -467,6 +584,9 @@ def limpiar(categorias, claves, enviar=None, progreso=None, datos=None):
             if progreso:
                 progreso(f"{c['nombre']}: {n} de {total}" + (f" · {archivo.name}" if c["comprimir"] else "") + "…")
             if c["comprimir"]:
+                if ocupado and ocupado():
+                    pendientes = total - n + 1
+                    break
                 ahorro = comprimir(archivo) if archivo.exists() else 0
                 liberado += ahorro
                 if not ahorro:   # en uso, o no achica: no se vuelve a proponer
@@ -485,7 +605,7 @@ def limpiar(categorias, claves, enviar=None, progreso=None, datos=None):
                 liberado += peso
             except OSError:
                 errores += 1
-    return liberado, errores
+    return liberado, errores, pendientes
 
 
 def _anotar_incomprimible(datos, archivo):
@@ -544,26 +664,71 @@ def _preferencia(preferencias, clave):
         return ""
 
 
+def ajustes(preferencias):
+    """Lo que el usuario eligió: revisar cada semana y avisar (sí por defecto) y limpiar solo lo seguro (no)."""
+    avisar = _preferencia(preferencias, "limpieza/avisar").lower()
+    auto = _preferencia(preferencias, "limpieza/auto").lower()
+    return {"avisar": avisar not in ("false", "0"), "auto": auto in ("true", "1")}
+
+
+def guardar_ajustes(preferencias, cambios):
+    try:
+        from PySide6.QtCore import QSettings
+        propias = QSettings(preferencias.fileName(), preferencias.format())
+        for clave in ("avisar", "auto"):
+            if isinstance(cambios.get(clave), bool):
+                propias.setValue(f"limpieza/{clave}", cambios[clave])
+        propias.sync()
+    except Exception:
+        pass
+    return ajustes(preferencias)
+
+
 def modelo_elegido(preferencias):
     """El modelo con el que se crea (se carga más rápido sin comprimir)."""
     return _preferencia(preferencias, "crear/modelo")
 
 
 class Servicio:
-    """Análisis y limpieza en segundo plano, para pedirlos desde el celular (el puente consulta `estado`)."""
+    """Análisis y limpieza en segundo plano, compartidos por la PC (Ajustes) y el celular (el puente consulta
+    `estado`): los dos ven lo mismo y nunca se limpia dos veces a la vez. `oyentes` reciben el evento
+    ("analizado", "limpiado" o "auto") desde el hilo de trabajo."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.fase, self.categorias, self.texto, self.libre, self.hora = "nada", [], "", "", 0
+        self.alerta, self.ultimo_auto = "", 0
+        self.oyentes = []
+        self.ocupado = lambda: False   # el programa lo cambia: GPU generando o entrenando
+        self.en_uso = lambda: ()       # datasets que el entrenador usa ahora
+
+    def _avisar(self, evento):
+        for oyente in list(self.oyentes):
+            try:
+                oyente(evento)
+            except Exception:
+                pass
+
+    def _ocupado(self):
+        try:
+            return bool(self.ocupado())
+        except Exception:
+            return False
 
     def estado(self):
         with self.lock:
             return {"estado": self.fase, "texto": self.texto, "libre": self.libre, "hora": self.hora,
+                    "alerta": self.alerta, "ocupado": self._ocupado(),
                     "recomendado": texto_mb(recomendado(self.categorias)),
                     "categorias": [{"clave": c["clave"], "nombre": c["nombre"], "detalle": c["detalle"],
                                     "bytes": c["bytes"], "tamano": ("≈ " if c["comprimir"] else "") + texto_mb(c["bytes"]),
                                     "cantidad": len(c["archivos"]), "segura": c["segura"],
-                                    "papelera": c["papelera"], "comprimir": c["comprimir"]} for c in self.categorias]}
+                                    "papelera": c["papelera"], "comprimir": c["comprimir"],
+                                    "muestra": c.get("muestra", [])} for c in self.categorias]}
+
+    def ocupada(self):
+        with self.lock:
+            return self.fase in ("analizando", "limpiando")
 
     def _correr(self, fase, texto, trabajo):
         with self.lock:
@@ -573,18 +738,54 @@ class Servicio:
         threading.Thread(target=trabajo, daemon=True).start()
         return True
 
-    def analizar(self, datos, galeria, comfy, loras, excluir=()):
+    def _limpiar(self, categorias, claves, datos, comfy, prefijo="Listo"):
+        def avance(texto):
+            with self.lock:
+                self.texto = texto
+        try:
+            liberado, errores, pendientes = limpiar(categorias, set(claves), progreso=avance, datos=datos,
+                                                    ocupado=self._ocupado)
+        except Exception:
+            liberado, errores, pendientes = 0, 1, 0
+        texto = f"{prefijo}: se liberaron {texto_mb(liberado)}."
+        if errores:
+            texto += f" {errores} archivo(s) no se pudieron tocar (en uso o sin permiso)."
+        if pendientes:
+            texto += (f" La compresión se frenó porque la GPU empezó a trabajar: quedan {pendientes} archivo(s) "
+                      "para la próxima.")
+        with self.lock:
+            self.fase, self.texto = "listo", texto
+            self.categorias = [c for c in self.categorias if c["clave"] not in claves or
+                               (c["comprimir"] and pendientes)]
+            self.libre = texto_libre(comfy, datos)
+            self.alerta = alerta_espacio(comfy, datos)
+        return liberado
+
+    def analizar(self, datos, galeria, comfy, loras, excluir=(), auto=False):
+        """`auto`: después del análisis limpia solo lo seguro (no la compresión si la GPU trabaja)."""
         def trabajo():
             try:
-                encontradas = analizar(datos, galeria, comfy, loras, excluir)
+                en_uso = tuple(self.en_uso() or ())
+            except Exception:
+                en_uso = ()
+            try:
+                encontradas = analizar(datos, galeria, comfy, loras, excluir, en_uso)
             except Exception:
                 encontradas = []
             with self.lock:
                 self.fase, self.categorias, self.hora = "listo", encontradas, time.time()
                 self.libre = texto_libre(comfy, datos)
+                self.alerta = alerta_espacio(comfy, datos)
                 total = sum(c["bytes"] for c in encontradas)
                 self.texto = (f"Se pueden liberar {texto_mb(total)}." if encontradas
                               else "Está todo limpio: no hay nada que valga la pena borrar.")
+            self._avisar("analizado")
+            seguras = [c["clave"] for c in encontradas if c["segura"] and not (c["comprimir"] and self._ocupado())]
+            if auto and seguras and recomendado([c for c in encontradas if c["clave"] in seguras]) >= 50 * 1024 ** 2:
+                with self.lock:
+                    self.fase, self.texto = "limpiando", "Limpieza automática…"
+                self.ultimo_auto = self._limpiar(encontradas, seguras, datos, comfy, "Limpieza automática")
+                self._avisar("auto")
         return self._correr("analizando", "Analizando…", trabajo)
 
     def limpiar(self, claves, datos, comfy=None):
@@ -593,22 +794,9 @@ class Servicio:
         if not any(c["clave"] in claves for c in categorias):
             return False
 
-        def avance(texto):
-            with self.lock:
-                self.texto = texto
-
         def trabajo():
-            try:
-                liberado, errores = limpiar(categorias, set(claves), progreso=avance, datos=datos)
-            except Exception:
-                liberado, errores = 0, 1
-            texto = f"Listo: se liberaron {texto_mb(liberado)}."
-            if errores:
-                texto += f" {errores} archivo(s) no se pudieron tocar (en uso o sin permiso)."
-            with self.lock:
-                self.fase, self.texto = "listo", texto
-                self.categorias = [c for c in self.categorias if c["clave"] not in claves]
-                self.libre = texto_libre(comfy, datos)
+            self._limpiar(categorias, claves, datos, comfy)
+            self._avisar("limpiado")
         return self._correr("limpiando", "Limpiando…", trabajo)
 
 
@@ -628,4 +816,6 @@ if __name__ == "__main__":   # para probar: python -m windows.limpieza
     comfy = Path(os.environ.get("KIF_COMFY", r"F:\Kizuna Image Forge\motor\ComfyUI_windows_portable\ComfyUI"))
     for c in analizar(datos, None, comfy, comfy / "models" / "loras"):
         print(f"{texto_mb(c['bytes']):>10}  {c['nombre']} ({len(c['archivos'])}) {'segura' if c['segura'] else ''}")
+        for m in c["muestra"]:
+            print(f"{'':12}{m['tamano']:>10}  {m['nombre']}  {m['motivo']}")
     print(texto_libre(comfy, datos))

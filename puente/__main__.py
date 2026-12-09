@@ -105,7 +105,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, self.status())
         elif route == "/api/limpieza":
             from windows import limpieza
-            self.respond(200, limpieza.SERVICIO.estado())
+            self.respond(200, {**limpieza.SERVICIO.estado(),
+                               **limpieza.ajustes(getattr(server.desktop, "preferences", None))})
         elif route == "/api/info":
             self.respond(200, self.info())
         elif route == "/api/modelos":
@@ -284,6 +285,16 @@ class Handler(BaseHTTPRequestHandler):
                     family = ""
             result = refine(text, family or "anima", library.characters(), selected, web=body.get("web", True) is not False)
             self.respond(200, {**result, "familia": family or "anima"})
+        elif route == "/api/limpieza/ajustes":
+            from windows import limpieza
+            body = self.read_settings(optional=True) or {}
+            preferences = getattr(server.desktop, "preferences", None)
+            if preferences is None:
+                raise EngineError("Los ajustes de limpieza se cambian con el programa de PC abierto.", 409)
+            self.respond(200, {**limpieza.SERVICIO.estado(), **limpieza.guardar_ajustes(preferences, body)})
+            desktop_refresh = getattr(server.desktop, "cleanup_settings_changed", None)
+            if desktop_refresh is not None:
+                desktop_refresh.emit()
         elif route in ("/api/limpieza/analizar", "/api/limpieza/limpiar"):
             from windows import limpieza
             body = self.read_settings(optional=True) or {}
@@ -302,7 +313,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise EngineError("Elegí qué limpiar.", 400)
                 if not limpieza.SERVICIO.limpiar(claves, datos, comfy):
                     raise EngineError("Ya se está limpiando, o hay que volver a analizar.", 409)
-            self.respond(202, limpieza.SERVICIO.estado())
+            self.respond(202, {**limpieza.SERVICIO.estado(),
+                               **limpieza.ajustes(getattr(server.desktop, "preferences", None))})
         elif route == "/api/detener":
             self.read_settings(optional=True)
             self.respond(200, engine.stop())
