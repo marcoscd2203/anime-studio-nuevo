@@ -173,7 +173,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(404, {"error": "La ficha no tiene retrato."})
                 return
             side = 256 if self.query.get("t") == "chico" else 512
-            self.send_payload(200, library.portrait_thumb(entry, path, side), "image/jpeg", cache=True)
+            webp = self.query.get("f") == "webp"
+            data = library.portrait_thumb(entry, path, side, "webp" if webp else "jpg")
+            self.send_payload(200, data, "image/webp" if webp and data[:4] == b"RIFF" else "image/jpeg", cache=True)
         elif route == "/api/galeria":
             folder = self.query.get("carpeta")
             try:

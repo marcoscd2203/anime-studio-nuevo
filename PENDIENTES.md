@@ -4,6 +4,13 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.111 / APK 2.32 (pedido del 9-12-2026: retratos del celular)
+- [x] Cuadros de Personajes cuadrados: retrato entero con el marco de neón (antes se recortaba a 3:4 y se veían esquinas negras).
+- [x] `/api/retrato?f=webp`: miniatura WebP con esquinas transparentes (17 KB contra 24 KB del JPEG); las APK viejas siguen recibiendo JPEG.
+- [x] Ficha, retrato grande, selector y editor muestran el retrato entero.
+- [x] Llave de firma restaurada (la 2.31 salió con otra y no instalaba); `compilar.py` ya no crea una llave nueva sin `--llave-nueva`.
+- [ ] Ver en el teléfono real cómo quedan los cuadros.
+
 ### 1.6.110 / APK 2.31 (pedido del 9-12-2026: llevar las mejoras a la APK)
 - [x] Puente: `/api/retratos/pintar`, `estado`, `imagen`, `guardar`, `cancelar` (TrabajoRetratos en `puente/retrato_ficha.py`, un trabajo a la vez; `guardar()` compartido con la ventana de la PC).
 - [x] APK: «🎨 Pintar retrato nuevo» en el menú del retrato y en el de la ficha; hoja con progreso, 3 opciones, Guardar y Cancelar.

@@ -662,7 +662,7 @@ final class EstudioNativo extends FrameLayout {
     }
 
     String retratoUrl(JSONObject f, boolean chico) {
-        return "/api/retrato?id=" + enc(f.optString("id")) + (chico ? "&t=chico" : "") + "&v=" + f.optInt("retrato_v");
+        return "/api/retrato?id=" + enc(f.optString("id")) + (chico ? "&t=chico" : "") + "&f=webp&v=" + f.optInt("retrato_v");
     }
 
     static String enc(String s) {

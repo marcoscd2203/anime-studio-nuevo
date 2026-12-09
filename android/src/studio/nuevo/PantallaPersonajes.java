@@ -159,17 +159,20 @@ final class PantallaPersonajes {
             LinearLayout cuerpo = fila ? Estilo.fila(c) : Estilo.columna(c);
             boolean con = f.optInt("retrato_v") > 0;
             if (con) {
-                foto = fila ? new ImageView(c) : new Proporcional(c, 4f / 3f);
-                foto.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                foto.setBackgroundColor(Color.rgb(0x1d, 0x1d, 0x2a));
+                // El retrato ya viene cuadrado con su marco de neón y las esquinas transparentes: se muestra entero.
+                foto = fila ? new ImageView(c) : new Proporcional(c, 1f);
+                foto.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                foto.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(fila ? 8 : 16)));
             } else foto = null;
             View retrato = con ? foto : letra(f, fila);
             if (fila) {
                 setPadding(dp(6), dp(5), dp(74), dp(5));
                 setMinimumHeight(dp(52));
-                retrato.setClipToOutline(true);
-                retrato.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(10)));
-                cuerpo.addView(retrato, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                if (!con) {
+                    retrato.setClipToOutline(true);
+                    retrato.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(10)));
+                }
+                cuerpo.addView(retrato, new LinearLayout.LayoutParams(dp(42), dp(42)));
                 TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 14, Estilo.TEXTO, Estilo.NORMAL));
                 cuerpo.addView(n, Estilo.peso(c, 10));
                 nuevo = esNueva(f) ? marcaNuevo() : null;
@@ -179,17 +182,19 @@ final class PantallaPersonajes {
                     cuerpo.addView(nuevo, pn);
                 }
             } else {
+                setPadding(dp(4), dp(4), dp(4), 0);
                 cuerpo.addView(retrato, new LinearLayout.LayoutParams(-1, -2));
-                TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 12, Estilo.TEXTO, Estilo.NORMAL));
-                n.setPadding(dp(8), dp(6), dp(8), dp(7));
+                TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 12.5f, Estilo.TEXTO, Estilo.SEMI));
+                n.setGravity(Gravity.CENTER);
+                n.setPadding(dp(6), dp(3), dp(6), dp(8));
                 cuerpo.addView(n, new LinearLayout.LayoutParams(-1, -2));
                 nuevo = esNueva(f) ? marcaNuevo() : null;
             }
             addView(cuerpo, new LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
             if (nuevo != null && !fila) {   // arriba a la izquierda; si la ficha está en Crear, baja bajo el número
                 LayoutParams pn = new LayoutParams(-2, dp(18), Gravity.START | Gravity.TOP);
-                pn.leftMargin = dp(6);
-                pn.topMargin = dp(6);
+                pn.leftMargin = dp(12);
+                pn.topMargin = dp(12);
                 addView(nuevo, pn);
             }
             orden = Estilo.texto(c, "", 11, Color.WHITE, Estilo.SEMI);
@@ -199,7 +204,7 @@ final class PantallaPersonajes {
             orden.setBackground(Estilo.redondo(Estilo.VIOLETA, dp(10)));
             LayoutParams po = fila ? new LayoutParams(-2, dp(20), Gravity.END | Gravity.CENTER_VERTICAL)
                     : new LayoutParams(-2, dp(20), Gravity.START | Gravity.TOP);
-            if (fila) po.rightMargin = dp(44 - 74); else { po.leftMargin = dp(6); po.topMargin = dp(6); }
+            if (fila) po.rightMargin = dp(44 - 74); else { po.leftMargin = dp(12); po.topMargin = dp(12); }
             addView(orden, po);
             sumar = Estilo.texto(c, "+", 17, Color.WHITE, Estilo.NORMAL);
             sumar.setGravity(Gravity.CENTER);
@@ -208,7 +213,7 @@ final class PantallaPersonajes {
             Estilo.presionable(sumar, .88f);
             LayoutParams ps = fila ? new LayoutParams(dp(28), dp(28), Gravity.END | Gravity.CENTER_VERTICAL)
                     : new LayoutParams(dp(28), dp(28), Gravity.END | Gravity.TOP);
-            if (fila) ps.rightMargin = dp(8 - 74); else { ps.rightMargin = dp(6); ps.topMargin = dp(6); }
+            if (fila) ps.rightMargin = dp(8 - 74); else { ps.rightMargin = dp(12); ps.topMargin = dp(12); }
             addView(sumar, ps);
             if (fila) setClipToPadding(false);
             marcar();
@@ -238,7 +243,7 @@ final class PantallaPersonajes {
                 FrameLayout marco = new FrameLayout(c) {
                     @Override protected void onMeasure(int w, int h) {
                         int a = MeasureSpec.getSize(w);
-                        super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(a * 4f / 3f), MeasureSpec.EXACTLY));
+                        super.onMeasure(w, MeasureSpec.makeMeasureSpec(a, MeasureSpec.EXACTLY));
                     }
                 };
                 marco.addView(t, new LayoutParams(-1, -1));
@@ -252,7 +257,7 @@ final class PantallaPersonajes {
             boolean dentro = i >= 0;
             orden.setText(dentro ? String.valueOf(i + 1) : "");
             orden.setVisibility(dentro ? VISIBLE : GONE);
-            if (nuevo != null && !fila) ((LayoutParams) nuevo.getLayoutParams()).topMargin = dp(dentro ? 30 : 6);
+            if (nuevo != null && !fila) ((LayoutParams) nuevo.getLayoutParams()).topMargin = dp(dentro ? 36 : 12);
             sumar.setText(dentro ? "✓" : "+");
             sumar.setTextSize(dentro ? 14 : 17);
             sumar.setBackground(Estilo.redondo(dentro ? Estilo.VIOLETA : fila ? Color.rgb(0x26, 0x26, 0x36) : Color.argb(191, 15, 15, 25), dp(14)));
@@ -260,15 +265,15 @@ final class PantallaPersonajes {
             sumar.setContentDescription(dentro ? "Quitar a " + n + " de Crear" : "Agregar a " + n + " a Crear");
             if (fila) setBackground(Estilo.tocable(dentro ? Estilo.borde(Estilo.alfa(Estilo.VIOLETA, .14f), Estilo.VIOLETA, dp(1), dp(12))
                     : Estilo.borde(Estilo.ITEM, Color.TRANSPARENT, dp(1), dp(12)), dp(12)));
-            else setBackground(Estilo.tocable(dentro ? Estilo.borde(Estilo.TARJETA, Estilo.VIOLETA, dp(2), dp(14))
-                    : Estilo.borde(Estilo.TARJETA, Estilo.BORDE, dp(1), dp(14)), dp(14)));
+            else setBackground(Estilo.tocable(dentro ? Estilo.borde(Estilo.alfa(Estilo.VIOLETA, .16f), Estilo.VIOLETA, dp(2), dp(18))
+                    : Estilo.borde(Estilo.TARJETA, Color.TRANSPARENT, dp(1), dp(18)), dp(18)));
             setForeground(null);
         }
 
         @Override public void cargar() {
             if (cargada || foto == null) return;
             cargada = true;
-            e.img.en(foto, e.retratoUrl(ficha, true), fila ? dp(80) : 360, null);
+            e.img.en(foto, e.retratoUrl(ficha, true), fila ? dp(84) : 360, () -> { if (foto.getDrawable() != null) foto.setBackground(null); });
         }
 
         @Override public void liberar() {
@@ -363,7 +368,7 @@ final class PantallaPersonajes {
             r.setBackground(Estilo.redondo(Color.rgb(0x1d, 0x1d, 0x2a), dp(14)));
             r.setMinimumHeight(dp(200));
             r.setMaxHeight(Math.round(c.getResources().getDisplayMetrics().heightPixels * .5f));
-            e.img.en(r, e.retratoUrl(f, false), 1024, () -> r.setMinimumHeight(0));
+            e.img.en(r, e.retratoUrl(f, false), 1024, () -> { r.setMinimumHeight(0); if (r.getDrawable() != null) r.setBackground(null); });
             r.setOnLongClickListener(x -> { x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuFicha(f); return true; });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
             r.setLayoutParams(p);
@@ -579,7 +584,7 @@ final class PantallaPersonajes {
         r.setMinimumHeight(dp(200));
         r.setMaxHeight(Math.round(c.getResources().getDisplayMetrics().heightPixels * .7f));
         r.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        e.img.en(r, e.retratoUrl(f, false), 1024, () -> r.setMinimumHeight(0));
+        e.img.en(r, e.retratoUrl(f, false), 1024, () -> { r.setMinimumHeight(0); if (r.getDrawable() != null) r.setBackground(null); });
         r.setOnLongClickListener(x -> { x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuFicha(f); return true; });
         e.capas.hoja(Estilo.texto(c, f.optString("nombre"), 18, Estilo.TEXTO, Estilo.NEGRITA), e.capas.espacio(10), r);
     }
@@ -647,16 +652,17 @@ final class PantallaPersonajes {
             boolean nuevo = foto[0] != null || !retrato[0].isEmpty();
             LinearLayout r = Estilo.fila(c);
             ImageView iv = new ImageView(c);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setClipToOutline(true);
-            iv.setBackground(Estilo.redondo(Estilo.ITEM, dp(8)));
+            boolean marco = foto[0] == null && retrato[0].isEmpty() && conRetrato;   // retrato de la PC: entero, con su neón
+            iv.setScaleType(marco ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+            iv.setClipToOutline(!marco);
+            iv.setBackground(marco ? null : Estilo.redondo(Estilo.ITEM, dp(10)));
             if (foto[0] != null) iv.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(foto[0], 0, foto[0].length));
             else if (!retrato[0].isEmpty()) e.img.en(iv, imagenExpress(retrato[0], 160), dp(84), null);
             else if (conRetrato) e.img.en(iv, e.retratoUrl(f, true), dp(84), null);
             iv.setContentDescription("Cambiar retrato");
             iv.setOnClickListener(x -> menuEditor[0].run());
             iv.setOnLongClickListener(x -> { x.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuEditor[0].run(); return true; });
-            r.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(84)));
+            r.addView(iv, new LinearLayout.LayoutParams(dp(80), dp(80)));
             LinearLayout textos = Estilo.columna(c);
             textos.addView(Estilo.nota(c, foto[0] != null ? (conRetrato ? "Foto nueva: reemplaza el retrato actual al guardar." : "Foto nueva: queda de retrato al guardar.")
                     : nuevo ? (conRetrato ? "Reemplaza el retrato actual al guardar." : "Retrato elegido en Personaje express.")
