@@ -12,6 +12,22 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.129: traje original y trajes alternativos sin etiqueta de traje oficial (9-12-2026)
+Pedido: «Revisa por qué el entrenador está haciendo a Nibutani Shinka de forma que no se parece al diseño original del anime» y «Dejá ese uniforme de porrista como traje alternativo; su uniforme escolar es su uniforme original». El usuario pasó también la imagen oficial del anime.
+- Causa:
+  - Nibutani no tiene etiqueta de traje oficial en Danbooru y ninguna imagen oficial (`oficiales: 0`), así que la ficha salía de todo su fan art. La porrista aparece en 23 de 87 imágenes y la wiki la nombra, así que `cheerleader` entraba como **rasgo** (no coincide con ROPA_TAG) y se pegaba en todas las imágenes.
+  - El uniforme escolar (39 de 87) no llegaba a la mayoría del 60 %, así que no entraba en la ropa: la ropa quedaba solo `skirt`.
+  - El voto del cuerpo, 8 a 7, la dejaba con `large_breasts`.
+- [x] `imagenes_web.py`:
+  - `DISTINCT_OUTFITS`, `outfit_title` y `main_outfit`: sin etiqueta de traje oficial, el traje completo más usado es el original. Las imágenes con otro traje completo (porrista, kimono, traje de baño…) quedan fuera de la ficha y entran al dataset como alternativas, con su propia ropa y dentro del cupo de una de cada seis.
+  - La ropa del traje habitual sale de lo que lleva al menos el 35 % de sus imágenes.
+  - Un traje alternativo nunca queda como rasgo ni como ropa.
+  - `large_breasts` solo gana si le saca 1,5× a `medium_breasts`.
+  - La ficha de Nibutani ahora sale: `medium_breasts, long_hair, brown_hair, side_ponytail, hairclip, brown_eyes`, con el uniforme escolar en la ropa.
+- [x] `entrenar_lora.py`: `cheerleader` y `pom_pom` van a la ropa en `rasgos_y_ropa`.
+- [x] La imagen oficial que pasó el usuario está en `datos/datasets/Nibutani Shinka/oficial-nibutani-shinka.png`, con su descripción. Pesa ×3 y aporta los detalles finos: moño rojo, medias azules, mocasines, hebilla rosa.
+- [ ] Reentrenar a Nibutani con la 1.6.129 y comparar la prueba con el diseño oficial.
+
 ### 1.6.128 / APK 2.51: pruebas de las LoRA nuevas (9-12-2026)
 Pedido: «Agrega también una sección para ver la imagen de prueba de las LoRAs recién entrenadas».
 - [x] PC: `Entrenador.muestras()` arma la lista de trabajos que terminaron bien y tienen imagen de prueba, de la más nueva a la más vieja (hasta 30). El puente la sirve en `GET /api/entrenar/muestras`, y cada imagen sale por la ruta que ya existía, `/api/entrenar/muestra?id=<carpeta>`. Probado con los 65 trabajos reales: 30 muestras, la primera es Karuizawa Kei.

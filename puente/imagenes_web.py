@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import re
+from collections import Counter
 from pathlib import Path
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -345,6 +346,8 @@ def _body(posts):
             votes["large"] += weight
     if sum(votes.values()) < 3:
         return ""
+    if votes["large"] and votes["medium"] and votes["large"] < votes["medium"] * 1.5:
+        votes["large"] = 0   # el fan art exagera: sin una mayoría clara, el diseño es medio
     return max(votes, key=lambda key: (votes[key], key == "medium"))
 
 
@@ -362,6 +365,9 @@ def character_sheet(character, series):
     if len(posts) < 10 and costume and character != PEKORA_TAG:
         costume, costume_text = "", ""
         posts = candidates(character, 60, series, pages=2)
+    main, others = ("", set()) if costume or character == PEKORA_TAG else main_outfit(posts)
+    alternates = [post for post in posts if post["id"] in others]
+    posts = [post for post in posts if post["id"] not in others] or posts
     weight = sum(3 if post_tags(post) & OFFICIAL else 1 for post in posts) or 1
     freq = {}
     for post in posts:
@@ -394,18 +400,32 @@ def character_sheet(character, series):
     for tag in (hair, eyes):
         if tag and tag not in traits:
             traits.insert(0, tag)
+    if main:
+        # la ropa del traje habitual: lo que lleva la mayoría de las imágenes con ese traje (la wiki rara vez la nombra)
+        dressed = [post for post in posts if outfit_title(post_tags(post)) == main]
+        worn_count = Counter(tag for post in dressed for tag in post_tags(post))
+        for tag, n in worn_count.most_common():
+            if (n * 100 >= len(dressed) * 35 and (ROPA_TAG.search(tag) or tag in OUTFIT_EXTRA) and "hair" not in tag
+                    and tag not in NOISE and tag not in outfit and tag not in traits and not OUTFIT_ACTION.search(tag)):
+                outfit.append(tag)
     size = _body(posts)
     links = WIKI_URL.findall(body_text)
     profile = re.search(r"!post #(\d+)", costume_text or body_text)
     # lo que va en el pelo (moños, broches) es del personaje; la ropa es lo que cambian las opciones de escena
     # (la utilería del traje también: espada, cuerda, máscara; si queda en rasgos, se pega en todas las imágenes)
     worn = [t for t in [*outfit, *traits]
-            if (ROPA_TAG.search(t) or PROP.search(t) or t.startswith(("zettai", "japanese_clothes"))) and "hair" not in t]
+            if (ROPA_TAG.search(t) or PROP.search(t) or outfit_title({t}) or t in OUTFIT_EXTRA
+                or t.startswith(("zettai", "japanese_clothes", "pom_pom"))) and "hair" not in t]
+    # un traje alternativo nunca queda en la ficha (ni como rasgo ni como ropa): va a la lista de trajes
+    off = {t for post in alternates for t in post_tags(post) if outfit_title({t})}
+    traits = [t for t in traits if t not in off and not t.startswith("pom_pom")]
+    worn = [t for t in worn if t not in off and not t.startswith("pom_pom")]
     sheet = {"traje": costume, "rasgos": [t for t in [*traits, *outfit] if t not in worn][:18],
              "ropa": list(dict.fromkeys(worn))[:20],
              "cuerpo": BODY.get(size, []), "negativo": BODY_NEGATIVE.get(size, ""), "pelo": hair, "ojos": eyes,
              "coinciden": agreement, "fuentes": sources, "referencias": len(posts),
              "oficiales": sum(1 for post in posts if post_tags(post) & OFFICIAL),
+             "habitual": main, "alternativas": sorted(others),
              "perfil": int(profile.group(1)) if profile else 0,
              "enlaces": [url for url in links if "danbooru" not in url][:3]}
     _sheets[character] = sheet
@@ -584,6 +604,33 @@ OUTFIT_NAMES = (("school_uniform", "Uniforme escolar"), ("serafuku", "Uniforme e
 OUTFIT_NAMES = tuple(sorted(OUTFIT_NAMES, key=lambda item: -len(item[0])))   # «wedding_dress» antes que «dress»
 
 
+# Trajes que son un diseño completo distinto (no una prenda suelta): si el personaje no tiene etiqueta de traje
+# oficial, el más usado en sus imágenes es el original y los demás son alternativos. Nibutani Shinka (Chuunibyou)
+# salía de porrista porque un cuarto de su fan art la dibuja así y «cheerleader» quedaba como rasgo.
+DISTINCT_OUTFITS = {"Uniforme escolar", "Porrista", "Mucama", "Kimono", "Yukata", "Verano", "Navidad", "Pijama",
+                    "Enfermera", "Conejita", "Bruja", "Halloween", "Vestido de novia", "Vestido chino", "Deportivo",
+                    "Idol", "Armadura"}
+
+
+def outfit_title(tags):
+    """Nombre del traje que llevan estas etiquetas, solo si es uno de los trajes completos de DISTINCT_OUTFITS."""
+    title = next((title for key, title in OUTFIT_NAMES if any(key in tag for tag in tags)), "")
+    return title if title in DISTINCT_OUTFITS else ""
+
+
+def main_outfit(posts):
+    """El traje de uso habitual (el más visto, en al menos un cuarto de las imágenes que llevan uno con nombre y
+    en el 20 % del total) y el conjunto de imágenes con otro traje completo, que son alternativas."""
+    titles = {post["id"]: outfit_title(post_tags(post)) for post in posts}
+    counts = Counter(title for title in titles.values() if title)
+    if not counts:
+        return "", set()
+    main, n = counts.most_common(1)[0]
+    if n * 4 < sum(counts.values()) or n * 5 < len(posts):
+        return "", {key for key, title in titles.items() if title}
+    return main, {key for key, title in titles.items() if title and title != main}
+
+
 OUTFIT_EXTRA = {"obi", "sash", "floral_print", "midriff", "fur_trim", "frills", "apron", "bikini", "swimsuit",
                 "yukata", "pajamas", "maid", "maid_headdress", "suit", "crop_top", "tank_top", "overalls"}
 
@@ -683,6 +730,13 @@ def search_images(query, count, add, existing=(), outfit="original"):
         posts = candidates(character, count, series, outfit, costume=costume)
         if sheet:
             posts = [post for post in posts if not color_conflict(post, sheet)]
+        # con otro traje completo (la porrista de Nibutani): fuera del diseño original; entran como alternativas
+        others = set(sheet.get("alternativas") or ()) if sheet else set()
+        if sheet and sheet.get("habitual"):   # también las que la ficha no vio (más páginas que la ficha)
+            others |= {post["id"] for post in posts
+                       if outfit_title(post_tags(post)) not in ("", sheet["habitual"])}
+        own_alternates = [{**post, "outfit": "alternativo"} for post in posts if post["id"] in others]
+        posts = [post for post in posts if post["id"] not in others]
         if character == PEKORA_TAG and outfit == "original" and count >= 8:
             # Reserva una minoría de referencias para outfits alternativos identificables.
             quota = max(1, count // 8)
@@ -700,9 +754,10 @@ def search_images(query, count, add, existing=(), outfit="original"):
             try:
                 # fuera las que en realidad llevan el traje oficial (mal etiquetadas): enseñarían a mezclarlo
                 official = {tag for tag in sheet["ropa"] if tag not in GENERIC_GARMENTS}
-                alternate = [post for post in alternate_candidates(character, series, costume, quota * 2)
+                alternate = [post for post in own_alternates + alternate_candidates(character, series, costume, quota * 2)
                              if not color_conflict(post, sheet)
-                             and len(official & post_tags(post)) < max(2, len(official) // 3)][:quota]
+                             and len(official & post_tags(post)) < max(2, len(official) // 3)]
+                alternate = list({post["id"]: post for post in alternate}.values())[:quota]
             except (HTTPError, URLError, TimeoutError, OSError, ValueError):
                 alternate = []
             split_at = max(1, count - 1 - len(alternate))
