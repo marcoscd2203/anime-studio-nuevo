@@ -65,6 +65,13 @@ final class PantallaEntrenar {
     private final java.util.HashSet<String> yaEnCola = new java.util.HashSet<>();
     private Runnable pregunta;
     private boolean preparandoFotos;
+    /** Tarjeta «🔍 Identificando»: se arma una vez y después solo cambian textos, barra y foto. */
+    private LinearLayout avanceVista;
+    private ImageView avanceImagen;
+    private TextView avanceTitulo, avanceSub, avanceFases, avanceTiempo, avanceRegistro;
+    private Barra avanceBarra;
+    private String avanceFotoId = "";
+    private final Runnable relojIdentificar = this::tictac;
     /** Imágenes por personaje (por foto, nombre, serie o video): la recuerda la PC, la comparten la PC y el celular. */
     private int cantidadImagenes = 40;
     private long cantidadTocada;
@@ -92,11 +99,19 @@ final class PantallaEntrenar {
         guia.setOnClickListener(v -> Instructivo.abrir(c, "entrenar"));
         raiz.addView(guia, Estilo.margen(c, -2, -2, 8, 0));
 
+        // Identificación: tarjeta propia arriba de todo, para verla apenas se elige la foto (antes quedaba abajo,
+        // dentro de «Crear una LoRA», y no se veía nada hasta la pregunta).
+        identificado = Estilo.tarjeta(c);
+        identificado.setVisibility(View.GONE);
+        raiz.addView(identificado, Estilo.arriba(c, 12));
+
         tarjetaEstado = Estilo.tarjeta(c);
         estadoTitulo = Estilo.texto(c, "Consultando la PC…", 15, Estilo.TEXTO, Estilo.FUERTE);
         estadoDetalle = Estilo.nota(c, "");
         barra = new Barra(c);
         estadoRegistro = Estilo.texto(c, "", 11, Estilo.SUAVE, Typeface.MONOSPACE);
+        estadoRegistro.setPadding(dp(8), dp(6), dp(8), dp(6));
+        estadoRegistro.setBackground(Estilo.redondo(Estilo.ITEM, dp(10)));
         muestra = new ImageView(c);
         muestra.setScaleType(ImageView.ScaleType.FIT_CENTER);
         muestra.setAdjustViewBounds(true);
@@ -164,9 +179,6 @@ final class PantallaEntrenar {
         });
         buscador.addView(busqueda, Estilo.arriba(c, 12));
         buscador.addView(Sugerencias.enganchar(e, busqueda, n -> pintarBusqueda()), Estilo.arriba(c, 6));
-        identificado = Estilo.columna(c);
-        identificado.setVisibility(View.GONE);
-        buscador.addView(identificado, Estilo.arriba(c, 8));
         resultados = Estilo.columna(c);
         buscador.addView(resultados, Estilo.arriba(c, 4));
         botonRetratoAuto = Estilo.botonChico(c, "");
@@ -514,15 +526,7 @@ final class PantallaEntrenar {
         if (preparandoFotos) return;
         if (Identificacion.enCurso()) {
             mostrada = "";
-            android.graphics.Bitmap vista = null;
-            if (Identificacion.total() == 1) {
-                JSONObject datos = leerFotos();
-                if (datos != null) {
-                    byte[] jpeg = Identificacion.foto(c, datos.optJSONArray("fotos").optJSONObject(0).optString("id"));
-                    if (jpeg != null) vista = Imagenes.decodificar(jpeg, 320);
-                }
-            }
-            pintarAvanceTexto(vista, Identificacion.avance());
+            pintarAvance();
             return;
         }
         JSONObject datos = Identificacion.terminada(c);
@@ -577,6 +581,106 @@ final class PantallaEntrenar {
             android.graphics.Bitmap foto = primera[1] == null ? null : Imagenes.decodificar((byte[]) primera[1], 320);
             terminarHallados(foto);
         }
+        agregarRegistro(datos);
+        irAIdentificado();
+    }
+
+    /** «📋 Cómo se identificó (m:ss)»: el registro completo de celular y PC, plegado. */
+    private void agregarRegistro(JSONObject datos) {
+        String texto = datos.optString("registro");
+        if (texto.isEmpty()) return;
+        String duro = Identificacion.minutos(datos.optLong("segundos"));
+        TextView ver = Estilo.secundarioChico(c, "📋 Cómo se identificó (" + duro + ")  ▸");
+        TextView detalle = Estilo.texto(c, texto, 11, Estilo.SUAVE, Typeface.MONOSPACE);
+        detalle.setPadding(dp(8), dp(6), dp(8), dp(6));
+        detalle.setBackground(Estilo.redondo(Estilo.ITEM, dp(10)));
+        detalle.setVisibility(View.GONE);
+        ver.setOnClickListener(v -> {
+            boolean abrir = detalle.getVisibility() != View.VISIBLE;
+            detalle.setVisibility(abrir ? View.VISIBLE : View.GONE);
+            ver.setText("📋 Cómo se identificó (" + duro + ")  " + (abrir ? "▾" : "▸"));
+        });
+        identificado.addView(ver, Estilo.arriba(c, 10));
+        identificado.addView(detalle, Estilo.arriba(c, 6));
+    }
+
+    /** La hoja se desplaza hasta la tarjeta de la identificación (queda arriba de todo). */
+    private void irAIdentificado() {
+        identificado.post(() -> identificado.requestRectangleOnScreen(
+                new android.graphics.Rect(0, 0, identificado.getWidth(), Math.min(identificado.getHeight(), dp(420))), false));
+    }
+
+    /** «🔍 Identificando»: la foto grande, la barra, las fases, el reloj y el registro en vivo de celular y PC. */
+    private void pintarAvance() {
+        boolean nueva = avanceVista == null || avanceVista.getParent() != identificado;
+        if (nueva) {
+            identificado.removeAllViews();
+            identificado.setTag("avance");
+            avanceFotoId = "";
+            avanceVista = Estilo.columna(c);
+            avanceTitulo = Estilo.texto(c, "", 15, Estilo.TEXTO, Estilo.FUERTE);
+            avanceSub = Estilo.nota(c, "");
+            avanceImagen = new ImageView(c);
+            avanceImagen.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            avanceImagen.setAdjustViewBounds(true);
+            avanceImagen.setMaxHeight(dp(280));
+            avanceImagen.setClipToOutline(true);
+            avanceImagen.setBackground(Estilo.redondo(Estilo.ITEM, dp(12)));
+            avanceBarra = new Barra(c);
+            avanceFases = Estilo.texto(c, "", 12, Estilo.SUAVE, Estilo.NORMAL);
+            avanceTiempo = Estilo.nota(c, "");
+            avanceRegistro = Estilo.texto(c, "", 11, Estilo.SUAVE, Typeface.MONOSPACE);
+            avanceRegistro.setPadding(dp(8), dp(6), dp(8), dp(6));
+            avanceRegistro.setBackground(Estilo.redondo(Estilo.ITEM, dp(10)));
+            avanceVista.addView(avanceTitulo);
+            avanceVista.addView(avanceSub, Estilo.arriba(c, 2));
+            avanceVista.addView(avanceImagen, Estilo.arriba(c, 10));
+            avanceVista.addView(avanceBarra, Estilo.arriba(c, 10));
+            avanceVista.addView(avanceFases, Estilo.arriba(c, 6));
+            avanceVista.addView(avanceTiempo, Estilo.arriba(c, 4));
+            avanceVista.addView(avanceRegistro, Estilo.arriba(c, 8));
+            identificado.addView(avanceVista);
+        }
+        identificado.setVisibility(View.VISIBLE);
+        int total = Math.max(1, Identificacion.total()), actual = Identificacion.fotoActual(), fase = Identificacion.fase();
+        avanceTitulo.setText(total > 1 ? "🔍 Identificando la foto " + (actual + 1) + " de " + total : "🔍 Identificando al personaje");
+        avanceSub.setText(Identificacion.avance());
+        // la foto en curso, decodificada una sola vez por foto
+        JSONObject datos = leerFotos();
+        JSONArray fotos = datos == null ? null : datos.optJSONArray("fotos");
+        String id = fotos == null || fotos.optJSONObject(actual) == null ? "" : fotos.optJSONObject(actual).optString("id");
+        if (!id.equals(avanceFotoId)) {
+            avanceFotoId = id;
+            byte[] jpeg = id.isEmpty() ? null : Identificacion.foto(c, id);
+            android.graphics.Bitmap foto = jpeg == null ? null : Imagenes.decodificar(jpeg, 640);
+            avanceImagen.setImageBitmap(foto);
+            avanceImagen.setVisibility(foto == null ? View.GONE : View.VISIBLE);
+        }
+        float parte = Math.min(6, fase) / 6f;
+        avanceBarra.poner((actual + parte) / total, null);
+        StringBuilder f = new StringBuilder();
+        for (int k = 0; k < Identificacion.FASES.length; k++) {
+            if (k > 0) f.append("  ");
+            f.append(k < fase ? "✓ " : k == fase ? "● " : "○ ").append(Identificacion.FASES[k]);
+        }
+        avanceFases.setText(f);
+        avanceRegistro.setText(Identificacion.registro(14));
+        tictac();
+        if (nueva) irAIdentificado();
+    }
+
+    /** El reloj: solo cambia un texto por segundo mientras la tarjeta se ve. */
+    private void tictac() {
+        e.main.removeCallbacks(relojIdentificar);
+        if (!Identificacion.enCurso() || avanceVista == null || avanceVista.getParent() != identificado
+                || !identificado.isAttachedToWindow()) return;
+        long ahora = android.os.SystemClock.elapsedRealtime();
+        long s = (ahora - Identificacion.inicioFoto()) / 1000, todo = (ahora - Identificacion.inicioTodo()) / 1000;
+        avanceTiempo.setText("⏱ " + Identificacion.minutos(s)
+                + (Identificacion.total() > 1 ? " esta foto · " + Identificacion.minutos(todo) + " en total" : "")
+                + (s < 45 ? " · suele tardar 15 a 40 s" : Identificacion.fase() <= 2
+                ? " · la primera vez la PC baja los etiquetadores (1,2 GB)" : " · sigue trabajando"));
+        e.main.postDelayed(relojIdentificar, 1000);
     }
 
     private JSONObject leerFotos() {
@@ -618,6 +722,7 @@ final class PantallaEntrenar {
         if (vista != null) fila.addView(miniatura(vista), medidaMiniatura());
         fila.addView(Estilo.nota(c, texto), new LinearLayout.LayoutParams(0, -2, 1f));
         identificado.addView(fila);
+        irAIdentificado();
     }
 
     private ImageView miniatura(android.graphics.Bitmap foto) {
@@ -1316,8 +1421,16 @@ final class PantallaEntrenar {
             else if (r.optBoolean("preparando") || total <= 0) d.append("Preparando imágenes y modelo…");
             else d.append("Paso ").append(paso).append(" de ").append(total);
             if (total > 0) {
+                if (fase != null) d.append("\nPaso ").append(paso).append(" de ").append(total);
                 if (!r.isNull("perdida") && r.has("perdida")) d.append(" · pérdida ").append(String.format(java.util.Locale.US, "%.4f", r.optDouble("perdida")));
                 if (r.has("restante_min") && !r.isNull("restante_min")) d.append(" · faltan ~").append(Math.max(1, r.optInt("restante_min"))).append(" min");
+                StringBuilder extra = new StringBuilder();
+                if (r.has("transcurrido_s")) extra.append("Lleva ").append(reloj(r.optInt("transcurrido_s")));
+                if (r.has("seg_por_paso")) extra.append(extra.length() > 0 ? " · " : "")
+                        .append(String.format(java.util.Locale.US, "%.1f s por paso", r.optDouble("seg_por_paso")));
+                if (trabajo != null && trabajo.has("rango")) extra.append(extra.length() > 0 ? " · " : "")
+                        .append("rango ").append(trabajo.optInt("rango")).append(" · ").append(trabajo.optInt("resolucion")).append(" px");
+                if (extra.length() > 0) d.append('\n').append(extra);
             }
             estadoDetalle.setText(d);
             if (fase != null) barra.poner((float) fase.optDouble("pct", 0) / 100f, null);
@@ -1330,7 +1443,9 @@ final class PantallaEntrenar {
                     + actual.optString("nombre", actual.optString("consulta", "LoRA")) + "»");
             String etapa = video != null && !video.optString("accion").isEmpty() ? video.optString("accion")
                     : actual.optString("etapa", "Empezando…");
-            estadoDetalle.setText(etapa + (video != null ? "" : " · después entrena solo"));
+            String lleva = actual.has("inicio") ? " · lleva " + reloj((int) Math.max(0, System.currentTimeMillis() / 1000.0
+                    - actual.optDouble("inicio"))) : "";
+            estadoDetalle.setText(etapa + (video != null ? "" : lleva + "\nDespués entrena solo y crea la ficha."));
             if (video != null && video.has("pct")) barra.poner((float) video.optDouble("pct", 0) / 100f, null);
             else barra.poner(-1f, null);
         } else if (resultado != null && resultado.optBoolean("ok")) {
@@ -1360,13 +1475,15 @@ final class PantallaEntrenar {
         if (corriendo && r.optJSONObject("fase") == null && total(r) > 0 && r.optInt("paso") >= total(r))
             estadoDetalle.setText("Entrenada · generando la imagen de muestra…");
         JSONArray registro = r.optJSONArray("registro");
+        // preparando (sin video): el registro con hora de la cola automática (busca, baja, filtra)
+        if (!corriendo && preparando && r.optJSONObject("video") == null) registro = auto.optJSONObject("actual").optJSONArray("registro");
         StringBuilder log = new StringBuilder();
-        if (registro != null) for (int i = Math.max(0, registro.length() - 4); i < registro.length(); i++) {
+        if (registro != null) for (int i = Math.max(0, registro.length() - 8); i < registro.length(); i++) {
             if (log.length() > 0) log.append('\n');
             log.append(registro.optString(i));
         }
         estadoRegistro.setText(log);
-        estadoRegistro.setVisibility(log.length() > 0 && (corriendo || (resultado != null && !resultado.optBoolean("ok"))) ? View.VISIBLE : View.GONE);
+        estadoRegistro.setVisibility(log.length() > 0 && (corriendo || preparando || (resultado != null && !resultado.optBoolean("ok"))) ? View.VISIBLE : View.GONE);
         Estilo.habilitar(entrenar, !corriendo && problema.isEmpty() && !dataset.isEmpty());
         entrenar.setText(corriendo ? "Entrenando…" : "🧠 Entrenar en la PC");
     }

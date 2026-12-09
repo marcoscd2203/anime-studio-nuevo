@@ -520,7 +520,9 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == "identificacion":
                     # lo que halló una identificación pedida con ?id=: el celular lo busca si se cerró mientras tanto
                     marcas = self.server.__dict__.setdefault("identificaciones", {})
-                    self.respond(200, marcas.get(query.get("id", "")) or {"estado": "desconocido"})
+                    marca = marcas.get(query.get("id", ""))
+                    self.respond(200, {**marca, "pasos": list(marca.get("pasos") or [])} if marca
+                                 else {"estado": "desconocido"})
                 elif action == "muestra":
                     path = trainer.muestra(query.get("id") or None)
                     if not path:
@@ -546,16 +548,25 @@ class Handler(BaseHTTPRequestHandler):
                 ahora = time.time()
                 for clave in [c for c, m in list(marcas.items()) if ahora - m.get("hora", 0) > 7200]:
                     marcas.pop(clave, None)
+                pasos = []
+
+                def progreso(texto, fase):
+                    # cada etapa con sus segundos: el celular la pide con …/identificacion?id= mientras espera
+                    pasos.append({"s": round(time.time() - ahora, 1), "texto": str(texto), "fase": int(fase)})
+                    if ident and ident in marcas:
+                        marcas[ident]["fase"] = int(fase)
+
                 if ident:
-                    marcas[ident] = {"estado": "pendiente", "hora": ahora}
+                    marcas[ident] = {"estado": "pendiente", "hora": ahora, "pasos": pasos, "fase": 1}
                 try:
-                    resultado = trainer.identificar(data)
+                    resultado = trainer.identificar(data, progreso)
                 except Exception as error:
                     if ident:
-                        marcas[ident] = {"estado": "error", "error": str(error) or "No se pudo identificar.", "hora": time.time()}
+                        marcas[ident] = {"estado": "error", "error": str(error) or "No se pudo identificar.", "hora": time.time(),
+                                         "pasos": pasos}
                     raise
                 if ident:
-                    marcas[ident] = {"estado": "listo", "resultado": resultado, "hora": time.time()}
+                    marcas[ident] = {"estado": "listo", "resultado": resultado, "hora": time.time(), "pasos": pasos}
                 self.respond(200, resultado)
                 return
             if action == "retrato":

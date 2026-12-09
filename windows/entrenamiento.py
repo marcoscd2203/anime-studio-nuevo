@@ -439,7 +439,7 @@ class Entrenador:
             log = job / "registro.log"
             info = {"nombre": nombre, "archivo": filename, "disparador": disparador, "carpeta": carpeta,
                     "ficha": str(o.get("ficha") or ""), "fuerza": fuerza, "pasos": pasos,
-                    "inicio": time.time(), "procesado": False, "origen": str(o.get("origen") or "pc"),
+                    "rango": rango, "resolucion": resolucion, "inicio": time.time(), "procesado": False, "origen": str(o.get("origen") or "pc"),
                     "negativo_web": str(o.get("negativo") or "")[:400],
                     "retrato_nuevo": bool(o.get("retrato_nuevo"))}
             retrato = self.retrato(o.get("retrato"))
@@ -535,6 +535,11 @@ class Entrenador:
         self._revisar()
         with self.lock:
             if self.auto is not None:
+                if texto and texto != self.auto.get("etapa"):
+                    # el registro con hora que muestran la PC y el celular mientras prepara
+                    pasado = int(time.time() - float(self.auto.get("inicio") or time.time()))
+                    self.auto["registro"] = (self.auto.get("registro", [])
+                                             + [f"{pasado // 60}:{pasado % 60:02d}  {texto}"])[-40:]
                 self.auto.update(etapa=texto, **extra)
 
     @staticmethod
@@ -596,9 +601,10 @@ class Entrenador:
                     return
                 tarea = self.tarea = self.cola.pop(0)
                 self.cancelar_auto = False
-                self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"],
-                             "etapa": "Retomando después del reinicio del programa…" if tarea.get("retomado")
-                             else "Empezando…"}
+                primera = ("Retomando después del reinicio del programa…" if tarea.get("retomado")
+                           else "Empezando…")
+                self.auto = {"consulta": tarea["consulta"], "nombre": tarea["consulta"], "etapa": primera,
+                             "inicio": time.time(), "registro": [f"0:00  {primera}"]}
                 if tarea.get("video"):
                     origen = tarea["video"] if tarea["video"].lower().startswith("http") else Path(tarea["video"]).name
                     self.auto["video"] = {"fase": 1, "pct": 0, "restante": None, "inicio": time.time(),
@@ -627,12 +633,19 @@ class Entrenador:
                 self.tarea = None
                 self._guardar_cola()
 
-    def identificar(self, datos):
+    def identificar(self, datos, progreso=None):
         """Quién es el personaje de una imagen, con dos partes que trabajan a la vez: en esta PC los etiquetadores WD
         y Camie (entrenador/identificar_imagen.py, con el Python del motor) y en internet iqdb y trace.moe
         (windows/identificar_web.py). Después Danbooru confirma a cada candidato con su perfil de rasgos y, si
         la serie quedó clara, ordena a todos sus personajes. Devuelve personajes con su confianza, series y
-        rasgos, y «seguro» si el primero se puede usar sin que nadie lo elija."""
+        rasgos, y «seguro» si el primero se puede usar sin que nadie lo elija. progreso(texto, fase) cuenta cada
+        etapa (1 recibida, 2 etiquetadores, 3 mirando la imagen, 4 galería, 5 internet y Danbooru) para el celular."""
+        def avisar(texto, fase):
+            if progreso:
+                try:
+                    progreso(texto, fase)
+                except Exception:  # noqa: BLE001 — el aviso nunca corta la identificación
+                    pass
         from windows import identificar_web
         if not datos or len(datos) < 64:
             raise ValueError("La imagen está vacía.")
@@ -642,20 +655,48 @@ class Entrenador:
         script = script_entrenador("identificar_imagen.py")
         if not script.is_file():
             raise ValueError("Falta el identificador de imágenes: reinstalá el programa.")
+        avisar(f"La PC recibió la imagen ({max(1, len(datos) // 1024)} KB)", 1)
         armando = self._galeria(python)
+        if armando:
+            avisar("La galería de parecidos se está armando en segundo plano (la primera vez tarda unas horas)", 1)
         temporal = self.jobs.parent / "herramientas" / f"_identificar-{uuid.uuid4().hex[:8]}.img"
         temporal.parent.mkdir(parents=True, exist_ok=True)
         temporal.write_bytes(datos)
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         web = identificar_web.buscar_imagen(datos)   # internet arranca ya, a la par del etiquetador local
+        avisar("Buscando la imagen en internet (iqdb y trace.moe) a la par", 1)
+        avisar("Cargando los etiquetadores de anime (WD y Camie)…", 2)
+        salida = []
         try:
-            proceso = subprocess.run(
+            proceso = subprocess.Popen(
                 [python, "-s", "-X", "utf8", "-u", str(script), "--imagen", str(temporal),
                  "--herramientas", str(self.jobs.parent / "herramientas")],
-                stdin=subprocess.DEVNULL, capture_output=True, env=env, text=True, encoding="utf-8",
-                errors="replace", timeout=900,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, text=True,
+                encoding="utf-8", errors="replace",
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
-        except (OSError, subprocess.TimeoutExpired) as error:
+            reloj = threading.Timer(900, proceso.kill)
+            reloj.daemon = True
+            reloj.start()
+            try:
+                fase = 2
+                for linea in proceso.stdout:
+                    linea = linea.rstrip("\r\n")
+                    salida.append(linea)
+                    if not linea.startswith("ETAPA:"):
+                        continue
+                    texto = linea[6:].strip()
+                    minuscula = texto.lower()
+                    if "galería" in minuscula:
+                        fase = 4
+                    elif "mirando" in minuscula or "personajes" in minuscula:
+                        fase = 3
+                    avisar(texto, fase)
+                proceso.wait()
+            finally:
+                reloj.cancel()
+            if proceso.returncode and not any(l.startswith("RESULTADO ") for l in salida):
+                raise ValueError("el identificador tardó demasiado o se cerró")
+        except (OSError, ValueError) as error:
             raise ValueError(f"No se pudo identificar la imagen. {error}") from None
         finally:
             try:
@@ -663,16 +704,25 @@ class Entrenador:
             except OSError:   # el antivirus todavía la tiene abierta: queda en herramientas, no corta el resultado
                 pass
         resultado = None
-        for linea in proceso.stdout.splitlines():
+        for linea in salida:
             if linea.startswith("RESULTADO "):
                 try:
                     resultado = json.loads(linea[10:])
                 except ValueError:
                     pass
         if not resultado or not resultado.get("ok"):
-            ultimas = " ".join(l for l in proceso.stdout.splitlines()[-2:] if l.strip())
+            ultimas = " ".join(l for l in salida[-2:] if l.strip())
             raise ValueError((resultado or {}).get("error") or ultimas or "No se pudo identificar la imagen.")
+        locales = [p.get("nombre") for p in resultado.get("personajes") or []][:3]
+        figuras = len(resultado.get("figuras") or [])
+        avisar(("Etiquetadores: " + ", ".join(locales) if locales else "Los etiquetadores no reconocieron a nadie")
+               + (f" · {figuras} personajes en la imagen" if figuras > 1 else ""), 4)
+        avisar("Esperando la búsqueda en internet…", 5)
         busqueda = web()
+        series_web = [a.get("titulo") for a in busqueda.get("anime") or [] if a.get("titulo")]
+        avisar(f"Internet: iqdb {len(busqueda.get('iqdb') or [])} parecidas"
+               + (" · trace.moe: " + ", ".join(series_web[:2]) if series_web else " · trace.moe sin serie"), 5)
+        avisar("Confirmando cada candidato con su perfil de Danbooru…", 5)
         resultado["anime"] = busqueda.get("anime") or []
         try:
             personajes, series, _ = identificar_web.combinar(
@@ -703,6 +753,10 @@ class Entrenador:
             figura["seguro"] = identificar_web.es_seguro(figura["personajes"]) and not figura.pop("reasignada", False)
         for clave in ("etiquetas", "series_prob", "parecidos", "umbral"):
             resultado.pop(clave, None)
+        primero = (resultado.get("personajes") or [{}])[0]
+        avisar(("Listo: " + primero.get("nombre", "") + f" ({round(100 * float(primero.get('prob') or 0))} %)"
+                + (" · seguro" if resultado["seguro"] else " · hay que elegir")) if primero.get("nombre")
+               else "Listo: no se reconoció al personaje", 6)
         return resultado
 
     def etiquetar(self, datos):
@@ -1192,10 +1246,12 @@ class Entrenador:
                     transcurrido -= float(info.get("pausa_total") or 0)
                     if info.get("pausado"):
                         transcurrido -= time.time() - float(info["pausado"])
-                salida.update(paso=paso, total=total, perdida=perdidas[-1] if perdidas else None)
+                salida.update(paso=paso, total=total, perdida=perdidas[-1] if perdidas else None,
+                              transcurrido_s=round(max(0.0, transcurrido)))
                 if paso > 10:
                     ritmo = paso / max(1.0, transcurrido)
                     salida["restante_min"] = max(1, round((total - paso) / max(ritmo, 0.01) / 60))
+                    salida["seg_por_paso"] = round(1 / max(ritmo, 0.001), 2)
             elif fase and fase["clave"] in ("guardar", "calibrar", "muestra"):
                 salida["terminando"] = True
             else:

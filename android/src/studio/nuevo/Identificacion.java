@@ -42,6 +42,81 @@ final class Identificacion {
     static String avance() { return avance; }
     static int total() { return total; }
 
+    // Avance en vivo para Entrenar: fase de la foto en curso (0 leer, 1 envío/recibida, 2 etiquetadores,
+    // 3 análisis, 4 galería, 5 internet y Danbooru, 6 lista), las etapas que cuenta la PC (las pide otro hilo
+    // cada 1,2 s a /api/entrenar/identificacion?id=) y las del celular, con m:ss desde que empezó la foto.
+    static final String[] FASES = {"Foto", "Envío", "Etiquetadores", "Análisis", "Galería", "Internet", "Listo"};
+    private static final ExecutorService sondeo = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "identificacion-avance");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile int fase, fotoActual;
+    private static volatile long inicioFoto, inicioTodo;
+    private static volatile String idActual = "";
+    private static volatile JSONArray pasosPc = new JSONArray();
+    private static final List<String> pasosCel = java.util.Collections.synchronizedList(new ArrayList<>());
+    private static final StringBuilder registroTodo = new StringBuilder();
+
+    static int fase() { return fase; }
+    static int fotoActual() { return fotoActual; }
+    static long inicioFoto() { return inicioFoto; }
+    static long inicioTodo() { return inicioTodo; }
+
+    static String minutos(long segundos) {
+        return (segundos / 60) + ":" + String.format(java.util.Locale.US, "%02d", segundos % 60);
+    }
+
+    private static long ahora() { return android.os.SystemClock.elapsedRealtime(); }
+
+    private static void nota(String texto) {
+        pasosCel.add(minutos((ahora() - inicioFoto) / 1000) + "  📱 " + texto);
+    }
+
+    /** El registro de la foto en curso (celular y PC, en orden), las últimas {@code maximo} líneas. */
+    static String registro(int maximo) {
+        ArrayList<String> lineas;
+        synchronized (pasosCel) { lineas = new ArrayList<>(pasosCel); }
+        JSONArray pc = pasosPc;
+        for (int k = 0; k < pc.length(); k++) {
+            JSONObject p = pc.optJSONObject(k);
+            if (p != null) lineas.add(minutos((long) p.optDouble("s")) + "  💻 " + p.optString("texto"));
+        }
+        StringBuilder t = new StringBuilder();
+        for (int k = Math.max(0, lineas.size() - maximo); k < lineas.size(); k++) {
+            if (t.length() > 0) t.append('\n');
+            t.append(lineas.get(k));
+        }
+        return t.toString();
+    }
+
+    /** Lo que contó la PC de una foto (etapas y fase): avisa a Entrenar solo si hubo algo nuevo. */
+    private static void actualizar(Context c, JSONObject r) {
+        JSONArray p = r.optJSONArray("pasos");
+        boolean nuevo = false;
+        if (p != null && p.length() > pasosPc.length()) {
+            pasosPc = p;
+            avance = p.optJSONObject(p.length() - 1).optString("texto", avance);
+            nuevo = true;
+        }
+        int f = r.optInt("fase", fase);
+        if (f > fase) { fase = f; nuevo = true; }
+        if (nuevo) avisarCambio(c);
+    }
+
+    /** Mientras el pedido de la foto espera, otro hilo pregunta a la PC cada 1,2 s por dónde va. */
+    private static void seguir(Context c, String id) {
+        sondeo.execute(() -> {
+            Conexion conexion = new Conexion(c);
+            while (id.equals(idActual)) {
+                try {
+                    actualizar(c, json(conexion.pedir("/api/entrenar/identificacion?id=" + id, null, null, 4_000_000, 15_000)));
+                } catch (IOException | RuntimeException ignorada) { }
+                dormir(1200);
+            }
+        });
+    }
+
     static File carpeta(Context c) {
         File carpeta = new File(c.getApplicationContext().getFilesDir(), "identificacion");
         carpeta.mkdirs();
@@ -123,6 +198,12 @@ final class Identificacion {
         avance = total == 1 ? "Identificando en la PC y en internet a la vez… (15 a 40 s; "
                 + "la primera vez la PC baja los etiquetadores, unos 1,2 GB). Podés cerrar la app: te aviso."
                 : "Identificando " + total + " fotos en la PC y en internet… Podés cerrar la app: te aviso.";
+        inicioTodo = inicioFoto = ahora();
+        fotoActual = 0;
+        fase = 0;
+        pasosPc = new JSONArray();
+        pasosCel.clear();
+        synchronized (registroTodo) { registroTodo.setLength(0); }
         Seguimiento.identificacion(c);   // primer plano: Android no corta la red ni congela el hilo
         avisarCambio(c);
         hilo.execute(() -> {
@@ -150,13 +231,42 @@ final class Identificacion {
                 avisarCambio(c);
             }
             String id = foto.optString("id");
+            fotoActual = i;
+            inicioFoto = ahora();
+            fase = 1;
+            pasosPc = new JSONArray();
+            pasosCel.clear();
+            byte[] jpeg = foto(c, id);
+            nota(jpeg == null ? "No se pudo leer la foto" : "Enviando la foto a la PC (" + Math.max(1, jpeg.length / 1024) + " KB)…");
+            avisarCambio(c);
+            idActual = id;
+            seguir(c, id);
             try {
                 JSONObject r = identificar(c, conexion, id);
                 foto.put("r", r);
             } catch (Exception error) {
-                try { foto.put("error", error.getMessage() == null ? "no se pudo identificar" : error.getMessage()); }
+                String motivo = error.getMessage() == null ? "no se pudo identificar" : error.getMessage();
+                nota("✗ " + motivo);
+                try { foto.put("error", motivo); }
                 catch (JSONException ignorada) { }
+            } finally {
+                idActual = "";
             }
+            // las últimas etapas (el «Listo» de la PC) y el registro de esta foto para «Cómo se identificó»
+            try {
+                actualizar(c, json(conexion.pedir("/api/entrenar/identificacion?id=" + id, null, null, 4_000_000, 15_000)));
+            } catch (IOException | RuntimeException ignorada) { }
+            fase = 6;
+            synchronized (registroTodo) {
+                if (fotos.length() > 1) registroTodo.append(registroTodo.length() > 0 ? "\n" : "")
+                        .append("— Foto ").append(i + 1).append(" de ").append(fotos.length()).append(" —");
+                registroTodo.append(registroTodo.length() > 0 ? "\n" : "").append(registro(60));
+                try {
+                    datos.put("registro", registroTodo.toString());
+                    datos.put("segundos", (ahora() - inicioTodo) / 1000);
+                } catch (JSONException ignorada) { }
+            }
+            avisarCambio(c);
             guardar(c, datos);
         }
         // Los reconocidos van a la cola ya: no esperan a que se abra la app.
@@ -206,6 +316,7 @@ final class Identificacion {
                 dormir(4000);
                 continue;
             }
+            actualizar(c, r);
             String estado = r.optString("estado");
             if ("listo".equals(estado) && r.optJSONObject("resultado") != null) return r.optJSONObject("resultado");
             if ("error".equals(estado)) throw new IOException(r.optString("error", "no se pudo identificar"));

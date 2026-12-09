@@ -4,6 +4,23 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.126 / APK 2.48: integración de dos sesiones paralelas (9-12-2026)
+Dos sesiones usaron el mismo número 1.6.124 / 2.46 para cambios distintos. La otra siguió con la 1.6.125 / 2.47 (identificación en segundo plano, `Identificacion.java`). Esta instaló encima su 1.6.124 a las 19:15: bajó la PC de versión y reemplazó la APK publicada 2.47 (el celular ya tenía la 2.47).
+- [x] Unidas en la 1.6.126 / APK 2.48 sobre la 2.47. Ninguna función de la 2.47 se perdió: se compararon los métodos de PantallaEntrenar, Identificacion, Avisos, EstudioNativo y Seguimiento. El avance en vivo de esta sesión pasó a `Identificacion.java`: fases, reloj, sondeo de etapas de la PC cada 1,2 s, registro 📱/💻 y «📋 Cómo se identificó» guardado en pendiente.json. La tarjeta 🔍 quedó arriba de todo en Entrenar, y el detalle del entrenamiento y la preparación se reaplicó.
+- [x] PC: la 1.6.125 solo había cambiado `version.py`, así que no se perdió código Python. `compilar.py` quedó con la versión de la 2.47, que lee el registro también en la vista de 32 bits.
+- [x] La otra sesión había escrito su texto del instructivo en `Instructivo.html` de la raíz, que no es la fuente. Se pasó a `instalador/instructivo.html`: aviso con foto, «¿Quién es?» y «Más tarde», y que sigue donde quedó si Android cierra la app.
+- [ ] Instalar la 1.6.126 en la PC (vuelve a subir la versión por encima de la 1.6.125) y probar la APK 2.48 en el celular.
+
+### 1.6.124 / APK 2.46 (pedido del 9-12-2026: ver el proceso de identificación y más detalle del entrenamiento)
+- [x] Causa: el avance de la identificación se pintaba dentro de «Crear una LoRA», debajo de la tarjeta de estado (que con la muestra y el registro ocupa casi toda la pantalla), con una miniatura de 64 dp y una línea fija. Parecía que no pasaba nada hasta la pregunta.
+- [x] APK: la identificación tiene **su propia tarjeta arriba de todo** en Entrenar y la hoja se desplaza hasta ella. Se ve la foto grande (hasta 280 dp), una barra, las fases (Foto, Envío, Etiquetadores, Análisis, Galería, Internet, Listo con ✓/●/○), un reloj por segundo («suele tardar 15 a 40 s»; si pasa de 45 s en las primeras fases avisa la descarga de 1,2 GB) y el registro en vivo con m:ss (📱 celular / 💻 PC). Con varias fotos, «foto X de N» y el tiempo total. Al terminar, «📋 Cómo se identificó (m:ss)» despliega el registro completo. El aviso de notificación achica la foto a 320 px.
+- [x] PC: `Entrenamiento.identificar(datos, progreso)` corre el identificador con `Popen` y lee sus `ETAPA:` en vivo (timeout de 900 s con `threading.Timer`). Cuenta qué candidatos vieron los etiquetadores, cuántas figuras hay, lo que encontraron iqdb y trace.moe, la confirmación con Danbooru y el resultado final. El puente guarda `pasos` (`s`, `texto`, `fase`) y `fase` en la marca del id; `GET /api/entrenar/identificacion?id=` los devuelve. El celular los pide cada 1,2 s mientras espera el POST, y cada 1,5 s al retomar.
+- [x] Entrenamiento con más detalle en la APK: con fase, también «Paso X de Y»; «Lleva …», «s por paso», rango y resolución (`transcurrido_s` y `seg_por_paso` en /api/entrenar/estado; `rango` y `resolucion` en trabajo.json). Mientras prepara: cuánto lleva y el registro con hora de la cola automática (`automatico.actual.registro`, hasta 40 líneas). El registro muestra 8 líneas (antes 4), en un recuadro.
+- [x] `compilar.py`: la carpeta de datos del programa instalado se busca también en HKLM (instalado como administrador). Antes publicaba la APK en `%LOCALAPPDATA%\Anime Studio Nuevo\movil` y recreaba la carpeta vieja; se borró.
+- [x] Instructivo: tarjeta «🔍 Identificando», «📋 Cómo se identificó» y el detalle del entrenamiento.
+- [x] Instalada en la PC el 9-12 a las 19:17 (setup /VERYSILENT como administrador, sin entrenamiento ni cola): puente 401, ComfyUI 200, APK 2.46 en `datos\movil`. Probado el identificador con avance: una imagen de Nibutani Shinka da 10 etapas en 17 s y la reconoce como segura (100 %).
+- [ ] Probar en el celular (APK 2.46) una foto sola y una tanda de varias: que la tarjeta aparezca enseguida con la foto y que el registro de la PC avance.
+
 ### 1.6.119 / APK 2.39 (pedido del 9-12-2026: íconos nuevos del programa y la APK, ícono de notificaciones)
 - [x] Se usa **únicamente el ícono redondo** que mandó el usuario (círculo de neón con «Kizuna Image Forge», fondo transparente), siempre entero, sin recortes. Origen: `instalador/arte_completo/originales/icono.png` y `android/arte/icono-origen.png`.
 - [x] PC: `windows/arte/icon.ico` (exe, ventana, bandeja, aviso del motor) e `icon.png`; en la interfaz, el avatar circular (`ui.avatar`) usa `windows/arte/logo.png` (el ícono redondo al 97 %).
@@ -30,7 +47,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] PC: el selector «imágenes» de Entrenar LoRA arranca con la recordada y la guarda al cambiarla. El buscador de datasets también la guarda, y la PC toma la que se elija en el celular.
 - [x] APK: la fila «Imágenes por personaje» con − / + (de a 5) va en «✨ Crear una LoRA» y reemplaza los 40 fijos de foto y serie; el video manda 60.
 - [x] APK 2.36 compilada (`--sin-publicar`).
-- [ ] Instalar la 1.6.117 en silencio (en lugar de la 1.6.116) cuando la cola de entrenamiento esté vacía y la GPU libre. Sin subir a GitHub.
+- [x] ~~Instalar la 1.6.117~~: superada, la 1.6.123 quedó instalada el 9-12 a las 18:17.
 
 ### 1.6.116 / APK 2.35 (pedido del 9-12-2026: etiquetas Danbooru, borrar varios datasets, 40 imágenes, pose)
 - [x] **Etiquetar imagen**: `identificar_imagen.py --solo-etiquetas` y `etiquetas_danbooru()` dan las etiquetas Danbooru (inglés, guion bajo) de cualquier imagen con WD + Camie, sin internet. Mira la imagen entera y hasta 3 caras recortadas (estas solo suman detalles de la cara). El orden es cuenta (`1girl`, `solo`), personaje (máx. 3), obra (máx. 2) y el resto por probabilidad, hasta 60. Los umbrales son 0.35 para WD y 0.6 para Camie; los nombres, 0.5 para WD y 0.92 para Camie, porque Camie inventaba parecidos: en 12 imágenes de Alina pasó de 11 nombres falsos a 1. `Entrenador.etiquetar()` → `POST /api/entrenar/etiquetar`. En la PC está «Etiquetar imagen» en la fila «O también:» de Entrenar LoRA (ventana con miniatura, elegir/soltar/Ctrl+V, «Con espacios en vez de guion bajo», Copiar). En la APK es «🏷 Etiquetar una foto», una hoja con texto seleccionable, el mismo interruptor y Copiar.
@@ -40,7 +57,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Pose «Sosteniendo su falda hacia arriba»: `skirt hold, lifting own clothes`, levemente; al negativo van `skirt lift, panties, pantyshot, underwear, upskirt` para que no exagere.
 - [x] Suou Yuki: ojos `purple_eyes, light_purple_eyes`, guardado con la API.
 - [x] APK 2.35 compilada (`--sin-publicar`).
-- [ ] Instalar la 1.6.116 en silencio cuando la cola de entrenamiento esté vacía y la GPU libre. Sin subir a GitHub.
+- [x] ~~Instalar la 1.6.116~~: superada, la 1.6.123 quedó instalada el 9-12 a las 18:17.
 
 ### 1.6.115 / APK 2.34 (pedido del 9-12-2026: identificar grupos, otras fuentes, trajes fieles, errores)
 - [x] Grupos: cada figura de la imagen se identifica por separado con la serie de la imagen entera; `asignar_figuras()` (`windows/identificar_web.py`) no deja a dos figuras con el mismo personaje (la más segura se lo queda, la otra pasa a su siguiente candidato si tiene ≥ 25 % y queda sin tildar).
@@ -56,7 +73,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Identificar: no se cae si el antivirus retiene el temporal; un cerrojo evita dos armados de galería a la vez.
 - [x] APK: no manda una segunda identificación mientras la primera sigue (avisa «Ya se está identificando una imagen»). Ese doble pedido era el 500 de las 14:22.
 - [x] `errores-graves.log` con encabezado de fecha, versión y pid en cada arranque, y rotación a los 500 KB.
-- [ ] Compilar e instalar (`--sin-publicar`, en silencio) cuando terminen Himari y Alina; probar la APK nueva identificando una imagen de grupo.
+- [x] Compilada e instalada (1.6.123, con la cola cancelada antes de que terminaran Himari y Alina).
+- [ ] Probar la APK nueva identificando una imagen de grupo.
 
 ### Próxima versión (pedido del 9-12-2026: Azuma Himari no se parece al anime)
 - [x] Comparada con el arte oficial (Danbooru, tachie del anime): pelo azul verdoso oscuro con dos aros arriba, ojos amarillos, uniforme negro con ribetes rojos, cuello alto blanco, charreteras doradas, cinturón marrón, pollera negra plisada y botas altas negras. La ficha pedía `blue_hair` celeste, un solo moño, gesto fijo (`turning_head`, `split_mouth`, `light_smile`, `closed_mouth`) y le faltaba de la cintura para abajo. La LoRA (300 pasos, 1 oficial, fuerza 0.45) aprendió marco y texto falso.
@@ -182,7 +200,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 - [x] Las fichas nuevas, sus retratos y el paso de los `.txt` a `referencias/` entraron en la 1.6.114; el 9-12-2026 la carpeta principal quedó con las 129 fichas de la biblioteca (las 6 borradas ya no van en el instalador). Respaldo en la rama `local/fichas-y-referencias-2026-12-09`.
 - [ ] «Desde un video»: los títulos grandes de la letra superpuestos al personaje (p. ej. los de Retry Now) no se detectan; MSER confunde las rayas del fondo con letras. Hoy hay que sacarlos a mano del dataset (ahora el WD de `sin_texto` aparta los que reconoce como texto).
 - [ ] «Desde un video»: los cuadros de diálogo oscuros translúcidos no se detectan.
-- [ ] `origin/main` llega a la 1.6.108; de la 1.6.109 a la 1.6.119 (lo instalado) siguen solo en ramas locales.
+- [x] `origin/main` ya llega a la 1.6.123 (revisado el 9-12-2026).
 - [ ] Probar «De internet» en el celular con un personaje que Danbooru no tenga (espera hasta 15 minutos).
 
 ### Ahora (1.6.73)
