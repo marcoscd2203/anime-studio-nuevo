@@ -201,6 +201,16 @@ Pedido: «Necesito poder cancelar y eliminar archivos de cola automática que el
 - [x] Instalada (9-12, 20:39). Instalar la 1.6.127 cuando la GPU quede libre: había un entrenamiento en curso y cola. La APK 2.49 ya está publicada para el celular, pero las ✕ aparecen recién con la PC 1.6.127.
 - [x] Resuelto con «Cancelar todos» desde el celular. Sacar de la cola lo que entró por error con la foto de Horikita (el usuario elige cuáles) y uno de los dos Horikita.
 
+### Entrenador: siempre el diseño original del anime (pedido del 10-12-2026, para después)
+El entrenador tiene que priorizar siempre el diseño original del anime o de sus fuentes oficiales. Hoy completa con fan art de la web y la LoRA termina con «su propio diseño» (el caso de Azuma Himari, abajo).
+- [ ] Orden de fuentes: 1) arte oficial (web oficial del anime, fichas de personaje, key visuals, Danbooru con `official_art` o con el copyright del estudio), 2) capturas del anime (`anime_screencap`, fotogramas de video), 3) recién después fan art, solo si no se llega al mínimo y marcado con menos peso.
+- [ ] Buscar la web oficial del anime en Danbooru, AniList o Fandom (el campo de enlaces) y bajar de ahí las fichas de personaje. Recortarlas sin texto y separar el cuerpo entero de las caras en círculo, como en la ficha de la temporada 2 de mabotai.jp.
+- [ ] Filtro de estilo: comparar cada imagen candidata con las oficiales (CCIP o parecido de cara) y descartar las de otro trazo (chibi, fan art realista, otro dibujante), las fotos de productos (acrílicos, almohadas, posters fotografiados) y las de luz de color fuerte que cambian el color del pelo (como los PV con luces verdes).
+- [ ] Caras: sumar siempre recortes de cara de cerca de cada imagen oficial o captura. Ya lo hace `video_dataset.py` con los videos, pero no con las imágenes.
+- [ ] Resolución: permitir 640 px con `--descarga` cuando la placa no alcanza (a 640 sin descarga se cae con código 5).
+- [ ] Peso: las `oficial-*` y `referencia-*` ya cuentan x3 (`PESO_REFERENCIA`). Revisar si conviene más y que las capturas cuenten x2.
+- [ ] Mostrar en Entrenar de dónde salió cada imagen (oficial / anime / fan art) y dejar que el usuario saque las que no van antes de entrenar.
+
 ### Azuma Himari calcada del anime (pedido del 10-12-2026, en pausa)
 El usuario quiere a Himari igual al diseño del anime, sobre todo la cara. Referencias: arte oficial de cuerpo entero, la portada del character song «強くて弱くて愛しくて» y un render actual con guantes, mangas largas y pelo sobre el ojo. Medidas: 159 cm, 83 (D) / 57 / 86.
 - [x] Ficha corregida en vivo y en `fichas/` (respaldo `datos\personajes.json.antes-himari-anime-*`): trazo de anime (`anime_screenshot, anime_coloring, official_style, flat_color, cel_shading, clean_lineart`), `slender, narrow_waist, medium_breasts`, `(very_long_hair:1.2), hair_down, (hair_rings:1.3)`, mangas cortas (`(short_sleeves:1.2), puffy_short_sleeves`), `belt_buckle, buckle, high_heels`. `ropa_negativo`: `gloves, white_gloves, long_sleeves`. Negativo: sin `large_breasts`, sin `double_bun`/`braid`/`hair_bun` (aplastaban el pelo largo), sin brillo ni 3D. LoRA a 0.5 (con 0.45 volvían los guantes). Se probó con la misma semilla contra la ficha vieja y sale el uniforme del anime. La cara todavía no sale igual.
