@@ -14,7 +14,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual**
 - Rama con lo más nuevo: `claude/project-review-da8a8b` (worktree `project-review-da8a8b`). Trae toda `claude/revision-pendientes-ba5683` (1.6.127 a 1.6.131) más el perfil web terminado.
-- main y GitHub: 1.6.137 (lo de 2.52, el compilador y la 1.6.138 está en commits locales sin subir: el push quedó bloqueado; código subido el 10-12; sin release publicada: el actualizador de GitHub sigue ofreciendo la anterior). **APK 2.52** compilada y publicada para el celular (10-12 19:07).
+- main y GitHub: 1.6.138 (1.6.138 / APK 2.52 subidas el 10-12 en c0258b3; sin release publicada: el actualizador de GitHub sigue ofreciendo la anterior). **APK 2.52** compilada y publicada para el celular (10-12 19:07).
 - **1.6.136 compilada** (10-12, sin instalar ni publicar): setup Normal o Portable y carpeta del motor elegible. El instalador se le pasó al usuario para probarlo.
 - **1.6.137 instalada** (10-12 ~18:55, sin UAC): entrenador fiel a la obra sobre la 1.6.136; rama `claude/vigilant-swirles-9f87c3`, subida a GitHub y main al día con ella. Antes, PC instalada: **1.6.135** (10-12 03:07: Pose «Posando para la foto» y setup fuera del job de la tarea). Antes: 1.6.134 (9-12 22:44, instalada sin UAC por el propio programa): perfil web, escenarios, poses e instalación local sin UAC. Exe 1.6.134, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). Nada posterior a la 1.6.126 está en GitHub.
 
