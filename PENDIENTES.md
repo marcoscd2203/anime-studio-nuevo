@@ -15,7 +15,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 **Estado actual**
 - Rama con lo más nuevo: `claude/project-review-da8a8b` (worktree `project-review-da8a8b`). Trae toda `claude/revision-pendientes-ba5683` (1.6.127 a 1.6.131) más el perfil web terminado.
 - main y GitHub: 1.6.126 / APK 2.48. Lo posterior no está subido.
-- PC instalada: **1.6.134** (9-12 22:44, instalada sin UAC por el propio programa): perfil web, escenarios, poses e instalación local sin UAC. Exe 1.6.134, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). Nada posterior a la 1.6.126 está en GitHub.
+- PC instalada: **1.6.135** (10-12 03:07: Pose «Posando para la foto» y setup fuera del job de la tarea). Antes: 1.6.134 (9-12 22:44, instalada sin UAC por el propio programa): perfil web, escenarios, poses e instalación local sin UAC. Exe 1.6.134, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). Nada posterior a la 1.6.126 está en GitHub.
 
 **Lo abierto, por prioridad**
 - [x] **Instalar sin el permiso de Windows (UAC)**: hecho en la 1.6.133 y probado con la 1.6.134. Desde ahora se instala con `python compilar.py setup --sin-publicar --instalar` (o `python compilar.py instalar`).
@@ -61,7 +61,8 @@ Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, of
 - Causa: abierto por la tarea «Kizuna Image Forge» (al iniciar sesión o con `schtasks /run`), el programa corre dentro del job de la tarea; al cerrarse termina la tarea y Windows mata el job con el setup adentro. La 1.6.134 se instaló bien porque ese programa lo había abierto el setup anterior, no la tarea. Afecta también a las actualizaciones de GitHub (`run_setup` es el mismo).
 - [x] `windows/actualizador.py` (`run_setup`): siendo administrador, lanza el setup fuera del job (`CREATE_BREAKAWAY_FROM_JOB`) y, si el job no lo permite, con WMI (`Win32_Process.Create`, ventana oculta). Probado sin ventanas: dentro de un job sin permiso de salida, el primer camino falla y WMI lanza el proceso.
 - [x] Programa relanzado con la tarea a las 02:54 (1.6.134 andando); el setup que fallaba se borró.
-- [ ] Instalar la 1.6.135: la 1.6.134 instalada todavía tiene el error, así que esta única vez hace falta abrir el setup aparte (con un UAC) o que lo abra el usuario. Después, las siguientes se instalan solas.
+- [x] 1.6.135 instalada el 10-12 a las 03:07 con un UAC (el usuario dijo «Lanzalo vos»): exe 1.6.135, puente y motor respondiendo, `Instructivo.html` de la raíz restaurado.
+- [ ] Comprobar en la próxima compilación local que el programa abierto por la tarea la instala sin UAC (camino WMI).
 
 ### Próxima versión: «Posando para la foto» en Pose (pedido del 10-12-2026)
 Pedido: «Agrega a Pose: posando para la foto con distintas poses en una sola opción. Que vaya cambiando por imagen generada».
