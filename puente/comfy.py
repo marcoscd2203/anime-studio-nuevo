@@ -1,7 +1,10 @@
 import hashlib
 import json
+import os
 import random
 import re
+import subprocess
+import sys
 import time
 from secrets import randbits, token_hex
 from threading import RLock
@@ -26,6 +29,12 @@ from puente.procesos import entrenamiento_activo
 
 MAX_SEED = 2**48 - 1
 MAX_BATCH = 15
+RETOQUE_LIMITE = 150   # segundos: si el retoque de caras se cuelga, la imagen queda como salió
+
+
+def script_retoque():
+    raiz = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
+    return raiz / "entrenador" / "retocar_caras.py"
 
 
 class EngineError(Exception):
@@ -70,6 +79,9 @@ class Comfy:
         self.loras_folder = None  # función que da la carpeta de LoRA (la pone el puente)
         self.salida = None  # función que da la carpeta output de ComfyUI (la pone el puente)
         self.store = None  # archivo donde sobreviven los lotes a un reinicio de la PC
+        self.motor_paths = None  # función que da (python, main.py) de ComfyUI (la pone el puente)
+        self.herramientas = None  # función que da la carpeta de herramientas (detector de caras, OpenCV)
+        self.retoques = {}  # prompt_id -> (proceso, inicio): retoque de caras chicas en curso
 
     def keep(self, path):
         """Carga y desde ahora guarda los lotes en «path»: sin esto, al reiniciar el programa
@@ -227,6 +239,9 @@ class Comfy:
                               for image in output.get("images", []) if image.get("type") == "output"]
                     messages = record.get("status", {}).get("messages", [])
                     interrupted = any(message[0] == "execution_interrupted" for message in messages)
+                    if images and not interrupted and job.get("retoque") and not job["cancelado"] \
+                            and not self.retoque_listo(identifier, images[0]):
+                        continue   # retocando las caras chicas: la imagen se muestra cuando termina
                     job["imagenes"][index] = slashed(images[0]) if images and not interrupted else None
                     job["fin"][index] = "cancelada" if interrupted else "completada" if images else "error"
                     if images and not interrupted:
@@ -239,8 +254,51 @@ class Comfy:
                 job["estado"] = ("cancelada" if job["cancelado"] else "completada") if done else (
                     "cancelada" if job["cancelado"] or "cancelada" in job["fin"] else "error")
             elif job["estado"] != "cancelando":
-                job["estado"] = "generando" if running & set(job["ids"]) else "en_cola"
+                job["estado"] = "generando" if running & set(job["ids"]) or set(self.retoques) & set(job["ids"]) \
+                    else "en_cola"
             return self.public(job)
+
+    def retoque_listo(self, identifier, image):
+        """Lanza (una vez) el retoque de caras chicas de la imagen recién generada y dice si ya terminó.
+        Corre aparte, con el Python de ComfyUI y el detector de caras del entrenador; si algo falta o falla,
+        la imagen queda tal como salió."""
+        running = self.retoques.get(identifier)
+        if running == "listo":
+            return True
+        if running:
+            process, started = running
+            if process.poll() is None and time.time() - started < RETOQUE_LIMITE:
+                return False
+            if process.poll() is None:
+                process.kill()
+            self.retoques[identifier] = "listo"
+            return True
+        try:
+            python, main = self.motor_paths() if callable(self.motor_paths) else (None, None)
+            tools = Path(self.herramientas()) if callable(self.herramientas) else None
+            base = Path(self.salida()).resolve() if callable(self.salida) else None
+            path = (base / str(image.get("subfolder") or "") / str(image["filename"])).resolve() if base else None
+            ready = (python and main and Path(python).is_file() and tools and (tools / "modelos" / "animeface.xml").is_file()
+                     and path and path.is_relative_to(base) and path.is_file() and script_retoque().is_file())
+        except Exception:  # noqa: BLE001 — sin galería, rutas raras: sin retoque
+            ready = False
+        if not ready:
+            self.retoques[identifier] = "listo"
+            return True
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            process = subprocess.Popen(
+                [python, "-s", "-X", "utf8", str(script_retoque()), "--imagen", str(path), "--herramientas", str(tools),
+                 "--puerto", str(self.port), "--comfy", str(Path(main).parent)],
+                cwd=str(Path(main).parent), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except OSError:
+            self.retoques[identifier] = "listo"
+            return True
+        self.retoques[identifier] = (process, time.time())
+        while len(self.retoques) > 200:
+            self.retoques.pop(next(iter(self.retoques)))
+        return False
 
     @staticmethod
     def public(job):
@@ -381,7 +439,9 @@ class Comfy:
                         "semillas": seeds, "modelo": name, "ancho": width, "alto": height,
                         "pasos": options["pasos"], "cfg": options["cfg"], "loras": [
                             {"nombre": name, "fuerza": strength} for name, strength in chain],
-                        "control": control}
+                        "control": control,
+                        # Caras chicas (cuerpo entero, varios personajes): se retocan de cerca con la misma LoRA.
+                        "retoque": parameters.get("retoque_cara", True) is not False and not control}
             self.save()
             return self.public(self.job)
 
@@ -450,6 +510,10 @@ class Comfy:
             current = [identifier for identifier in self.job["ids"] if identifier in running]
             for identifier in current:
                 self.request("/interrupt", {"prompt_id": identifier})
+            for identifier in self.job["ids"]:
+                running = self.retoques.get(identifier)
+                if isinstance(running, tuple) and running[0].poll() is None:
+                    running[0].kill()
             self.job["cancelado"] = True
             self.job["estado"] = "cancelando"
             return self.state()

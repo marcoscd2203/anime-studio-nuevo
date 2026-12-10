@@ -30,6 +30,12 @@ PESO_REFERENCIA = 3  # las imágenes «referencia-*» u «oficial-*» (diseño o
 # salía con otra cara). Las capturas del anime y los recortes de cara de las imágenes fieles pesan el doble.
 PESO_CAPTURA = 2  # fotogramas «video-*» / «captura-*» o descripciones con anime_screencap
 PESO_CARA = 2  # recortes de cara («cara-*») de las imágenes fieles, para que la cara salga calcada
+# Recorte de busto («busto-*»): la cara a media distancia. Con solo la imagen entera (cara de 40-60 px a 640 px) y el
+# recorte de cara, la LoRA aprendía la cara de cerca y de lejos pero no en el medio, y en cuerpos enteros y planos
+# medios el modelo base ponía la suya (Azuma Himari de cuerpo entero, 10-12-2026).
+PESO_BUSTO = 2
+ANCHOS_BUSTO = 3.2  # lado del recorte de busto, en anchos de la caja del detector: cabeza, hombros y pecho
+PARTE_BUSTO = 0.7  # solo si el busto ocupa menos que esto del lado mayor (si no, la imagen ya es un plano medio)
 FIELES_SUFICIENTES = 12  # con tantas imágenes fieles (oficiales + capturas), el fan art se limita
 PARTE_FAN_ART = 0.5  # ... a esta parte de las fieles (mínimo 4)
 ORDEN_FAN_ART = ("danbooru-", "safebooru-", "konachan-", "yandere-")  # los boorus antes que la web y Pinterest
@@ -449,6 +455,8 @@ def peso(imagen):
         return PESO_REFERENCIA
     if imagen.stem.lower().startswith("cara-"):
         return PESO_CARA
+    if imagen.stem.lower().startswith("busto-"):
+        return PESO_BUSTO
     return PESO_CAPTURA if captura(imagen) else 1
 
 
@@ -486,9 +494,8 @@ CARA = re.compile(r"(^|_)(hair|bangs|sidelocks|ahoge|eyes|eyebrows|eyelashes|pup
 RETRATO = re.compile(r"(^|[,_ ])(portrait|close-up|face_focus|eye_focus)($|[,_ ])")
 
 
-def recorte_cara(rgb, detector):
-    """Cuadrado alrededor de la cara más grande (con el pelo y el cuello), o None si no hay cara o si la imagen
-    ya es un retrato."""
+def caja_cara(rgb, detector):
+    """(x, y, ancho) de la cara más grande en píxeles de la imagen, o None."""
     import cv2
     alto, ancho = rgb.shape[:2]
     escala = 960 / max(alto, ancho)
@@ -499,6 +506,36 @@ def recorte_cara(rgb, detector):
     if not len(caras):
         return None
     x, y, w, _ = (int(v / escala) for v in max(caras, key=lambda c: c[2]))
+    return x, y, w
+
+
+def recorte_busto(rgb, caja):
+    """Cuadrado con la cabeza arriba y hombros y pecho abajo (plano medio), o None si la imagen ya es eso."""
+    if caja is None:
+        return None
+    alto, ancho = rgb.shape[:2]
+    x, y, w = caja
+    lado = int(w * ANCHOS_BUSTO)
+    if lado < LADO_MINIMO or lado > min(alto, ancho) or lado > PARTE_BUSTO * max(alto, ancho):
+        return None
+    x0 = max(0, min(ancho - lado, x + w // 2 - lado // 2))
+    y0 = max(0, min(alto - lado, y - int(w * 0.7)))   # aire sobre la cabeza para lazos, moños y peinados
+    return rgb[y0:y0 + lado, x0:x0 + lado].copy()
+
+
+# Lo que no se ve en un busto: piernas, pies y calzado.
+ABAJO = re.compile(r"(^|_)(boots|shoes|heels|sandals|socks|thighhighs|kneehighs|pantyhose|legwear|legs|thighs|feet|"
+                   r"barefoot|thigh_strap|garter|knees|full_body|standing|sitting|kneeling|squatting|wide_shot)($|_)")
+
+
+def recorte_cara(rgb, detector, caja=None):
+    """Cuadrado alrededor de la cara más grande (con el pelo y el cuello), o None si no hay cara o si la imagen
+    ya es un retrato."""
+    alto, ancho = rgb.shape[:2]
+    caja = caja or caja_cara(rgb, detector)
+    if caja is None:
+        return None
+    x, y, w = caja
     lado = int(w * ANCHOS_CARA)
     # sin lugar para el recorte entero (la cara ya llena la imagen) o la imagen ya es un retrato: nada que sumar
     if lado < LADO_CARA or lado > min(alto, ancho) or lado > PARTE_CARA * max(alto, ancho):
@@ -525,30 +562,50 @@ def caras_fieles(muestras, o):
     destino = Path(o.trabajo) / "caras"
     destino.mkdir(parents=True, exist_ok=True)
     salida = []
+    bustos = 0
     for imagen in muestras:
-        if not fiel(imagen) or imagen.stem.lower().startswith("cara-"):
+        if not fiel(imagen) or imagen.stem.lower().startswith(("cara-", "busto-")):
             continue
         original = descripcion(imagen, o.disparador, o.base_texto)
         if RETRATO.search(original.lower().replace(" ", "_")):
             continue   # ya es un primer plano: el detector confundiría un ojo con la cara
         try:
             with Image.open(imagen) as archivo:
-                cara = recorte_cara(np.array(archivo.convert("RGB")), detector)
+                rgba = archivo.convert("RGBA")
+            # PNG con transparencia: sobre blanco (convert("RGB") dejaba el fondo negro y el borde dentado)
+            plano = Image.new("RGB", rgba.size, (255, 255, 255))
+            plano.paste(rgba, mask=rgba.getchannel("A"))
+            rgb = np.array(plano)
+            caja = caja_cara(rgb, detector)
+            cara = recorte_cara(rgb, detector, caja)
+            busto = recorte_busto(rgb, caja)
         except Exception:  # noqa: BLE001 — una imagen rara no frena el entrenamiento
             continue
-        if cara is None:
-            continue
-        retrato = Image.fromarray(cara)
-        if retrato.width < LADO_CARA_GUARDADO:
-            retrato = retrato.resize((LADO_CARA_GUARDADO, LADO_CARA_GUARDADO), Image.Resampling.LANCZOS)
-        archivo = destino / f"cara-{imagen.stem}.png"
-        retrato.save(archivo)
         propias = [t.strip() for t in original.split(",") if t.strip()]
         sujeto = [t for t in propias if t in ("1girl", "1boy", "solo", "adult")] or ["1girl", "solo"]
-        rostro = [t for t in propias if CARA.search(t.lower().replace(" ", "_"))]
-        archivo.with_suffix(".txt").write_text(", ".join(dict.fromkeys([*sujeto, *rostro, "portrait", "close-up"])),
-                                               encoding="utf-8")
-        salida.append(archivo)
+        if cara is not None:
+            retrato = Image.fromarray(cara)
+            if retrato.width < LADO_CARA_GUARDADO:
+                retrato = retrato.resize((LADO_CARA_GUARDADO, LADO_CARA_GUARDADO), Image.Resampling.LANCZOS)
+            archivo = destino / f"cara-{imagen.stem}.png"
+            retrato.save(archivo)
+            rostro = [t for t in propias if CARA.search(t.lower().replace(" ", "_"))]
+            archivo.with_suffix(".txt").write_text(", ".join(dict.fromkeys([*sujeto, *rostro, "portrait", "close-up"])),
+                                                   encoding="utf-8")
+            salida.append(archivo)
+        if busto is not None:
+            medio = Image.fromarray(busto)
+            if medio.width < LADO_CARA_GUARDADO:
+                medio = medio.resize((LADO_CARA_GUARDADO, LADO_CARA_GUARDADO), Image.Resampling.LANCZOS)
+            archivo = destino / f"busto-{imagen.stem}.png"
+            medio.save(archivo)
+            arriba = [t for t in propias if t not in sujeto and not ABAJO.search(t.lower().replace(" ", "_"))]
+            archivo.with_suffix(".txt").write_text(", ".join(dict.fromkeys([*sujeto, *arriba, "upper body"])),
+                                                   encoding="utf-8")
+            salida.append(archivo)
+            bustos += 1
+    if bustos:
+        print(f"{bustos} recortes de busto (la cara a media distancia), con peso ×{PESO_BUSTO}.", flush=True)
     return salida
 
 
@@ -656,8 +713,9 @@ def entrenar(o):
                 frecuencia[etiqueta] = frecuencia.get(etiqueta, 0) + 1
     # después de las etiquetas comunes: los recortes de cara no muestran la ropa y no la sacan de la ficha
     caras = caras_fieles(muestras, o)
-    if caras:
-        print(f"{len(caras)} recortes de cara de las imágenes fieles, con peso ×{PESO_CARA}.", flush=True)
+    solo_caras = [m for m in caras if m.stem.startswith("cara-")]
+    if solo_caras:
+        print(f"{len(solo_caras)} recortes de cara de las imágenes fieles, con peso ×{PESO_CARA}.", flush=True)
     muestras = con_peso(muestras + caras)
     textos = [descripcion(m, o.disparador, o.base_texto) for m in muestras]
     sin_descripcion = sum(not m.with_suffix(".txt").is_file() for m in muestras)

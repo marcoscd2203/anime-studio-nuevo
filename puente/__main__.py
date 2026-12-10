@@ -1105,6 +1105,19 @@ class ExclusiveServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+def motor_paths(desktop):
+    """(python, main.py) de ComfyUI según el escritorio: el del programa cerrado tiene paths(); la ventana, sus
+    preferencias (las mismas claves)."""
+    if desktop is None:
+        return None, None
+    if callable(getattr(desktop, "paths", None)):
+        return desktop.paths()
+    preferences = getattr(desktop, "preferences", None)
+    if preferences is None:
+        return None, None
+    return (preferences.value("motor/python", "", type=str), preferences.value("motor/main", "", type=str))
+
+
 @contextmanager
 def bridge(port=8870, pairing_key=None, engine=None, motor=None, apk=None, discovery_port=8871,
            library=None, desktop=None, log=None):
@@ -1120,6 +1133,9 @@ def bridge(port=8870, pairing_key=None, engine=None, motor=None, apk=None, disco
                                               if server.desktop and getattr(server.desktop, "loras_folder", None) else None)
         # La galería es output/AnimeStudioNuevo: su carpeta madre es la salida de ComfyUI.
         server.engine.salida = lambda: server.library.root().parent
+        # Retoque de caras chicas: con el Python de ComfyUI y el detector de caras de las herramientas del entrenador.
+        server.engine.motor_paths = lambda: motor_paths(desktop)
+        server.engine.herramientas = lambda: server.library.data_dir / "herramientas"
         if hasattr(server.engine, "keep"):
             server.engine.keep(server.library.data_dir / "lotes.json")
         # «Sin guardar» se limpia solo únicamente si el usuario activó el borrado automático (apagado por defecto).
