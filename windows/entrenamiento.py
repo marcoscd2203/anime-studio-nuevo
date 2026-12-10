@@ -1190,7 +1190,7 @@ class Entrenador:
             motivo = (resultado or {}).get("error") or " ".join(registro[-2:]) or "falló el etiquetado"
             raise ValueError(f"Otras fuentes: {motivo}")
         nombres = {"safebooru": "Safebooru", "konachan": "Konachan", "yandere": "Yande.re", "web": "Web (Bing)",
-                   "pinterest": "Pinterest"}
+                   "pinterest": "Pinterest", "oficial": "Web oficial de la obra"}
         resultado["fuentes"] = [f"{nombres.get(f, f)}: {n} imagen{'' if n == 1 else 'es'}" for f, n in resultado.get("fuentes", {}).items()]
         resultado["consultadas"] = usadas
         resultado["etiqueta"] = personaje

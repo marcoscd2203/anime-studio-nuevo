@@ -47,8 +47,13 @@ def _json(url, data=None, agent=AGENT, timeout=TIMEOUT):
 
 
 def _text(url, timeout=TIMEOUT):
+    return _page(url, timeout)[0]
+
+
+def _page(url, timeout=TIMEOUT):
+    """(texto, dirección final): con redirección, los enlaces relativos van contra la dirección a la que llegó."""
     with urlopen(Request(url, headers={"User-Agent": BROWSER, "Accept-Language": "en"}), timeout=timeout) as response:
-        return response.read(3_000_000).decode("utf-8", "replace")
+        return response.read(3_000_000).decode("utf-8", "replace"), response.geturl()
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -343,6 +348,158 @@ def _bing(query, limit, only_host="", first=0):
     return out[:limit]
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Web oficial de la obra: el diseño original, tal cual lo publica el estudio
+_sites = {}
+OFFICIAL_MAX_PAGES = 10   # páginas de la web oficial que se bajan como máximo
+OFFICIAL_PAGES = re.compile(r"chara|character|cast", re.IGNORECASE)
+OFFICIAL_DATA = re.compile(r"""(?:data-[\w-]+|src|href)=["']([^"'#]+\.(?:json|php)(?:\?[^"']*)?)["']""", re.IGNORECASE)
+OFFICIAL_IMAGE = re.compile(r"""["'(]([^"'()\s]+\.(?:png|jpe?g|webp))(?:\?[^"'()\s]*)?["')]""", re.IGNORECASE)
+OFFICIAL_SKIP = re.compile(r"(logo|banner|bnr|^og\.|_name|name_|text_|txt_|bn_|icon|ogp|btn|button|arrow|sns|twitter|share|bg_|/bg/|loading|"
+                           r"thumb|title|menu|close|nav|cast_|staff|blu-?ray|bd_|dvd|goods|music|jacket|cd_)",
+                           re.IGNORECASE)
+
+
+def official_site(titles):
+    """La web oficial de la obra según AniList (enlace «Official Site»); el primer título que la tenga."""
+    for title in [t for t in dict.fromkeys(titles) if t][:3]:
+        if title in _sites:
+            return _sites[title]
+        site = ""
+        # la del anime primero (la del manga suele ser una página de la revista, sin diseños de personajes)
+        for kind in ("ANIME", "MANGA"):
+            gql = f"query($s:String){{Media(search:$s,type:{kind}){{externalLinks{{url site type}}}}}}"
+            try:
+                data = _json(ANILIST, {"query": gql, "variables": {"s": title}}, timeout=6)
+                for link in (((data or {}).get("data") or {}).get("Media") or {}).get("externalLinks") or []:
+                    if "official" in str(link.get("site", "")).lower() and str(link.get("url", "")).startswith("http"):
+                        site = link["url"]
+                        break
+            except (OSError, ValueError, TypeError, AttributeError):
+                continue
+            if site:
+                break
+        _sites[title] = site
+        if site:
+            return site
+    return ""
+
+
+def _name_keys(names, native):
+    """Formas del nombre para encontrarlo en la web oficial: completo en los dos órdenes, el nombre de pila (el
+    primero del nombre completo de AniList) y el japonés sin espacios. Nunca el apellido solo: las hermanas de la
+    misma obra lo comparten (Azuma Himari y Azuma Yachiho)."""
+    keys = set()
+    for name in names:
+        words = [w for w in re.split(r"[\s_]+", name.lower()) if w]
+        if len(words) >= 2:
+            keys |= {" ".join(words), " ".join(reversed(words)), "".join(words), "_".join(words)}
+    if names:
+        given = re.split(r"[\s_]+", names[0].lower())[0]
+        if len(given) >= 4:
+            keys.add(given)
+    if native:
+        keys |= {native, native.replace(" ", "").replace("　", "")}
+    return {k for k in keys if k}
+
+
+def _mentions(text, keys):
+    low = text.lower().replace("　", " ")
+    return any((k in low or k in low.replace(" ", "")) if not k.isascii() or " " in k or "_" in k or len(k) > 7
+               else re.search(rf"(?<![a-z]){re.escape(k)}(?![a-z])", low) for k in keys)
+
+
+def _walk_official(data, keys, base, found):
+    """En los datos de personajes de la web (JSON), las imágenes del bloque que nombra al personaje."""
+    from urllib.parse import urljoin
+    if isinstance(data, dict):
+        # solo los campos cortos (nombre, kana, nombre en inglés): la descripción de una hermana la nombra
+        textos = " | ".join(re.sub(r"<[^>]+>", " ", v) for v in data.values() if isinstance(v, str) and len(v) <= 48)
+        if _mentions(textos, keys):
+            for valor in re.findall(r"[^\s\"']+\.(?:png|jpe?g|webp)", json.dumps(data, ensure_ascii=False).replace("\\/", "/"),
+                                    re.IGNORECASE):
+                if not OFFICIAL_SKIP.search(valor.rsplit("/", 1)[-1]):
+                    found.append(urljoin(base, valor))
+            return
+        for valor in data.values():
+            _walk_official(valor, keys, base, found)
+    elif isinstance(data, list):
+        for valor in data:
+            _walk_official(valor, keys, base, found)
+
+
+def official_images(site, names, native, limit=20):
+    """Imágenes del personaje en la web oficial: recorre la portada y las páginas de personajes, lee los datos que
+    cargan (muchas webs de anime arman la lista con un JSON) y se queda con las imágenes cercanas a su nombre o
+    con su nombre en el archivo. El etiquetador después descarta lo que no sea el personaje solo."""
+    from urllib.parse import urljoin
+    keys = _name_keys(names, native)
+    if not site or not keys:
+        return []
+    # en las rutas («chara/03fujiwara/img_main03.png») vale también el apellido: si lo comparte con una hermana,
+    # el etiquetador y CCIP separan después a una de otra
+    path_keys = set(keys)
+    if names and len(re.split(r"[\s_]+", names[0])) >= 2:
+        surname = re.split(r"[\s_]+", names[0].lower())[-1]
+        if len(surname) >= 4:
+            path_keys.add(surname)
+    found, visited, pages, fetched = [], set(), [site], 0
+    while pages and fetched < OFFICIAL_MAX_PAGES:
+        # las páginas de personajes antes que el resto
+        pages.sort(key=lambda p: not re.search(r"chara", urlsplit(p).path, re.IGNORECASE))
+        url = pages.pop(0)
+        if url in visited:
+            continue
+        visited.add(url)
+        try:
+            text, url = _page(url, timeout=10)
+        except OSError:
+            continue
+        fetched += 1
+        visited.add(url)
+        host = urlsplit(url).hostname
+        base_tag = re.search(r"""<base\b[^>]*\bhref=["']([^"']+)["']""", text, re.IGNORECASE)
+        base = urljoin(url, base_tag.group(1)) if base_tag else url
+        for link in re.findall(r"""<a\b[^>]*\bhref=["']([^"'#]+)["']""", text, re.IGNORECASE):
+            # un enlace relativo también desde la raíz: hay webs que lo escriben así y lo arreglan con JavaScript
+            # (kaguya.love/1st/ enlaza «1st/character/»); la que no existe da error y se saltea
+            opciones = [urljoin(base, link)]
+            if not re.match(r"^(?:[a-z]+:|/)", link, re.IGNORECASE):
+                opciones.append(urljoin(f"https://{host}/", link))
+            for full in opciones:
+                if urlsplit(full).hostname == host and OFFICIAL_PAGES.search(urlsplit(full).path) \
+                        and not urlsplit(full).path.lower().endswith(IMAGE_EXT) and full not in visited \
+                        and full not in pages:
+                    pages.append(full)
+        for data_url in OFFICIAL_DATA.findall(text):
+            full = urljoin(base, data_url)
+            if full in visited or urlsplit(full).hostname != host:
+                continue
+            visited.add(full)
+            try:
+                _walk_official(json.loads(_text(full, timeout=10)), keys, full, found)
+            except (OSError, ValueError):
+                continue
+        # en el HTML: imágenes con el nombre en el archivo («img_chara-kaguya.png») o en su texto alternativo
+        for tag in re.findall(r"<img\b[^>]*>", text, re.IGNORECASE):
+            alt = re.search(r"""\balt=["']([^"']*)["']""", tag, re.IGNORECASE)
+            if alt and _mentions(alt.group(1), keys):
+                for image in OFFICIAL_IMAGE.findall(tag):
+                    if not OFFICIAL_SKIP.search(image.rsplit("/", 1)[-1]):
+                        found.append(urljoin(base, image))
+        for image in OFFICIAL_IMAGE.findall(text):
+            archivo = image.rsplit("/", 1)[-1]
+            ruta = "/".join(image.split("/")[-2:]).replace("-", "_")   # carpeta y archivo
+            if not OFFICIAL_SKIP.search(archivo) and _mentions(ruta, path_keys):
+                found.append(urljoin(base, image))
+    out = []
+    for url in dict.fromkeys(found):
+        if url.startswith("https://") and len(out) < limit:
+            out.append({"url": url, "fuente": "oficial",
+                        "id": f"oficial-web-{hashlib.md5(url.encode()).hexdigest()[:12]}", "etiquetas": []})
+    return out
+
+
 def image_urls(query, tag="", series="", cantidad=40, ronda=0):
     """Direcciones de imágenes del personaje en todas las fuentes extra, intercaladas (para que ninguna domine).
 
@@ -358,14 +515,20 @@ def image_urls(query, tag="", series="", cantidad=40, ronda=0):
     web_query = " ".join(dict.fromkeys(f"{title} {series}".split()))[:100]
     per = max(20, cantidad)
     first = ronda * per * 2
+    # Pinterest y la web, buscando el anime y el arte oficial antes que el fan art: los «icons» de Pinterest son
+    # casi siempre recortes de capturas del anime, con su trazo tal cual
     if ronda == 0:
-        tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com"),
-                 "web": lambda: _bing(f"{web_query} anime character", per),
+        tasks = {"pinterest": lambda: _bing(f"{web_query} anime icon pinterest", per, "pinimg.com"),
+                 "pinterest2": lambda: _bing(f"{web_query} anime screenshot pinterest", per, "pinimg.com"),
+                 "pinterest3": lambda: _bing(f"{web_query} official art pinterest", per // 2, "pinimg.com"),
+                 "web": lambda: _bing(f"{web_query} anime screenshot", per),
                  "web2": lambda: _bing(f"{web_query} official art", per // 2)}
     else:
-        tasks = {"pinterest": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com", first),
-                 "web": lambda: _bing(f"{web_query} {'fanart' if ronda == 1 else 'wallpaper'}", per),
-                 "web2": lambda: _bing(f"{web_query} {'anime screenshot' if ronda == 1 else 'illustration'}", per),
+        tasks = {"pinterest": lambda: _bing(f"{web_query} {'anime pfp' if ronda == 1 else 'anime'} pinterest", per,
+                                            "pinimg.com", first),
+                 "pinterest2": lambda: _bing(f"{web_query} pinterest", per, "pinimg.com", first),
+                 "web": lambda: _bing(f"{web_query} {'anime icon' if ronda == 1 else 'key visual'}", per),
+                 "web2": lambda: _bing(f"{web_query} {'anime scene' if ronda == 1 else 'character design'}", per),
                  "web5": lambda: _bing(f"{web_query} anime character", per, "", first)}
     # obra confirmada por AniList: también con el apodo y el título en inglés, y en japonés
     alias = next((n for n in found["nombres"] if plain(n) != plain(title)), "")
@@ -374,8 +537,17 @@ def image_urls(query, tag="", series="", cantidad=40, ronda=0):
         tasks["web3"] = lambda: _bing(f"{alias} {english}"[:100], per // 2 if not ronda else per, "", first)
     native_title = next((t for t in found["series"] if not plain(t)), "")
     if found["nativo"] and native_title:
-        tasks["web4"] = lambda: _bing(f"{found['nativo']} {native_title}" + (" イラスト" if ronda else ""),
+        # en japonés: «公式» (oficial) y «アニメ» (anime) traen las capturas y el arte de la propia obra
+        tasks["web4"] = lambda: _bing(f"{found['nativo']} {native_title}" + (" アニメ" if ronda else " 公式"),
                                       per // 2 if not ronda else per, "", first if ronda > 1 else 0)
+        tasks["pinterest4"] = lambda: _bing(f"{found['nativo']} {native_title} アニメ pinterest", per // 2,
+                                            "pinimg.com", first)
+    # la web oficial de la obra (solo la primera ronda: sus imágenes no cambian entre rondas)
+    if ronda == 0 and found["nombres"]:
+        titles = found["series"] or [series]
+        tasks["oficial"] = lambda: [{**row, "etiquetas": [tag] if tag else []}
+                                    for row in official_images(official_site(titles), found["nombres"],
+                                                               found["nativo"])]
     if tag:   # cada ronda, la página siguiente de los boorus (las ya bajadas no se repiten)
         tasks["safebooru"] = lambda: _safebooru_posts(tag, per * 2, ronda)
         for site in MOEBOORUS:
@@ -391,13 +563,16 @@ def image_urls(query, tag="", series="", cantidad=40, ronda=0):
             except (OSError, ValueError, TypeError, KeyError):
                 lists[name] = []
     ordered, seen = [], set()
-    for row in zip_longest_all(*lists.values()):
+    # lo de la web oficial va primero y entero; el resto, intercalado
+    oficial = lists.pop("oficial", [])
+    for row in [*oficial, *zip_longest_all(*lists.values())]:
         if row and row["url"] not in seen:
             seen.add(row["url"])
             ordered.append(row)
     names = {"safebooru": "Safebooru", "konachan": "Konachan", "yandere": "Yande.re", "web": "Web (Bing)",
              "web2": "Web (Bing)", "web3": "Web (Bing)", "web4": "Web (Bing)", "web5": "Web (Bing)",
-             "pinterest": "Pinterest"}
+             "pinterest": "Pinterest", "pinterest2": "Pinterest", "pinterest3": "Pinterest",
+             "pinterest4": "Pinterest", "oficial": "Web oficial"}
     return ordered, list(dict.fromkeys(names[name] for name in used))
 
 

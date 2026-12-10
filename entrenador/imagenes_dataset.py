@@ -50,7 +50,12 @@ DESCARTE = {"comic", "4koma", "monochrome", "greyscale", "sketch", "lineart", "m
             "dakimakura_(medium)", "poster_(object)", "photo_background", "product_placement", "merchandise",
             "keychain", "bag_charm", "button_badge", "traditional_media", "watercolor_(medium)", "oekaki",
             "retro_artstyle", "glitch", "halftone"}
-ESTILO_OFICIAL = "official_style"  # el etiquetador WD lo marca en lo dibujado como el arte de la obra
+# Parecido con el diseño oficial (CCIP, el modelo del identificador): de la web y Pinterest se descarta lo que queda
+# a más de DISTANCIA_LEJOS veces la distancia típica entre las imágenes fieles (con Azuma Himari, 6 de 8 fan art
+# quedaban en la mitad más lejana), y el resto se ordena de más a menos parecido.
+DISTANCIA_LEJOS = 2.0
+DISTANCIA_MINIMA = 0.09   # nunca se descarta por debajo de esto (1 − coseno) / 2
+FIELES = ("oficial-", "referencia-", "video-", "captura-")
 NO_APTO = {"questionable", "explicit"}
 
 
@@ -89,15 +94,12 @@ def decodificar(datos):
     return imagen[:, :, ::-1].copy()   # RGB
 
 
-def clasificar(etiquetador, rgb, estilo=None):
-    """(generales, personajes, clasificación) de una imagen entera. Con `estilo` (un dict), guarda en
-    estilo["oficial"] la probabilidad de «official_style» aunque no pase el umbral: ordena la web por fidelidad."""
+def clasificar(etiquetador, rgb):
+    """(generales, personajes, clasificación) de una imagen entera."""
     from video_dataset import UMBRAL_PERSONAJE
     probs = etiquetador.probabilidades(rgb)
     generales, personajes, clases = {}, {}, {}
     for i, (nombre, categoria, p) in enumerate(zip(etiquetador.nombres, etiquetador.categorias, probs)):
-        if estilo is not None and nombre == ESTILO_OFICIAL:
-            estilo["oficial"] = float(p)
         if categoria == 9:
             clases[nombre] = float(p)
         elif categoria == 4 and p >= UMBRAL_PERSONAJE:
@@ -136,6 +138,50 @@ def motivo(c, elegido, principales, buscado):
             and len(set(c["firma"]) & principales) * 2 < len(principales):
         return "otro pelo u ojos"
     return ""
+
+
+def parecido_oficial(buenos, salida, herramientas, motivos):
+    """Compara la web y Pinterest con las imágenes fieles (lo de la web oficial y lo que ya está en el dataset
+    como oficial, referencia o captura) con CCIP. Guarda en cada una su distancia (para ordenarlas) y saca las
+    muy lejanas: otro trazo, otra cara. Sin dos fieles o sin el modelo, no toca nada."""
+    import numpy as np
+    from PIL import Image
+    web = [c for c in buenos if c["fuente"] in ("web", "pinterest")]
+    referencias = [c["imagen"] for c in buenos if c["fuente"] == "oficial"]
+    for archivo in sorted(Path(salida).iterdir()) if Path(salida).is_dir() else []:
+        if len(referencias) >= 24:
+            break
+        if archivo.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and archivo.stem.lower().startswith(FIELES):
+            try:
+                with Image.open(archivo) as imagen:
+                    referencias.append(np.array(imagen.convert("RGB")))
+            except OSError:
+                continue
+    if not web or len(referencias) < 2:
+        return buenos
+    try:
+        import galeria_ccip
+        ccip = galeria_ccip.Ccip(galeria_ccip.carpeta_de(herramientas), liviano=True)
+
+        def vectores(imagenes):
+            return np.concatenate([ccip.vectores(imagenes[i:i + 16]) for i in range(0, len(imagenes), 16)])
+        fieles, candidatos = vectores(referencias), vectores([c["imagen"] for c in web])
+    except Exception as error:  # noqa: BLE001 — sin CCIP se sigue con el orden de siempre
+        detalle(f"Sin comparación de parecido ({type(error).__name__}).")
+        return buenos
+    # distancia típica entre fieles: el promedio de las tres más cercanas de cada una
+    propias = [float(np.sort((1 - fieles @ v) / 2)[1:4].mean()) for v in fieles]
+    tope = max(DISTANCIA_MINIMA, DISTANCIA_LEJOS * float(np.median(propias)))
+    lejos = set()
+    for c, v in zip(web, candidatos):
+        c["distancia"] = float(np.sort((1 - fieles @ v) / 2)[:3].mean())
+        if c["distancia"] > tope:
+            lejos.add(id(c))
+    if lejos:
+        motivos["lejos del diseño oficial (CCIP)"] += len(lejos)
+    detalle(f"Parecido con {len(referencias)} imágenes fieles: {len(web) - len(lejos)} de {len(web)} de la web y "
+            "Pinterest quedan, de la más parecida a la menos.")
+    return [c for c in buenos if id(c) not in lejos]
 
 
 def leyenda(c, principales):
@@ -239,8 +285,7 @@ def main():
         if min(rgb.shape[:2]) < LADO_MINIMO:
             motivos["muy chica"] += 1
             continue
-        estilo = {}
-        generales, personajes, clase = clasificar(etiquetador, rgb, estilo)
+        generales, personajes, clase = clasificar(etiquetador, rgb)
         original = None
         if clase not in NO_APTO and not DESCARTE & set(generales) and con_texto(generales):
             # una firma o un usuario en el borde: se recorta y se vuelve a mirar
@@ -248,13 +293,12 @@ def main():
             if recorte is not None:
                 original = huella(rgb)
                 rgb, datos = recorte, b""
-                generales, personajes, clase = clasificar(etiquetador, rgb, estilo)
+                generales, personajes, clase = clasificar(etiquetador, rgb)
                 motivos_recorte["recortadas para sacar la firma"] += 1
         candidatos.append({"id": fila["id"], "fuente": fila["fuente"], "etiquetas": set(fila.get("etiquetas") or []),
                            "imagen": rgb, "datos": datos, "extension": extension_de(datos), "generales": generales,
                            "personajes": personajes, "clase": clase, "firma": firma(generales),
-                           "huella": huella(rgb), "original": original, "tipo": "imagen",
-                           "oficial": estilo.get("oficial", 0.0)})
+                           "huella": huella(rgb), "original": original, "tipo": "imagen", "distancia": 0.0})
         if i % 4 == 0:
             avance(40 + 45 * i / max(1, len(bajadas)))
 
@@ -285,10 +329,11 @@ def main():
             motivos[razon] += 1
         else:
             buenos.append(c)
-    # los de los boorus primero (más fiables), después la web; dentro de cada grupo, lo que más se parece al trazo
-    # de la obra («official_style»); los repetidos fuera, también contra el dataset
-    buenos.sort(key=lambda c: (not (buscado and buscado in c["etiquetas"]), c["fuente"] in ("web", "pinterest"),
-                               -round(c["oficial"], 1)))
+    buenos = parecido_oficial(buenos, salida, herramientas, motivos)
+    # la web oficial primero, después los boorus (más fiables) y al final la web y Pinterest, de la más parecida
+    # al diseño oficial a la menos; los repetidos fuera, también contra el dataset
+    buenos.sort(key=lambda c: (c["fuente"] != "oficial", not (buscado and buscado in c["etiquetas"]),
+                               c["fuente"] in ("web", "pinterest"), c["distancia"]))
     vistas = huellas_existentes(salida)
     elegidos = []
     for c in buenos:
