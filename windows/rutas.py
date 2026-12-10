@@ -22,6 +22,9 @@ MARCA = "carpeta-unica.txt"
 MARCA_PORTABLE = "portable.txt"
 # Carpeta para el motor y los modelos que se eligió en el setup (UTF-8, una línea). Si no está, van a «motor».
 MOTOR_ELEGIDO = "carpeta-motor.txt"
+# Portable: dónde estaba la carpeta la última vez que se abrió (dentro de datos). Si se mudó (otro disco, otra letra
+# de unidad u otra PC), las rutas guardadas se corrigen al abrir.
+UBICACION = "ubicacion.txt"
 
 
 def programa():
@@ -148,13 +151,55 @@ def migrar():
     return True
 
 
+def _ubicacion_anterior():
+    try:
+        texto = (datos() / UBICACION).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return Path(texto) if texto else None
+
+
+def _se_mudo():
+    anterior = _ubicacion_anterior()
+    return portable() and anterior is not None and os.path.normcase(str(anterior)) != os.path.normcase(str(programa()))
+
+
+def reubicar():
+    """Portable: si la carpeta cambió de lugar desde la última vez, corrige las rutas guardadas (preferencias del
+    motor, entrenamientos, galería…) y la carpeta del motor elegida si estaba dentro. Después anota la ubicación."""
+    if not portable() or os.environ.get("KIF_DATOS"):
+        return False
+    actual, anterior = programa(), _ubicacion_anterior()
+    mudada = anterior is not None and os.path.normcase(str(anterior)) != os.path.normcase(str(actual))
+    if mudada:
+        pares = _reemplazos(anterior, actual)
+        _corregir_rutas(datos(), pares)
+        elegido = programa() / MOTOR_ELEGIDO
+        try:
+            texto = elegido.read_text(encoding="utf-8-sig")
+            nuevo = texto
+            for viejo, reemplazo in pares:
+                nuevo = nuevo.replace(viejo, reemplazo)
+            if nuevo != texto:
+                elegido.write_text(nuevo, encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            pass
+    if mudada or anterior is None:
+        try:
+            datos().mkdir(parents=True, exist_ok=True)
+            (datos() / UBICACION).write_text(str(actual) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    return mudada
+
+
 def iniciar():
     """Punto de entrada de cada proceso del programa: muda lo viejo si hace falta y prepara el entorno.
 
     Un candado evita que dos procesos (la bandeja y el puente, por ejemplo) muden a la vez: el segundo espera."""
     import time
     candado = programa() / "datos.mudando"
-    if getattr(sys, "frozen", False) and not (datos() / MARCA).is_file():
+    if getattr(sys, "frozen", False) and (not (datos() / MARCA).is_file() or _se_mudo()):
         fin = time.monotonic() + 900
         while True:
             try:
@@ -176,6 +221,7 @@ def iniciar():
                 break
         try:
             migrar()
+            reubicar()
         except OSError:
             pass
         finally:
@@ -185,4 +231,9 @@ def iniciar():
                     candado.unlink()
                 except OSError:
                     pass
+    if portable() and _ubicacion_anterior() is None:
+        try:
+            reubicar()   # primera vez: solo anota dónde está
+        except OSError:
+            pass
     return preparar_entorno()

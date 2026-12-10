@@ -192,6 +192,22 @@ begin
     Result := '';
 end;
 
+function GetVolumeInformation(lpRootPathName, lpVolumeNameBuffer: String; nVolumeNameSize: DWORD;
+  var lpVolumeSerialNumber, lpMaximumComponentLength, lpFileSystemFlags: DWORD; lpFileSystemNameBuffer: String;
+  nFileSystemNameSize: DWORD): BOOL; external 'GetVolumeInformationW@kernel32.dll stdcall';
+
+// FAT y FAT32 (pendrives y discos externos de fábrica) no guardan archivos de más de 4 GB, y varios modelos lo son.
+function EsFAT(Carpeta: String): Boolean;
+var
+  Nombre, Sistema: String;
+  Serie, Largo, Marcas: DWORD;
+begin
+  Nombre := StringOfChar(' ', 261);
+  Sistema := StringOfChar(' ', 261);
+  Result := GetVolumeInformation(AddBackslash(ExtractFileDrive(Carpeta)), Nombre, 261, Serie, Largo, Marcas,
+    Sistema, 261) and (Pos('FAT', Uppercase(Copy(Trim(Sistema), 1, 3))) = 1);
+end;
+
 function LibreGB(Carpeta: String): Int64;
 var
   Libre, Total: Int64;
@@ -246,6 +262,12 @@ begin
     begin
       MsgBox('Elegí una carpeta completa para el motor y los modelos (por ejemplo D:\Kizuna Image Forge\motor).',
         mbError, MB_OK);
+      Result := False;
+    end
+    else if EsFAT(Motor) then
+    begin
+      MsgBox('La unidad ' + ExtractFileDrive(Motor) + ' está formateada en FAT32, que no guarda archivos de más de ' +
+        '4 GB, y varios modelos los superan. Elegí otro disco, o formateá esa unidad en NTFS o exFAT.', mbError, MB_OK);
       Result := False;
     end
     else if SameText(ExtractFileDrive(Motor), ExtractFileDrive(WizardDirValue)) then
