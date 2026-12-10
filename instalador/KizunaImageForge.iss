@@ -42,7 +42,15 @@ OutputDir=..\dist\windows
 OutputBaseFilename=KizunaImageForge-Setup-{#AppVersion}
 SetupIconFile={#Art}\setup.ico
 UninstallDisplayIcon={app}\KizunaImageForge.exe
+#ifdef Rapido
+; Setup para instalar en esta PC (compilar.py setup --sin-publicar): comprime en segundos, en varios hilos.
+Compression=lzma2/fast
+LZMANumBlockThreads=8
+#else
 Compression=lzma2
+LZMANumBlockThreads=4
+#endif
+LZMAUseSeparateProcess=yes
 SolidCompression=yes
 WizardStyle=modern dark
 WizardBackColor=#0c1734

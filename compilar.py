@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import contextmanager
 from zipfile import ZipFile
 from windows.version import VERSION
 
@@ -87,6 +89,12 @@ def ensure_apk(sdk, jdk):
         raise SystemExit("No encuentro el SDK de Android o el JDK para compilar la APK: indicá --sdk y --jdk "
                          f"o dejalos en {HERRAMIENTAS}.")
     before = built_info()
+    if apk_al_dia(before):
+        print(f"APK {before.get('version')} ({before.get('codigo')}) sin cambios desde la última compilación: se reusa.")
+        if not (PUBLICADA / "KizunaImageForge.apk").is_file() or \
+                (PUBLICADA / "KizunaImageForge.apk").stat().st_size != (DIST / "android" / "KizunaImageForge.apk").stat().st_size:
+            publish_apk()
+        return
     android(sdk, jdk)
     after = built_info()
     if before.get("fuente") and before.get("fuente") != after.get("fuente") and before.get("codigo") == after.get("codigo"):
@@ -94,11 +102,50 @@ def ensure_apk(sdk, jdk):
               "los celulares que ya la tienen no la van a actualizar. Subí versionCode y versionName en "
               "android/AndroidManifest.xml.")
 
+def apk_al_dia(info):
+    """¿La APK de dist/ ya es la de este código? Mismo android/, mismo instructivo y mismo versionCode."""
+    apk = DIST / "android" / "KizunaImageForge.apk"
+    if not apk.is_file() or "--recompilar" in sys.argv:
+        return False
+    try:
+        return (info.get("fuente") == apk_source_hash() and info.get("guia") == guia_hash()
+                and int(info.get("codigo", -1)) == version_apk()[1])
+    except (OSError, ValueError, AttributeError):
+        return False
+
+def guia_hash():
+    """Huella del instructivo que va dentro de la APK (texto, capturas y versión de la PC)."""
+    digest = hashlib.sha256(VERSION.encode())
+    for path in sorted((ROOT / "instalador").glob("instructivo*")) + sorted((ROOT / "instalador" / "instructivo_img").glob("*")):
+        if path.is_file():
+            digest.update(path.name.encode() + b"\0" + path.read_bytes())
+    logo = ROOT / "instalador" / "arte_completo" / "icono_250.png"
+    if logo.is_file():
+        digest.update(logo.read_bytes())
+    return digest.hexdigest()
+
+def enlazar(origen, destino):
+    """Copia instantánea: enlace duro si están en el mismo disco (los archivos solo se leen); si no, copia."""
+    destino = Path(destino)
+    destino.unlink(missing_ok=True)
+    try:
+        os.link(origen, destino)
+    except OSError:
+        shutil.copy2(origen, destino)
+
+@contextmanager
+def etapa(nombre):
+    """Muestra cuánto tardó cada parte de la compilación."""
+    inicio = time.perf_counter()
+    yield
+    print(f"⏱ {nombre}: {time.perf_counter() - inicio:.1f} s", flush=True)
+
 def run(*args):
     subprocess.run([str(arg) for arg in args], check=True, cwd=ROOT)
 
-def windows(sdk=None, jdk=None):
-    ensure_apk(sdk, jdk)
+def windows(sdk=None, jdk=None, con_zip=True):
+    with etapa("APK"):
+        ensure_apk(sdk, jdk)
     output = DIST / "windows"
     release = output / VERSION
     build = ROOT / "build"
@@ -111,7 +158,7 @@ def windows(sdk=None, jdk=None):
     apk = DIST / "android" / "KizunaImageForge.apk"
     if not apk.is_file() or not apk.with_suffix(".json").is_file():
         raise SystemExit("Falta la APK. Compilá antes con: python compilar.py android")
-    shutil.copy2(apk, mobile / "KizunaImageForge.apk")
+    enlazar(apk, mobile / "KizunaImageForge.apk")
     shutil.copy2(apk.with_suffix(".json"), mobile / "KizunaImageForge.json")
     numeric_version = tuple(map(int, VERSION.split("."))) + (0,)
     version_file.write_text(f"""VSVersionInfo(
@@ -128,19 +175,31 @@ def windows(sdk=None, jdk=None):
     ]
 )
 """, encoding="utf-8")
-    run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onedir", "--uac-admin",
-        "--name", "KizunaImageForge", "--paths", ROOT, "--distpath", release,
-        "--workpath", build / "windows", "--specpath", build, "--version-file", version_file,
-        "--icon", art / "icon.ico", "--add-data", f"{art};windows/arte",
-        "--add-data", f"{mobile};windows/movil",
-        "--add-data", f"{ROOT / 'entrenador'};entrenador",
-        "--add-data", f"{build_guide().parent};windows/ayuda",
-        ROOT / "windows" / "__main__.py")
+    # La carpeta de trabajo (build/windows) se conserva entre compilaciones: PyInstaller solo reanaliza lo que cambió.
+    with etapa("Programa de PC (PyInstaller)"):
+        run(sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--onedir", "--uac-admin",
+            "--log-level", "WARN",
+            "--name", "KizunaImageForge", "--paths", ROOT, "--distpath", release,
+            "--workpath", build / "windows", "--specpath", build, "--version-file", version_file,
+            "--icon", art / "icon.ico", "--add-data", f"{art};windows/arte",
+            "--add-data", f"{mobile};windows/movil",
+            "--add-data", f"{ROOT / 'entrenador'};entrenador",
+            "--add-data", f"{build_guide().parent};windows/ayuda",
+            ROOT / "windows" / "__main__.py")
     package = release / "KizunaImageForge"
     shutil.copy2(ROOT / "LEEME.md", package / "LEEME.md")
-    shutil.make_archive(str(output / f"KizunaImageForge-{VERSION}-Windows"), "zip",
-                        root_dir=release, base_dir=package.name)
+    zip_viejo = output / f"KizunaImageForge-{VERSION}-Windows.zip"
+    zip_viejo.unlink(missing_ok=True)   # nunca un zip de otra compilación de la misma versión
+    if con_zip:
+        armar_zip()
     anotar_version("pc")
+
+def armar_zip():
+    """El zip portátil solo hace falta para la release de GitHub: compilando para esta PC no se arma."""
+    output = DIST / "windows"
+    with etapa("Zip portátil"):
+        shutil.make_archive(str(output / f"KizunaImageForge-{VERSION}-Windows"), "zip",
+                            root_dir=output / VERSION, base_dir="KizunaImageForge")
 
 def build_guide():
     """build/ayuda/Instructivo.html: el instructivo con el logo y la versión, para el programa, la APK y el setup."""
@@ -193,12 +252,12 @@ def stage_setup(fichas=None):
     for name in incluidas:
         if not (loras_dir / name).is_file():
             raise SystemExit(f"Falta la LoRA {name} en {loras_dir}")
-        shutil.copy2(loras_dir / name, stage / "fichas" / "loras" / name)
+        enlazar(loras_dir / name, stage / "fichas" / "loras" / name)
     for entry in entries:
         entry.pop("creado", None)   # en una PC nueva no son «nuevas»: la marca es de las que se crean ahí
         image = source.parent / "retratos" / entry.get("retrato", "") if entry.get("retrato") else None
         if image and image.is_file():
-            shutil.copy2(image, portraits / image.name)
+            enlazar(image, portraits / image.name)
         else:
             entry["retrato"] = ""
     (stage / "fichas" / "personajes.json").write_text(json.dumps(entries, ensure_ascii=False, indent=1),
@@ -247,14 +306,29 @@ def lora_catalog(entries, loras_dir, incluidas):
                         "familia": "", "personajes": sorted(set(characters))})
     return catalog
 
-def setup(iscc, sdk=None, jdk=None, fichas=None):
-    """El único setup (usuarios nuevos y actualizaciones): programa, APK, fichas, LoRA propias e instructivo."""
+MARCA_RAPIDO = ROOT / "build" / "setup-rapido.txt"
+
+def setup(iscc, sdk=None, jdk=None, fichas=None, rapido=False):
+    """El único setup (usuarios nuevos y actualizaciones): programa, APK, fichas, LoRA propias e instructivo.
+    rapido: para instalar en esta PC (--sin-publicar): sin zip y con compresión rápida en varios hilos."""
     iscc = find_iscc(iscc)
-    windows(sdk, jdk)
-    stage_setup(fichas)
-    run(iscc, f"/DAppVersion={VERSION}", ROOT / "instalador" / "KizunaImageForge.iss")
+    inicio = time.perf_counter()
+    windows(sdk, jdk, con_zip=not rapido)
+    with etapa("Fichas, LoRA e instructivo"):
+        stage_setup(fichas)
+    compilar_instalador(iscc, rapido)
     shutil.copy2(ROOT / "build" / "setup" / "Instructivo.html",
                  DIST / "windows" / f"KizunaImageForge-{VERSION}-Instructivo.html")
+    print(f"⏱ Setup completo: {time.perf_counter() - inicio:.1f} s")
+
+def compilar_instalador(iscc, rapido):
+    with etapa("Instalador (Inno Setup" + (", compresión rápida)" if rapido else ")")):
+        run(iscc, "/Q", f"/DAppVersion={VERSION}", *(["/DRapido"] if rapido else []),
+            ROOT / "instalador" / "KizunaImageForge.iss")
+    if rapido:
+        MARCA_RAPIDO.write_text(VERSION, encoding="utf-8")
+    else:
+        MARCA_RAPIDO.unlink(missing_ok=True)
 
 REPO = "marcoscd2203/kizuna-image-forge"
 
@@ -284,6 +358,12 @@ def publish_release():
     if not Path(gh).exists():
         raise SystemExit("Falta GitHub CLI (gh) para publicar la release.")
     folder = DIST / "windows"
+    # Un setup compilado para esta PC (rápido) se recomprime bien y se le arma el zip antes de subirlo.
+    if MARCA_RAPIDO.is_file() and MARCA_RAPIDO.read_text(encoding="utf-8").strip() == VERSION \
+            and (ROOT / "build" / "setup" / "fichas").is_dir():
+        compilar_instalador(find_iscc(), rapido=False)
+    if not (folder / f"KizunaImageForge-{VERSION}-Windows.zip").is_file() and (folder / VERSION / "KizunaImageForge").is_dir():
+        armar_zip()
     files = [folder / f"KizunaImageForge-Setup-{VERSION}.exe", folder / f"KizunaImageForge-{VERSION}-Windows.zip",
              folder / f"KizunaImageForge-{VERSION}-Instructivo.html"]
     missing = [f.name for f in files if not f.exists()]
@@ -344,7 +424,6 @@ def instalar_local(esperar=600):
     datos/actualizaciones/locales y le avisa al programa abierto (que corre como administrador), que lo instala cuando
     no hay generación ni entrenamiento. Si el programa está cerrado, lo abre su tarea programada (también
     administrador) y lo instala al arrancar. Espera a que la versión instalada sea esta (hasta «esperar» segundos)."""
-    import time
     origen = DIST / "windows" / f"KizunaImageForge-Setup-{VERSION}.exe"
     if not origen.is_file():
         raise SystemExit(f"No está compilado el setup de la {VERSION}: corré antes «python compilar.py setup --sin-publicar».")
@@ -354,7 +433,7 @@ def instalar_local(esperar=600):
     destino = datos_instalados() / "actualizaciones" / "locales"
     destino.mkdir(parents=True, exist_ok=True)
     temporal = destino / (origen.name + ".copiando")
-    shutil.copy2(origen, temporal)
+    enlazar(origen, temporal)   # mismo disco: instantáneo en vez de copiar ~220 MB
     os.replace(temporal, destino / origen.name)   # el programa nunca ve un setup a medio copiar
     try:
         with open(r"\\.\pipe\AnimeStudioNuevo-instancia", "wb", buffering=0) as pipe:
@@ -369,11 +448,12 @@ def instalar_local(esperar=600):
         print(f"El programa estaba cerrado: se abrió con su tarea programada e instala la {VERSION} al arrancar.")
     if not esperar:
         return
-    limite = time.time() + esperar
+    inicio = time.time()
+    limite = inicio + esperar
     while time.time() < limite:
-        time.sleep(5)
+        time.sleep(2)
         if version_pc_instalada() == VERSION:
-            print(f"Instalada la {VERSION}.")
+            print(f"Instalada la {VERSION} ({time.time() - inicio:.0f} s).")
             return
     print(f"Todavía no se instaló la {VERSION} (¿se está generando o entrenando?): el programa la instala al quedar libre.")
 
@@ -444,8 +524,8 @@ def comprobar_versiones(apps, publicar=False):
             else:
                 print(f"AVISO {app.upper()}: la última compilada ({ultima['version']}, {donde}) no está en esta rama. "
                       "Revisá que sus cambios no se pierdan.")
+    instalada = version_pc_instalada()
     if "pc" in apps:
-        instalada = version_pc_instalada()
         if instalada and _numeros(instalada) > actual["pc"][1]:
             problemas.append(f"PC: la instalada es {instalada} y esta es {VERSION}: el setup la bajaría de versión.")
     if "apk" in apps:
@@ -461,7 +541,7 @@ def comprobar_versiones(apps, publicar=False):
         en_github = max((_numeros(e.rsplit("/v", 1)[-1]) for e in etiquetas if "/v" in e), default=())
         if en_github > actual["pc"][1]:
             problemas.append(f"GitHub ya tiene la release {'.'.join(map(str, en_github))}, más nueva que {VERSION}.")
-    print(f"Versiones: PC {VERSION} · APK {nombre_apk} ({codigo_apk}) · instalada {version_pc_instalada() or '—'} · "
+    print(f"Versiones: PC {VERSION} · APK {nombre_apk} ({codigo_apk}) · instalada {instalada or '—'} · "
           f"registro {registro.get('pc', {}).get('version', '—')} / {registro.get('apk', {}).get('version', '—')} "
           f"({registro_versiones()})")
     if problemas:
@@ -519,9 +599,7 @@ def android(sdk, jdk):
         run(jdk / "bin/keytool.exe", "-genkeypair", "-keystore", key, "-storepass",
             "android", "-keypass", "android", "-alias", "development", "-keyalg",
             "RSA", "-validity", "10000", "-dname", "CN=Anime Studio Nuevo Development")
-    manifest = (ROOT / "android/AndroidManifest.xml").read_text(encoding="utf-8")
-    version = re.search(r'android:versionName="([^"]+)"', manifest).group(1)
-    code = int(re.search(r'android:versionCode="(\d+)"', manifest).group(1))
+    version, code = version_apk()
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
         compiled = tmp / "res.zip"
@@ -539,9 +617,10 @@ def android(sdk, jdk):
         classes = tmp / "classes"
         classes.mkdir()
         sources = sorted((ROOT / "android/src").rglob("*.java")) + sorted(generated.rglob("*.java"))
-        run(jdk / "bin/javac.exe", "--release", "8", "-encoding", "UTF-8", "-classpath", jar, "-d", classes,
-            *sources)
-        run(java, "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
+        # Sin información de depuración (d8 --release la descarta igual) y sin compilar clases implícitas de más.
+        run(jdk / "bin/javac.exe", "--release", "8", "-encoding", "UTF-8", "-g:none", "-implicit:none", "-nowarn",
+            "-classpath", jar, "-d", classes, *sources)
+        run(java, "-XX:TieredStopAtLevel=1", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
             "--release", "--lib", jar, "--min-api", "29", "--output", tmp, *classes.rglob("*.class"))
         with ZipFile(unsigned, "a") as archive:
             for dex in tmp.glob("classes*.dex"):
@@ -550,13 +629,14 @@ def android(sdk, jdk):
         run(tools / "zipalign.exe", "-f", "4", unsigned, aligned)
         signed = tmp / "signed.apk"
         signer = tools / "lib/apksigner.jar"
-        run(java, "-jar", signer, "sign", "--ks", key, "--ks-pass", "pass:android",
-            "--ks-key-alias", "development", "--out", signed, aligned)
-        run(java, "-jar", signer, "verify", signed)
+        # zipalign ya alineó: apksigner firma sin rehacerlo y la verificación queda en el mismo paso (una JVM menos).
+        run(java, "-XX:TieredStopAtLevel=1", "-jar", signer, "sign", "--ks", key, "--ks-pass", "pass:android",
+            "--ks-key-alias", "development", "--alignment-preserved", "--out", signed, aligned)
+        run(java, "-XX:TieredStopAtLevel=1", "-jar", signer, "verify", signed)
         shutil.copy2(signed, output / "KizunaImageForge.apk")
     (output / "KizunaImageForge.json").write_text(
-        json.dumps({"version": version, "codigo": code, "paquete": "studio.nuevo", "fuente": apk_source_hash()},
-                   ensure_ascii=False),
+        json.dumps({"version": version, "codigo": code, "paquete": "studio.nuevo", "fuente": apk_source_hash(),
+                    "guia": guia_hash()}, ensure_ascii=False),
         encoding="utf-8")
     print(f"APK {version} (código {code}): {output / 'KizunaImageForge.apk'}")
     publish_apk()
@@ -575,6 +655,8 @@ if __name__ == "__main__":
                         help="Con «setup»: al terminar, lo instala en esta PC sin UAC (igual que «compilar.py instalar»).")
     parser.add_argument("--iscc", help="Ruta a ISCC.exe para compilar el instalador de Windows.")
     parser.add_argument("--fichas", help="personajes.json que lleva el setup (por defecto, el de esta PC).")
+    parser.add_argument("--recompilar", action="store_true",
+                        help="Recompila la APK aunque no haya cambiado nada desde la última vez.")
     parser.add_argument("--forzar", action="store_true",
                         help="Compila aunque el registro de versiones diga que pisaría una versión más nueva o distinta.")
     parser.add_argument("--sdk", default=default_sdk())
@@ -595,7 +677,7 @@ if __name__ == "__main__":
     if args.destino in ("windows", "todo"):
         windows(args.sdk, args.jdk)
     if args.destino in ("setup", "completo"):
-        setup(args.iscc, args.sdk, args.jdk, args.fichas)
+        setup(args.iscc, args.sdk, args.jdk, args.fichas, rapido=args.sin_publicar)
         if args.instalar:
             instalar_local()   # primero instalar y verificar; recién después subir
         if not args.sin_publicar:
