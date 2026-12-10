@@ -1047,11 +1047,12 @@ class Entrenador:
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
 
     def _buscar_medidas(self, carpeta, nombre, serie, etiqueta):
-        """Sin «medidas.json» en el dataset, busca las medidas oficiales en AniList, la wiki de Fandom de la serie y
-        la wiki de Danbooru (puente/medidas.py) y las guarda ahí con su fuente. Sin internet o sin datos, nada."""
+        """Una vez por dataset busca en AniList, la wiki de Fandom de la serie, Baidu Baike y la wiki de Danbooru
+        (puente/perfil_web.py) las medidas oficiales («medidas.json», si no estaba) y la personalidad y la rutina
+        («perfil.json», que asignar() suma a las notas de la ficha). Sin internet, nada y se reintenta la próxima."""
         destino, de_perfil = Path(carpeta) / "medidas.json", Path(carpeta) / "perfil.json"
-        if destino.is_file() and de_perfil.is_file():
-            return
+        if de_perfil.is_file():
+            return  # ya se buscó (perfil.json queda aunque no se halle nada: no se repite en cada reentreno)
         self._etapa(f"Buscando medidas, personalidad y rutina de «{nombre}» (AniList, Fandom, Baidu Baike, Danbooru)…",
                     nombre=nombre)
         try:
@@ -1060,8 +1061,10 @@ class Entrenador:
         except Exception:  # noqa: BLE001 — sin medidas se usa el escaneo de las imágenes oficiales
             return
         medidas = hallado.get("medidas") or {}
+        escribir_json(de_perfil, {k: hallado.get(k) or "" for k in ("personalidad", "rutina", "fuentes", "medidas")})
         if hallado.get("personalidad") or hallado.get("rutina"):
-            escribir_json(de_perfil, {k: hallado[k] for k in ("personalidad", "rutina", "fuentes")})
+            self._etapa(f"Perfil de «{nombre}»: " + " · ".join(
+                x for x in (hallado.get("personalidad"), hallado.get("rutina")) if x), nombre=nombre)
         if not destino.is_file() and any(k in medidas for k in ("busto", "copa")):
             escribir_json(destino, medidas)
             self._etapa(f"Medidas de «{nombre}»: " + ", ".join(f"{k} {v}" for k, v in medidas.items() if k != "fuente")
@@ -1545,6 +1548,16 @@ class Entrenador:
         return False
 
     @staticmethod
+    def notas_con_perfil(notas, info):
+        """Las notas con la personalidad y la rutina del perfil web del dataset, si la ficha no las tiene."""
+        carpeta = str(info.get("carpeta") or "")
+        hallado = leer_json(Path(carpeta) / "perfil.json") if carpeta and (Path(carpeta) / "perfil.json").is_file() else None
+        if not hallado:
+            return str(notas or "")
+        from puente.perfil_web import sumar_a_notas
+        return sumar_a_notas(notas, hallado)
+
+    @staticmethod
     def asignar(info, library, load_catalog):
         load_catalog()
         target = info.get("ficha")
@@ -1574,6 +1587,7 @@ class Entrenador:
                     "loras": [lora],
                     "notas": f"LoRA de Anima entrenada en esta PC. Activación · {trigger}."
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")}
+                entry["notas"] = Entrenador.notas_con_perfil(entry["notas"], info)
                 entry["danbooru"] = prompt_danbooru(entry)
                 entry = library.save_character(entry)
                 if not Entrenador.poner_retrato(library, entry["id"], info):
@@ -1657,6 +1671,7 @@ class Entrenador:
                 entry["ropa"] = ", ".join(info["ropa"])
             if trajes:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
+            entry["notas"] = Entrenador.notas_con_perfil(entry.get("notas"), info)
             entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
             # el que elegiste antes de entrenar; si no, el que pintó el entrenador cuando la ficha no tenía retrato o

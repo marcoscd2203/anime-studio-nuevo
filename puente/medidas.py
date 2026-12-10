@@ -134,10 +134,17 @@ def _pagina_fandom(base, nombre):
     buscado = json.loads(_pedir(api + urlencode({"action": "query", "list": "search", "srsearch": nombre,
                                                  "format": "json", "srlimit": 5}), timeout=6))
     palabras = {p for p in re.findall(r"\w+", nombre.lower()) if len(p) >= 3}
-    for resultado in (buscado.get("query") or {}).get("search") or []:
+
+    def sobrantes(resultado):
+        return len({p for p in re.findall(r"\w+", (resultado.get("title") or "").lower()) if len(p) >= 3} - palabras)
+
+    # la página del personaje (no «/Gallery» ni «/Relaciones») con su nombre en el título, en cualquier orden; la
+    # que menos palabras de más tiene primero y nunca un capítulo o un artículo con su nombre («Rem's Very Ordinary
+    # Happy Day» se tomaba como la página de Rem)
+    for resultado in sorted((buscado.get("query") or {}).get("search") or [], key=sobrantes):
         titulo = resultado.get("title") or ""
-        # la página del personaje (no «/Gallery» ni «/Relaciones») con su nombre en el título, en cualquier orden
-        if "/" in titulo or not palabras <= {p for p in re.findall(r"\w+", titulo.lower())}:
+        if ("/" in titulo or sobrantes(resultado) > 2
+                or not palabras <= {p for p in re.findall(r"\w+", titulo.lower())}):
             continue
         pagina = json.loads(_pedir(api + urlencode({"action": "parse", "page": titulo, "prop": "wikitext",
                                                     "format": "json", "redirects": 1}), timeout=8))

@@ -12,6 +12,20 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### Próxima versión: personalidad y rutina desde las wikis (9-12-2026, terminado el 10-12)
+Pedido: que el entrenador saque también la personalidad y la rutina de las páginas oficiales, con Baidu Baike como otra fuente.
+- [x] `puente/perfil_web.py` junta el texto de AniList, la wiki de Fandom de la serie (todos los idiomas), Baidu Baike global y la wiki de Danbooru. De ahí salen las medidas que falten, la personalidad (adjetivos en castellano que `puente/personalidad.py` convierte en caras y gestos) y hasta 4 actividades de su rutina como etiquetas Danbooru.
+- [x] `_buscar_medidas` lo corre una vez por dataset y guarda `perfil.json` (personalidad, rutina, fuentes y medidas) aunque no encuentre nada. Sin internet no lo guarda y lo reintenta en el próximo entrenamiento.
+- [x] `Entrenador.asignar` suma «Personalidad — …» y «Rutina · …» a las notas de la ficha, nueva o existente, solo si no tenía esas líneas (`sumar_a_notas`): lo escrito a mano no se pisa.
+- [x] Falsos positivos corregidos:
+  - Baike tiene cuatro «Rem»: ahora elige la entrada que nombra la serie en su descripción.
+  - Fandom tomaba «Rem's Very Ordinary Happy Day» como la página de Rem: ahora va primero el título con menos palabras de más (como mucho 2).
+  - Sin «acting», «voice actress» ni las oraciones de la seiyuu o el doblaje: le ponían escenario a Rem y a Himari.
+  - En castellano, «nada», «te», «estudiante» y «limpio» ya no cuentan como nadar, té, estudiar y limpiar.
+  - La negación («not shy», «dislikes people who are lazy») mira solo la misma oración.
+- [x] Probado sin ventanas: Himari (aplicada, desconfiada, temperamental, seria, reservada; combate y entrenamiento; 17 s), Nibutani (temperamental, amable, dulce…; lectura, estudio, porrista; 11 s) y Rem (formal, responsable, leal, protectora…; leer, limpiar, cocinar, cantar; 22 s). La segunda búsqueda en el mismo dataset no repite.
+- [ ] Compilar e instalar con la GPU libre (la PC tiene la 1.6.130; la 1.6.131 está compilada y sin instalar) y ver en un personaje nuevo que la ficha llega con «Personalidad —» y «Rutina ·».
+
 ### 1.6.130: entrenador pulido, medidas oficiales automáticas y Azuma Himari (9-12-2026)
 Pedidos: «Encárgate de pulir bien al entrenador. Si no consigue las medidas oficiales, que las saque del escaneo de imagen, de la página Fandom, alguna wiki o de Danbooru» y «Himari sigue sin parecerse a su versión del anime». El usuario pasó cinco capturas del anime y la página https://mato-seihei-no-slave.fandom.com/es/wiki/Himari_Azuma.
 - [x] `puente/medidas.py` busca las medidas oficiales sin `medidas.json` y las guarda en el dataset con su fuente:

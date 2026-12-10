@@ -18,7 +18,8 @@ from collections import Counter
 from urllib.parse import quote, urlencode
 
 from puente import medidas as _medidas
-from puente.medidas import ERRORES, IDIOMAS, NAVEGADOR, _limpio, _pagina_fandom, _pedir, _wikis_fandom, leer_medidas
+from puente.medidas import (ERRORES, IDIOMAS, NAVEGADOR, PALABRAS_VACIAS, _limpio, _pagina_fandom, _pedir,
+                           _wikis_fandom, leer_medidas)
 
 BAIKE = "https://baike.baidu.com"
 
@@ -78,7 +79,7 @@ NEGACION = re.compile(r"(?:\bnot|n't|\bnever|\bno\b|dislikes?|hates?|despises?|c
 ACTIVIDADES = [
     (r"cook(?:s|ing)?|chef|cocin", "cooking, holding ladle, apron"),
     (r"read(?:s|ing)? (?:books?|novels?|manga)|bookworm|\bnovels?\b|lectura|\bleer\b", "reading, holding book"),
-    (r"stud(?:y|ies|ying)|class representative|student council|delegad|estudi", "studying, holding pencil, notebook"),
+    (r"stud(?:y|ies|ying)|class representative|student council|delegad|\bestudia(?:r|ndo)?\b|sus estudios", "studying, holding pencil, notebook"),
     (r"train(?:s|ing)\b|work(?:s|ing)? out|exercis|entren", "exercising, sportswear, sweat"),
     (r"combat|fight(?:s|ing)?|battle|demon hunter|soldier|warrior|cazador|luch|combate", "fighting stance, serious"),
     (r"swords?(?:man|woman|smanship)?|katana|kendo|espada", "holding sword"),
@@ -87,11 +88,16 @@ ACTIVIDADES = [
     (r"guitar", "playing guitar, holding guitar"),
     (r"video ?games?|gamer|gaming|videojueg", "playing games, handheld game console"),
     (r"sweets|cakes?|desserts?|dulces|postres?|pasteles?", "eating, holding food, cake"),
-    (r"\btea\b|\bt[eé]\b", "drinking, holding cup, teacup"),
-    (r"drama club|theat(?:er|re)|acting|teatro", "stage, spotlight"),
+    # «te» suelto es un pronombre en castellano: solo «té verde», «tomar el té»…
+    (r"\btea\b|\bt[eé] (?:verde|negro|ingl[eé]s)\b|\btomar (?:el )?t[eé]\b", "drinking, holding cup, teacup"),
+    # sin «acting»: «acting as…» o «acting cold» no es teatro (a Rem le ponía un escenario)
+    # «voice actress» / «actriz de voz» es la de doblaje, no ella (a Himari le ponía un escenario)
+    (r"drama club|theat(?:er|re) club|club de teatro|(?<!voice )\bactress\b|\bactriz\b(?! de (?:voz|doblaje))",
+     "stage, spotlight"),
     (r"shopping|de compras", "shopping, shopping bag"),
-    (r"clean(?:s|ing)\b|housework|maid|limpi", "cleaning, holding broom"),
-    (r"swim(?:s|ming)?|nada", "swimming"),
+    (r"clean(?:s|ing)\b|housework|maid|\blimpia(?:r|ndo)?\b|limpieza", "cleaning, holding broom"),
+    # sin «nada»: en las wikis en castellano casi siempre es «nada» de «nada que ver» (a Rem le ponía a nadar)
+    (r"\bswim(?:s|ming)?\b|\bnadar\b|nataci[oó]n", "swimming"),
     (r"draw(?:s|ing)\b|paint(?:s|ing)\b|artist|dibuj|pint(?:a|ar)\b", "drawing, holding pencil, sketchbook"),
     (r"garden|flowers?|jard[ií]n|flores", "gardening, holding flower"),
     (r"\bcats?\b|\bgat[oa]s?\b", "petting, cat"),
@@ -102,6 +108,8 @@ ACTIVIDADES = [
     (r"photograph|camera|fotograf", "holding camera"),
 ]
 ACTIVIDADES = [(re.compile(patron, re.IGNORECASE), etiquetas) for patron, etiquetas in ACTIVIDADES]
+DOBLAJE = re.compile(r"voice actress|voice actor|voiced by|seiyuu|声優|actriz de voz|doblad[ao]|doblaje|"
+                     r"character song|opening|ending theme", re.IGNORECASE)
 SECCION = re.compile(r"^(=+)\s*([^=]+?)\s*\1\s*$", re.MULTILINE)
 SECCIONES_PERFIL = re.compile(r"personalit|personalidad|personnalit|性格|character design|trivia|curiosidades|"
                               r"datos|hobbies|aficiones|likes|gustos", re.IGNORECASE)
@@ -121,16 +129,26 @@ def secciones(wikitexto):
     return _limpio("\n".join(partes))
 
 
-def _baike(nombre):
-    """(ficha y diseño del personaje en Baidu Baike global, dirección) o ("", "")."""
+def _baike(nombre, titulos=()):
+    """(ficha y diseño del personaje en Baidu Baike global, dirección) o ("", ""). Con varias entradas del mismo
+    nombre (Baike tiene cuatro «Rem»: Re:Zero, Death Note, Princess Connect, 300 Great War) elige la que nombra su
+    serie en la descripción; si se sabe la serie y ninguna la nombra, ninguna."""
+    de_serie = {p for t in titulos for p in re.findall(r"\w+", str(t or "").lower())
+                if len(p) >= 3 and p not in PALABRAS_VACIAS}
     for idioma in ("es", "en"):
         sug = json.loads(_pedir(f"{BAIKE}/global/index/sug?" + urlencode({"word": nombre, "lang": idioma}),
                                 agente=NAVEGADOR))
         palabras = {p for p in re.findall(r"\w+", nombre.lower()) if len(p) >= 3}
+        candidatos = []
         for item in ((sug or {}).get("data") or {}).get("list") or []:
             titulo = item.get("lemmaTitle") or ""
             if not palabras <= {p for p in re.findall(r"\w+", titulo.lower())}:
                 continue
+            coinciden = len(de_serie & set(re.findall(r"\w+", str(item.get("lemmaDesc") or "").lower())))
+            if coinciden or not de_serie:
+                candidatos.append((-coinciden, len(candidatos), item))
+        for _, _, item in sorted(candidatos, key=lambda c: c[:2]):
+            titulo = item.get("lemmaTitle") or ""
             url = f"{BAIKE}/{item.get('language') or idioma}/item/{quote(titulo)}/{item.get('lemmaId')}"
             pagina = _pedir(url, agente=NAVEGADOR, timeout=12)
             datos = re.search(r'__NEXT_DATA__" type="application/json">(.*?)</script>', pagina, re.S)
@@ -193,7 +211,7 @@ def textos(nombre, serie="", etiqueta=""):
     except ERRORES:
         pass
     try:
-        texto, url = _baike(nombre)
+        texto, url = _baike(nombre, titulos)
         if texto.strip():
             salida.append((url, _limpio(texto), _limpio(texto)))
     except ERRORES:
@@ -208,12 +226,19 @@ def textos(nombre, serie="", etiqueta=""):
     return salida
 
 
+def _negado(texto, inicio):
+    """Si la palabra que empieza en «inicio» va negada en su oración («not shy», «dislikes people who are lazy»).
+    Solo mira la misma oración: «Dislikes people who are lazy. She is cheerful» negaba «cheerful»."""
+    antes = texto[max(0, inicio - 40):inicio]
+    return bool(NEGACION.search(re.split(r"[.;!?\n]", antes)[-1]))
+
+
 def rasgos(texto, masculino=False):
     """Los adjetivos de personalidad del texto, en castellano, del más nombrado al menos (sin los negados)."""
     cuenta = Counter()
     for patron, palabras in RASGOS:
         for m in patron.finditer(texto):
-            if not NEGACION.search(texto[max(0, m.start() - 40):m.start()]):
+            if not _negado(texto, m.start()):
                 cuenta[palabras[1 if masculino else 0]] += 1
     return [palabra for palabra, _ in cuenta.most_common()]
 
@@ -222,7 +247,7 @@ def rutina(texto):
     """Hasta cuatro actividades de su día, como grupos de etiquetas Danbooru (los más nombrados primero)."""
     cuenta = Counter()
     for patron, etiquetas in ACTIVIDADES:
-        n = sum(1 for m in patron.finditer(texto) if not NEGACION.search(texto[max(0, m.start() - 40):m.start()]))
+        n = sum(1 for m in patron.finditer(texto) if not _negado(texto, m.start()))
         if n:
             cuenta[etiquetas] += n
     return [etiquetas for etiquetas, _ in cuenta.most_common(4)]
@@ -245,9 +270,27 @@ def perfil(nombre, serie="", etiqueta="", masculino=False):
             fuentes.append(fuente)
     if medidas:
         medidas["fuente"] = ", ".join(fuentes)
-    de_perfil = "\n".join(p for _, _, p in hallados if p)
+    # sin las oraciones de la seiyuu o el doblaje: lo que canta o actúa la actriz no es del personaje
+    de_perfil = "\n".join(o for o in re.split(r"(?<=[.!?])\s+|\n", "\n".join(p for _, _, p in hallados if p))
+                          if not DOBLAJE.search(o))
     caracter = rasgos(de_perfil, masculino)[:6]
     actividades = rutina(de_perfil)
     return {"medidas": medidas, "fuentes": [f for f, _, _ in hallados],
             "personalidad": ", ".join(caracter).capitalize() + "." if caracter else "",
             "rutina": " | ".join(actividades)}
+
+
+PERSONALIDAD_LINEA = re.compile(r"^\s*personalidad\s*[·—:\-–]", re.IGNORECASE | re.MULTILINE)
+RUTINA_LINEA = re.compile(r"^\s*rutina\s*[·—:\-–]", re.IGNORECASE | re.MULTILINE)
+
+
+def sumar_a_notas(notas, hallado):
+    """Las notas de la ficha con «Personalidad — …» y «Rutina · …» del perfil web («perfil.json» del dataset),
+    solo las que la ficha no tiene: lo escrito a mano (o por una versión anterior) nunca se pisa."""
+    notas = str(notas or "").rstrip()
+    lineas = []
+    if (hallado or {}).get("personalidad") and not PERSONALIDAD_LINEA.search(notas):
+        lineas.append(f"Personalidad — {hallado['personalidad']}")
+    if (hallado or {}).get("rutina") and not RUTINA_LINEA.search(notas):
+        lineas.append(f"Rutina · {hallado['rutina']}")
+    return "\n".join(([notas] if notas else []) + lineas)
