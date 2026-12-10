@@ -2211,19 +2211,19 @@
  {
   "id": "9ea2589affd8",
   "nombre": "Azuma Himari",
-  "positivo": "1girl, adult, mature_female, azumahimari, (yellow_eyes:1.2), (aqua_hair:1.2), green_hair, dark_blue_hair, long_hair, very_long_hair, (hair_rings:1.2), double_bun, sidelocks, hair_between_eyes, large_breasts",
-  "ropa": "anti-demon_corps_uniform, military_uniform, black_jacket, red_trim, white_collar, high_collar, gold_epaulettes, epaulettes, gold_buttons, double-breasted, brown_belt, black_skirt, pleated_skirt, black_boots, thigh_boots",
-  "danbooru": "azuma himari (mato seihei no slave), mato seihei no slave, azumahimari, 1girl, adult, mature female, (yellow eyes:1.2), (aqua hair:1.2), green hair, dark blue hair, long hair, very long hair, (hair rings:1.2), double bun, sidelocks, hair between eyes, large breasts, anti-demon corps uniform, military uniform, black jacket, red trim, white collar, high collar, gold epaulettes, epaulettes, gold buttons, double-breasted, brown belt, black skirt, pleated skirt, black boots, thigh boots",
-  "negativo": "flat_chest, small_breasts, short_hair, blonde_hair, border, black_border, copyright_notice, signature, text",
-  "ropa_negativo": "",
+  "positivo": "1girl, anime_screenshot, anime_coloring, official_style, flat_color, cel_shading, clean_lineart, adult, mature_female, azumahimari, slender, narrow_waist, medium_breasts, (yellow_eyes:1.3), tsurime, v-shaped_eyebrows, (aqua_hair:1.2), dark_blue_hair, (very_long_hair:1.2), long_hair, hair_down, (hair_rings:1.3), sidelocks, hair_between_eyes",
+  "ropa": "anti-demon_corps_uniform, military_uniform, black_jacket, (short_sleeves:1.2), puffy_short_sleeves, red_trim, white_collar, high_collar, gold_epaulettes, epaulettes, gold_buttons, double-breasted, brown_belt, belt_buckle, black_skirt, pleated_skirt, black_boots, thigh_boots, buckle, high_heels",
+  "danbooru": "anime_screenshot, anime_coloring, official_style, flat_color, cel_shading, clean_lineart, azuma himari (mato seihei no slave), mato seihei no slave, adult, mature_female, azumahimari, slender, narrow_waist, medium_breasts, (yellow_eyes:1.3), tsurime, v-shaped_eyebrows, (aqua_hair:1.2), dark_blue_hair, (very_long_hair:1.2), long_hair, hair_down, (hair_rings:1.3), sidelocks, hair_between_eyes, anti-demon_corps_uniform, military_uniform, black_jacket, (short_sleeves:1.2), puffy_short_sleeves, red_trim, white_collar, high_collar, gold_epaulettes, epaulettes, gold_buttons, double-breasted, brown_belt, belt_buckle, black_skirt, pleated_skirt, black_boots, thigh_boots, buckle, high_heels",
+  "negativo": "short_hair, blonde_hair, border, black_border, copyright_notice, signature, text, flat_chest, small_breasts, large_breasts, huge_breasts, gigantic_breasts, hair_over_one_eye, 3d, realistic, glowing, bloom, lens_flare, chromatic_aberration, double_bun, hair_bun, braid, ponytail",
+  "ropa_negativo": "gloves, white_gloves, long_sleeves",
   "trajes": "Vestido: collared_shirt, dress_shirt, long_sleeves, open_shirt, shirt, white_shirt\nCasual con chaqueta: anti-demon_corps_uniform, black_jacket, jacket, military_uniform",
   "loras": [
    {
     "nombre": "Azuma-Himari.safetensors",
-    "fuerza": 0.45
+    "fuerza": 0.5
    }
   ],
-  "notas": "LoRA de Anima entrenada en esta PC. Activación · azumahimari. Etiquetas del dataset · adult, yellow_eyes, blue_hair, long_hair, epaulettes, large_breasts, hair_rings, aqua_hair, sidelocks, anti-demon_corps_uniform, military_uniform, black_jacket, half_up_ring.\n\nPersonalidad · Elegante, segura y orgullosa; serena incluso en combate.\nRutina · holding katana, katana | holding cup, teacup, tea | reading, holding book | crossed arms, wind",
+  "notas": "LoRA de Anima entrenada en esta PC (fuerza 0.5: con 0.45 volvían guantes y mangas largas).\nMedidas · 159 cm, 83 (D) / 57 / 86. Activación · azumahimari. Etiquetas del dataset · adult, yellow_eyes, blue_hair, long_hair, epaulettes, large_breasts, hair_rings, aqua_hair, sidelocks, anti-demon_corps_uniform, military_uniform, black_jacket, half_up_ring.\n\nPersonalidad · Elegante, segura y orgullosa; serena incluso en combate.\nRutina · holding katana, katana | holding cup, teacup, tea | reading, holding book | crossed arms, wind",
   "retrato": "9ea2589affd8.png"
  },
  {
