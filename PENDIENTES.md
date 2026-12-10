@@ -209,6 +209,12 @@ El entrenador tiene que priorizar siempre el diseño original del anime o de sus
 - [ ] Caras: sumar siempre recortes de cara de cerca de cada imagen oficial o captura. Ya lo hace `video_dataset.py` con los videos, pero no con las imágenes.
 - [ ] Resolución: permitir 640 px con `--descarga` cuando la placa no alcanza (a 640 sin descarga se cae con código 5).
 - [ ] Peso: las `oficial-*` y `referencia-*` ya cuentan x3 (`PESO_REFERENCIA`). Revisar si conviene más y que las capturas cuenten x2.
+- [ ] **Ficha técnica como entrada** (pedido del 10-12-2026): si el usuario pasa una ficha técnica (una hoja con vistas, expresiones, paleta, medidas y uniforme, como `datos\pendiente-himari-anime\referencias\07-ficha-tecnica-paleta.png`), el entrenador la escanea y usa todos sus datos para armar el personaje:
+  - Leer el texto con OCR (japonés y español o inglés): nombre, obra, estatura, medidas y copa, complexión, personalidad, rasgos clave y la lista del uniforme. Todo eso va a `medidas.json`, `perfil.json` y la ficha: medidas convertidas en etiquetas de cuerpo, personalidad y rutina en las notas, y el uniforme en `ropa` y `trajes`. La edad nunca sale de la ficha técnica: toda ficha es adulta (18+).
+  - Paleta: leer los códigos de color y los nombres de cada muestra y pasarlos a etiquetas (pelo, ojos, piel, uniforme). Guardarla en la ficha para comparar los renders.
+  - Recortar cada panel: vistas de frente, 3/4, perfil y espalda; cada expresión con su nombre (`smile`, `angry`, `blush`…), y los detalles de ojo, pelo, uniforme y accesorios. Cada recorte va al dataset con su .txt armado con el rótulo del panel y sin el texto.
+  - Si la hoja no es arte oficial (trazo distinto del anime, comparado con CCIP contra las oficiales), los datos y la paleta se usan igual, pero las imágenes van con poco peso o no van, para no cambiarle la cara.
+  - Mostrar en Entrenar lo que leyó (datos, paleta y recortes) para que el usuario lo corrija antes de entrenar.
 - [ ] Mostrar en Entrenar de dónde salió cada imagen (oficial / anime / fan art) y dejar que el usuario saque las que no van antes de entrenar.
 
 ### Azuma Himari calcada del anime (pedido del 10-12-2026, en pausa)
