@@ -364,6 +364,10 @@ SCENE_GROUPS = ("Sobre el mar", "Ciudad", "Pueblo")
 for _group in SCENE_GROUPS:
     RANDOM_CHOICES[f"{_group} · lugar aleatorio"] = tuple(
         name for name in CATALOG["fondo"][1] if name.startswith(f"{_group} · ") and name != f"{_group} · lugar aleatorio")
+# Grupos de Pose: «De pie (aleatoria)» sortea entre las «De pie · …», y así cada uno
+POSE_GROUPS = ("De pie", "Sentada", "En movimiento", "Tierna", "Viaje y aire libre")
+for _group in POSE_GROUPS:
+    RANDOM_CHOICES[f"{_group} (aleatoria)"] = tuple(name for name in CATALOG["pose"][1] if name.startswith(f"{_group} · "))
 
 # Una opción que cambia de prenda en cada imagen: el catálogo trae la versión genérica (vista previa) y al generar
 # se sortea una de estas. La ropa de práctica de baile de μ's: una por chica, en el color de cada una (la de Nico

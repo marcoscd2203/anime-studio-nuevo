@@ -18,13 +18,22 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - PC instalada: 1.6.130. La 1.6.131 / APK 2.51 está compilada y sin instalar. El perfil web va en la 1.6.132.
 
 **Lo abierto, por prioridad**
-- [ ] Compilar e instalar la 1.6.132 (perfil web y escenarios de mar, ciudad y pueblo) con la GPU libre y ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Después, push a main y release.
+- [ ] Compilar e instalar la 1.6.132 (perfil web, escenarios de mar, ciudad y pueblo, y poses nuevas) con la GPU libre y ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Después, push a main y release.
 - [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.131 o posterior, y comparar con las capturas del usuario.
 - [ ] Reentrenar a Alina Clover (su LoRA aprendió el texto) y a Suou Yuki (con las cuatro referencias de trajes).
 - [ ] En el celular: identificación (una foto, una tanda, una imagen de grupo, minimizar mientras identifica), barra de progreso y aviso de LoRA terminada, íconos de la 2.39, retratos y pintar retrato.
 - [ ] Comprobar que un personaje nuevo junta 40 imágenes; probar una pausa larga de entrenamiento.
 - [ ] Meta de 35 GB: el programa ocupa 35,33 GB; falta comprimir Anima Turbo v1.1 (≈0,9 GB, carga más lenta).
 - [ ] 77 fichas sin «Personalidad —»: con el perfil web se pueden completar solas al reentrenar, o con un pase aparte.
+
+### Próxima versión: más variedad de poses (pedido del 10-12-2026)
+Pedido: «Agregá más variedad de poses también».
+- [x] `puente/escena_catalogo.py` (Pose) suma cinco grupos de 10 poses de un solo personaje: **De pie**, **Sentada**, **En movimiento**, **Tierna** y **Viaje y aire libre** (este último pensado para los escenarios de mar, ciudad y pueblo).
+- [x] Cada grupo tiene «(aleatoria)» (`POSE_GROUPS` en `puente/escena.py`), que sortea dentro del grupo en cada imagen.
+- [x] Traducción Danbooru en `puente/escena_danbooru.py`; se reemplazaron las etiquetas no verificadas (`adjusting collar`, `arm on knee`, `legs dangling`, `leaning on rail`, `both hands up`, `hugging own body`) y se sacó `pov` de «Tirando de la mano del espectador» para no pelear con la Cámara.
+- [x] Probado sin ventanas: 55 opciones nuevas, sorteo por grupo y `condition_scene` en Illustrious y Anima con escenario y cámara.
+- [x] Instructivo: párrafo de Escenario/Pose con los cinco grupos.
+- [ ] Generar algunas imágenes de prueba de cada grupo con la GPU libre.
 
 ### Próxima versión: escenarios Sobre el mar, Ciudad y Pueblo con versiones (pedido del 10-12-2026)
 Pedido: «Agregá más escenarios del Sobre el mar y en la ciudad o pueblos, agrega varias versiones de cada uno».
