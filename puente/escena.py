@@ -786,10 +786,17 @@ TURBO_SCENE_WEIGHT = 1.3  # Turbo (CFG 1): el negativo no actúa, la Cámara y l
 SEASON_WORD = re.compile(r"\b(spring|summer|autumn|fall|winter)\b")
 
 
+# Luz y contraste: reforzadas o apiladas queman la imagen (saturación y blancos reventados), sobre todo en Anima
+# Turbo, donde el negativo no actúa. No reciben el refuerzo del orden; en Turbo, el contraste extremo se saca.
+LIGHT_TAGS = {"dynamic_lighting", "dramatic_lighting", "rim_lighting", "backlighting", "light_rays", "sidelighting",
+              "high_contrast", "chiaroscuro", "sunbeam", "god_rays", "lens_flare", "bloom", "glowing", "spotlight"}
+TURBO_BURN = {"high_contrast", "chiaroscuro", "lens_flare", "bloom"}
+
+
 def weighted(part, weight=ORDER_WEIGHT):
-    """Refuerza una etiqueta (no toca las que ya tienen peso ni las frases largas)."""
+    """Refuerza una etiqueta (no toca las que ya tienen peso, las frases largas ni la luz)."""
     text = part.strip()
-    if not text or text.startswith(("(", "[", "<")) or len(text.split()) > 6:
+    if not text or text.startswith(("(", "[", "<")) or len(text.split()) > 6 or to_tag(text) in LIGHT_TAGS:
         return text
     return f"({text}:{weight})"
 
@@ -1181,6 +1188,10 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         for key in [key for key in ("camara", "expresion") if key in selected]:
             selected[key] = ", ".join(weighted(part, TURBO_SCENE_WEIGHT) for part in split(selected[key]))
     scene_parts = [part for value in selected.values() for part in split(value)]
+    if guidance is not None and guidance <= 1:
+        # Turbo: sin contraste extremo y la luz sin pesos (con dos LoRA juntas la imagen salía quemada).
+        scene_parts = [to_tag(part).replace("_", " ") if to_tag(part) in LIGHT_TAGS else part
+                       for part in scene_parts if to_tag(part) not in TURBO_BURN]
     if undress_scene:
         have = {to_tag(part) for part in scene_parts}
         scene_parts += [tag for tag in UNCENSORED_POSITIVE if tag not in have]

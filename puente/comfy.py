@@ -531,6 +531,23 @@ def with_quality(positive, profile):
     return f"{tags}, {positive}" if profile["calidad_primero"] else f"{positive}, {tags}"
 
 
+# Varias LoRA a la vez en un modelo destilado (Anima Turbo, CFG ≤ 1,5) se suman y queman la imagen: dos personajes a
+# 0,6 + 0,45 salían con blancos reventados y halos; solas o con la suma en 0,75 salen limpias (10-12-2026, misma
+# semilla). Si la suma pasa el tope, todas bajan en la misma proporción y cada personaje conserva su balance.
+TOPE_LORAS_TURBO = 0.75
+
+
+def repartir_loras(loras, model, options):
+    loras = list(loras)
+    if len(loras) < 2 or model.get("familia") != "anima" or options.get("cfg", 1) > 1.5:
+        return loras
+    total = sum(max(0.0, float(strength)) for _, strength in loras)
+    if total <= TOPE_LORAS_TURBO:
+        return loras
+    factor = TOPE_LORAS_TURBO / total
+    return [(lora, round(float(strength) * factor, 3) if strength > 0 else strength) for lora, strength in loras]
+
+
 def workflow(model, positive, negative, width, height, loras=(), options=None, control=None,
              prefix="AnimeStudioNuevo/imagen"):
     def node(kind, **inputs):
@@ -551,6 +568,7 @@ def workflow(model, positive, negative, width, height, loras=(), options=None, c
     model_link = ["1", 0]
     if isinstance(loras, str):
         loras = [(loras, options["lora_fuerza"])] if loras else []
+    loras = repartir_loras(loras, model, options)
     for index, (lora, strength) in enumerate(loras):
         key = str(20 + index)
         # Anima también pasa por el clip: las LoRA entrenadas con train_llm_adapter traen

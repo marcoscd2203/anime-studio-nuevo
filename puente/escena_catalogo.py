@@ -1910,7 +1910,8 @@ CATALOG = {
         "Velas": "candlelight",
         "Dramática": "dramatic lighting",
         "Luz dinámica": "dynamic lighting",
-        "Iluminación dinámica": "(dynamic lighting:1.2), dramatic lighting, high contrast, rim lighting, light rays",
+        # Sin «high contrast» ni pesos: en Anima Turbo quemaban la imagen (blancos reventados, halos; 10-12-2026).
+        "Iluminación dinámica": "dynamic lighting, dramatic lighting, rim lighting, light rays",
     }),
     "paleta": ("Paleta de color", {
         "Tonos pastel": "pastel color palette",
