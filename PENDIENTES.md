@@ -15,6 +15,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 **Estado actual**
 - Rama con lo más nuevo: `claude/project-review-da8a8b` (worktree `project-review-da8a8b`). Trae toda `claude/revision-pendientes-ba5683` (1.6.127 a 1.6.131) más el perfil web terminado.
 - main y GitHub: 1.6.126 / APK 2.48. Lo posterior no está subido.
+- **1.6.136 compilada** (10-12, sin instalar ni publicar): setup Normal o Portable y carpeta del motor elegible. El instalador se le pasó al usuario para probarlo.
 - PC instalada: **1.6.135** (10-12 03:07: Pose «Posando para la foto» y setup fuera del job de la tarea). Antes: 1.6.134 (9-12 22:44, instalada sin UAC por el propio programa): perfil web, escenarios, poses e instalación local sin UAC. Exe 1.6.134, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). Nada posterior a la 1.6.126 está en GitHub.
 
 **Lo abierto, por prioridad**
@@ -55,6 +56,19 @@ Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, of
 - [x] Probado sin ventanas: 219 opciones, todas con traducción, sorteo por grupo, `condition_scene` en Illustrious y Anima, e `indoor_scene` reconoce interiores (sala del trono sí, bosque no).
 - [x] Instructivo: los nueve grupos en el párrafo de Escenario.
 - [ ] Generar imágenes de prueba de algunos lugares por grupo con la GPU libre (sobre todo gremio, mazmorra y ciudad medieval en Illustrious, que no tiene una etiqueta «guild»).
+
+### 1.6.136: instalación portable y carpeta del motor (pedido del 10-12-2026)
+Pedido: «modifiques el setup […] le agregues una instalación tipo portable y te deje elegir donde instalar la aplicación y todas sus dependencias», y «que el programa sea 100% funcional con la versión portable».
+- [x] Setup: página **Tipo de instalación** (Normal / Portable), carpeta del programa y página **Motor y modelos** (puede ser otro disco). En silencio: `/PORTABLE=1` y `/MOTOR="..."`; `/CURRENTUSER` instala sin administrador.
+- [x] Portable: `portable.txt` en la carpeta; sin desinstalador ni entrada en Programas (`Uninstallable` / `CreateUninstallRegKey`), sin menú Inicio, sin regla del Firewall (la abre el programa) ni tarea del actualizador (`--registrar-actualizador` no hace nada). No se lleva los datos de `%LOCALAPPDATA%`.
+- [x] Carpeta del motor elegida: `carpeta-motor.txt` (UTF-8) al lado del exe; `rutas.motor_predeterminado()` la usa (asistente y detección).
+- [x] Actualizaciones (GitHub y locales): `run_setup` pasa `/DIR` con la carpeta del programa y `/PORTABLE=1` si es portable.
+- [x] Mudanza: si la portable se abre en otro lugar (otra letra de unidad u otra PC), `rutas.reubicar()` corrige las rutas de preferencias, JSON y `carpeta-motor.txt` (guarda la ubicación en `datos/ubicacion.txt`).
+- [x] El setup no deja poner el motor en FAT32 (archivos de más de 4 GB) y avisa del espacio: 35 GB en una unidad, o 15 + 20 GB en dos.
+- [x] Probado sin ventanas ni UAC: instalación portable silenciosa en una carpeta temporal (exe, 132 fichas, sin desinstalador, sin entrada en Programas ni accesos), exe con `--registrar-actualizador` (no crea ni toca la tarea), actualización encima (sigue portable y conserva motor y datos), mudanza simulada y argumentos de actualización.
+- [ ] Probar a la vista las páginas nuevas del asistente del setup: lo prueba el usuario.
+- [ ] La normal y la portable no pueden estar abiertas a la vez en la misma PC (mismo puerto 8870 y misma instancia).
+- [ ] Instalar la 1.6.136 en la PC y subir a GitHub cuando lo diga el usuario.
 
 ### 1.6.135: el setup local moría si el programa lo había abierto la tarea programada (10-12-2026)
 - Síntoma: `compilar.py setup --sin-publicar --instalar` entregó la 1.6.135, el programa la lanzó, el setup lo cerró y quedó cortado en «Shutting down applications» (`datos\actualizaciones\setup.log`). Resultado: el programa cerrado y la 1.6.134 instalada. Pasó dos veces (02:36 y 02:47).
