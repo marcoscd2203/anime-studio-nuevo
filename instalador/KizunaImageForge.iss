@@ -194,7 +194,7 @@ end;
 
 function GetVolumeInformation(lpRootPathName, lpVolumeNameBuffer: String; nVolumeNameSize: DWORD;
   var lpVolumeSerialNumber, lpMaximumComponentLength, lpFileSystemFlags: DWORD; lpFileSystemNameBuffer: String;
-  nFileSystemNameSize: DWORD): BOOL; external 'GetVolumeInformationW@kernel32.dll stdcall';
+  nFileSystemNameSize: DWORD): Boolean; external 'GetVolumeInformationW@kernel32.dll stdcall';
 
 // FAT y FAT32 (pendrives y discos externos de fábrica) no guardan archivos de más de 4 GB, y varios modelos lo son.
 function EsFAT(Carpeta: String): Boolean;
