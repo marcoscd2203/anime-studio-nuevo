@@ -26,6 +26,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp")
 MINIMO = 4
 PESO_REFERENCIA = 3  # las imágenes «referencia-*» u «oficial-*» (diseño oficial) cuentan este número de veces
+# Lo fiel al anime manda sobre el fan art: con fan art de sobra, la LoRA aprende «su propio diseño» (Azuma Himari
+# salía con otra cara). Las capturas del anime y los recortes de cara de las imágenes fieles pesan el doble.
+PESO_CAPTURA = 2  # fotogramas «video-*» / «captura-*» o descripciones con anime_screencap
+PESO_CARA = 2  # recortes de cara («cara-*») de las imágenes fieles, para que la cara salga calcada
+FIELES_SUFICIENTES = 12  # con tantas imágenes fieles (oficiales + capturas), el fan art se limita
+PARTE_FAN_ART = 0.5  # ... a esta parte de las fieles (mínimo 4)
+ORDEN_FAN_ART = ("danbooru-", "safebooru-", "konachan-", "yandere-")  # los boorus antes que la web y Pinterest
+LADO_CARA = 160  # recortes de cara más chicos que esto no enseñan nada
+LADO_CARA_GUARDADO = 512  # los más chicos se agrandan a esto (las oficiales de cuerpo entero suelen ser chicas)
+ANCHOS_CARA = 2.0  # lado del recorte, en anchos de cara: el detector marca ojos y nariz, esto suma pelo y cuello
+PARTE_CARA = 0.75  # solo si el recorte ocupa menos que esto del lado mayor: en un retrato la cara ya se ve
+VRAM_ALTA_RESOLUCION = 12  # GiB: a 640 px, por debajo, «Ahorrar VRAM» se activa solo (con 8 GB se caía al entrenar)
 LADO_MINIMO = 192
 RESOLUCIONES = (384, 448, 512, 640)
 VRAM_JUSTA = 7.5  # GiB: por debajo, «Ahorrar VRAM» se activa solo
@@ -324,8 +336,9 @@ def depurar(muestras):
     return buenas
 
 
-def etiquetador_wd(o):
-    """El etiquetador WD que bajó el armado de datasets, si ya está: el entrenador no instala nada."""
+def herramientas(o):
+    """La carpeta de herramientas que armó el armado de datasets (etiquetador WD, detector de caras y sus
+    librerías), con sus librerías al final de sys.path: el entrenador no instala nada."""
     candidatas = [Path(o.trabajo).resolve().parent.parent / "herramientas"]
     if os.environ.get("KIF_DATOS"):
         candidatas.append(Path(os.environ["KIF_DATOS"]) / "herramientas")
@@ -336,9 +349,15 @@ def etiquetador_wd(o):
         if modelo.is_file() and tags.is_file():
             if str(carpeta / "lib") not in sys.path:
                 sys.path.append(str(carpeta / "lib"))  # al final: nunca reemplaza una librería del motor
-            from video_dataset import Etiquetador
-            return Etiquetador(modelo, tags)
+            return carpeta
     raise FileNotFoundError("falta el etiquetador WD")
+
+
+def etiquetador_wd(o):
+    """El etiquetador WD que bajó el armado de datasets, si ya está."""
+    carpeta = herramientas(o)
+    from video_dataset import Etiquetador
+    return Etiquetador(carpeta / "modelos" / "wd-vit-tagger-v3.onnx", carpeta / "modelos" / "wd-vit-tagger-v3.csv")
 
 
 def guardar_recorte(ruta, rgb):
@@ -412,9 +431,125 @@ def referencia(imagen):
     return imagen.stem.lower().startswith(("referencia-", "oficial-"))
 
 
+def captura(imagen):
+    """Fotograma del anime: del analizador de video o con «anime_screencap» en su descripción."""
+    if imagen.stem.lower().startswith(("video-", "captura-")):
+        return True
+    archivo = imagen.with_suffix(".txt")
+    return archivo.is_file() and "anime_screencap" in archivo.read_text(encoding="utf-8-sig", errors="ignore")
+
+
+def fiel(imagen):
+    """Diseño original de la obra: arte oficial, referencia del usuario o captura del anime."""
+    return referencia(imagen) or captura(imagen)
+
+
+def peso(imagen):
+    if referencia(imagen):
+        return PESO_REFERENCIA
+    if imagen.stem.lower().startswith("cara-"):
+        return PESO_CARA
+    return PESO_CAPTURA if captura(imagen) else 1
+
+
 def con_peso(muestras):
-    """Repite las referencias del diseño oficial: el entrenamiento las ve más seguido que al fan art."""
-    return [m for m in muestras for _ in range(PESO_REFERENCIA if referencia(m) else 1)]
+    """Repite lo fiel a la obra: el entrenamiento ve más seguido el arte oficial, las capturas y las caras que el
+    fan art."""
+    return [m for m in muestras for _ in range(peso(m))]
+
+
+def limitar_fan_art(muestras, o):
+    """Con imágenes fieles de sobra, el fan art se limita a la mitad de ellas (los boorus primero, la web y
+    Pinterest al final): cada dibujante le enseña otra cara y la LoRA termina con un diseño propio."""
+    fieles = [m for m in muestras if fiel(m)]
+    otras = [m for m in muestras if not fiel(m)]
+    tope = max(4, int(len(fieles) * PARTE_FAN_ART))
+    if len(fieles) < FIELES_SUFICIENTES or len(otras) <= tope:
+        return muestras
+    otras.sort(key=lambda m: next((i for i, p in enumerate(ORDEN_FAN_ART) if m.stem.lower().startswith(p)),
+                                  len(ORDEN_FAN_ART)))
+    fuera = set(otras[tope:])
+    nota = (f"{len(fieles)} imágenes fieles al anime (oficiales y capturas): quedaron afuera {len(fuera)} de fan art "
+            f"de {len(otras)}, para que la LoRA no aprenda otro diseño.")
+    if nota not in o.notas:
+        o.notas.append(nota)
+        print(nota, flush=True)
+    return [m for m in muestras if m not in fuera]
+
+
+CARA = re.compile(r"(^|_)(hair|bangs|sidelocks|ahoge|eyes|eyebrows|eyelashes|pupils|blush|smile|mouth|teeth|fang|"
+                  r"lips|ears|earrings|freckles|mole|forehead|face|hairband|hairclip|ornament|ribbon|choker|"
+                  r"collar|epaulettes|grin|frown|pout|wink|tears|angry|surprised|embarrassed|nervous|sad|happy|"
+                  r"crying|laughing|expressionless|serious|smug|:d|:o|:p|;d)($|_)")
+
+
+RETRATO = re.compile(r"(^|[,_ ])(portrait|close-up|face_focus|eye_focus)($|[,_ ])")
+
+
+def recorte_cara(rgb, detector):
+    """Cuadrado alrededor de la cara más grande (con el pelo y el cuello), o None si no hay cara o si la imagen
+    ya es un retrato."""
+    import cv2
+    alto, ancho = rgb.shape[:2]
+    escala = 960 / max(alto, ancho)
+    chico = cv2.resize(rgb, (max(1, int(ancho * escala)), max(1, int(alto * escala))),
+                       interpolation=cv2.INTER_AREA if escala < 1 else cv2.INTER_CUBIC)
+    gris = cv2.equalizeHist(cv2.cvtColor(chico, cv2.COLOR_RGB2GRAY))
+    caras = detector.detectMultiScale(gris, scaleFactor=1.05, minNeighbors=3, minSize=(24, 24))
+    if not len(caras):
+        return None
+    x, y, w, _ = (int(v / escala) for v in max(caras, key=lambda c: c[2]))
+    lado = int(w * ANCHOS_CARA)
+    # sin lugar para el recorte entero (la cara ya llena la imagen) o la imagen ya es un retrato: nada que sumar
+    if lado < LADO_CARA or lado > min(alto, ancho) or lado > PARTE_CARA * max(alto, ancho):
+        return None
+    x0 = max(0, min(ancho - lado, x + w // 2 - lado // 2))
+    y0 = max(0, min(alto - lado, y - int(lado * 0.3)))   # más arriba: lazos, moños y orejas
+    return rgb[y0:y0 + lado, x0:x0 + lado].copy()
+
+
+def caras_fieles(muestras, o):
+    """Un recorte de cara de cada imagen fiel donde la cara se ve chica (cuerpo entero, plano medio), con el
+    detector de caras anime del analizador de video. A 448-640 px la cara de un cuerpo entero ocupa unos 40 px:
+    la LoRA aprende el traje pero no los ojos ni la boca, y el modelo base la completa con su propio estilo."""
+    try:
+        xml = herramientas(o) / "modelos" / "animeface.xml"
+        if not xml.is_file():
+            return []
+        import cv2
+        import numpy as np
+        from PIL import Image
+    except (FileNotFoundError, ImportError):
+        return []
+    detector = cv2.CascadeClassifier(str(xml))
+    destino = Path(o.trabajo) / "caras"
+    destino.mkdir(parents=True, exist_ok=True)
+    salida = []
+    for imagen in muestras:
+        if not fiel(imagen) or imagen.stem.lower().startswith("cara-"):
+            continue
+        original = descripcion(imagen, o.disparador, o.base_texto)
+        if RETRATO.search(original.lower().replace(" ", "_")):
+            continue   # ya es un primer plano: el detector confundiría un ojo con la cara
+        try:
+            with Image.open(imagen) as archivo:
+                cara = recorte_cara(np.array(archivo.convert("RGB")), detector)
+        except Exception:  # noqa: BLE001 — una imagen rara no frena el entrenamiento
+            continue
+        if cara is None:
+            continue
+        retrato = Image.fromarray(cara)
+        if retrato.width < LADO_CARA_GUARDADO:
+            retrato = retrato.resize((LADO_CARA_GUARDADO, LADO_CARA_GUARDADO), Image.Resampling.LANCZOS)
+        archivo = destino / f"cara-{imagen.stem}.png"
+        retrato.save(archivo)
+        propias = [t.strip() for t in original.split(",") if t.strip()]
+        sujeto = [t for t in propias if t in ("1girl", "1boy", "solo", "adult")] or ["1girl", "solo"]
+        rostro = [t for t in propias if CARA.search(t.lower().replace(" ", "_"))]
+        archivo.with_suffix(".txt").write_text(", ".join(dict.fromkeys([*sujeto, *rostro, "portrait", "close-up"])),
+                                               encoding="utf-8")
+        salida.append(archivo)
+    return salida
 
 
 def _mayoria(textos, disparador):
@@ -504,7 +639,7 @@ def entrenar(o):
     sys.path.insert(0, str(carpeta))
     os.chdir(carpeta)
     fase("preparar")
-    muestras = sin_texto(depurar(imagenes(o.dataset)), o)
+    muestras = limitar_fan_art(sin_texto(depurar(imagenes(o.dataset)), o), o)
     if len(muestras) < MINIMO:
         raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
     o.etiquetas = etiquetas_comunes([descripcion(m, o.disparador, o.base_texto) for m in muestras], o.disparador,
@@ -519,7 +654,11 @@ def entrenar(o):
         for etiqueta in dict.fromkeys(t.strip() for t in descripcion(muestra, o.disparador, o.base_texto).split(",")):
             if etiqueta:
                 frecuencia[etiqueta] = frecuencia.get(etiqueta, 0) + 1
-    muestras = con_peso(muestras)
+    # después de las etiquetas comunes: los recortes de cara no muestran la ropa y no la sacan de la ficha
+    caras = caras_fieles(muestras, o)
+    if caras:
+        print(f"{len(caras)} recortes de cara de las imágenes fieles, con peso ×{PESO_CARA}.", flush=True)
+    muestras = con_peso(muestras + caras)
     textos = [descripcion(m, o.disparador, o.base_texto) for m in muestras]
     sin_descripcion = sum(not m.with_suffix(".txt").is_file() for m in muestras)
     if sin_descripcion:
@@ -543,7 +682,7 @@ def entrenar(o):
 
     if not o.descarga and torch.cuda.is_available():
         vram = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
-        if vram < VRAM_JUSTA:
+        if vram < VRAM_JUSTA or (o.resolucion >= 640 and vram < VRAM_ALTA_RESOLUCION):
             o.descarga = True
             o.notas.append(f"«Ahorrar VRAM» activado solo (la GPU tiene {vram:.1f} GB).")
             print(o.notas[-1], flush=True)

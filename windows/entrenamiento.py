@@ -31,6 +31,9 @@ BASE = "anima-turbo-v1.1.safetensors"  # las LoRA se entrenan para Anima Turbo v
 MINIMO = 4
 RANGOS = (4, 8, 16, 32)
 RESOLUCIONES = (384, 448, 512, 640)
+# El automático entrena a 640 px: a 448 la cara de un cuerpo entero queda en unos 40 px y la LoRA no la aprende
+# (el entrenador activa «Ahorrar VRAM» solo si la placa tiene menos de 12 GB).
+RESOLUCION_AUTO = 640
 PERDIDA = re.compile(r"loss=([0-9.]+)")
 DISPARADOR = re.compile(r"[\w .()-]{2,40}")
 NOMBRE_DATASET = re.compile(r"[\w][\w .()-]{0,59}")
@@ -1300,7 +1303,7 @@ class Entrenador:
                     continue
                 self._revisar(esperar=False)   # cancelado justo antes de arrancar: no entrena
                 self.iniciar({"carpeta": str(carpeta), "nombre": nombre, "base": base,
-                              "ficha": "auto:" + nombre, "negativo": negativo,
+                              "ficha": "auto:" + nombre, "negativo": negativo, "resolucion": RESOLUCION_AUTO,
                               "reemplazar": True, "origen": tarea["origen"], "retrato": tarea.get("retrato") or "",
                               "retrato_nuevo": bool(tarea.get("retrato_nuevo"))})
                 break

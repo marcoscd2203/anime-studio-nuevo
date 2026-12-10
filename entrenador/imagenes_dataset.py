@@ -44,7 +44,13 @@ DESCARTE = {"comic", "4koma", "monochrome", "greyscale", "sketch", "lineart", "m
             "silhouette", "pixel_art", "faceless", "loli", "shota", "child", "aged_down", "nude", "completely_nude",
             "nipples", "pussy", "penis", "sex", "panties", "pantyshot", "underwear", "bikini", "foot_focus",
             "ass_focus", "breast_focus", "censored", "mosaic_censoring", "parody", "meme", "blurry", "dark",
-            "eye_focus", "out_of_frame", "head_out_of_frame", "too_many", "cropped_torso", "letterboxed"}
+            "eye_focus", "out_of_frame", "head_out_of_frame", "too_many", "cropped_torso", "letterboxed",
+            # fotos de productos (almohadas, pósters, llaveros) y trazos que no son los de la obra: le enseñan a la
+            # LoRA otra cara (Azuma Himari tenía una almohada, un acrílico y fan art en acuarela y pop art)
+            "dakimakura_(medium)", "poster_(object)", "photo_background", "product_placement", "merchandise",
+            "keychain", "bag_charm", "button_badge", "traditional_media", "watercolor_(medium)", "oekaki",
+            "retro_artstyle", "glitch", "halftone"}
+ESTILO_OFICIAL = "official_style"  # el etiquetador WD lo marca en lo dibujado como el arte de la obra
 NO_APTO = {"questionable", "explicit"}
 
 
@@ -83,12 +89,15 @@ def decodificar(datos):
     return imagen[:, :, ::-1].copy()   # RGB
 
 
-def clasificar(etiquetador, rgb):
-    """(generales, personajes, clasificación) de una imagen entera."""
+def clasificar(etiquetador, rgb, estilo=None):
+    """(generales, personajes, clasificación) de una imagen entera. Con `estilo` (un dict), guarda en
+    estilo["oficial"] la probabilidad de «official_style» aunque no pase el umbral: ordena la web por fidelidad."""
     from video_dataset import UMBRAL_PERSONAJE
     probs = etiquetador.probabilidades(rgb)
     generales, personajes, clases = {}, {}, {}
     for i, (nombre, categoria, p) in enumerate(zip(etiquetador.nombres, etiquetador.categorias, probs)):
+        if estilo is not None and nombre == ESTILO_OFICIAL:
+            estilo["oficial"] = float(p)
         if categoria == 9:
             clases[nombre] = float(p)
         elif categoria == 4 and p >= UMBRAL_PERSONAJE:
@@ -230,7 +239,8 @@ def main():
         if min(rgb.shape[:2]) < LADO_MINIMO:
             motivos["muy chica"] += 1
             continue
-        generales, personajes, clase = clasificar(etiquetador, rgb)
+        estilo = {}
+        generales, personajes, clase = clasificar(etiquetador, rgb, estilo)
         original = None
         if clase not in NO_APTO and not DESCARTE & set(generales) and con_texto(generales):
             # una firma o un usuario en el borde: se recorta y se vuelve a mirar
@@ -238,12 +248,13 @@ def main():
             if recorte is not None:
                 original = huella(rgb)
                 rgb, datos = recorte, b""
-                generales, personajes, clase = clasificar(etiquetador, rgb)
+                generales, personajes, clase = clasificar(etiquetador, rgb, estilo)
                 motivos_recorte["recortadas para sacar la firma"] += 1
         candidatos.append({"id": fila["id"], "fuente": fila["fuente"], "etiquetas": set(fila.get("etiquetas") or []),
                            "imagen": rgb, "datos": datos, "extension": extension_de(datos), "generales": generales,
                            "personajes": personajes, "clase": clase, "firma": firma(generales),
-                           "huella": huella(rgb), "original": original, "tipo": "imagen"})
+                           "huella": huella(rgb), "original": original, "tipo": "imagen",
+                           "oficial": estilo.get("oficial", 0.0)})
         if i % 4 == 0:
             avance(40 + 45 * i / max(1, len(bajadas)))
 
@@ -274,8 +285,10 @@ def main():
             motivos[razon] += 1
         else:
             buenos.append(c)
-    # los de los boorus primero (más fiables), después la web; los repetidos fuera, también contra el dataset
-    buenos.sort(key=lambda c: (not (buscado and buscado in c["etiquetas"]), c["fuente"] in ("web", "pinterest")))
+    # los de los boorus primero (más fiables), después la web; dentro de cada grupo, lo que más se parece al trazo
+    # de la obra («official_style»); los repetidos fuera, también contra el dataset
+    buenos.sort(key=lambda c: (not (buscado and buscado in c["etiquetas"]), c["fuente"] in ("web", "pinterest"),
+                               -round(c["oficial"], 1)))
     vistas = huellas_existentes(salida)
     elegidos = []
     for c in buenos:
