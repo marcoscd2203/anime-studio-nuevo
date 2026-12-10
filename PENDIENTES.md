@@ -32,7 +32,8 @@ Pedidos: «Encárgate de pulir bien al entrenador. Si no consigue las medidas of
 - [x] La limpieza («Datasets que ya no se usan») no toca carpetas con `medidas.json` o con `referencia-*`. Se habían borrado los datasets de Nibutani y de Himari.
 - [x] Trajes, corregido: `outfit_title` busca solo entre trajes completos (el uniforme de mucama de Rem se leía «Delantal»). Sin un traje habitual claro no se descarta nada: Rem perdía su ropa.
 - [x] Himari: sus 5 capturas están como `referencia-usuario-1..5` en su dataset, con descripción a mano (pelo `aqua_hair`, `hair_rings`, uniforme con `red_trim`, `puffy_short_sleeves`, `gold_epaulettes`, `thigh_boots`). La de la camisa blanca va como traje alternativo. Escaneadas: sumaron `puffy_sleeves`, `black_jacket`, `buckle`, etc. La de Nibutani pasó a `referencia-usuario-1`.
-- [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.130 y comparar sus imágenes de prueba con las capturas del usuario.
+- [x] Al reentrenar, la ficha toma también el peinado nuevo y saca los que chocan (`double_bun` de Himari junto a `hair_rings`). 1.6.131.
+- [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.131 y comparar sus imágenes de prueba con las capturas del usuario.
 
 ### 1.6.129: traje original y trajes alternativos sin etiqueta de traje oficial (9-12-2026)
 Pedido: «Revisa por qué el entrenador está haciendo a Nibutani Shinka de forma que no se parece al diseño original del anime» y «Dejá ese uniforme de porrista como traje alternativo; su uniforme escolar es su uniforme original». El usuario pasó también la imagen oficial del anime.

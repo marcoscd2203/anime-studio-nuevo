@@ -293,6 +293,8 @@ CUERPO_DESCRIPCION = re.compile(r"^\(?(flat_chest|small_breasts|medium_breasts|l
 
 COLOR_RASGO = re.compile(r"^(?:light_|dark_)?(?:black|brown|blonde|red|orange|pink|purple|blue|aqua|green|white|grey|"
                          r"gray|silver|yellow|gold|amber)_(?:hair|eyes)$")
+PEINADO_RASGO = re.compile(r"(^|_)(twintails|braids?|ponytail|buns?|hair_rings|drills?|one_side_up|two_side_up|"
+                           r"hime_cut|bob_cut|odango|updo)($|_)")
 TALLES = ("flat_chest", "small_breasts", "medium_breasts", "large_breasts", "huge_breasts")
 
 
@@ -1616,6 +1618,13 @@ class Entrenador:
                     donde = viejos[0] if viejos else len(tags)
                     tags = [t for i, t in enumerate(tags) if i not in viejos]
                     tags.insert(min(donde, len(tags)), nuevo)
+            # el peinado nuevo también manda: «double_bun» junto a «hair_rings» le armaba rodetes a Himari
+            nuevos_peinados = [r for r in info.get("rasgos") or [] if PEINADO_RASGO.search(r.strip("()").split(":")[0].lower())]
+            if nuevos_peinados:
+                viejos = [i for i, t in enumerate(tags) if PEINADO_RASGO.search(t.strip("()").split(":")[0].lower().replace(" ", "_"))]
+                donde = viejos[0] if viejos else len(tags)
+                tags = [t for i, t in enumerate(tags) if i not in viejos]
+                tags[min(donde, len(tags)):min(donde, len(tags))] = [r for r in nuevos_peinados if r not in tags]
             # medidas oficiales en el dataset: el cuerpo de la ficha es el de las medidas
             medidas = leer_json(Path(str(info.get("carpeta") or "")) / "medidas.json") if info.get("carpeta") else None
             if medidas:
