@@ -17,6 +17,11 @@ from pathlib import Path
 
 NOMBRE_VIEJO = "Anime Studio Nuevo"
 MARCA = "carpeta-unica.txt"
+# Instalación portable: el setup deja este archivo al lado del exe. Sin desinstalador, sin tareas programadas ni
+# accesos en el menú Inicio: todo vive en la carpeta y se lleva (o se borra) entera.
+MARCA_PORTABLE = "portable.txt"
+# Carpeta para el motor y los modelos que se eligió en el setup (UTF-8, una línea). Si no está, van a «motor».
+MOTOR_ELEGIDO = "carpeta-motor.txt"
 
 
 def programa():
@@ -39,8 +44,23 @@ def datos():
     return vieja()
 
 
+def portable():
+    return getattr(sys, "frozen", False) and (programa() / MARCA_PORTABLE).is_file()
+
+
+def motor_elegido():
+    """La carpeta del motor que se eligió al instalar, o None."""
+    try:
+        texto = (programa() / MOTOR_ELEGIDO).read_text(encoding="utf-8-sig").strip().strip('"')
+    except (OSError, UnicodeDecodeError):
+        return None
+    return Path(texto) if texto and Path(texto).is_absolute() else None
+
+
 def motor_predeterminado():
-    return (programa() / "motor") if getattr(sys, "frozen", False) else vieja() / "motor"
+    if not getattr(sys, "frozen", False):
+        return vieja() / "motor"
+    return motor_elegido() or programa() / "motor"
 
 
 def preparar_entorno():
@@ -109,7 +129,8 @@ def migrar():
     if not getattr(sys, "frozen", False) or os.environ.get("KIF_DATOS_FIJA"):
         return False
     nuevo, anterior = datos(), vieja()
-    if (nuevo / MARCA).is_file() or not anterior.is_dir() or anterior.resolve() == nuevo.resolve():
+    # Portable: no se lleva los datos de una instalación vieja de esta PC (la carpeta puede ir en un disco externo).
+    if (nuevo / MARCA).is_file() or portable() or not anterior.is_dir() or anterior.resolve() == nuevo.resolve():
         nuevo.mkdir(parents=True, exist_ok=True)
         (nuevo / MARCA).touch(exist_ok=True)
         return False

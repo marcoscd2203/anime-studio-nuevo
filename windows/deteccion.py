@@ -44,7 +44,7 @@ def bundled_installs():
     if getattr(sys, "frozen", False):
         bases.append(Path(sys.executable).resolve().parent / "motor")
     from windows import rutas
-    bases += [rutas.motor_predeterminado(), rutas.vieja() / "motor"]
+    bases += [rutas.motor_predeterminado(), rutas.programa() / "motor", rutas.vieja() / "motor"]
     found = []
     for base in bases:
         result = install_from(base / "ComfyUI_windows_portable" / "ComfyUI")

@@ -268,6 +268,13 @@ def run_setup(setup, open_as=""):
     log = downloads_folder() / "setup.log"
     arguments = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
                  f'/LOG="{log}"', "/ACTUALIZACION"] + ([f"/ABRIR={open_as}"] if open_as else [])
+    if getattr(sys, "frozen", False):
+        # Se instala sobre esta misma carpeta: una portable no queda registrada en Windows y el setup no la
+        # encontraría solo; /PORTABLE=1 la mantiene portable (sin desinstalador, tareas ni menú Inicio).
+        from windows import rutas
+        arguments.append(f'/DIR="{rutas.programa()}"')
+        if rutas.portable():
+            arguments.append("/PORTABLE=1")
     if _admin() and (_launch_outside_job(setup, arguments) or _launch_with_wmi(setup, arguments)):
         return
     # «runas»: si el programa no es administrador, Windows pide permiso.

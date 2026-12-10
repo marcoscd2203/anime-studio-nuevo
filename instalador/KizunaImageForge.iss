@@ -6,6 +6,12 @@
 ; retrato, las LoRA propias y el instructivo de esta versión. Todo queda en una sola carpeta ({app}): el programa crea
 ; {app}\datos y el asistente baja el motor a {app}\motor. Desinstalar no borra datos ni motor. No trae motor, modelos, imágenes ni configuración:
 ; el asistente descarga y configura todo. compilar.py arma build\setup en cada compilación.
+; Dos tipos de instalación (página «Tipo de instalación», o /PORTABLE=1 en silencio):
+;   Normal: desinstalador en Programas, menú Inicio, regla del Firewall y tarea del actualizador.
+;   Portable: solo la carpeta (con portable.txt adentro): sin desinstalador, sin registro, sin tareas ni menú Inicio.
+;   El programa abre el Firewall él mismo y se actualiza con el programa abierto.
+; En los dos se elige la carpeta del programa y la del motor y los modelos (/MOTOR="..." en silencio), que puede ir
+; en otro disco: queda en carpeta-motor.txt y el asistente descarga ahí.
 #define Art "arte_completo"
 #define Extras "..\build\setup"
 
@@ -18,9 +24,13 @@ UninstallDisplayName=Kizuna Image Forge {#AppVersion}
 AppPublisher=Kizuna Image Forge
 DefaultDirName={code:CarpetaAnterior}
 DefaultGroupName=Kizuna Image Forge
+Uninstallable=not EsPortable
+CreateUninstallRegKey=not EsPortable
 ; Con permisos de administrador (lo pide al abrirlo): crea la regla del Firewall al terminar. La carpeta, los accesos y
 ; la entrada de Programas siguen siendo del usuario que instala, como en las versiones anteriores.
 PrivilegesRequired=admin
+; /CURRENTUSER instala sin pedir administrador (pensado para la portable y las pruebas sin UAC).
+PrivilegesRequiredOverridesAllowed=commandline
 UsedUserAreasWarning=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -72,15 +82,15 @@ Type: files; Name: "{userprograms}\Instructivo de Anime Studio Nuevo.lnk"
 Type: files; Name: "{userdesktop}\Anime Studio Nuevo.lnk"
 
 [Icons]
-Name: "{userprograms}\Kizuna Image Forge"; Filename: "{app}\KizunaImageForge.exe"
-Name: "{userprograms}\Instructivo de Kizuna Image Forge"; Filename: "{app}\Instructivo.html"
+Name: "{userprograms}\Kizuna Image Forge"; Filename: "{app}\KizunaImageForge.exe"; Check: not EsPortable
+Name: "{userprograms}\Instructivo de Kizuna Image Forge"; Filename: "{app}\Instructivo.html"; Check: not EsPortable
 Name: "{userdesktop}\Kizuna Image Forge"; Filename: "{app}\KizunaImageForge.exe"; Tasks: desktopicon
 
 [Run]
 ; Al terminar: regla del Firewall para el programa instalado, así Windows no pregunta «Permitir o Rechazar» cada vez.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{tmp}\firewall.ps1"" -Programa ""{app}\KizunaImageForge.exe"""; StatusMsg: "Agregando la regla del Firewall de Windows…"; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{tmp}\firewall.ps1"" -Programa ""{app}\KizunaImageForge.exe"""; StatusMsg: "Agregando la regla del Firewall de Windows…"; Flags: runhidden waituntilterminated; Check: not EsPortable
 ; Actualizador automático: tarea programada que instala sola cada versión nueva publicada en GitHub.
-Filename: "{app}\KizunaImageForge.exe"; Parameters: "--registrar-actualizador"; StatusMsg: "Activando las actualizaciones automáticas…"; Flags: runhidden waituntilterminated
+Filename: "{app}\KizunaImageForge.exe"; Parameters: "--registrar-actualizador"; StatusMsg: "Activando las actualizaciones automáticas…"; Flags: runhidden waituntilterminated; Check: not EsPortable
 ; Actualización automática (/ABRIR=ventana|bandeja|puente): vuelve a abrir el programa como estaba.
 Filename: "{app}\KizunaImageForge.exe"; Parameters: "{code:ArgsAbrir}"; Flags: nowait; Check: AbrirTrasActualizar
 Filename: "{app}\KizunaImageForge.exe"; Description: "Abrir Kizuna Image Forge"; Flags: nowait postinstall skipifsilent
@@ -96,6 +106,63 @@ Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Anime Studio Nuevo (a
 [Code]
 const
   ClaveDesinstalar = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{D050AA93-E558-4868-86BB-98495445D201}_is1';
+  GB = 1024 * 1024 * 1024;
+
+var
+  PaginaTipo: TInputOptionWizardPage;
+  PaginaMotor: TInputDirWizardPage;
+  CarpetaNormal, CarpetaPortable, MotorPropuesto: String;
+
+// Portable: lo eligió en la página o vino /PORTABLE=1 (las actualizaciones de una portable lo pasan siempre).
+function EsPortable: Boolean;
+begin
+  if PaginaTipo <> nil then
+    Result := PaginaTipo.Values[1]
+  else
+    Result := ExpandConstant('{param:PORTABLE|0}') = '1';
+end;
+
+function SinBarra(Carpeta: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(Trim(Carpeta));
+end;
+
+function MotorDentro(App: String): String;
+begin
+  Result := AddBackslash(SinBarra(App)) + 'motor';
+end;
+
+// Carpeta del motor: la de la página, la de /MOTOR=, o la que se eligió al instalar antes (carpeta-motor.txt).
+function MotorGuardado(App: String): String;
+var
+  Guardada: AnsiString;
+begin
+  Result := '';
+  if LoadStringFromFile(AddBackslash(App) + 'carpeta-motor.txt', Guardada) then
+    Result := SinBarra(UTF8Decode(String(Guardada)));
+  if Result = '' then
+    Result := MotorDentro(App);
+end;
+
+function CarpetaMotor(App: String): String;
+begin
+  if (PaginaMotor <> nil) and not WizardSilent then
+    Result := SinBarra(PaginaMotor.Values[0])
+  else
+  begin
+    Result := SinBarra(ExpandConstant('{param:MOTOR|}'));
+    if Result = '' then
+      Result := MotorGuardado(App);
+  end;
+  if Result = '' then
+    Result := MotorDentro(App);
+end;
+
+function PortableInicial: Boolean;
+begin
+  Result := (ExpandConstant('{param:PORTABLE|0}') = '1') or
+    FileExists(AddBackslash(WizardDirValue) + 'portable.txt');
+end;
 
 // Actualizando desde 1.6.37 o anterior, la carpeta quedó registrada en HKCU (el setup nuevo mira HKLM): se reusa.
 function CarpetaAnterior(Param: String): String;
@@ -125,35 +192,111 @@ begin
     Result := '';
 end;
 
-// Espacio: desde 1.6.123 todo vive en la carpeta elegida (programa, datos, motor y modelos), así que hacen falta unos
-// 35 GB en esa unidad. Avisa antes de instalar; no impide seguir (el motor se puede llevar a otro disco después).
-function PocoEspacio(Carpeta: String; var Libre: Int64): Boolean;
+function LibreGB(Carpeta: String): Int64;
 var
-  Total: Int64;
+  Libre, Total: Int64;
 begin
-  Result := GetSpaceOnDisk64(AddBackslash(ExtractFileDrive(Carpeta)), Libre, Total) and (Libre < Int64(35) * 1024 * 1024 * 1024);
+  if GetSpaceOnDisk64(AddBackslash(ExtractFileDrive(Carpeta)), Libre, Total) then
+    Result := Libre div GB
+  else
+    Result := -1;
+end;
+
+// Cuánto hace falta en cada unidad: el motor y los modelos son unos 20 GB; programa, personajes, LoRA,
+// entrenamientos e imágenes, unos 15. En la misma unidad, 35.
+function FaltaEspacio(Carpeta: String; Necesita: Int64; Que: String): Boolean;
+var
+  Libre: Int64;
+begin
+  Libre := LibreGB(Carpeta);
+  Result := (Libre >= 0) and (Libre < Necesita) and (SuppressibleMsgBox('En la unidad ' + ExtractFileDrive(Carpeta) +
+    ' quedan ' + IntToStr(Libre) + ' GB libres y ' + Que + ' necesita unos ' + IntToStr(Necesita) +
+    ' GB: conviene elegir otro disco.' + #13#10#13#10 + '¿Seguir con esta carpeta?', mbConfirmation, MB_YESNO,
+    IDNO) <> IDYES);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
-  Libre: Int64;
+  Motor: String;
 begin
   Result := True;
-  if (CurPageID = wpSelectDir) and not WizardSilent then
+  if WizardSilent then
+    Exit;
+  if (PaginaTipo <> nil) and (CurPageID = PaginaTipo.ID) then
   begin
-    if PocoEspacio(WizardDirValue, Libre) then
-      Result := SuppressibleMsgBox('En la unidad ' + ExtractFileDrive(WizardDirValue) + ' quedan ' +
-        IntToStr(Libre div (1024 * 1024 * 1024)) + ' GB libres. Kizuna Image Forge guarda todo en su carpeta ' +
-        '(programa, personajes, motor y modelos) y necesita unos 35 GB: conviene elegir otro disco.' + #13#10#13#10 +
-        '¿Seguir con esta carpeta?', mbConfirmation, MB_YESNO, IDNO) = IDYES;
+    // Propone la carpeta del tipo elegido, salvo que ya la haya cambiado a mano.
+    if PaginaTipo.Values[1] and SameText(SinBarra(WizardForm.DirEdit.Text), SinBarra(CarpetaNormal)) then
+      WizardForm.DirEdit.Text := CarpetaPortable
+    else if PaginaTipo.Values[0] and SameText(SinBarra(WizardForm.DirEdit.Text), SinBarra(CarpetaPortable)) then
+      WizardForm.DirEdit.Text := CarpetaNormal;
+  end
+  else if CurPageID = wpSelectDir then
+  begin
+    // Propone el motor dentro de la carpeta elegida, salvo que ya haya elegido otra.
+    if (PaginaMotor.Values[0] = '') or SameText(SinBarra(PaginaMotor.Values[0]), SinBarra(MotorPropuesto)) then
+    begin
+      MotorPropuesto := MotorGuardado(WizardDirValue);
+      PaginaMotor.Values[0] := MotorPropuesto;
+    end;
+  end
+  else if CurPageID = PaginaMotor.ID then
+  begin
+    Motor := SinBarra(PaginaMotor.Values[0]);
+    if (Length(Motor) < 3) or (Copy(Motor, 2, 2) <> ':\') and (Copy(Motor, 1, 2) <> '\\') then
+    begin
+      MsgBox('Elegí una carpeta completa para el motor y los modelos (por ejemplo D:\Kizuna Image Forge\motor).',
+        mbError, MB_OK);
+      Result := False;
+    end
+    else if SameText(ExtractFileDrive(Motor), ExtractFileDrive(WizardDirValue)) then
+      Result := not FaltaEspacio(Motor, 35, 'Kizuna Image Forge (programa, personajes, motor y modelos)')
+    else
+      Result := not FaltaEspacio(WizardDirValue, 15, 'el programa con sus personajes, LoRA e imágenes') and
+        not FaltaEspacio(Motor, 20, 'el motor con sus modelos');
   end;
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo,
+  MemoGroupInfo, MemoTasksInfo: String): String;
 begin
+  if EsPortable then
+    Result := 'Tipo de instalación:' + NewLine + Space + 'Portable (sin desinstalador, sin menú Inicio ni tareas de Windows)'
+  else
+    Result := 'Tipo de instalación:' + NewLine + Space + 'Normal';
+  Result := Result + NewLine + NewLine + MemoDirInfo + NewLine + NewLine + 'Motor y modelos:' + NewLine + Space +
+    CarpetaMotor(WizardDirValue);
+  if MemoTasksInfo <> '' then
+    Result := Result + NewLine + NewLine + MemoTasksInfo;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  App, Motor: String;
+  Lineas: TArrayOfString;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+  App := ExpandConstant('{app}');
+  // Marca de portable: el programa no crea tareas programadas ni se lleva los datos de otra instalación.
+  if EsPortable then
+    SaveStringToFile(AddBackslash(App) + 'portable.txt', 'Instalación portable de Kizuna Image Forge: todo vive ' +
+      'en esta carpeta. Para quitarla, borrá la carpeta entera.' + #13#10, False)
+  else
+    DeleteFile(AddBackslash(App) + 'portable.txt');
+  // Carpeta del motor: solo se anota si no es la de siempre (App\motor).
+  Motor := CarpetaMotor(App);
+  if SameText(Motor, MotorDentro(App)) then
+    DeleteFile(AddBackslash(App) + 'carpeta-motor.txt')
+  else
+  begin
+    ForceDirectories(Motor);
+    SetArrayLength(Lineas, 1);
+    Lineas[0] := Motor;
+    SaveStringsToUTF8FileWithoutBOM(AddBackslash(App) + 'carpeta-motor.txt', Lineas, False);
+  end;
   // Hasta 1.6.37 el setup era sin administrador y registraba la desinstalación en HKCU; ahora queda en HKLM.
   // Se borra la vieja para que no aparezca dos veces en Programas.
-  if (CurStep = ssPostInstall) and RegKeyExists(HKCU, ClaveDesinstalar) then
+  if not EsPortable and IsAdminInstallMode and RegKeyExists(HKCU, ClaveDesinstalar) then
     RegDeleteKeyIncludingSubkeys(HKCU, ClaveDesinstalar);
 end;
 
@@ -197,4 +340,27 @@ begin
     WizardForm.WelcomeLabel2]);
   WidenSideImage(WizardForm.WizardBitmapImage2, [WizardForm.FinishedHeadingLabel,
     WizardForm.FinishedLabel, WizardForm.RunList]);
+
+  // Tipo de instalación y carpeta del motor (en silencio se usan /PORTABLE=1 y /MOTOR=).
+  CarpetaNormal := WizardForm.DirEdit.Text;
+  CarpetaPortable := AddBackslash(ExtractFileDrive(ExpandConstant('{src}'))) + 'Kizuna Image Forge';
+  if WizardSilent then
+    Exit;
+  PaginaTipo := CreateInputOptionPage(wpWelcome, 'Tipo de instalación', '¿Cómo querés instalar Kizuna Image Forge?',
+    'Las dos guardan todo (programa, personajes, motor, modelos e imágenes) en las carpetas que elijas en los ' +
+    'pasos siguientes.', True, False);
+  PaginaTipo.Add('Normal (recomendada): con desinstalador en Programas, accesos en el menú Inicio, ' +
+    'regla del Firewall para el celular y actualizaciones automáticas aunque el programa esté cerrado.');
+  PaginaTipo.Add('Portable: solo una carpeta que podés llevar a otro disco o a otra PC. No queda nada en Windows ' +
+    '(ni desinstalador, ni menú Inicio, ni tareas); se actualiza con el programa abierto y se quita borrando la carpeta.');
+  if PortableInicial then
+    PaginaTipo.Values[1] := True
+  else
+    PaginaTipo.Values[0] := True;
+
+  PaginaMotor := CreateInputDirPage(wpSelectDir, 'Motor y modelos', '¿Dónde van ComfyUI y los modelos?',
+    'El asistente de configuración descarga acá el motor y los modelos (unos 16 GB, después crecen con las ' +
+    'LoRA). Puede ser otro disco, uno más rápido o con más espacio. Si ya tenés el motor descargado, el programa ' +
+    'lo sigue usando donde está.', False, '');
+  PaginaMotor.Add('Carpeta del motor y los modelos:');
 end;

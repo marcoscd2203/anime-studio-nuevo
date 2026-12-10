@@ -1527,6 +1527,8 @@ if __name__ == "__main__":
     parser.add_argument("--registrar-actualizador", action="store_true")
     args = parser.parse_args()
     if args.registrar_actualizador:
+        if rutas.portable():   # portable: nada de tareas programadas; se actualiza con el programa abierto
+            raise SystemExit(0)
         ok = actualizador.register_task()
         try:  # pasa el inicio con Windows de la tarea con el nombre viejo a la nueva
             from windows.ajustes import start_with_windows

@@ -121,7 +121,14 @@
 <h2 id="instalar">3. Instalar</h2>
 <ol>
   <li>Ejecutá <code>KizunaImageForge-Setup-{{VERSION}}.exe</code>. Pide permiso de administrador: el programa lo necesita para abrir el firewall al celular.</li>
-  <li>Elegí la carpeta (la propuesta sirve). El acceso directo en el escritorio viene marcado. Si en el disco quedan menos de 25 GB, el instalador avisa: podés seguir y, en el asistente, mandar el motor a otro disco.</li>
+  <li>Elegí el <strong>tipo de instalación</strong>:
+    <ul>
+      <li><strong>Normal</strong> (recomendada): queda en <strong>Programas</strong> con su desinstalador, con accesos en el menú Inicio, la regla del Firewall para el celular y las actualizaciones automáticas aunque el programa esté cerrado.</li>
+      <li><strong>Portable</strong>: todo queda en una sola carpeta que podés llevar a otro disco o a otra PC. No deja nada en Windows: ni desinstalador, ni menú Inicio, ni tareas programadas. Se actualiza solo mientras el programa está abierto, abre el Firewall él mismo la primera vez y se quita borrando la carpeta. Propone <code>Kizuna Image Forge</code> en la raíz del disco desde donde abriste el instalador.</li>
+    </ul></li>
+  <li>Elegí la <strong>carpeta del programa</strong>: ahí quedan el programa, los personajes, las LoRA, los entrenamientos y las imágenes.</li>
+  <li>Elegí la <strong>carpeta del motor y los modelos</strong> (ComfyUI, Anima y el resto de lo que descarga el asistente, unos 16 GB). Por defecto es <code>motor</code> dentro de la carpeta del programa, pero puede ir en otro disco. El instalador avisa si falta espacio: unos 35 GB en total, o 15 GB para el programa y 20 GB para el motor si van en discos distintos.</li>
+  <li>El acceso directo en el escritorio viene marcado.</li>
   <li>Al terminar, dejá marcado <strong>Abrir Kizuna Image Forge</strong>.</li>
 </ol>
 <div class="tarjeta ok">El instalador viene <strong>limpio</strong>: no trae imágenes, ajustes ni configuraciones de otra persona. Sí trae la <strong>lista completa de personajes</strong> con sus retratos, lista para usar.</div>
@@ -130,7 +137,7 @@
 <p>La primera vez se abre solo el <strong>asistente de configuración</strong>. A la izquierda están los pasos, cada uno con un punto de color: <strong>verde</strong> listo, <strong>amarillo</strong> conviene revisarlo, <strong>rojo</strong> falta, <strong>gris</strong> opcional o todavía sin revisar. Avanzás con <strong>Siguiente</strong>, salteás con <strong>Omitir este paso</strong> o tocás cualquier paso de la izquierda para ir directo.</p>
 <table>
   <tr><th>Paso</th><th>Qué hace</th></tr>
-  <tr><td><strong>Motor</strong></td><td>Arriba muestra si el motor funciona, con <strong>Iniciar y probar</strong>. En <strong>Instalación automática</strong> ves tu placa de video, la carpeta y cuánto espacio libre queda. En una PC nueva sin ComfyUI <strong>la descarga empieza sola</strong>: ComfyUI adaptado a tu placa, Anima Turbo, Anima Aesthetic, el codificador de texto y el VAE (unos 16 GB). Usa varias conexiones, verifica cada archivo y sigue desde donde quedó si se corta. Por defecto va a <code>%LOCALAPPDATA%\Anime Studio Nuevo\motor</code>; con <strong>Cambiar carpeta…</strong> elegís otro disco antes de empezar. Si ya tenés ComfyUI, aparece en <strong>Ya tengo ComfyUI</strong> para elegirlo.</td></tr>
+  <tr><td><strong>Motor</strong></td><td>Arriba muestra si el motor funciona, con <strong>Iniciar y probar</strong>. En <strong>Instalación automática</strong> ves tu placa de video, la carpeta y cuánto espacio libre queda. En una PC nueva sin ComfyUI <strong>la descarga empieza sola</strong>: ComfyUI adaptado a tu placa, Anima Turbo, Anima Aesthetic, el codificador de texto y el VAE (unos 16 GB). Usa varias conexiones, verifica cada archivo y sigue desde donde quedó si se corta. Va a la carpeta del motor que elegiste en el instalador (por defecto, <code>motor</code> dentro de la carpeta del programa); con <strong>Cambiar carpeta…</strong> elegís otra antes de empezar. Si ya tenés ComfyUI, aparece en <strong>Ya tengo ComfyUI</strong> para elegirlo.</td></tr>
   <tr><td><strong>Modelos</strong></td><td>Reconoce cada modelo y le pone la configuración recomendada (pasos, CFG, sampler). No hace falta tocar nada.</td></tr>
   <tr><td><strong>Personajes</strong></td><td>Dice cuántas LoRA de personajes faltan, cuánto pesan y qué personajes las usan. <strong>Descargar las que faltan</strong> las baja de Civitai (unos 12 GB en total) y verifica cada una. Sin su LoRA un personaje se genera igual, pero menos parecido. Si Civitai pide una cuenta, pegá tu <strong>clave de API</strong> (civitai.com → Account settings → API Keys).</td></tr>
   <tr><td><strong>Red y firewall</strong></td><td>Revisa que la red sea privada y que Windows deje pasar la conexión del celular. Si algo falta, <strong>Reparar ahora</strong> lo arregla (pide permiso de administrador una vez). Opcional: Tailscale Funnel para usar el celular fuera de casa.</td></tr>
