@@ -265,7 +265,7 @@ public final class Seguimiento extends Service {
     private static Bitmap bajar(Conexion conexion, String ruta) {
         try {
             byte[] datos = conexion.pedir(ruta, null, null, 25_000_000);
-            return BitmapFactory.decodeByteArray(datos, 0, datos.length);
+            return Imagenes.decodificar(datos, 720);   // el aviso la muestra chica: no hace falta entera en memoria
         } catch (Exception ignorada) {
             return null;
         }

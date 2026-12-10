@@ -57,6 +57,18 @@ final class PantallaGaleria {
     private TextView resumen, borrarTodas;
     private LinearLayout filaResumen;
     private final Runnable buscarTarde;
+    /** Ancho mínimo de miniatura (dp) de cada tamaño: más columnas con las chicas, menos con las grandes. */
+    private static final float[] TAMANOS = {80, 108, 160};
+    private static final String[] NOMBRES_TAMANO = {"chicas", "medianas", "grandes"};
+    private int tamano;
+    private TextView tamanoBoton;
+
+    private void siguienteTamano() {
+        tamano = (tamano + 1) % TAMANOS.length;
+        e.prefs.edit().putInt("galeria_tamano", tamano).apply();
+        rejilla.minimo(TAMANOS[tamano]);
+        e.tostada("Miniaturas " + NOMBRES_TAMANO[tamano] + ".");
+    }
 
     PantallaGaleria(EstudioNativo estudio) {
         e = estudio;
@@ -76,6 +88,13 @@ final class PantallaGaleria {
         seleccionarBoton.setMinHeight(dp(44));
         seleccionarBoton.setOnClickListener(v -> { if (seleccionando) salirSeleccion(); else { seleccionando = true; pintarSeleccion(); } });
         b1.addView(seleccionarBoton, Estilo.margen(c, -2, -2, 0, 8));
+        // Tamaño de las miniaturas (chicas, medianas, grandes): se recuerda entre aperturas.
+        tamanoBoton = Estilo.chico(c, "⊞");
+        tamanoBoton.setMinWidth(dp(44));
+        tamanoBoton.setMinHeight(dp(44));
+        tamanoBoton.setContentDescription("Tamaño de las miniaturas");
+        tamanoBoton.setOnClickListener(v -> { Vibra.clic(v); siguienteTamano(); });
+        b1.addView(tamanoBoton, Estilo.margen(c, -2, -2, 0, 8));
         col.addView(b1, new LinearLayout.LayoutParams(-1, -2));
         buscarTarde = () -> { q = buscar.getText().toString().trim(); cargar(true, null); };
         buscar.addTextChangedListener(new PantallaCrear.Cambio(() -> {
@@ -139,7 +158,8 @@ final class PantallaGaleria {
         filaResumen.setVisibility(View.GONE);
         col.addView(filaResumen, Estilo.arriba(c, 10));
 
-        rejilla = new Rejilla(c, 108, 4, 1f);
+        tamano = Math.max(0, Math.min(TAMANOS.length - 1, e.prefs.getInt("galeria_tamano", 1)));
+        rejilla = new Rejilla(c, TAMANOS[tamano], 4, 1f);
         // Reciclado: con miles de imágenes solo existen las miniaturas cercanas a la pantalla.
         rejilla.reciclar(new Rejilla.Adaptador() {
             @Override public View crear() { return new Miniatura(); }
@@ -293,7 +313,7 @@ final class PantallaGaleria {
         cuentaPapelera.setText(items.size() + " en la papelera");
         if (!items.isEmpty()) vacio.ocultar();
         else if (papelera) vacio.mostrar("🗑", "La papelera está vacía", "Las imágenes que borres quedan acá un tiempo por si te arrepentís.", null, null);
-        else if (favoritos) vacio.mostrar("♥", "Todavía no hay favoritos", "Tocá el corazón en una imagen para guardarla acá.", null, null);
+        else if (favoritos) vacio.mostrar("♥", "Todavía no hay favoritos", "Tocá la ★ en una imagen para guardarla acá.", null, null);
         else if (SIN_GUARDAR.equals(carpetaElegida) && q.isEmpty()) vacio.mostrar("⏳", "No hay imágenes sin guardar", "Lo que generes desde el celular espera acá hasta que toques Guardar; no se borra sola salvo que actives el borrado automático en Ajustes.", null, null);
         else if (!q.isEmpty() || carpetaElegida != null) vacio.mostrar("🔍", "No se encontró nada", "Probá con otra búsqueda u otra carpeta.", null, null);
         else vacio.mostrar("🖼", "Tu galería está vacía", "Las imágenes que crees van a aparecer acá.", "Crear una imagen", () -> e.mostrarVista("crear"));

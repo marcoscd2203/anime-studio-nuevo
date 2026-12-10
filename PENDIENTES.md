@@ -14,13 +14,16 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual**
 - Rama con lo más nuevo: `claude/project-review-da8a8b` (worktree `project-review-da8a8b`). Trae toda `claude/revision-pendientes-ba5683` (1.6.127 a 1.6.131) más el perfil web terminado.
-- main y GitHub: 1.6.137 (código subido el 10-12; sin release publicada: el actualizador de GitHub sigue ofreciendo la anterior). APK 2.51.
+- main y GitHub: 1.6.137 (código subido el 10-12; sin release publicada: el actualizador de GitHub sigue ofreciendo la anterior). **APK 2.52** compilada y publicada para el celular (10-12 19:07).
 - **1.6.136 compilada** (10-12, sin instalar ni publicar): setup Normal o Portable y carpeta del motor elegible. El instalador se le pasó al usuario para probarlo.
 - **1.6.137 instalada** (10-12 ~18:55, sin UAC): entrenador fiel a la obra sobre la 1.6.136; rama `claude/vigilant-swirles-9f87c3`, subida a GitHub y main al día con ella. Antes, PC instalada: **1.6.135** (10-12 03:07: Pose «Posando para la foto» y setup fuera del job de la tarea). Antes: 1.6.134 (9-12 22:44, instalada sin UAC por el propio programa): perfil web, escenarios, poses e instalación local sin UAC. Exe 1.6.134, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). Nada posterior a la 1.6.126 está en GitHub.
 
 **Lo abierto, por prioridad**
 - [ ] **Cierre del programa** (access violation en `windows\disposicion.py` línea 100, `eventFilter` que llama a `self.watch.start()`): 3 veces en `datos\errores-graves.log`; la última el 10-12 a las 18:41 en la 1.6.135, justo al recibir el setup local, que quedó sin instalar hasta relanzar con la tarea. Probable panel o temporizador ya destruido: proteger con `shiboken6.isValid` y desinstalar el filtro al destruir.
-- [ ] Al compilar la 1.6.137 `compilar.py` avisó que la APK cambió pero sigue con versionCode 251: revisar qué cambió y subir a 2.52 si hace falta.
+- [x] El aviso «la APK cambió pero sigue con versionCode 251» era falsa alarma: la huella de `android/` dependía del fin de línea (CRLF/LF según el worktree). Ahora `apk_source_hash` normaliza CRLF en .java/.xml/.json/.md/.txt.
+- [x] **APK 2.52** (10-12): aviso de novedades tras cada actualización (`Novedades.java` + `android/assets/novedades.json`, también en el menú del logo → 🆕 Novedades); Personajes con filtros (Todos/Con LoRA/Sin LoRA/En Crear/★ Fijados), orden A–Z o más nuevos, contador, búsqueda por obra/etiquetas/notas/LoRA, «📌 Fijar arriba» y «📋 Copiar prompt»; Crear con cantidad rápida (1/2/4/8), prompts recientes y ✕ para borrar el prompt con deshacer; Galería con tamaño de miniaturas (⊞ chicas/medianas/grandes); menos memoria al decodificar retratos y la muestra del aviso de LoRA.
+  - [ ] **Probar en el teléfono** (no hay emulador): que el aviso salga una sola vez tras actualizar, los filtros y fijados de Personajes, los recientes de Crear y el ⊞ de la Galería.
+  - Regla: cada subida de versión de la APK agrega su entrada arriba de todo en `android/assets/novedades.json` (versión, código, fecha, cambios con título y detalle).
 - [x] **Instalar sin el permiso de Windows (UAC)**: hecho en la 1.6.133 y probado con la 1.6.134. Desde ahora se instala con `python compilar.py setup --sin-publicar --instalar` (o `python compilar.py instalar`).
 - [x] 1.6.132 compilada e instalada. El worktree necesitó la unión `motor` → `F:\Kizuna Image Forge\motor` (el setup copia la LoRA de Romelia desde ahí).
 - [ ] Ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Subir a GitHub (push a main y release) cuando lo pida el usuario.

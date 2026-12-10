@@ -35,6 +35,12 @@ final class PantallaPersonajes {
     private final EstadoVacio vacio;
     private final ArrayList<Celda> celdas = new ArrayList<>();
     private String firma = "";
+    /** Filtro de la grilla: 0 todos, 1 con LoRA, 2 sin LoRA, 3 en Crear, 4 fijados. */
+    private int filtro;
+    private boolean recientes;
+    private final TextView[] chipsFiltro = new TextView[5];
+    private TextView chipOrden, contador;
+    private static final String[] FILTROS = {"Todos", "Con LoRA", "Sin LoRA", "En Crear", "★ Fijados"};
 
     // Selector abierto («+» de Crear)
     private final ArrayList<Celda> filasSelector = new ArrayList<>();
@@ -53,6 +59,42 @@ final class PantallaPersonajes {
         buscar = Estilo.buscador(c, "Buscar personaje…");
         buscar.addTextChangedListener(new PantallaCrear.Cambio(this::filtrar));
         col.addView(buscar, new LinearLayout.LayoutParams(-1, -2));
+
+        // Filtros y orden: se recuerdan entre aperturas.
+        filtro = Math.max(0, Math.min(FILTROS.length - 1, e.prefs.getInt("personajes_filtro", 0)));
+        recientes = e.prefs.getBoolean("personajes_recientes", false);
+        LinearLayout chips = Estilo.fila(c);
+        chips.setPadding(0, dp(2), 0, dp(2));
+        for (int i = 0; i < FILTROS.length; i++) {
+            final int n = i;
+            chipsFiltro[i] = Estilo.chip(c, FILTROS[i], i == filtro);
+            chipsFiltro[i].setOnClickListener(v -> {
+                Vibra.toque(v);
+                filtro = n;
+                e.prefs.edit().putInt("personajes_filtro", n).apply();
+                for (int k = 0; k < chipsFiltro.length; k++) Estilo.marcarChip(chipsFiltro[k], k == filtro);
+                filtrar();
+            });
+            chips.addView(chipsFiltro[i], i == 0 ? new LinearLayout.LayoutParams(-2, -2) : Estilo.margen(c, -2, -2, 0, 6));
+        }
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(chips);
+        col.addView(hs, Estilo.arriba(c, 8));
+        LinearLayout fo = Estilo.fila(c);
+        contador = Estilo.nota(c, "");
+        fo.addView(contador, Estilo.peso(c, 0));
+        chipOrden = Estilo.chico(c, "");
+        chipOrden.setContentDescription("Cambiar el orden de los personajes");
+        chipOrden.setOnClickListener(v -> {
+            Vibra.toque(v);
+            recientes = !recientes;
+            e.prefs.edit().putBoolean("personajes_recientes", recientes).apply();
+            ordenar();
+            filtrar();
+        });
+        fo.addView(chipOrden);
+        col.addView(fo, Estilo.arriba(c, 6));
 
         LinearLayout express = Estilo.fila(c);
         express.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -103,8 +145,8 @@ final class PantallaPersonajes {
                 celda.setOnClickListener(v -> detalle(x));
                 celda.setOnLongClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menuFicha(x); return true; });
                 celdas.add(celda);
-                rejilla.addView(celda);
             }
+            ordenar();
         }
         marcar();
         filtrar();
@@ -113,16 +155,88 @@ final class PantallaPersonajes {
     private void filtrar() {
         String q = buscar.getText().toString().trim().toLowerCase(Locale.ROOT);
         int visibles = 0;
+        java.util.Set<String> fijas = fijadas();
         for (Celda x : celdas) {
-            boolean ver = q.isEmpty() || x.ficha.optString("nombre").toLowerCase(Locale.ROOT).contains(q);
+            boolean ver = (q.isEmpty() || coincide(x.ficha, q)) && pasaFiltro(x.ficha, fijas);
             x.setVisibility(ver ? View.VISIBLE : View.GONE);
             if (ver) visibles++;
         }
+        int total = celdas.size();
+        contador.setText(visibles == total ? (total == 1 ? "1 personaje" : total + " personajes")
+                : visibles + " de " + total + " personajes");
+        chipOrden.setText(recientes ? "↓ Más nuevos" : "↓ A–Z");
         if (visibles > 0) vacio.ocultar();
+        else if (!e.fichas.isEmpty() && q.isEmpty() && filtro != 0) vacio.mostrar(filtro == 4 ? "★" : "🔍",
+                filtro == 4 ? "Todavía no fijaste personajes" : "Ningún personaje en «" + FILTROS[filtro] + "»",
+                filtro == 4 ? "Mantené presionada una ficha y elegí «Fijar arriba»: queda primera y con su ★." : "Probá con otro filtro.",
+                "Ver todos", () -> chipsFiltro[0].performClick());
         else if (e.fichas.isEmpty()) vacio.mostrar("👤", "Todavía no hay personajes",
                 "Una ficha guarda cómo es un personaje para que salga igual en cada imagen.", "Crear la primera ficha", () -> editar(null, null, null));
-        else vacio.mostrar("🔍", "Sin resultados", "Ningún personaje se llama así.", null, null);
+        else vacio.mostrar("🔍", "Sin resultados", "Ningún personaje coincide con el nombre, la obra, las etiquetas o las LoRA.", null, null);
         rejilla.post(rejilla::revisar);
+    }
+
+    /** La búsqueda mira el nombre y también la obra, las etiquetas, las notas y las LoRA de la ficha. */
+    private static boolean coincide(JSONObject f, String q) {
+        if (f.optString("nombre").toLowerCase(Locale.ROOT).contains(q)) return true;
+        String resto = (f.optString("danbooru") + " " + f.optString("positivo") + " " + f.optString("notas") + " " + lorasTexto(f))
+                .toLowerCase(Locale.ROOT).replace('_', ' ');
+        return resto.contains(q.replace('_', ' '));
+    }
+
+    private boolean pasaFiltro(JSONObject f, java.util.Set<String> fijas) {
+        JSONArray l = f.optJSONArray("loras");
+        boolean conLora = l != null && l.length() > 0;
+        switch (filtro) {
+            case 1: return conLora;
+            case 2: return !conLora;
+            case 3: return e.crear.enCrear(f);
+            case 4: return fijas.contains(f.optString("id"));
+            default: return true;
+        }
+    }
+
+    /** Fichas fijadas arriba (solo en este teléfono). */
+    java.util.Set<String> fijadas() { return new java.util.HashSet<>(e.prefs.getStringSet("fichas_fijadas", new java.util.HashSet<>())); }
+
+    private void fijar(JSONObject f) {
+        java.util.Set<String> s = fijadas();
+        String id = f.optString("id");
+        boolean quitar = s.contains(id);
+        if (quitar) s.remove(id); else s.add(id);
+        e.prefs.edit().putStringSet("fichas_fijadas", s).apply();
+        e.tostada(quitar ? "«" + f.optString("nombre") + "» ya no está fijada." : "«" + f.optString("nombre") + "» queda fijada arriba.");
+        ordenar();
+        for (Celda x : celdas) x.marcar();
+        filtrar();
+    }
+
+    /** Fijadas primero; después A–Z o las más nuevas. Reordena las celdas sin volver a crearlas. */
+    private void ordenar() {
+        java.util.Set<String> fijas = fijadas();
+        java.text.Collator orden = java.text.Collator.getInstance(new Locale("es"));
+        orden.setStrength(java.text.Collator.PRIMARY);
+        java.util.Collections.sort(celdas, (a, b) -> {
+            boolean fa = fijas.contains(a.ficha.optString("id")), fb = fijas.contains(b.ficha.optString("id"));
+            if (fa != fb) return fa ? -1 : 1;
+            if (recientes) {
+                int d = Long.compare(b.ficha.optLong("creado"), a.ficha.optLong("creado"));
+                if (d != 0) return d;
+            }
+            return orden.compare(a.ficha.optString("nombre"), b.ficha.optString("nombre"));
+        });
+        rejilla.removeAllViews();
+        for (Celda x : celdas) rejilla.addView(x);
+    }
+
+    /** Copia el prompt de la ficha (el de Danbooru para Anima si está; si no, identidad y ropa) al portapapeles. */
+    private void copiarPrompt(JSONObject f) {
+        String texto = f.optString("danbooru").trim();
+        if (texto.isEmpty()) texto = PantallaCrear.unir(f.optString("positivo"), f.optString("ropa"));
+        android.content.ClipboardManager p = (android.content.ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (p == null || texto.isEmpty()) { e.tostada("La ficha no tiene prompt para copiar."); return; }
+        p.setPrimaryClip(android.content.ClipData.newPlainText(f.optString("nombre"), texto));
+        e.tostada("Prompt de «" + f.optString("nombre") + "» copiado.");
     }
 
     /** Marca ✓ y orden en la grilla y en el selector abierto. */
@@ -148,6 +262,7 @@ final class PantallaPersonajes {
         private final boolean fila;
         private final ImageView foto;
         private final TextView orden, sumar, nuevo;
+        private TextView nombreVista;
         private boolean cargada;
 
         Celda(JSONObject f, boolean fila) {
@@ -174,6 +289,7 @@ final class PantallaPersonajes {
                 }
                 cuerpo.addView(retrato, new LinearLayout.LayoutParams(dp(42), dp(42)));
                 TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 14, Estilo.TEXTO, Estilo.NORMAL));
+                nombreVista = n;
                 cuerpo.addView(n, Estilo.peso(c, 10));
                 nuevo = esNueva(f) ? marcaNuevo() : null;
                 if (nuevo != null) {
@@ -187,6 +303,7 @@ final class PantallaPersonajes {
                 TextView n = Estilo.unaLinea(Estilo.texto(c, f.optString("nombre"), 12.5f, Estilo.TEXTO, Estilo.SEMI));
                 n.setGravity(Gravity.CENTER);
                 n.setPadding(dp(6), dp(3), dp(6), dp(8));
+                nombreVista = n;
                 cuerpo.addView(n, new LinearLayout.LayoutParams(-1, -2));
                 nuevo = esNueva(f) ? marcaNuevo() : null;
             }
@@ -262,6 +379,7 @@ final class PantallaPersonajes {
             sumar.setTextSize(dentro ? 14 : 17);
             sumar.setBackground(Estilo.redondo(dentro ? Estilo.VIOLETA : fila ? Color.rgb(0x26, 0x26, 0x36) : Color.argb(191, 15, 15, 25), dp(14)));
             String n = ficha.optString("nombre");
+            if (nombreVista != null) nombreVista.setText(fijadas().contains(ficha.optString("id")) ? "★ " + n : n);
             sumar.setContentDescription(dentro ? "Quitar a " + n + " de Crear" : "Agregar a " + n + " a Crear");
             if (fila) setBackground(Estilo.tocable(dentro ? Estilo.borde(Estilo.alfa(Estilo.VIOLETA, .14f), Estilo.VIOLETA, dp(1), dp(12))
                     : Estilo.borde(Estilo.ITEM, Color.TRANSPARENT, dp(1), dp(12)), dp(12)));
@@ -470,13 +588,18 @@ final class PantallaPersonajes {
     /** Mantener presionado el retrato de una ficha (grilla o detalle): todas sus acciones en un menú. */
     private void menuFicha(JSONObject f) {
         boolean dentro = e.crear.enCrear(f), con = f.optInt("retrato_v") > 0;
+        boolean fija = fijadas().contains(f.optString("id"));
         String[] textos = {"👤 Ver ficha", con ? "🔍 Ver retrato" : null, "✏️ Editar", "🎨 Pintar retrato nuevo", "📷 Cambiar retrato: foto del teléfono",
                 "🖼 Cambiar retrato: galería de la PC", dentro ? "➖ Quitar de Crear" : "➕ Agregar a Crear", "⭐ Usar solo este",
-                "⧉ Duplicar", "🗑 Borrar"};
-        boolean[] peligro = new boolean[textos.length];
-        peligro[9] = true;
-        e.capas.menu(f.optString("nombre"), textos, peligro, i -> {
+                "⧉ Duplicar", "🗑 Borrar", fija ? "📌 Quitar de fijados" : "📌 Fijar arriba", "📋 Copiar prompt"};
+        // En pantalla: lo más usado arriba y Borrar siempre al final.
+        int[] orden = {0, 1, 7, 6, 2, 10, 11, 3, 4, 5, 8, 9};
+        String[] enOrden = new String[orden.length];
+        boolean[] peligro = new boolean[orden.length];
+        for (int k = 0; k < orden.length; k++) { enOrden[k] = textos[orden[k]]; peligro[k] = orden[k] == 9; }
+        e.capas.menu(f.optString("nombre"), enOrden, peligro, k -> {
             e.capas.cerrarHoja();
+            int i = orden[k];
             switch (i) {
                 case 0: detalle(f); break;
                 case 1: verRetrato(f); break;
@@ -487,6 +610,8 @@ final class PantallaPersonajes {
                 case 6: { boolean agregar = !e.crear.enCrear(f); if (e.crear.alternar(f) && agregar) { e.capas.cerrarHojas(); e.mostrarVista("crear"); } break; }
                 case 7: e.crear.usarSolo(f); break;
                 case 8: duplicar(f); break;
+                case 10: fijar(f); break;
+                case 11: copiarPrompt(f); break;
                 default: borrar(f);
             }
         });
@@ -656,7 +781,7 @@ final class PantallaPersonajes {
             iv.setScaleType(marco ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
             iv.setClipToOutline(!marco);
             iv.setBackground(marco ? null : Estilo.redondo(Estilo.ITEM, dp(10)));
-            if (foto[0] != null) iv.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(foto[0], 0, foto[0].length));
+            if (foto[0] != null) iv.setImageBitmap(Imagenes.decodificar(foto[0], dp(160)));
             else if (!retrato[0].isEmpty()) e.img.en(iv, imagenExpress(retrato[0], 160), dp(84), null);
             else if (conRetrato) e.img.en(iv, e.retratoUrl(f, true), dp(84), null);
             iv.setContentDescription("Cambiar retrato");

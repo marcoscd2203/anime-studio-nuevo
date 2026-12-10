@@ -317,6 +317,7 @@ final class EstudioNativo extends FrameLayout {
         mostrarVista(destino == null || destino.isEmpty() || irEntrenar ? "crear" : destino);
         iniciar();
         if (PantallaEntrenar.compartida != null || irEntrenar) main.postDelayed(this::abrirEntrenar, 900);
+        else main.postDelayed(() -> { if (!capas.hojaAbierta()) Novedades.alAbrir(getContext(), prefs, capas); }, 1200);
     }
 
     /** Abre la hoja de Entrenar (si llegó una imagen compartida, la identifica al abrir). */
@@ -1060,7 +1061,7 @@ final class EstudioNativo extends FrameLayout {
         boolean remoto = info.optBoolean("motor_remoto");
         String[] op = {"✨ Crear", "👤 Personajes", "🎬 Escena", "★ Favoritos", "🖼 Galería", "📝 Prompts guardados",
                 "🧠 Entrenar LoRA", "🔄 Recargar modelos y fichas", remoto ? (motorOn ? "🔌 Apagar motor" : "⚡ Iniciar motor") : null,
-                soloPuente() ? "🖥 Abrir programa de PC" : null, "📖 Instructivo", "⚙️ Ajustes"};
+                soloPuente() ? "🖥 Abrir programa de PC" : null, "📖 Instructivo", "🆕 Novedades", "⚙️ Ajustes"};
         capas.menu("Kizuna Image Forge", op, null, i -> {
             capas.cerrarHojas();
             switch (i) {
@@ -1075,6 +1076,7 @@ final class EstudioNativo extends FrameLayout {
                 case 8: if (motorOn) main.postDelayed(() -> capas.confirmar("Apagar motor", AVISO_APAGAR, "Apagar", true, () -> motor("apagar")), 260); else motor("iniciar"); break;
                 case 9: abrirPc(); break;
                 case 10: main.postDelayed(() -> Instructivo.abrir(getContext(), ""), 200); break;
+                case 11: main.postDelayed(() -> Novedades.abrir(getContext(), capas), 260); break;
                 default: mostrarVista("ajustes"); break;
             }
         });

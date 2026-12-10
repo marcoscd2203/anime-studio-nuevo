@@ -68,7 +68,10 @@ def apk_source_hash():
     folder = ROOT / "android"
     for path in sorted(p for p in folder.rglob("*") if p.is_file()):
         digest.update(path.relative_to(folder).as_posix().encode("utf-8") + b"\0")
-        digest.update(path.read_bytes())
+        data = path.read_bytes()
+        if path.suffix.lower() in (".java", ".xml", ".json", ".md", ".txt"):
+            data = data.replace(b"\r\n", b"\n")   # el mismo código con CRLF o LF (según el worktree) es la misma APK
+        digest.update(data)
     return digest.hexdigest()
 
 def built_info():
@@ -526,6 +529,7 @@ def android(sdk, jdk):
         assets = tmp / "assets"
         assets.mkdir()
         shutil.copy2(ROOT / "android/assets/logo.png", assets / "logo.png")
+        shutil.copy2(ROOT / "android/assets/novedades.json", assets / "novedades.json")
         shutil.copy2(build_guide(), assets / "instructivo.html")
         generated = tmp / "gen"
         generated.mkdir()

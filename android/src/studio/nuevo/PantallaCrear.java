@@ -77,6 +77,9 @@ final class PantallaCrear {
     private final CheckBox semillaAzar, controlActivo;
     private final SeekBar cantidad;
     private final TextView loraAgregar;
+    private final HorizontalScrollView recientesScroll;
+    private final LinearLayout recientesCaja;
+    private final ArrayList<TextView> chipsCantidad = new ArrayList<>();
     private final ImageView controlVista;
 
     // Lote mostrado --------------------------------------------------------------------------------------
@@ -155,9 +158,14 @@ final class PantallaCrear {
 
         LinearLayout tp = Estilo.fila(c);
         tp.addView(titulo("Prompt positivo"), Estilo.peso(c, 0));
+        TextView limpiar = Estilo.chico(c, "✕");
+        limpiar.setMinWidth(dp(38));
+        limpiar.setContentDescription("Borrar el prompt");
+        limpiar.setOnClickListener(v -> limpiarPrompt());
+        tp.addView(limpiar);
         TextView guardados = Estilo.chico(c, "Guardados");
         guardados.setOnClickListener(v -> abrirPromptsGuardados());
-        tp.addView(guardados);
+        tp.addView(guardados, Estilo.margen(c, -2, -2, 0, 6));
         refinar = Estilo.chico(c, "✨ Refinar idea");
         refinar.setContentDescription("Convertir la idea escrita en un prompt válido para el motor");
         refinar.setOnClickListener(v -> refinarPrompt());
@@ -166,6 +174,12 @@ final class PantallaCrear {
         positivo = Estilo.area(c, "Escribí la idea: «Romelia comiendo un helado en la playa». O etiquetas: 1girl, smile…", 5);
         positivo.addTextChangedListener(new Cambio(this::guardarSesion));
         col.addView(positivo, Estilo.arriba(c, 6));
+        // Los últimos prompts generados: un toque los vuelve a poner; mantener presionado los quita.
+        recientesScroll = new HorizontalScrollView(c);
+        recientesScroll.setHorizontalScrollBarEnabled(false);
+        recientesCaja = Estilo.fila(c);
+        recientesScroll.addView(recientesCaja);
+        col.addView(recientesScroll, Estilo.arriba(c, 6));
         escenaResumen = Estilo.texto(c, "", 13.5f, Estilo.LILA, Estilo.NORMAL);
         escenaResumen.setPadding(dp(12), dp(10), dp(12), dp(10));
         escenaResumen.setBackground(Estilo.tocable(Estilo.borde(Estilo.alfa(Estilo.VIOLETA, .08f), Estilo.alfa(Estilo.VIOLETA, .35f), dp(1), dp(12)), dp(12)));
@@ -196,6 +210,18 @@ final class PantallaCrear {
         cf.addView(mas, Estilo.margen(c, -2, -2, 0, 4));
         cf.addView(cantidadValor, Estilo.margen(c, -2, -2, 0, 8));
         col.addView(cf, Estilo.arriba(c, 6));
+        LinearLayout rapidas = Estilo.fila(c);
+        for (int n : new int[]{1, 2, 4, 8}) {
+            TextView chip = Estilo.chip(c, n == 1 ? "1 imagen" : n + " imágenes", false);
+            chip.setTag(n);
+            chip.setOnClickListener(v -> { Vibra.toque(v); ponerCantidad(n); guardarSesion(); });
+            chipsCantidad.add(chip);
+            rapidas.addView(chip, n == 1 ? new LinearLayout.LayoutParams(-2, -2) : Estilo.margen(c, -2, -2, 0, 6));
+        }
+        HorizontalScrollView rs = new HorizontalScrollView(c);
+        rs.setHorizontalScrollBarEnabled(false);
+        rs.addView(rapidas);
+        col.addView(rs, Estilo.arriba(c, 8));
         cantidad.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int p, boolean usuario) { pintarCantidad(); if (usuario) guardarSesion(); }
             @Override public void onStartTrackingTouch(SeekBar s) { }
@@ -301,9 +327,71 @@ final class PantallaCrear {
         pintarResumenEscena();
         pintarLoras();
         pintarCantidad();
+        pintarRecientes();
     }
 
     View vista() { return pagina; }
+
+    // Prompt: limpiar y recientes -------------------------------------------------------------------------
+
+    private static final int MAX_RECIENTES = 8;
+
+    private void limpiarPrompt() {
+        String antes = positivo.getText().toString();
+        if (antes.trim().isEmpty()) return;
+        positivo.setText("");
+        e.capas.tostada("Prompt borrado.", "Deshacer", () -> { positivo.setText(antes); positivo.setSelection(antes.length()); });
+    }
+
+    private List<String> recientes() {
+        ArrayList<String> l = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(e.prefs.getString("prompts_recientes", "[]"));
+            for (int i = 0; i < a.length(); i++) if (!a.optString(i).trim().isEmpty()) l.add(a.optString(i));
+        } catch (Exception ignorada) { }
+        return l;
+    }
+
+    private void guardarRecientes(List<String> l) {
+        e.prefs.edit().putString("prompts_recientes", new JSONArray(l).toString()).apply();
+        pintarRecientes();
+    }
+
+    /** Cada pedido que la PC recibe deja su prompt primero en la lista (sin repetir y con un tope). */
+    private void sumarReciente(String texto) {
+        String t = texto == null ? "" : texto.trim();
+        if (t.isEmpty()) return;
+        List<String> l = recientes();
+        l.remove(t);
+        l.add(0, t);
+        while (l.size() > MAX_RECIENTES) l.remove(l.size() - 1);
+        guardarRecientes(l);
+    }
+
+    private void pintarRecientes() {
+        recientesCaja.removeAllViews();
+        List<String> l = recientes();
+        recientesScroll.setVisibility(l.isEmpty() ? View.GONE : View.VISIBLE);
+        if (l.isEmpty()) return;
+        TextView titulo = Estilo.texto(c, "Recientes", 12, Estilo.SUAVE, Estilo.MEDIA);
+        titulo.setGravity(Gravity.CENTER_VERTICAL);
+        recientesCaja.addView(titulo, new LinearLayout.LayoutParams(-2, -1));
+        for (String p : l) {
+            String corto = p.length() > 30 ? p.substring(0, 29).trim() + "…" : p;
+            TextView chip = Estilo.chip(c, corto, false);
+            chip.setContentDescription("Usar el prompt reciente: " + p);
+            chip.setOnClickListener(v -> { Vibra.toque(v); positivo.setText(p); positivo.setSelection(p.length()); });
+            chip.setOnLongClickListener(v -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                List<String> resto = recientes();
+                resto.remove(p);
+                guardarRecientes(resto);
+                e.tostada("Quitado de recientes.");
+                return true;
+            });
+            recientesCaja.addView(chip, Estilo.margen(c, -2, -2, 0, 6));
+        }
+    }
 
     private int dp(float v) { return Estilo.dp(c, v); }
 
@@ -950,6 +1038,7 @@ final class PantallaCrear {
     private void pintarCantidad() {
         int n = cantidad();
         cantidadValor.setText(String.valueOf(n));
+        for (TextView chip : chipsCantidad) Estilo.marcarChip(chip, Integer.valueOf(n).equals(chip.getTag()));
         boolean fija = !semillaAzar.isChecked();
         if (fija) {
             String s = semilla.getText().toString().trim();
@@ -1172,9 +1261,6 @@ final class PantallaCrear {
     /** Achica una foto (JPEG, lado mayor ≤ máximo). */
     static byte[] reducir(byte[] datos, int maximo) {
         try {
-            android.graphics.BitmapFactory.Options m = new android.graphics.BitmapFactory.Options();
-            m.inJustDecodeBounds = true;
-            android.graphics.BitmapFactory.decodeByteArray(datos, 0, datos.length, m);
             Bitmap b = Imagenes.decodificar(datos, maximo * 2);
             if (b == null) return null;
             float escala = Math.min(1f, maximo / (float) Math.max(b.getWidth(), b.getHeight()));
@@ -1273,6 +1359,7 @@ final class PantallaCrear {
         e.ocupado(true);
         guardarSesion();
         pagina.smoothScrollTo(0, 0);
+        String texto = positivo.getText().toString();
         e.api.post("/api/generar", cuerpo, (r, b, x) -> {
             if (x != null) {
                 mostrarMensaje(x.getMessage());
@@ -1283,6 +1370,7 @@ final class PantallaCrear {
             mostrarTrabajo(r);
             e.inicio.generandoNativo();
             e.consultarEstado();
+            sumarReciente(texto);
         });
     }
 

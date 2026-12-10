@@ -26,7 +26,8 @@ final class Rejilla extends ViewGroup {
     private final android.util.SparseArray<View> activas = new android.util.SparseArray<>();
     private final java.util.ArrayList<View> libres = new java.util.ArrayList<>();
 
-    private final int minimo, hueco;
+    private final int hueco;
+    private int minimo;
     private final float proporcion;
     private int columnas = 3;
     private final Rect visible = new Rect();
@@ -40,6 +41,14 @@ final class Rejilla extends ViewGroup {
     }
 
     int columnas() { return columnas; }
+
+    /** Cambia el ancho mínimo de celda (tamaño de miniaturas): se vuelve a medir y las celdas visibles se reenlazan. */
+    void minimo(float dp) {
+        int nuevo = Estilo.dp(getContext(), dp);
+        if (nuevo == minimo) return;
+        minimo = nuevo;
+        cantidad(cantidad, true);
+    }
 
     void reciclar(Adaptador a) { adaptador = a; }
 
