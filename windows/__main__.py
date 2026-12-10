@@ -1445,6 +1445,9 @@ def listen_for_copies(window):
                     # se revisa dos veces (el aviso sale una sola vez por versión).
                     for delay in (5_000, 60_000):
                         QTimer.singleShot(delay, lambda: window.context.updater.check(manual=False))
+                elif message.startswith(actualizador.SIGNAL_LOCAL):
+                    # «compilar.py instalar»: la compilación local de actualizaciones/locales, sin UAC
+                    QTimer.singleShot(1_000, window.context.updater.install_local)
                 socket.deleteLater()
 
             socket.readyRead.connect(read)

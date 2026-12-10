@@ -336,6 +336,44 @@ def signal_running_program():
     else:
         print("Aviso enviado al programa abierto: muestra la actualización en unos segundos.")
 
+def instalar_local(esperar=600):
+    """Instala en esta PC el setup recién compilado sin el permiso de Windows (UAC): lo deja en
+    datos/actualizaciones/locales y le avisa al programa abierto (que corre como administrador), que lo instala cuando
+    no hay generación ni entrenamiento. Si el programa está cerrado, lo abre su tarea programada (también
+    administrador) y lo instala al arrancar. Espera a que la versión instalada sea esta (hasta «esperar» segundos)."""
+    import time
+    origen = DIST / "windows" / f"KizunaImageForge-Setup-{VERSION}.exe"
+    if not origen.is_file():
+        raise SystemExit(f"No está compilado el setup de la {VERSION}: corré antes «python compilar.py setup --sin-publicar».")
+    instalada = version_pc_instalada()
+    if instalada and _numeros(instalada) >= _numeros(VERSION):
+        raise SystemExit(f"La PC ya tiene la {instalada}: no se instala la {VERSION} encima.")
+    destino = datos_instalados() / "actualizaciones" / "locales"
+    destino.mkdir(parents=True, exist_ok=True)
+    temporal = destino / (origen.name + ".copiando")
+    shutil.copy2(origen, temporal)
+    os.replace(temporal, destino / origen.name)   # el programa nunca ve un setup a medio copiar
+    try:
+        with open(r"\\.\pipe\AnimeStudioNuevo-instancia", "wb", buffering=0) as pipe:
+            pipe.write(b"instalar-local")
+        print(f"Setup {VERSION} entregado al programa abierto: lo instala sin UAC cuando la GPU esté libre.")
+    except OSError:
+        abierto = subprocess.run(["schtasks", "/Run", "/TN", r"\Kizuna Image Forge"], capture_output=True, text=True,
+                                 errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if abierto.returncode != 0:
+            raise SystemExit("El programa está cerrado y no se pudo abrir con su tarea programada: "
+                             + (abierto.stderr or abierto.stdout).strip())
+        print(f"El programa estaba cerrado: se abrió con su tarea programada e instala la {VERSION} al arrancar.")
+    if not esperar:
+        return
+    limite = time.time() + esperar
+    while time.time() < limite:
+        time.sleep(5)
+        if version_pc_instalada() == VERSION:
+            print(f"Instalada la {VERSION}.")
+            return
+    print(f"Todavía no se instaló la {VERSION} (¿se está generando o entrenando?): el programa la instala al quedar libre.")
+
 # Registro de versiones ------------------------------------------------------------------------------------------
 # Varias sesiones (worktrees y ramas) compilan e instalan en la misma PC: el 9-12-2026 una instaló 1.6.124 / APK 2.46
 # encima de la 1.6.125 / 2.47 de otra y la PC volvió a una versión vieja. Este registro vive en la carpeta .git común
@@ -524,11 +562,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compilar Kizuna Image Forge")
     # «completo» queda como sinónimo de «setup»: hay un solo instalador.
     # «publicar» sube a GitHub el setup ya compilado de esta versión, sin recompilar.
-    parser.add_argument("destino", choices=("windows", "setup", "completo", "android", "todo", "publicar"),
+    parser.add_argument("destino", choices=("windows", "setup", "completo", "android", "todo", "publicar", "instalar"),
                         default="todo", nargs="?")
     parser.add_argument("--llave-nueva", action="store_true", help="Crea una llave de firma nueva si falta (el celular no podrá actualizar).")
     parser.add_argument("--sin-publicar", action="store_true",
                         help="Compila el setup sin subirlo a GitHub (los programas instalados no se actualizan).")
+    parser.add_argument("--instalar", action="store_true",
+                        help="Con «setup»: al terminar, lo instala en esta PC sin UAC (igual que «compilar.py instalar»).")
     parser.add_argument("--iscc", help="Ruta a ISCC.exe para compilar el instalador de Windows.")
     parser.add_argument("--fichas", help="personajes.json que lleva el setup (por defecto, el de esta PC).")
     parser.add_argument("--forzar", action="store_true",
@@ -536,6 +576,9 @@ if __name__ == "__main__":
     parser.add_argument("--sdk", default=default_sdk())
     parser.add_argument("--jdk", default=default_jdk())
     args = parser.parse_args()
+    if args.destino == "instalar":
+        instalar_local()
+        sys.exit(0)
     if args.destino != "publicar" and not (args.sdk and args.jdk):
         parser.error("Indica --sdk y --jdk o configura ANDROID_HOME y JAVA_HOME.")
     # Antes de nada: que no pise una versión más nueva ni repita un número con otro código (otra rama o sesión).
@@ -549,6 +592,8 @@ if __name__ == "__main__":
         windows(args.sdk, args.jdk)
     if args.destino in ("setup", "completo"):
         setup(args.iscc, args.sdk, args.jdk, args.fichas)
+        if args.instalar:
+            instalar_local()   # primero instalar y verificar; recién después subir
         if not args.sin_publicar:
             publish_release()
     if args.destino == "publicar":

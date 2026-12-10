@@ -526,6 +526,8 @@
 </ul>
 <p>Todo esto está en <strong>Ajustes → General → Actualizaciones</strong>: activar o no la instalación automática, <strong>Buscar ahora</strong> e <strong>Instalar ahora</strong>. Con el programa cerrado, una tarea de Windows revisa cada tanto e instala sola (si el puente está generando para el celular, lo deja para la próxima vuelta). Las actualizaciones <strong>conservan</strong> motor, modelos, personajes, galería, ajustes y el vínculo con el celular.</p>
 
+<p><strong>Versiones compiladas en esta PC.</strong> Una versión que se compila acá (sin pasar por GitHub) se instala con <code>python compilar.py instalar</code> o <code>python compilar.py setup --sin-publicar --instalar</code>: el setup queda en <code>datosctualizaciones\locales</code> y el programa, que ya corre como administrador, lo instala <strong>sin el permiso de Windows (UAC)</strong>, sin avisos y solo cuando no hay generación, entrenamiento ni cola. Si el programa está cerrado, su tarea de inicio lo abre y la instala al arrancar. Solo acepta archivos <code>KizunaImageForge-Setup-X.Y.Z.exe</code> de esa carpeta con una versión mayor a la instalada.</p>
+
 <h2 id="celular">11. App de celular (APK)</h2>
 <p>La app de Android es un <strong>control remoto completo</strong> del programa: la imagen se genera en la PC y llega al celular. No necesita internet, solo la misma red Wi‑Fi.</p>
 <h3>Instalarla</h3>

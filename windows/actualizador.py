@@ -11,6 +11,11 @@ y lo instala en silencio. Funciona de dos formas:
   (se encarga él).
 
 El programa y el setup corren como administrador, así que la instalación no pide permiso.
+
+Compilaciones locales (sin GitHub): `compilar.py instalar` deja el setup en «actualizaciones/locales» y avisa con
+SIGNAL_LOCAL. El programa (administrador) lo instala sin el permiso de Windows (UAC) cuando no hay generación ni
+entrenamiento, sin avisos. Solo acepta «KizunaImageForge-Setup-X.Y.Z.exe» de esa carpeta con una versión mayor a la
+instalada; el mensaje no trae rutas. Si el aviso no llega, lo encuentra al abrirse y cada 5 minutos.
 """
 import hashlib
 import json
@@ -42,6 +47,9 @@ INSTALL_ANYWAY_MS = 5 * 60_000
 # compilar.py avisa al programa abierto apenas publica (ver SIGNAL_CHECK).
 CHECK_EVERY_MS = 5 * 60 * 1000
 SIGNAL_CHECK = b"buscar-actualizacion"
+SIGNAL_LOCAL = b"instalar-local"
+LOCAL_SETUP = re.compile(r"^KizunaImageForge-Setup-(\d+\.\d+\.\d+)\.exe$", re.IGNORECASE)
+LOCAL_FIRST_MS = 15_000       # al abrirse, mira si quedó una compilación local esperando
 BUSY_RETRY_MS = 3000          # mientras se genera o entrena, se mira cada 3 s si ya terminó
 AFTER_BUSY_MS = 10_000        # al terminar, unos segundos de aviso antes de cerrar e instalar
 
@@ -61,6 +69,34 @@ def data_folder():
 
 def downloads_folder():
     return data_folder() / "actualizaciones"
+
+
+def local_folder():
+    return downloads_folder() / "locales"
+
+
+def local_setup():
+    """(versión, ruta) de la compilación local más nueva que la instalada, o None. Borra las que ya no sirven
+    (versión igual o menor). Solo «KizunaImageForge-Setup-X.Y.Z.exe» de actualizaciones/locales."""
+    folder = local_folder()
+    if not folder.is_dir():
+        return None
+    candidates = []
+    for path in folder.iterdir():
+        match = LOCAL_SETUP.match(path.name)
+        if not match or not path.is_file():
+            continue
+        if newer(match.group(1)) and path.stat().st_size > 1_000_000:
+            candidates.append((parse_version(match.group(1)), match.group(1), path))
+        else:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+    if not candidates:
+        return None
+    _, version, path = max(candidates)
+    return version, path
 
 
 def parse_version(text):
@@ -300,7 +336,16 @@ def unregister_task():
 def headless(program_running, bridge_running, bridge_busy=lambda: False):
     """Modo --actualizar. Devuelve el código de salida. program_running/bridge_running/bridge_busy: funciones sin
     argumentos. Si el puente está generando para el celular, no instala: la tarea vuelve a probar en la próxima vuelta."""
-    if not frozen() or not auto_enabled() or program_running():
+    if not frozen() or program_running():
+        return 0
+    local = local_setup()
+    if local and not (bridge_running() and bridge_busy()):
+        try:
+            run_setup(local[1], "puente" if bridge_running() else "")
+        except OSError:
+            return 1
+        return 0
+    if not auto_enabled():
         return 0
     try:
         release = latest_release()
@@ -342,6 +387,7 @@ class Updater(QObject):
         self.install_after = False
         self.announced = ""
         self.waited = False
+        self.quiet = False                # compilación local: sin avisos (se instala igual, cuando no hay trabajo)
         self.last_text = f"Versión instalada: {VERSION}."
         self._checked.connect(self._on_checked)
         self._downloaded.connect(self._on_downloaded)
@@ -349,9 +395,28 @@ class Updater(QObject):
         self.anyway.timeout.connect(lambda: self.check(manual=False, install=True))
         self.timer = QTimer(self)
         self.timer.timeout.connect(lambda: self.check(manual=False))
+        self.timer.timeout.connect(self.install_local)
         if frozen():
+            QTimer.singleShot(LOCAL_FIRST_MS, self.install_local)
             QTimer.singleShot(FIRST_CHECK_MS, lambda: self.check(manual=False))
             self.timer.start(CHECK_EVERY_MS)
+
+    def install_local(self):
+        """Instala la compilación local que dejó «compilar.py instalar» (sin UAC: el programa ya es administrador).
+        Espera igual que las de GitHub a que no haya generación ni entrenamiento. True si hay una para instalar."""
+        if self.working or not frozen():
+            return False
+        local = local_setup()
+        if not local:
+            return False
+        version, setup = local
+        self.working, self.quiet, self.waited = True, True, False
+        self.release = dict(version=version, tag=f"v{version}", name=setup.name, url="", size=0, sha256="",
+                            page="", notes="")
+        self.setup = setup
+        self._say(f"Compilación local {version} lista: se instala cuando no haya nada generándose.")
+        self._install_when_idle()
+        return True
 
     def auto(self):
         return auto_enabled(self.preferences)
@@ -444,14 +509,16 @@ class Updater(QObject):
                 self.waited = True
                 self._say(f"La versión {version} ya está descargada: se instala cuando termine lo que se está "
                           "generando.")
-                self.waiting.emit(version)
+                if not self.quiet:
+                    self.waiting.emit(version)
             QTimer.singleShot(BUSY_RETRY_MS, self._install_when_idle)
             return
         if self.waited:
             self.waited = False
             seconds = AFTER_BUSY_MS // 1000
             self._say(f"Terminó la generación: el programa se actualiza a la {version} en {seconds} segundos.")
-            self.ready.emit(version, seconds)
+            if not self.quiet:
+                self.ready.emit(version, seconds)
             QTimer.singleShot(AFTER_BUSY_MS, self._install_when_idle)
             return
         version = self.release["version"]
@@ -461,7 +528,10 @@ class Updater(QObject):
         except OSError as error:
             self.working = False
             self._say(f"No se pudo abrir el setup: {error}")
-            self.failed.emit(self.last_text)
+            if not self.quiet:
+                self.failed.emit(self.last_text)
+            self.quiet = False
             return
-        self.installing.emit(version)
+        if not self.quiet:
+            self.installing.emit(version)
         QTimer.singleShot(1500, self.quit_program)
