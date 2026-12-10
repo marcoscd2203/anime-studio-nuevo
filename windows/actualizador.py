@@ -268,8 +268,47 @@ def run_setup(setup, open_as=""):
     log = downloads_folder() / "setup.log"
     arguments = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
                  f'/LOG="{log}"', "/ACTUALIZACION"] + ([f"/ABRIR={open_as}"] if open_as else [])
-    # «runas»: desde el programa (ya administrador) no pide nada; si no lo fuera, Windows pide permiso.
+    if _admin() and (_launch_outside_job(setup, arguments) or _launch_with_wmi(setup, arguments)):
+        return
+    # «runas»: si el programa no es administrador, Windows pide permiso.
     os.startfile(str(setup), "runas", " ".join(arguments), str(setup.parent), 0)
+
+
+def _admin():
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+# Abierto por la tarea programada, el programa corre dentro del grupo de procesos (job) de la tarea: cuando el setup
+# lo cierra, la tarea termina y Windows mata todo el grupo, setup incluido (el registro quedaba cortado en «Shutting
+# down applications»). Por eso el setup se lanza fuera del grupo: primero saliéndose del job y, si el job no lo
+# permite, creándolo con WMI (el proceso lo crea el servicio de WMI, fuera de cualquier job, con los mismos permisos).
+def _launch_outside_job(setup, arguments):
+    flags = 0x01000000 | 0x00000008 | subprocess.CREATE_NO_WINDOW  # BREAKAWAY_FROM_JOB | DETACHED_PROCESS
+    try:
+        subprocess.Popen(f'"{setup}" ' + " ".join(arguments), cwd=str(setup.parent), creationflags=flags,
+                         close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+        return True
+    except OSError:
+        return False
+
+
+def _launch_with_wmi(setup, arguments):
+    command = f'"{setup}" ' + " ".join(arguments)
+    script = ("$s = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ShowWindow=[uint16]0} -ClientOnly;"
+              " $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:KIF_SETUP;"
+              " CurrentDirectory=$env:KIF_CARPETA; ProcessStartupInformation=$s}; exit $r.ReturnValue")
+    try:
+        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                                env=dict(os.environ, KIF_SETUP=command, KIF_CARPETA=str(setup.parent)),
+                                capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+        return result.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def auto_enabled(preferences=None):
