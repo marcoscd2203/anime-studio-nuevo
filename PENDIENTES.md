@@ -56,6 +56,13 @@ Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, of
 - [x] Instructivo: los nueve grupos en el párrafo de Escenario.
 - [ ] Generar imágenes de prueba de algunos lugares por grupo con la GPU libre (sobre todo gremio, mazmorra y ciudad medieval en Illustrious, que no tiene una etiqueta «guild»).
 
+### 1.6.135: el setup local moría si el programa lo había abierto la tarea programada (10-12-2026)
+- Síntoma: `compilar.py setup --sin-publicar --instalar` entregó la 1.6.135, el programa la lanzó, el setup lo cerró y quedó cortado en «Shutting down applications» (`datosctualizaciones\setup.log`). Resultado: el programa cerrado y la 1.6.134 instalada. Pasó dos veces (02:36 y 02:47).
+- Causa: abierto por la tarea «Kizuna Image Forge» (al iniciar sesión o con `schtasks /run`), el programa corre dentro del job de la tarea; al cerrarse termina la tarea y Windows mata el job con el setup adentro. La 1.6.134 se instaló bien porque ese programa lo había abierto el setup anterior, no la tarea. Afecta también a las actualizaciones de GitHub (`run_setup` es el mismo).
+- [x] `windows/actualizador.py` (`run_setup`): siendo administrador, lanza el setup fuera del job (`CREATE_BREAKAWAY_FROM_JOB`) y, si el job no lo permite, con WMI (`Win32_Process.Create`, ventana oculta). Probado sin ventanas: dentro de un job sin permiso de salida, el primer camino falla y WMI lanza el proceso.
+- [x] Programa relanzado con la tarea a las 02:54 (1.6.134 andando); el setup que fallaba se borró.
+- [ ] Instalar la 1.6.135: la 1.6.134 instalada todavía tiene el error, así que esta única vez hace falta abrir el setup aparte (con un UAC) o que lo abra el usuario. Después, las siguientes se instalan solas.
+
 ### Próxima versión: «Posando para la foto» en Pose (pedido del 10-12-2026)
 Pedido: «Agrega a Pose: posando para la foto con distintas poses en una sola opción. Que vaya cambiando por imagen generada».
 - [x] Grupo **Posando para la foto** con 20 poses mirando a la cámara (V, doble V, V sobre el ojo, V gyaru, corazón con las manos, encuadre con los dedos, pulgar arriba, señalando, saludo con guiño, beso, manos en la cintura, pose de modelo, mano tras la nuca, mirando sobre el hombro, inclinada con guiño, en cuclillas, de rodillas, garras de gato, zorrito, brazos abiertos).
