@@ -358,6 +358,12 @@ RANDOM_CHOICES = {
                                  "Laboratorio de ciencias escolar", "Entrada con casilleros escolares",
                                  "Escenario de auditorio escolar"),
 }
+# «Sobre el mar», «Ciudad» y «Pueblo»: su «lugar aleatorio» sortea entre todos los de su grupo (cada lugar viene en
+# tres versiones: hora, clima o estación)
+SCENE_GROUPS = ("Sobre el mar", "Ciudad", "Pueblo")
+for _group in SCENE_GROUPS:
+    RANDOM_CHOICES[f"{_group} · lugar aleatorio"] = tuple(
+        name for name in CATALOG["fondo"][1] if name.startswith(f"{_group} · ") and name != f"{_group} · lugar aleatorio")
 
 # Una opción que cambia de prenda en cada imagen: el catálogo trae la versión genérica (vista previa) y al generar
 # se sortea una de estas. La ropa de práctica de baile de μ's: una por chica, en el color de cada una (la de Nico

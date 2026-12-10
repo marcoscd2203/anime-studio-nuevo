@@ -18,13 +18,26 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - PC instalada: 1.6.130. La 1.6.131 / APK 2.51 está compilada y sin instalar. El perfil web va en la 1.6.132.
 
 **Lo abierto, por prioridad**
-- [ ] Compilar e instalar la 1.6.132 (perfil web) con la GPU libre y ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Después, push a main y release.
+- [ ] Compilar e instalar la 1.6.132 (perfil web y escenarios de mar, ciudad y pueblo) con la GPU libre y ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Después, push a main y release.
 - [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.131 o posterior, y comparar con las capturas del usuario.
 - [ ] Reentrenar a Alina Clover (su LoRA aprendió el texto) y a Suou Yuki (con las cuatro referencias de trajes).
 - [ ] En el celular: identificación (una foto, una tanda, una imagen de grupo, minimizar mientras identifica), barra de progreso y aviso de LoRA terminada, íconos de la 2.39, retratos y pintar retrato.
 - [ ] Comprobar que un personaje nuevo junta 40 imágenes; probar una pausa larga de entrenamiento.
 - [ ] Meta de 35 GB: el programa ocupa 35,33 GB; falta comprimir Anima Turbo v1.1 (≈0,9 GB, carga más lenta).
 - [ ] 77 fichas sin «Personalidad —»: con el perfil web se pueden completar solas al reentrenar, o con un pase aparte.
+
+### Próxima versión: escenarios Sobre el mar, Ciudad y Pueblo con versiones (pedido del 10-12-2026)
+Pedido: «Agregá más escenarios del Sobre el mar y en la ciudad o pueblos, agrega varias versiones de cada uno».
+- [x] `puente/escena_catalogo.py` (Escenario) suma 84 lugares en tres versiones cada uno (hora, clima o estación):
+  - **Sobre el mar** (24): velero, crucero, proa, bote de remos, ferry, muelle y pasarela, bungalow sobre el agua, yate.
+  - **Ciudad** (30): cruce peatonal, callejón, azotea de rascacielos, calle comercial, puente, parada de colectivo, andén de metro, café en la vereda, barrio residencial, mirador.
+  - **Pueblo** (30): costero en cuesta, de montaña, europeo de piedra, rural con arrozales, pesquero, de aguas termales, en fiesta, estación rural, mediterráneo blanco, de casas de colores.
+- [x] «Sobre el mar · lugar aleatorio», «Ciudad · lugar aleatorio» y «Pueblo · lugar aleatorio» (`SCENE_GROUPS` en `puente/escena.py`): sortean entre todo su grupo en cada imagen; no entran al «🎲 Aleatorio» general.
+- [x] Cada frase tiene su traducción en `puente/escena_danbooru.py` para Illustrious/NoobAI. Se cambiaron por etiquetas seguras las que no estaban verificadas (`ship interior`, `deck chair`, `clear water`, `platform`, `slope`, `dark clouds`).
+- [x] Probado sin ventanas: 87 opciones en el catálogo, sorteo por grupo, Illustrious recibe solo etiquetas y Anima la frase más las etiquetas, y `condition_scene` arma el prompt. El celular recibe el catálogo de la PC (`/api/movil`), así que no hace falta una APK nueva.
+- [x] Instructivo: párrafo de Escenario con los tres grupos.
+- [ ] Generar algunas imágenes de prueba de cada grupo con la GPU libre (Anima y un Illustrious) para ver que el lugar se reconoce.
+- [ ] Compilar e instalar junto con el perfil web (1.6.132).
 
 ### Próxima versión: personalidad y rutina desde las wikis (9-12-2026, terminado el 10-12)
 Pedido: que el entrenador saque también la personalidad y la rutina de las páginas oficiales, con Baidu Baike como otra fuente.
