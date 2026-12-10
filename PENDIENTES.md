@@ -42,7 +42,8 @@ Pedido: «Trabaja para Windows no pida más el permiso de Windows (UAC)».
 - [x] `compilar.py instalar` (o `setup --sin-publicar --instalar`): copia el setup a `datos\actualizaciones\locales` (con nombre temporal y `os.replace`), avisa al programa o, si está cerrado, corre la tarea «\Kizuna Image Forge», y espera hasta 10 minutos a que la versión instalada sea la nueva. Frena si la instalada ya es igual o mayor.
 - [x] Probado sin ventanas con objetos falsos: elige la 1.6.134 entre 1.6.131/133/134, borra la vieja, ignora otros nombres y archivos a medio copiar, espera la GPU libre, no emite avisos, cierra el programa; con el programa cerrado `headless` la instala y con el programa abierto no hace nada.
 - [x] Instructivo: «Versiones compiladas en esta PC» en Actualizaciones.
-- [ ] Instalar la 1.6.133 (pide el UAC una última vez, porque la 1.6.132 no tiene esto) y probar la siguiente instalación local sin UAC.
+- [x] 1.6.133 instalada el 9-12 a las 22:41 (último UAC): exe 1.6.133, puente y motor respondiendo.
+- [ ] Probar la siguiente instalación local sin UAC (1.6.134 con compilar.py setup --sin-publicar --instalar).
 
 ### Próxima versión: escenarios de fantasía, medievales y de anime (pedido del 10-12-2026)
 Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, oficina del gremio. Castillos varios, Mazmorras, cuevas. Casa de campo varias. Más tipos de Bosques. Y otras locaciones de las que se usan en el anime. Ciudad medieval europa».
