@@ -56,6 +56,14 @@ Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, of
 - [x] Instructivo: los nueve grupos en el párrafo de Escenario.
 - [ ] Generar imágenes de prueba de algunos lugares por grupo con la GPU libre (sobre todo gremio, mazmorra y ciudad medieval en Illustrious, que no tiene una etiqueta «guild»).
 
+### Próxima versión: «Posando para la foto» en Pose (pedido del 10-12-2026)
+Pedido: «Agrega a Pose: posando para la foto con distintas poses en una sola opción. Que vaya cambiando por imagen generada».
+- [x] Grupo **Posando para la foto** con 20 poses mirando a la cámara (V, doble V, V sobre el ojo, V gyaru, corazón con las manos, encuadre con los dedos, pulgar arriba, señalando, saludo con guiño, beso, manos en la cintura, pose de modelo, mano tras la nuca, mirando sobre el hombro, inclinada con guiño, en cuclillas, de rodillas, garras de gato, zorrito, brazos abiertos).
+- [x] «Posando para la foto (aleatoria)» sortea una distinta en cada imagen (`POSE_GROUPS` en `puente/escena.py`); cada pose con sus etiquetas Danbooru en `puente/escena_danbooru.py`.
+- [x] Probado sin ventanas: 20 opciones, 15 poses distintas en 20 semillas, Illustrious recibe solo etiquetas y Anima la frase más las etiquetas.
+- [x] Instructivo: oración en el párrafo de Escenario/Pose.
+- [ ] Generar algunas imágenes de prueba con la GPU libre.
+
 ### Próxima versión: más variedad de poses (pedido del 10-12-2026)
 Pedido: «Agregá más variedad de poses también».
 - [x] `puente/escena_catalogo.py` (Pose) suma cinco grupos de 10 poses de un solo personaje: **De pie**, **Sentada**, **En movimiento**, **Tierna** y **Viaje y aire libre** (este último pensado para los escenarios de mar, ciudad y pueblo).
