@@ -23,31 +23,70 @@ from pathlib import Path
 LADO = 1024            # el recorte se genera a este tamaño
 AIRE = 2.4             # lado del recorte, en anchos de la caja de la cara: suma pelo, orejas y cuello
 CARA_CHICA = 0.22      # solo caras más angostas que esta parte del lado menor de la imagen
-CARA_MINIMA = 24       # más chicas que esto (px) son ruido del detector
-MAX_CARAS = 4
-DENOISE_TURBO = 0.55   # Anima Turbo (CFG ≤ 1,5) con euler: probado con Azuma Himari de cuerpo entero (10-12-2026)
-DENOISE_CFG = 0.4
+CARA_MINIMA = 14       # px en la imagen: se busca en la imagen agrandada ×2 para ver las caras de planos lejanos
+MAX_CARAS = 6
+# Cuanto más chica la cara, más hay que redibujar: de 0,50 (caja de ~140 px, plano medio) a 0,62 (~40 px, muy lejos).
+# Anima Turbo (CFG ≤ 1,5) con euler; probado con Azuma Himari de cuerpo entero y de lejos (10-12-2026).
+DENOISE_TURBO = (0.50, 0.62)
+DENOISE_CFG = (0.38, 0.5)
+CAJA_GRANDE, CAJA_CHICA = 140, 40
 LORA_CERCA = 1.8       # de cerca la LoRA de un personaje aguanta casi el doble sin quemar
 LORA_TOPE = 0.9
 LEJOS = re.compile(r"\(?\b(full body|wide shot|very wide shot|from afar|from a distance|distant)\b(:[\d.]+\))?\)?,?\s*",
                    re.IGNORECASE)
 
 
-def detectar(rgb, xml):
+def _buscar(detector, rgb, vecinos, minimo):
     import cv2
     gris = cv2.equalizeHist(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY))
+    return [tuple(map(int, c)) for c in detector.detectMultiScale(gris, scaleFactor=1.05, minNeighbors=vecinos,
+                                                                   minSize=(minimo, minimo))]
+
+
+def _confirmada(detector, rgb, x, y, w):
+    """La candidata vuelve a aparecer como cara, centrada, al agrandar su zona: descarta botones, moños y manos."""
+    import cv2
+    lado = int(w * 2.2)
+    x0, y0 = max(0, x + w // 2 - lado // 2), max(0, y + w // 2 - lado // 2)
+    zona = rgb[y0:y0 + lado, x0:x0 + lado]
+    if zona.size == 0:
+        return False
+    zona = cv2.resize(zona, (288, 288), interpolation=cv2.INTER_CUBIC)
+    return any(c >= 72 and abs(a + c / 2 - 144) < 64 and abs(b + d / 2 - 144) < 72 for a, b, c, d in _buscar(detector, zona, 4, 48))
+
+
+def detectar(rgb, xml):
+    """Caras chicas a cualquier distancia: se busca en la imagen agrandada ×2 (las de planos muy lejanos miden
+    15-30 px), cada candidata se confirma de cerca y se descartan las que caen sobre el cuerpo de una cara más grande
+    (el detector ve «caras» en botones y hebillas)."""
+    import cv2
     detector = cv2.CascadeClassifier(str(xml))
-    caras = detector.detectMultiScale(gris, scaleFactor=1.05, minNeighbors=5, minSize=(CARA_MINIMA, CARA_MINIMA))
     alto, ancho = rgb.shape[:2]
-    elegidas = []
-    for x, y, w, h in sorted((tuple(map(int, c)) for c in caras), key=lambda c: -c[2]):
-        if w >= CARA_CHICA * min(alto, ancho):
+    grande = cv2.resize(rgb, (ancho * 2, alto * 2), interpolation=cv2.INTER_CUBIC)
+    candidatas = sorted(((x // 2, y // 2, w // 2, h // 2) for x, y, w, h in _buscar(detector, grande, 5, CARA_MINIMA * 2)),
+                        key=lambda c: -c[2])
+    vistas, elegidas = [], []
+    for x, y, w, h in candidatas:
+        cx, cy = x + w / 2, y + h / 2
+        # una caja dentro de otra ya vista es la misma cara (o un ojo)
+        if any(abs(cx - (a + c / 2)) < c / 2 and abs(cy - (b + d / 2)) < d / 2 for a, b, c, d in vistas):
             continue
-        # una caja dentro de otra ya elegida es la misma cara (o un ojo)
-        if any(abs((x + w / 2) - (a + c / 2)) < c / 2 and abs((y + h / 2) - (b + d / 2)) < d / 2 for a, b, c, d in elegidas):
+        # mucho más chica y sobre el cuerpo de otra cara (debajo, a lo ancho de los hombros): botón, hebilla, mano
+        if any(w < 0.5 * c and abs(cx - (a + c / 2)) < 1.5 * c and 0 < cy - (b + d / 2) < 7 * c for a, b, c, d in vistas):
             continue
-        elegidas.append((x, y, w, h))
+        if not _confirmada(detector, rgb, x, y, w):
+            continue
+        vistas.append((x, y, w, h))
+        if w < CARA_CHICA * min(alto, ancho):
+            elegidas.append((x, y, w, h))
     return elegidas[:MAX_CARAS]
+
+
+def fuerza(caja, turbo):
+    """Denoise según el tamaño de la cara: más para las lejanas."""
+    poco, mucho = DENOISE_TURBO if turbo else DENOISE_CFG
+    t = (min(max(caja, CAJA_CHICA), CAJA_GRANDE) - CAJA_CHICA) / (CAJA_GRANDE - CAJA_CHICA)
+    return round(mucho - (mucho - poco) * t, 3)
 
 
 class Comfy:
@@ -92,7 +131,7 @@ class Comfy:
         raise TimeoutError("el retoque tardó demasiado")
 
 
-def grafo_cerca(original, imagen_subida):
+def grafo_cerca(original, imagen_subida, caja=100):
     """El mismo grafo de la imagen, ahora img2img sobre el recorte agrandado y en primer plano."""
     g = copy.deepcopy(original)
     muestreo = next((k for k, n in g.items() if n.get("class_type") == "KSampler"), None)
@@ -120,7 +159,7 @@ def grafo_cerca(original, imagen_subida):
     g["90"] = {"class_type": "LoadImage", "inputs": {"image": imagen_subida}}
     g["91"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["90", 0], "vae": vae}}
     ks["latent_image"] = ["91", 0]
-    ks["denoise"] = DENOISE_TURBO if turbo else DENOISE_CFG
+    ks["denoise"] = fuerza(caja, turbo)
     ks["seed"] = (int(ks.get("seed", 0)) + 1) % 2 ** 31
     if turbo:
         ks["sampler_name"] = "euler"
@@ -132,7 +171,7 @@ def grafo_cerca(original, imagen_subida):
 def retocar(ruta, herramientas, puerto=8188, comfy_dir=None):
     sys.path.append(str(Path(herramientas) / "lib"))
     import numpy as np
-    from PIL import Image, ImageFilter, PngImagePlugin
+    from PIL import Image, ImageDraw, ImageFilter, PngImagePlugin
     xml = Path(herramientas) / "modelos" / "animeface.xml"
     if not xml.is_file():
         return {"retocadas": 0, "motivo": "falta el detector de caras"}
@@ -159,17 +198,19 @@ def retocar(ruta, herramientas, puerto=8188, comfy_dir=None):
         recorte = imagen.crop((x0, y0, x0 + lado, y0 + lado)).resize((LADO, LADO), Image.Resampling.LANCZOS)
         subida = comfy.subir(recorte)
         try:
-            grafo = grafo_cerca(original, subida)
+            grafo = grafo_cerca(original, subida, w)
             if grafo is None:
                 return {"retocadas": 0, "motivo": "flujo no compatible"}
             nueva = comfy.generar(grafo).resize((lado, lado), Image.Resampling.LANCZOS)
         finally:
             if comfy_dir:   # el recorte subido no se acumula en input/
                 (Path(comfy_dir) / "input" / subida).unlink(missing_ok=True)
-        borde = max(4, lado // 8)
+        # Solo la cara (elipse sobre la caja del detector, con borde difuso): el pelo, las manos y la ropa de
+        # alrededor quedan como estaban (pegando el recorte entero, en planos lejanos salían con ruido).
         mascara = Image.new("L", (lado, lado), 0)
-        mascara.paste(255, (borde, borde, lado - borde, lado - borde))
-        imagen.paste(nueva, (x0, y0), mascara.filter(ImageFilter.GaussianBlur(borde / 2)))
+        fx, fy = cx - x0, cy - y0
+        ImageDraw.Draw(mascara).ellipse((fx - w * 0.5, fy - w * 0.5, fx + w * 0.5, fy + w * 0.56), fill=255)   # la caja incluye pelo
+        imagen.paste(nueva, (x0, y0), mascara.filter(ImageFilter.GaussianBlur(max(2, w * 0.12))))
         hechas += 1
     datos = PngImagePlugin.PngInfo()
     for clave, valor in info.items():

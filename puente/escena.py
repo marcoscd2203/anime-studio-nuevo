@@ -748,6 +748,9 @@ def valid_scene(choices):
                     for key, value in choices.items() if key != CUSTOM_KEY))
 
 
+PHOTO_POSE = "Posando para la foto"
+
+
 def scene_tags(choices, rng=None, routine=()):
     if not valid_scene(choices):
         raise ValueError("Opción de escena inválida.")
@@ -757,6 +760,8 @@ def scene_tags(choices, rng=None, routine=()):
         choice = choices.get(key)
         if not choice:
             continue
+        if key == "contexto" and str(choice).startswith(PHOTO_POSE) and str(choices.get("pose") or "").startswith(PHOTO_POSE):
+            continue   # la foto ya está en Pose: dos poses de foto distintas en la misma imagen se pisaban
         if choice == RANDOM_ANY:
             if rng is None or not RANDOM_POOL[key]:
                 continue        # vista previa: se sortea al generar

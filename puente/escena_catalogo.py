@@ -931,6 +931,28 @@ CATALOG = {
         "Posando para la foto · Garras de gato": "posing with her hands curled like claws",
         "Posando para la foto · Zorrito con la mano": "making a fox sign with one hand",
         "Posando para la foto · Brazos abiertos": "spreading her arms wide toward the camera with a big smile",
+        "Posando para la foto · Saludando a la cámara": "waving at the camera with a big smile",
+        "Posando para la foto · Mano en la mejilla": "resting her cheek on one hand and smiling at the camera",
+        "Posando para la foto · Riendo tapándose la boca": "covering her mouth with one hand while laughing",
+        "Posando para la foto · Jugando con el pelo": "twirling a lock of her hair with one finger",
+        "Posando para la foto · Pelo detrás de la oreja": "tucking her hair behind her ear",
+        "Posando para la foto · Dedo en los labios": "placing one finger on her lips with a playful look",
+        "Posando para la foto · Manos juntas junto a la mejilla": "clasping her hands together beside her cheek",
+        "Posando para la foto · Pistola con los dedos y guiño": "making a finger gun pose with a wink",
+        "Posando para la foto · Pose de idol": "striking an idol pose with one leg raised behind her and a wink",
+        "Posando para la foto · Saltando de alegría": "jumping in the air with both arms raised",
+        "Posando para la foto · Girando con la falda al viento": "twirling around so her skirt flares out",
+        "Posando para la foto · Brazos cruzados y sonrisa segura": "standing with her arms crossed and a confident smile",
+        "Posando para la foto · Apoyada en la pared": "leaning back against a wall with one knee bent",
+        "Posando para la foto · Inclinada con las manos en las rodillas": "bending forward with her hands on her knees",
+        "Posando para la foto · Manos detrás de la espalda": "holding her hands behind her back and leaning forward slightly",
+        "Posando para la foto · Mano tendida a la cámara": "reaching one hand out toward the camera",
+        "Posando para la foto · Sentada con las piernas cruzadas": "sitting with her legs crossed and her hands on her knee",
+        "Posando para la foto · Sentada abrazando las rodillas": "sitting and hugging her knees with a soft smile",
+        "Posando para la foto · Las dos manos en las mejillas": "pressing both hands to her cheeks with a cute expression",
+        "Posando para la foto · Orejas de conejo con las manos": "making bunny ears with her hands above her head",
+        "Posando para la foto · Estirándose con los brazos arriba": "stretching both arms up above her head",
+        "Posando para la foto · Pose de victoria": "raising one fist in the air in victory",
     }),
     "fondo": ("Escenario", {
         "Cascada": "waterfall",
@@ -2113,6 +2135,11 @@ CATALOG = {
         "Arcoíris": "Rainbow",
     }),
 }
+
+# «Posando para la foto» también en Contexto (la misma lista que en Pose): con la Pose libre para otra cosa, o para
+# usarla como situación de la imagen. «(aleatoria)» sortea una pose distinta en cada imagen, igual que en Pose.
+CATALOG["contexto"][1].update({name: text for name, text in CATALOG["pose"][1].items()
+                               if name.startswith("Posando para la foto")})
 
 # Opciones que van al prompt tal cual (sin traducir a etiquetas) y su negativo propio, que se suma al de la ficha.
 VERBATIM = {("contexto", "Masturbing")}

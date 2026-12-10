@@ -36,6 +36,11 @@ PESO_CARA = 2  # recortes de cara («cara-*») de las imágenes fieles, para que
 PESO_BUSTO = 2
 ANCHOS_BUSTO = 3.2  # lado del recorte de busto, en anchos de la caja del detector: cabeza, hombros y pecho
 PARTE_BUSTO = 0.7  # solo si el busto ocupa menos que esto del lado mayor (si no, la imagen ya es un plano medio)
+# Plano americano («medio-*»: de la cabeza a los muslos): la distancia entre el busto y el cuerpo entero. Con los tres
+# recortes más la imagen entera, la LoRA ve la cara a cuatro distancias.
+PESO_MEDIO = 1
+ANCHOS_MEDIO = 5.5
+PARTE_MEDIO = 0.85
 FIELES_SUFICIENTES = 12  # con tantas imágenes fieles (oficiales + capturas), el fan art se limita
 PARTE_FAN_ART = 0.5  # ... a esta parte de las fieles (mínimo 4)
 ORDEN_FAN_ART = ("danbooru-", "safebooru-", "konachan-", "yandere-")  # los boorus antes que la web y Pinterest
@@ -457,6 +462,8 @@ def peso(imagen):
         return PESO_CARA
     if imagen.stem.lower().startswith("busto-"):
         return PESO_BUSTO
+    if imagen.stem.lower().startswith("medio-"):
+        return PESO_MEDIO
     return PESO_CAPTURA if captura(imagen) else 1
 
 
@@ -509,14 +516,14 @@ def caja_cara(rgb, detector):
     return x, y, w
 
 
-def recorte_busto(rgb, caja):
-    """Cuadrado con la cabeza arriba y hombros y pecho abajo (plano medio), o None si la imagen ya es eso."""
+def recorte_busto(rgb, caja, anchos=ANCHOS_BUSTO, parte=PARTE_BUSTO):
+    """Cuadrado con la cabeza arriba (busto, o plano americano con más anchos), o None si la imagen ya es eso."""
     if caja is None:
         return None
     alto, ancho = rgb.shape[:2]
     x, y, w = caja
-    lado = int(w * ANCHOS_BUSTO)
-    if lado < LADO_MINIMO or lado > min(alto, ancho) or lado > PARTE_BUSTO * max(alto, ancho):
+    lado = int(w * anchos)
+    if lado < LADO_MINIMO or lado > min(alto, ancho) or lado > parte * max(alto, ancho):
         return None
     x0 = max(0, min(ancho - lado, x + w // 2 - lado // 2))
     y0 = max(0, min(alto - lado, y - int(w * 0.7)))   # aire sobre la cabeza para lazos, moños y peinados
@@ -526,6 +533,25 @@ def recorte_busto(rgb, caja):
 # Lo que no se ve en un busto: piernas, pies y calzado.
 ABAJO = re.compile(r"(^|_)(boots|shoes|heels|sandals|socks|thighhighs|kneehighs|pantyhose|legwear|legs|thighs|feet|"
                    r"barefoot|thigh_strap|garter|knees|full_body|standing|sitting|kneeling|squatting|wide_shot)($|_)")
+
+
+def recorte_medio(rgb, caja):
+    """Rectángulo vertical 3:4 de la cabeza a los muslos (plano americano), o None si la imagen ya es eso."""
+    if caja is None:
+        return None
+    alto, ancho = rgb.shape[:2]
+    x, y, w = caja
+    alto_rec = int(w * ANCHOS_MEDIO)
+    ancho_rec = min(ancho, int(alto_rec * 0.75))
+    if ancho_rec < LADO_MINIMO or alto_rec > PARTE_MEDIO * alto:
+        return None
+    x0 = max(0, min(ancho - ancho_rec, x + w // 2 - ancho_rec // 2))
+    y0 = max(0, min(alto - alto_rec, y - int(w * 0.5)))
+    return rgb[y0:y0 + alto_rec, x0:x0 + ancho_rec].copy()
+
+
+# Lo que no se ve en un plano americano: pies, calzado y el encuadre de cuerpo entero.
+PIES = re.compile(r"(^|_)(boots|shoes|heels|sandals|socks|feet|barefoot|full_body|wide_shot|kneehighs)($|_)")
 
 
 def recorte_cara(rgb, detector, caja=None):
@@ -562,9 +588,9 @@ def caras_fieles(muestras, o):
     destino = Path(o.trabajo) / "caras"
     destino.mkdir(parents=True, exist_ok=True)
     salida = []
-    bustos = 0
+    bustos = medios = 0
     for imagen in muestras:
-        if not fiel(imagen) or imagen.stem.lower().startswith(("cara-", "busto-")):
+        if not fiel(imagen) or imagen.stem.lower().startswith(("cara-", "busto-", "medio-")):
             continue
         original = descripcion(imagen, o.disparador, o.base_texto)
         if RETRATO.search(original.lower().replace(" ", "_")):
@@ -579,6 +605,7 @@ def caras_fieles(muestras, o):
             caja = caja_cara(rgb, detector)
             cara = recorte_cara(rgb, detector, caja)
             busto = recorte_busto(rgb, caja)
+            medio = recorte_medio(rgb, caja)
         except Exception:  # noqa: BLE001 — una imagen rara no frena el entrenamiento
             continue
         propias = [t.strip() for t in original.split(",") if t.strip()]
@@ -594,18 +621,33 @@ def caras_fieles(muestras, o):
                                                    encoding="utf-8")
             salida.append(archivo)
         if busto is not None:
-            medio = Image.fromarray(busto)
-            if medio.width < LADO_CARA_GUARDADO:
-                medio = medio.resize((LADO_CARA_GUARDADO, LADO_CARA_GUARDADO), Image.Resampling.LANCZOS)
+            del_busto = Image.fromarray(busto)
+            if del_busto.width < LADO_CARA_GUARDADO:
+                del_busto = del_busto.resize((LADO_CARA_GUARDADO, LADO_CARA_GUARDADO), Image.Resampling.LANCZOS)
             archivo = destino / f"busto-{imagen.stem}.png"
-            medio.save(archivo)
+            del_busto.save(archivo)
             arriba = [t for t in propias if t not in sujeto and not ABAJO.search(t.lower().replace(" ", "_"))]
             archivo.with_suffix(".txt").write_text(", ".join(dict.fromkeys([*sujeto, *arriba, "upper body"])),
                                                    encoding="utf-8")
             salida.append(archivo)
             bustos += 1
+        if medio is not None:
+            plano_medio = Image.fromarray(medio)
+            if plano_medio.width < LADO_CARA_GUARDADO:
+                escala = LADO_CARA_GUARDADO / plano_medio.width
+                plano_medio = plano_medio.resize((LADO_CARA_GUARDADO, round(plano_medio.height * escala)),
+                                                 Image.Resampling.LANCZOS)
+            archivo = destino / f"medio-{imagen.stem}.png"
+            plano_medio.save(archivo)
+            sin_pies = [t for t in propias if t not in sujeto and not PIES.search(t.lower().replace(" ", "_"))]
+            archivo.with_suffix(".txt").write_text(", ".join(dict.fromkeys([*sujeto, *sin_pies, "cowboy shot"])),
+                                                   encoding="utf-8")
+            salida.append(archivo)
+            medios += 1
     if bustos:
         print(f"{bustos} recortes de busto (la cara a media distancia), con peso ×{PESO_BUSTO}.", flush=True)
+    if medios:
+        print(f"{medios} recortes de plano americano (de la cabeza a los muslos), con peso ×{PESO_MEDIO}.", flush=True)
     return salida
 
 
