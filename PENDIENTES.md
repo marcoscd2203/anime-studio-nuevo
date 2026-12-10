@@ -32,7 +32,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 Pedido: «Trabaja para Windows no pida más el permiso de Windows (UAC)».
 - Diagnóstico: las actualizaciones de GitHub ya se instalan sin UAC, porque el programa corre como administrador y lanza el setup con `runas` (`windows/actualizador.py`, `run_setup`). El permiso solo aparece cuando una sesión de Claude instala una compilación local desde su consola, que no es administrador.
 - Propuesta (sin hacer, falta el OK del usuario):
-  - `compilar.py` deja el setup en `datosctualizaciones\locales` y le avisa al programa abierto por el `QLocalServer` que ya usa para `buscar-actualizacion`.
+  - `compilar.py` deja el setup en `datos/actualizaciones/locales` y le avisa al programa abierto por el `QLocalServer` que ya usa para `buscar-actualizacion`.
   - El programa (administrador) solo acepta `KizunaImageForge-Setup-x.exe` de esa carpeta, con una versión mayor a la instalada, sin rutas en el mensaje.
   - Espera a que no haya entrenamiento, cola ni generación (como con las de GitHub), instala en silencio y se reabre: la regla de la GPU libre queda automática.
   - El UAC de Windows no se apaga.
