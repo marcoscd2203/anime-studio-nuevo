@@ -15,13 +15,13 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 **Estado actual**
 - Rama con lo más nuevo: `claude/project-review-da8a8b` (worktree `project-review-da8a8b`). Trae toda `claude/revision-pendientes-ba5683` (1.6.127 a 1.6.131) más el perfil web terminado.
 - main y GitHub: 1.6.126 / APK 2.48. Lo posterior no está subido.
-- PC instalada: **1.6.132** (9-12 22:33, setup /VERYSILENT como administrador, con la GPU libre): perfil web, escenarios y poses nuevas. Exe 1.6.132, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). No está subida a GitHub.
+- PC instalada: **1.6.134** (9-12 22:44, instalada sin UAC por el propio programa): perfil web, escenarios, poses e instalación local sin UAC. Exe 1.6.134, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). Nada posterior a la 1.6.126 está en GitHub.
 
 **Lo abierto, por prioridad**
-- [ ] **Instalar sin el permiso de Windows (UAC)**: hecho en la 1.6.133 (`compilar.py instalar`), compilándose; falta instalarla (último UAC) y probar una instalación local sin UAC.
+- [x] **Instalar sin el permiso de Windows (UAC)**: hecho en la 1.6.133 y probado con la 1.6.134. Desde ahora se instala con `python compilar.py setup --sin-publicar --instalar` (o `python compilar.py instalar`).
 - [x] 1.6.132 compilada e instalada. El worktree necesitó la unión `motor` → `F:\Kizuna Image Forge\motor` (el setup copia la LoRA de Romelia desde ahí).
 - [ ] Ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Subir a GitHub (push a main y release) cuando lo pida el usuario.
-- [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.131 o posterior, y comparar con las capturas del usuario.
+- [ ] Reentrenar a Azuma Himari y a Nibutani Shinka: **en la cola automática desde el 9-12 a las 22:45** con la 1.6.134 («Azuma Himari (Mato Seihei no Slave)» y «Nibutani Shinka (Chuunibyou demo Koi ga Shitai!)», 40 imágenes; caen en sus carpetas de siempre con las referencias y las medidas). Himari empezó primero. Falta revisar las muestras contra las capturas del usuario y que sus fichas reciban «Personalidad —» y «Rutina ·».
 - [ ] Reentrenar a Alina Clover (su LoRA aprendió el texto) y a Suou Yuki (con las cuatro referencias de trajes).
 - [ ] En el celular: identificación (una foto, una tanda, una imagen de grupo, minimizar mientras identifica), barra de progreso y aviso de LoRA terminada, íconos de la 2.39, retratos y pintar retrato.
 - [ ] Comprobar que un personaje nuevo junta 40 imágenes; probar una pausa larga de entrenamiento.
@@ -43,7 +43,7 @@ Pedido: «Trabaja para Windows no pida más el permiso de Windows (UAC)».
 - [x] Probado sin ventanas con objetos falsos: elige la 1.6.134 entre 1.6.131/133/134, borra la vieja, ignora otros nombres y archivos a medio copiar, espera la GPU libre, no emite avisos, cierra el programa; con el programa cerrado `headless` la instala y con el programa abierto no hace nada.
 - [x] Instructivo: «Versiones compiladas en esta PC» en Actualizaciones.
 - [x] 1.6.133 instalada el 9-12 a las 22:41 (último UAC): exe 1.6.133, puente y motor respondiendo.
-- [ ] Probar la siguiente instalación local sin UAC (1.6.134 con compilar.py setup --sin-publicar --instalar).
+- [x] Probado de verdad: la 1.6.134 se instaló el 9-12 a las 22:44 con `python compilar.py setup --sin-publicar --instalar`, **sin UAC**: el programa abierto recibió `instalar-local`, instaló y se reabrió; exe 1.6.134, puente y motor respondiendo.
 
 ### Próxima versión: escenarios de fantasía, medievales y de anime (pedido del 10-12-2026)
 Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, oficina del gremio. Castillos varios, Mazmorras, cuevas. Casa de campo varias. Más tipos de Bosques. Y otras locaciones de las que se usan en el anime. Ciudad medieval europa».
