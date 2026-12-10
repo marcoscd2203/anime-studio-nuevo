@@ -1,0 +1,253 @@
+"""Perfil oficial de un personaje desde internet: medidas, personalidad y rutina.
+
+Junta el texto de AniList, la wiki de Fandom de su serie (en inglés y en otros idiomas), Baidu Baike global
+(baike.baidu.com/es|en, con su buscador /global/index/sug) y la wiki de Danbooru. De ahí salen:
+
+- las medidas (puente/medidas.py, leer_medidas), para el cuerpo de la LoRA;
+- la personalidad, en castellano, como la línea «Personalidad — Seria, aplicada, orgullosa…» de la ficha
+  (puente/personalidad.py la convierte en expresiones y gestos al generar);
+- la rutina, como la línea «Rutina · fighting stance, serious | studying, holding pencil | …» (puente/escena.py
+  elige de ahí qué está haciendo en «Rutina» y «Desprevenida»): solo etiquetas Danbooru reales.
+
+Nada se inventa: cada rasgo y cada actividad sale de una palabra del texto, y lo que va negado («dislikes people
+who are lazy») no cuenta.
+"""
+import json
+import re
+from collections import Counter
+from urllib.parse import quote, urlencode
+
+from puente import medidas as _medidas
+from puente.medidas import ERRORES, IDIOMAS, NAVEGADOR, _limpio, _pagina_fandom, _pedir, _wikis_fandom, leer_medidas
+
+BAIKE = "https://baike.baidu.com"
+
+# Rasgo en inglés o castellano → adjetivo en castellano (femenino, masculino). Las raíces coinciden con las de
+# puente/personalidad.py, así el rasgo se ve en la cara y el gesto.
+RASGOS = [
+    (r"serious|stoic|kuudere|seri[ao]s?", ("seria", "serio")),
+    (r"earnest|hard[- ]?working|diligent|aplicad[ao]|diligente", ("aplicada", "aplicado")),
+    (r"strict|stern|estrict[ao]", ("estricta", "estricto")),
+    (r"disciplined|disciplinad[ao]", ("disciplinada", "disciplinado")),
+    (r"responsible|responsable", ("responsable", "responsable")),
+    (r"proud|prideful|arrogant|haughty|conceited|orgullos[ao]|arrogante|soberbi[ao]", ("orgullosa", "orgulloso")),
+    (r"confident|self-assured|segur[ao] de s[ií]", ("segura", "seguro")),
+    (r"competitive|competitiv[ao]", ("competitiva", "competitivo")),
+    (r"ambitious|ambicios[ao]", ("ambiciosa", "ambicioso")),
+    (r"charismatic|carism[aá]tic[ao]", ("carismática", "carismático")),
+    (r"aloof|reserved|introvert(?:ed)?|distant|reservad[ao]|distante", ("reservada", "reservado")),
+    (r"distrustful|suspicious|wary|desconfiad[ao]", ("desconfiada", "desconfiado")),
+    (r"short[- ]tempered|hot[- ]headed|quick to anger|angry|irritable|tsundere|temperamental|gets angry|"
+     r"se enoja|irascible", ("temperamental", "temperamental")),
+    (r"impulsive|reckless|impulsiv[ao]", ("impulsiva", "impulsivo")),
+    (r"stubborn|obstinate|obstinad[ao]|terc[ao]", ("obstinada", "obstinado")),
+    (r"determined|resolute|determinad[ao]", ("determinada", "determinado")),
+    (r"loyal|leal", ("leal", "leal")),
+    (r"protective|protector[a]?", ("protectora", "protector")),
+    (r"cheerful|bubbly|upbeat|alegre", ("alegre", "alegre")),
+    (r"energetic|lively|en[eé]rgic[ao]", ("enérgica", "enérgico")),
+    (r"optimistic|optimista", ("optimista", "optimista")),
+    (r"outgoing|extroverted|sociable|friendly|amigable", ("sociable", "sociable")),
+    (r"shy|timid|bashful|t[ií]mid[ao]", ("tímida", "tímido")),
+    (r"quiet|soft-spoken|callad[ao]", ("callada", "callado")),
+    (r"kind|kind-hearted|good-natured|amable|bondados[ao]", ("amable", "amable")),
+    (r"gentle|sweet|dulce", ("dulce", "dulce")),
+    (r"caring|affectionate|cari[ñn]os[ao]", ("cariñosa", "cariñoso")),
+    (r"calm|composed|level-headed|tranquil[ao]|seren[ao]", ("tranquila", "tranquilo")),
+    (r"mature|sensible|sensat[ao]", ("sensata", "sensato")),
+    (r"polite|well-mannered|formal|educad[ao]", ("formal", "formal")),
+    (r"playful|mischievous|teasing|juguet[oó]n[a]?|travies[ao]|p[ií]car[ao]", ("juguetona", "juguetón")),
+    (r"witty|clever|intelligent|smart|ingenios[ao]|inteligente", ("ingeniosa", "ingenioso")),
+    (r"sarcastic|sarc[aá]stic[ao]", ("sarcástica", "sarcástico")),
+    (r"blunt|straightforward|outspoken|direct[ao]|frontal", ("directa", "directo")),
+    (r"elegant|graceful|refined|elegante", ("elegante", "elegante")),
+    (r"eccentric|weird|odd|exc[eé]ntric[ao]|peculiar", ("excéntrica", "excéntrico")),
+    (r"carefree|laid-back|easygoing|despreocupad[ao]", ("despreocupada", "despreocupado")),
+    (r"dramatic|theatrical|dram[aá]tic[ao]|teatral", ("teatral", "teatral")),
+    (r"imaginative|dreamy|imaginativ[ao]|so[ñn]ador[a]?", ("imaginativa", "imaginativo")),
+    (r"brave|courageous|valiente", ("valiente", "valiente")),
+    (r"romantic|rom[aá]ntic[ao]", ("romántica", "romántico")),
+]
+RASGOS = [(re.compile(rf"\b(?:{patron})\b", re.IGNORECASE), palabras) for patron, palabras in RASGOS]
+# Lo que va negado o es lo que no le gusta no es un rasgo suyo: «dislikes people who are lazy», «not shy»
+NEGACION = re.compile(r"(?:\bnot|n't|\bnever|\bno\b|dislikes?|hates?|despises?|can't stand|odia|detesta|nunca|"
+                      r"\bni\b|sin ser|who (?:is|are)|que (?:es|son)|instead of|rather than|unlike)\W+(?:\w+\W+){0,3}$",
+                      re.IGNORECASE)
+
+# Actividad del texto → etiquetas Danbooru de su rutina (las de la línea «Rutina · … | …» de la ficha)
+ACTIVIDADES = [
+    (r"cook(?:s|ing)?|chef|cocin", "cooking, holding ladle, apron"),
+    (r"read(?:s|ing)? (?:books?|novels?|manga)|bookworm|\bnovels?\b|lectura|\bleer\b", "reading, holding book"),
+    (r"stud(?:y|ies|ying)|class representative|student council|delegad|estudi", "studying, holding pencil, notebook"),
+    (r"train(?:s|ing)\b|work(?:s|ing)? out|exercis|entren", "exercising, sportswear, sweat"),
+    (r"combat|fight(?:s|ing)?|battle|demon hunter|soldier|warrior|cazador|luch|combate", "fighting stance, serious"),
+    (r"swords?(?:man|woman|smanship)?|katana|kendo|espada", "holding sword"),
+    (r"cheerlead|porrist", "cheerleader, holding pom poms"),
+    (r"\bsing(?:s|ing|er)?\b|\bidol\b|karaoke|cantant|\bcanta", "singing, holding microphone"),
+    (r"guitar", "playing guitar, holding guitar"),
+    (r"video ?games?|gamer|gaming|videojueg", "playing games, handheld game console"),
+    (r"sweets|cakes?|desserts?|dulces|postres?|pasteles?", "eating, holding food, cake"),
+    (r"\btea\b|\bt[eé]\b", "drinking, holding cup, teacup"),
+    (r"drama club|theat(?:er|re)|acting|teatro", "stage, spotlight"),
+    (r"shopping|de compras", "shopping, shopping bag"),
+    (r"clean(?:s|ing)\b|housework|maid|limpi", "cleaning, holding broom"),
+    (r"swim(?:s|ming)?|nada", "swimming"),
+    (r"draw(?:s|ing)\b|paint(?:s|ing)\b|artist|dibuj|pint(?:a|ar)\b", "drawing, holding pencil, sketchbook"),
+    (r"garden|flowers?|jard[ií]n|flores", "gardening, holding flower"),
+    (r"\bcats?\b|\bgat[oa]s?\b", "petting, cat"),
+    (r"smartphone|\bphone\b|celular|m[oó]vil", "holding phone, looking at phone"),
+    (r"\bsleep(?:s|ing|y)?\b|\bnaps?\b|dormir", "sleeping"),
+    (r"\brun(?:s|ning)?\b|jogging|correr", "running, sportswear"),
+    (r"\bmusic\b|piano|m[uú]sica", "playing piano"),
+    (r"photograph|camera|fotograf", "holding camera"),
+]
+ACTIVIDADES = [(re.compile(patron, re.IGNORECASE), etiquetas) for patron, etiquetas in ACTIVIDADES]
+SECCION = re.compile(r"^(=+)\s*([^=]+?)\s*\1\s*$", re.MULTILINE)
+SECCIONES_PERFIL = re.compile(r"personalit|personalidad|personnalit|性格|character design|trivia|curiosidades|"
+                              r"datos|hobbies|aficiones|likes|gustos", re.IGNORECASE)
+FICHA = re.compile(r"^\s*\|\s*(occupation|ocupaci[oó]n|hobbies?|aficiones|likes|gustos|affiliation|afiliaci[oó]n|"
+                   r"personality|personalidad)\s*=\s*(.+)$", re.IGNORECASE | re.MULTILINE)
+
+
+def secciones(wikitexto):
+    """El texto de las secciones de personalidad, curiosidades y gustos de una página de wiki, y los campos de su
+    ficha (ocupación, aficiones, gustos). Sin la historia: ahí «pelea» o «estudia» es un hecho, no su rutina."""
+    partes = [f"{m.group(1)}: {m.group(2)}" for m in FICHA.finditer(wikitexto)]
+    marcas = list(SECCION.finditer(wikitexto))
+    for i, marca in enumerate(marcas):
+        if SECCIONES_PERFIL.search(marca.group(2)):
+            fin = marcas[i + 1].start() if i + 1 < len(marcas) else len(wikitexto)
+            partes.append(wikitexto[marca.end():fin])
+    return _limpio("\n".join(partes))
+
+
+def _baike(nombre):
+    """(ficha y diseño del personaje en Baidu Baike global, dirección) o ("", "")."""
+    for idioma in ("es", "en"):
+        sug = json.loads(_pedir(f"{BAIKE}/global/index/sug?" + urlencode({"word": nombre, "lang": idioma}),
+                                agente=NAVEGADOR))
+        palabras = {p for p in re.findall(r"\w+", nombre.lower()) if len(p) >= 3}
+        for item in ((sug or {}).get("data") or {}).get("list") or []:
+            titulo = item.get("lemmaTitle") or ""
+            if not palabras <= {p for p in re.findall(r"\w+", titulo.lower())}:
+                continue
+            url = f"{BAIKE}/{item.get('language') or idioma}/item/{quote(titulo)}/{item.get('lemmaId')}"
+            pagina = _pedir(url, agente=NAVEGADOR, timeout=12)
+            datos = re.search(r'__NEXT_DATA__" type="application/json">(.*?)</script>', pagina, re.S)
+            lema = (json.loads(datos.group(1)) if datos else {}).get("props", {}).get("pageProps", {}).get("lemmaData", {})
+            return _texto_baike(lema), url
+    return "", ""
+
+
+def _texto_baike(lema):
+    def texto(o):
+        if isinstance(o, dict):
+            if o.get("tag") == "ref":
+                return ""
+            if o.get("tag") == "text":
+                return o.get("text", "")
+            return " ".join(texto(v) for v in o.values())
+        if isinstance(o, list):
+            return " ".join(texto(v) for v in o)
+        return ""
+    ficha = "\n".join(f"{c.get('title')}: {texto(c.get('data'))}"
+                      for c in ((lema.get("modules") or {}).get("card") or {}).get("content") or [])
+    diseño = "\n".join(texto(bloque) for bloque in lema.get("structuredContent") or []
+                       if bloque and isinstance(bloque[0], dict)
+                       and SECCIONES_PERFIL.search(str(bloque[0].get("title") or "")))
+    return ficha + "\n" + diseño
+
+
+def textos(nombre, serie="", etiqueta=""):
+    """[(fuente, texto completo, texto de perfil)] de AniList, Fandom, Baike y Danbooru, en ese orden."""
+    salida, titulos = [], [serie.replace("_", " ")] if serie else []
+    nombre = " ".join(str(nombre or "").replace("_", " ").split())
+    try:
+        consulta = ("query($q:String){Character(search:$q){name{full} description "
+                    "media(perPage:4,sort:POPULARITY_DESC){nodes{title{romaji english}}}}}")
+        datos = json.loads(_pedir("https://graphql.anilist.co", {"query": consulta, "variables": {"q": nombre}},
+                                  agente=NAVEGADOR))
+        personaje = ((datos or {}).get("data") or {}).get("Character") or {}
+        de_anilist = [t for nodo in ((personaje.get("media") or {}).get("nodes") or [])
+                      for t in ((nodo.get("title") or {}).get("english"), (nodo.get("title") or {}).get("romaji")) if t]
+        titulos = de_anilist + titulos
+        descripcion = _limpio(personaje.get("description") or "")
+        if descripcion:
+            salida.append(("AniList", descripcion, descripcion))
+        nombre = (personaje.get("name") or {}).get("full") or nombre
+    except ERRORES:
+        pass
+    try:
+        for sub in _wikis_fandom(titulos):
+            halladas = []
+            for idioma in IDIOMAS:
+                try:
+                    texto, pagina = _pagina_fandom(f"https://{sub}.fandom.com/{idioma}", nombre)
+                except ERRORES:
+                    continue
+                if texto:
+                    halladas.append((pagina, _limpio(texto), secciones(texto)))
+            if halladas:
+                salida += halladas
+                break
+    except ERRORES:
+        pass
+    try:
+        texto, url = _baike(nombre)
+        if texto.strip():
+            salida.append((url, _limpio(texto), _limpio(texto)))
+    except ERRORES:
+        pass
+    if etiqueta:
+        try:
+            cuerpo = json.loads(_pedir(f"https://danbooru.donmai.us/wiki_pages/{quote(etiqueta)}.json")).get("body") or ""
+            if cuerpo:
+                salida.append(("Danbooru", _limpio(cuerpo), ""))
+        except ERRORES:
+            pass
+    return salida
+
+
+def rasgos(texto, masculino=False):
+    """Los adjetivos de personalidad del texto, en castellano, del más nombrado al menos (sin los negados)."""
+    cuenta = Counter()
+    for patron, palabras in RASGOS:
+        for m in patron.finditer(texto):
+            if not NEGACION.search(texto[max(0, m.start() - 40):m.start()]):
+                cuenta[palabras[1 if masculino else 0]] += 1
+    return [palabra for palabra, _ in cuenta.most_common()]
+
+
+def rutina(texto):
+    """Hasta cuatro actividades de su día, como grupos de etiquetas Danbooru (los más nombrados primero)."""
+    cuenta = Counter()
+    for patron, etiquetas in ACTIVIDADES:
+        n = sum(1 for m in patron.finditer(texto) if not NEGACION.search(texto[max(0, m.start() - 40):m.start()]))
+        if n:
+            cuenta[etiquetas] += n
+    return [etiquetas for etiquetas, _ in cuenta.most_common(4)]
+
+
+def perfil(nombre, serie="", etiqueta="", masculino=False):
+    """{'medidas', 'personalidad', 'rutina', 'fuentes'}: lo que se halló, vacío si nada."""
+    hallados = textos(nombre, serie, etiqueta)
+    # las medidas: la búsqueda de puente/medidas.py (AniList, Fandom, Danbooru) y lo que falte, de los textos
+    # juntados acá (Baidu Baike trae la altura y a veces las tres medidas)
+    try:
+        medidas = _medidas.buscar(nombre, serie, etiqueta)
+    except ERRORES:
+        medidas = {}
+    fuentes = [medidas.pop("fuente")] if medidas.get("fuente") else []
+    for fuente, completo, _ in hallados:
+        nuevas = {k: v for k, v in leer_medidas(completo).items() if k not in medidas}
+        if nuevas:
+            medidas.update(nuevas)
+            fuentes.append(fuente)
+    if medidas:
+        medidas["fuente"] = ", ".join(fuentes)
+    de_perfil = "\n".join(p for _, _, p in hallados if p)
+    caracter = rasgos(de_perfil, masculino)[:6]
+    actividades = rutina(de_perfil)
+    return {"medidas": medidas, "fuentes": [f for f, _, _ in hallados],
+            "personalidad": ", ".join(caracter).capitalize() + "." if caracter else "",
+            "rutina": " | ".join(actividades)}

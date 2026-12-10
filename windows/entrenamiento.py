@@ -1049,16 +1049,20 @@ class Entrenador:
     def _buscar_medidas(self, carpeta, nombre, serie, etiqueta):
         """Sin «medidas.json» en el dataset, busca las medidas oficiales en AniList, la wiki de Fandom de la serie y
         la wiki de Danbooru (puente/medidas.py) y las guarda ahí con su fuente. Sin internet o sin datos, nada."""
-        destino = Path(carpeta) / "medidas.json"
-        if destino.is_file():
+        destino, de_perfil = Path(carpeta) / "medidas.json", Path(carpeta) / "perfil.json"
+        if destino.is_file() and de_perfil.is_file():
             return
-        self._etapa(f"Buscando las medidas oficiales de «{nombre}» (AniList, Fandom, Danbooru)…", nombre=nombre)
+        self._etapa(f"Buscando medidas, personalidad y rutina de «{nombre}» (AniList, Fandom, Baidu Baike, Danbooru)…",
+                    nombre=nombre)
         try:
-            from puente.medidas import buscar
-            medidas = buscar(nombre, serie, etiqueta)
+            from puente.perfil_web import perfil
+            hallado = perfil(nombre, serie, etiqueta)
         except Exception:  # noqa: BLE001 — sin medidas se usa el escaneo de las imágenes oficiales
             return
-        if any(k in medidas for k in ("busto", "copa")):
+        medidas = hallado.get("medidas") or {}
+        if hallado.get("personalidad") or hallado.get("rutina"):
+            escribir_json(de_perfil, {k: hallado[k] for k in ("personalidad", "rutina", "fuentes")})
+        if not destino.is_file() and any(k in medidas for k in ("busto", "copa")):
             escribir_json(destino, medidas)
             self._etapa(f"Medidas de «{nombre}»: " + ", ".join(f"{k} {v}" for k, v in medidas.items() if k != "fuente")
                         + f" ({medidas.get('fuente', '')}).", nombre=nombre)
