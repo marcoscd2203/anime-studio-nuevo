@@ -18,6 +18,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - PC instalada: **1.6.132** (9-12 22:33, setup /VERYSILENT como administrador, con la GPU libre): perfil web, escenarios y poses nuevas. Exe 1.6.132, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). No está subida a GitHub.
 
 **Lo abierto, por prioridad**
+- [ ] **Instalar sin el permiso de Windows (UAC)** (pedido del 9-12, 22:40: «Trabaja para Windows no pida más el permiso de Windows»). Espera la respuesta del usuario a la propuesta (ver «Próxima versión: instalar compilaciones locales sin UAC»).
 - [x] 1.6.132 compilada e instalada. El worktree necesitó la unión `motor` → `F:\Kizuna Image Forge\motor` (el setup copia la LoRA de Romelia desde ahí).
 - [ ] Ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Subir a GitHub (push a main y release) cuando lo pida el usuario.
 - [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.131 o posterior, y comparar con las capturas del usuario.
@@ -26,6 +27,17 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - [ ] Comprobar que un personaje nuevo junta 40 imágenes; probar una pausa larga de entrenamiento.
 - [ ] Meta de 35 GB: el programa ocupa 35,33 GB; falta comprimir Anima Turbo v1.1 (≈0,9 GB, carga más lenta).
 - [ ] 77 fichas sin «Personalidad —»: con el perfil web se pueden completar solas al reentrenar, o con un pase aparte.
+
+### Próxima versión: instalar compilaciones locales sin UAC (pedido del 9-12-2026, esperando respuesta)
+Pedido: «Trabaja para Windows no pida más el permiso de Windows (UAC)».
+- Diagnóstico: las actualizaciones de GitHub ya se instalan sin UAC, porque el programa corre como administrador y lanza el setup con `runas` (`windows/actualizador.py`, `run_setup`). El permiso solo aparece cuando una sesión de Claude instala una compilación local desde su consola, que no es administrador.
+- Propuesta (sin hacer, falta el OK del usuario):
+  - `compilar.py` deja el setup en `datosctualizaciones\locales` y le avisa al programa abierto por el `QLocalServer` que ya usa para `buscar-actualizacion`.
+  - El programa (administrador) solo acepta `KizunaImageForge-Setup-x.exe` de esa carpeta, con una versión mayor a la instalada, sin rutas en el mensaje.
+  - Espera a que no haya entrenamiento, cola ni generación (como con las de GitHub), instala en silencio y se reabre: la regla de la GPU libre queda automática.
+  - El UAC de Windows no se apaga.
+- Lo que expone (se le explicó al usuario): un programa que corra con su usuario podría dejar un exe con ese nombre en la carpeta y lograr que se ejecute como administrador sin preguntar. La instalación de la versión que traiga el cambio pide el UAC una última vez.
+- [ ] Respuesta del usuario: hacerlo así o dejar el UAC como está.
 
 ### Próxima versión: escenarios de fantasía, medievales y de anime (pedido del 10-12-2026)
 Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, oficina del gremio. Castillos varios, Mazmorras, cuevas. Casa de campo varias. Más tipos de Bosques. Y otras locaciones de las que se usan en el anime. Ciudad medieval europa».
