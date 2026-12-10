@@ -8,9 +8,23 @@
   - Lo que solo se puede probar a la vista queda anotado acá para que lo pruebe el usuario.
 - Antes de compilar o instalar: revisar este archivo y el registro de versiones (`compilar.py` lo controla), y no actualizar con la GPU ocupada.
 
-## Lo que falta (resumen al 9 de diciembre de 2026)
+## Lo que falta (resumen al 10 de diciembre de 2026)
 
-Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
+Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se actualiza sobre la marcha, en cada paso.
+
+**Estado actual**
+- Rama con lo más nuevo: `claude/project-review-da8a8b` (worktree `project-review-da8a8b`). Trae toda `claude/revision-pendientes-ba5683` (1.6.127 a 1.6.131) más el perfil web terminado.
+- main y GitHub: 1.6.126 / APK 2.48. Lo posterior no está subido.
+- PC instalada: 1.6.130. La 1.6.131 / APK 2.51 está compilada y sin instalar. El perfil web va en la 1.6.132.
+
+**Lo abierto, por prioridad**
+- [ ] Compilar e instalar la 1.6.132 (perfil web) con la GPU libre y ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Después, push a main y release.
+- [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.131 o posterior, y comparar con las capturas del usuario.
+- [ ] Reentrenar a Alina Clover (su LoRA aprendió el texto) y a Suou Yuki (con las cuatro referencias de trajes).
+- [ ] En el celular: identificación (una foto, una tanda, una imagen de grupo, minimizar mientras identifica), barra de progreso y aviso de LoRA terminada, íconos de la 2.39, retratos y pintar retrato.
+- [ ] Comprobar que un personaje nuevo junta 40 imágenes; probar una pausa larga de entrenamiento.
+- [ ] Meta de 35 GB: el programa ocupa 35,33 GB; falta comprimir Anima Turbo v1.1 (≈0,9 GB, carga más lenta).
+- [ ] 77 fichas sin «Personalidad —»: con el perfil web se pueden completar solas al reentrenar, o con un pase aparte.
 
 ### Próxima versión: personalidad y rutina desde las wikis (9-12-2026, terminado el 10-12)
 Pedido: que el entrenador saque también la personalidad y la rutina de las páginas oficiales, con Baidu Baike como otra fuente.
