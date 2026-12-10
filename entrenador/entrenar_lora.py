@@ -439,7 +439,19 @@ def etiquetas_comunes(textos, disparador, oficiales=()):
     cuenta = Counter(t for texto in textos for t in dict.fromkeys(x.strip().lower() for x in texto.split(",")) if t)
     escote = [t for t, n in cuenta.most_common() if ESCOTE.search(t) and n * 7 >= len(textos)
               and t not in comunes and t not in extra]
-    return comunes + extra[:30] + escote[:4]
+    todas = comunes + extra[:30] + escote[:4]
+    # El color de pelo y de ojos del diseño original manda: si las referencias oficiales muestran uno, los otros
+    # colores (los del fan art, que tiñe a gusto) salen y el oficial queda primero en su lugar.
+    oficial = _mayoria(oficiales, disparador) if oficiales else []
+    for sufijo in ("_hair", "_eyes"):
+        color = next((t for t in oficial if t.endswith(sufijo) and color_de(t)), "")
+        if not color:
+            continue
+        otros = [i for i, t in enumerate(todas) if t.endswith(sufijo) and color_de(t)]
+        donde = otros[0] if otros else len(todas)
+        todas = [t for i, t in enumerate(todas) if i not in otros]
+        todas.insert(min(donde, len(todas)), color)
+    return todas
 
 
 ESCOTE = re.compile(r"(^|_)(cleavage|cutout|neckline)($|_)")
@@ -745,7 +757,8 @@ GRISES = {"grey_hair", "gray_hair", "silver_hair"}
 
 
 AFINES = ({"blonde", "light_brown"}, {"light_brown", "brown"}, {"blue", "light_blue"}, {"purple", "light_purple"},
-          {"pink", "light_pink"}, {"white", "silver", "grey"}, {"red", "orange"})
+          {"pink", "light_pink"}, {"white", "silver", "grey"}, {"red", "orange"}, {"blue", "dark_blue"},
+          {"green", "dark_green"}, {"aqua", "blue"}, {"aqua", "green"}, {"aqua", "light_blue"})
 MECHAS = ("multicolored", "two-tone", "gradient", "streaked", "colored_inner", "split-color", "colored_tips")
 
 
@@ -759,6 +772,13 @@ def sin_colores_repetidos(rasgos):
     base = pelo[0].lower()
     nombrados = {color_de(t) for t in rasgos if not t.lower().endswith("_hair") and color_de(t)}
     mechas = any(m in t.lower() for t in rasgos for m in MECHAS)
+    colores = {t.lower().replace(" ", "_").strip("()").split(":")[0][:-5] for t in pelo}
+    if not mechas and ({"blue", "green"} <= colores or ("aqua" in colores and colores & {"blue", "green", "dark_blue"})):
+        # verde azulado (Azuma Himari): el etiquetador duda entre azul y verde; «aqua_hair» es ese tono y queda
+        # uno solo en el lugar del primero (dos colores en el prompt tiñen el pelo de azul puro)
+        primero = rasgos.index(pelo[0])
+        resto = [t for t in rasgos if t not in pelo]
+        return resto[:primero] + ["aqua_hair"] + resto[primero:]
     fuera = set()
     for t in pelo[1:]:
         c = t.lower()

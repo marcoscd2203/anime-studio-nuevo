@@ -7,6 +7,7 @@ import copy
 import json
 import os
 import re
+from collections import Counter
 import unicodedata
 import uuid
 import shutil
@@ -262,15 +263,18 @@ def cuerpo_por_medidas(medidas):
         busto = cintura = cadera = 0
     nivel = COPAS.index(copa) if copa in COPAS else -1
     if nivel < 0 and busto and cintura:   # sin copa: la diferencia busto-cintura da una idea
-        nivel = 1 if busto - cintura < 20 else 3 if busto - cintura < 27 else 5 if busto - cintura < 34 else 7
+        nivel = 2 if busto - cintura < 20 else 3 if busto - cintura < 25 else 5 if busto - cintura < 34 else 7
+    if nivel < 0 and busto:               # solo el busto (pocas wikis traen más): por centímetros
+        nivel = 1 if busto < 76 else 2 if busto < 80 else 3 if busto < 83 else 5 if busto < 95 else 7
+    # Como etiqueta Danbooru: AA plano, A-B chico, C mediano, D-F grande, G o más enorme
     positivas, negativas = [], []
     if nivel >= 0:
-        if nivel <= 1:
+        if nivel <= 2:
             positivas, negativas = ["flat_chest" if nivel == 0 else "small_breasts"], ["large_breasts", "huge_breasts", "gigantic_breasts"]
-        elif nivel <= 3:
-            positivas, negativas = ["small_breasts" if nivel == 2 else "medium_breasts"], ["large_breasts", "huge_breasts", "gigantic_breasts"]
+        elif nivel == 3:
+            positivas, negativas = ["medium_breasts"], ["large_breasts", "huge_breasts", "gigantic_breasts"]
         elif nivel <= 6:
-            positivas, negativas = ["medium_breasts" if nivel == 4 else "large_breasts"], ["flat_chest", "small_breasts", "huge_breasts", "gigantic_breasts"]
+            positivas, negativas = ["large_breasts"], ["flat_chest", "small_breasts", "huge_breasts", "gigantic_breasts"]
         else:
             positivas, negativas = ["huge_breasts"], ["flat_chest", "small_breasts", "gigantic_breasts"]
     if cintura and cintura <= 58:
@@ -287,14 +291,35 @@ CUERPO_DESCRIPCION = re.compile(r"^\(?(flat_chest|small_breasts|medium_breasts|l
                                 r"narrow_waist|wide_hips|thick_thighs|curvy|plump)(:[\d.]+\))?$")
 
 
+COLOR_RASGO = re.compile(r"^(?:light_|dark_)?(?:black|brown|blonde|red|orange|pink|purple|blue|aqua|green|white|grey|"
+                         r"gray|silver|yellow|gold|amber)_(?:hair|eyes)$")
+TALLES = ("flat_chest", "small_breasts", "medium_breasts", "large_breasts", "huge_breasts")
+
+
+def cuerpo_por_escaneo(carpeta):
+    """Sin medidas oficiales: el pecho que ve el escaneo en las imágenes del diseño original (las «oficial-» y
+    «referencia-»; el fan art no cuenta, exagera). (positivas, negativo) o ([], "") si no hay oficiales escaneadas."""
+    datos = leer_json(Path(carpeta) / "escaneo.json") or {}
+    votos = Counter()
+    for archivo, cuerpo in (datos.get("_cuerpo") or {}).items():
+        if archivo.lower().startswith(("oficial-", "referencia-")):
+            votos.update(t for t in cuerpo if t in TALLES)
+    if not votos:
+        return [], ""
+    talle = votos.most_common(1)[0][0]
+    return cuerpo_por_medidas({"copa": {"flat_chest": "AA", "small_breasts": "A", "medium_breasts": "C",
+                                        "large_breasts": "E", "huge_breasts": "G"}[talle]})
+
+
 def aplicar_medidas(carpeta):
-    """Con «medidas.json» en el dataset (las medidas oficiales), cada descripción lleva el cuerpo que dicen las
-    medidas en vez del que votó el fan art. Devuelve el negativo del cuerpo ("" sin medidas)."""
+    """El cuerpo de cada descripción del dataset sale de las medidas oficiales («medidas.json», del usuario o
+    buscadas en internet) o, sin ellas, de lo que ve el escaneo en las imágenes oficiales; nunca del voto del fan
+    art. Devuelve el negativo del cuerpo ("" si no hay ni medidas ni oficiales escaneadas)."""
     carpeta = Path(carpeta)
     medidas = leer_json(carpeta / "medidas.json") if (carpeta / "medidas.json").is_file() else None
-    if not medidas:
+    positivas, negativo = cuerpo_por_medidas(medidas) if medidas else cuerpo_por_escaneo(carpeta)
+    if not positivas:
         return ""
-    positivas, negativo = cuerpo_por_medidas(medidas)
     for txt in carpeta.glob("*.txt"):
         if txt.name in ("trajes.txt",):
             continue
@@ -1012,11 +1037,29 @@ class Entrenador:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
                              "Konachan, Yande.re, la web y Pinterest; hacen falta 12. Si el nombre se repite en otras obras, "
                              "probá con la serie entre paréntesis, «Nombre (Serie)», o elegilo con «Por serie».")
+        self._buscar_medidas(carpeta, nombre, info.get("serie") or "", info.get("personaje") or extra.get("personaje") or "")
         self._escanear(carpeta, nombre)
         negativo = aplicar_medidas(carpeta) or info.get("negativo") or ""
         self._aprender(carpeta, info.get("personaje") or extra.get("personaje"), nombre, info.get("serie") or "")
         self._entrenar_auto(tarea, carpeta, nombre, base or "1girl, adult, solo", negativo, cantidad)
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
+
+    def _buscar_medidas(self, carpeta, nombre, serie, etiqueta):
+        """Sin «medidas.json» en el dataset, busca las medidas oficiales en AniList, la wiki de Fandom de la serie y
+        la wiki de Danbooru (puente/medidas.py) y las guarda ahí con su fuente. Sin internet o sin datos, nada."""
+        destino = Path(carpeta) / "medidas.json"
+        if destino.is_file():
+            return
+        self._etapa(f"Buscando las medidas oficiales de «{nombre}» (AniList, Fandom, Danbooru)…", nombre=nombre)
+        try:
+            from puente.medidas import buscar
+            medidas = buscar(nombre, serie, etiqueta)
+        except Exception:  # noqa: BLE001 — sin medidas se usa el escaneo de las imágenes oficiales
+            return
+        if any(k in medidas for k in ("busto", "copa")):
+            escribir_json(destino, medidas)
+            self._etapa(f"Medidas de «{nombre}»: " + ", ".join(f"{k} {v}" for k, v in medidas.items() if k != "fuente")
+                        + f" ({medidas.get('fuente', '')}).", nombre=nombre)
 
     def _escanear(self, carpeta, nombre):
         """Escaneo a fondo (WD + Camie, la imagen entera y las caras) de cada imagen del dataset: suma a su .txt lo
@@ -1562,6 +1605,17 @@ class Entrenador:
             from puente.imagenes_web import outfit_title
             tags = [t for t in tags if not outfit_title({t.strip("()").split(":")[0].replace(" ", "_").lower()})
                     and not t.lower().startswith("pom_pom")]
+            # el color de pelo y de ojos del entrenamiento nuevo manda: la ficha vieja de Azuma Himari tenía
+            # «aqua_hair, green_hair, dark_blue_hair» y salía de azul puro
+            for sufijo in ("_hair", "_eyes"):
+                nuevo = next((r for r in info.get("rasgos") or [] if COLOR_RASGO.match(r.strip("()").split(":")[0].lower())
+                              and r.strip("()").split(":")[0].lower().endswith(sufijo)), "")
+                if nuevo:
+                    viejos = [i for i, t in enumerate(tags) if COLOR_RASGO.match(t.strip("()").split(":")[0].lower().replace(" ", "_"))
+                              and t.strip("()").split(":")[0].lower().replace(" ", "_").endswith(sufijo)]
+                    donde = viejos[0] if viejos else len(tags)
+                    tags = [t for i, t in enumerate(tags) if i not in viejos]
+                    tags.insert(min(donde, len(tags)), nuevo)
             # medidas oficiales en el dataset: el cuerpo de la ficha es el de las medidas
             medidas = leer_json(Path(str(info.get("carpeta") or "")) / "medidas.json") if info.get("carpeta") else None
             if medidas:

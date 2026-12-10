@@ -12,6 +12,28 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada.
 
+### 1.6.130: entrenador pulido, medidas oficiales automáticas y Azuma Himari (9-12-2026)
+Pedidos: «Encárgate de pulir bien al entrenador. Si no consigue las medidas oficiales, que las saque del escaneo de imagen, de la página Fandom, alguna wiki o de Danbooru» y «Himari sigue sin parecerse a su versión del anime». El usuario pasó cinco capturas del anime y la página https://mato-seihei-no-slave.fandom.com/es/wiki/Himari_Azuma.
+- [x] `puente/medidas.py` busca las medidas oficiales sin `medidas.json` y las guarda en el dataset con su fuente:
+  - Lee «B86-W57-H83», «three sizes», «busto = 86», la frase «bust size is 83 cm (D-cup)», la copa y la altura, en inglés, castellano y japonés. Descarta números fuera de lo humano.
+  - **AniList**, con agente de navegador: con el de la app daba 403.
+  - **Fandom**: adivina el subdominio con los títulos de la serie, se queda con la primera wiki que **tiene** la página del personaje (`soldier.fandom.com` existía y no era la de Himari) y prueba `/es/`, `/ja/` y otros idiomas.
+  - **Wiki de Danbooru.**
+  - Himari: busto 83, copa D y 159 cm (AniList + matoseiheinoslave.fandom.com). Nibutani: solo la altura, 165; las medidas las había pasado el usuario.
+  - La enciclopedia de Pixiv responde 403: no se usa.
+- [x] Sin medidas, el cuerpo sale del escaneo de las imágenes oficiales («oficial-», «referencia-»), nunca del voto del fan art. El escaneo guarda lo que ve del cuerpo en `escaneo.json` → `_cuerpo`.
+- [x] Copas como etiqueta Danbooru: AA plano, A-B chico, C mediano, D-F grande, G o más enorme. Sin copa, se decide por los centímetros del busto.
+- [x] Escaneo más fino. No suma:
+  - otro peinado si ya hay uno (a Himari le ponía `twintails` y `braid`);
+  - lo que choca con lo que ya está (`thigh_boots` contra `thighhighs` y `zettai_ryouiki`; mangas cortas contra largas);
+  - ruido como `parody` o `blurry`.
+  - En las referencias del usuario, solo suma lo que tiene al menos 60 % de seguridad.
+- [x] Color oficial: si las referencias oficiales muestran un color de pelo u ojos, ese reemplaza a los del fan art (`etiquetas_comunes`). Azul y verde juntos sin mechas quedan en `aqua_hair` (`sin_colores_repetidos`; Himari salía de azul puro). Al reentrenar, la ficha toma el color de pelo y ojos nuevo y saca los que se contradicen.
+- [x] La limpieza («Datasets que ya no se usan») no toca carpetas con `medidas.json` o con `referencia-*`. Se habían borrado los datasets de Nibutani y de Himari.
+- [x] Trajes, corregido: `outfit_title` busca solo entre trajes completos (el uniforme de mucama de Rem se leía «Delantal»). Sin un traje habitual claro no se descarta nada: Rem perdía su ropa.
+- [x] Himari: sus 5 capturas están como `referencia-usuario-1..5` en su dataset, con descripción a mano (pelo `aqua_hair`, `hair_rings`, uniforme con `red_trim`, `puffy_short_sleeves`, `gold_epaulettes`, `thigh_boots`). La de la camisa blanca va como traje alternativo. Escaneadas: sumaron `puffy_sleeves`, `black_jacket`, `buckle`, etc. La de Nibutani pasó a `referencia-usuario-1`.
+- [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.130 y comparar sus imágenes de prueba con las capturas del usuario.
+
 ### 1.6.129: traje original y trajes alternativos sin etiqueta de traje oficial (9-12-2026)
 Pedido: «Revisa por qué el entrenador está haciendo a Nibutani Shinka de forma que no se parece al diseño original del anime» y «Dejá ese uniforme de porrista como traje alternativo; su uniforme escolar es su uniforme original». El usuario pasó también la imagen oficial del anime.
 - Causa:

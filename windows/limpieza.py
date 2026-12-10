@@ -263,6 +263,17 @@ def _ocupados(datos, en_uso=()):
     return ocupados
 
 
+def con_referencias(carpeta):
+    """Dataset con lo que no se vuelve a bajar: imágenes oficiales que pasó el usuario («referencia-…») o las
+    medidas oficiales («medidas.json»). Nunca se limpia: el próximo reentreno las necesita (se perdían las de
+    Nibutani Shinka y Azuma Himari)."""
+    try:
+        return (carpeta / "medidas.json").is_file() or any(p.name.lower().startswith("referencia-")
+                                                           for p in carpeta.iterdir())
+    except OSError:
+        return True
+
+
 def datasets_sin_uso(datos, en_uso=()):
     """Datasets que ya no se usan, con el motivo de cada uno:
     - la LoRA ya se entrenó y desde entonces no se agregaron ni describieron fotos (más de 3 días);
@@ -296,7 +307,7 @@ def datasets_sin_uso(datos, en_uso=()):
         if not d.is_dir() or d.name.startswith("_"):
             continue
         clave = _clave_nombre(d.name)
-        if clave in ocupados:
+        if clave in ocupados or con_referencias(d):
             continue
         cambio = _ultimo_cambio(d)
         quieto = ahora - cambio

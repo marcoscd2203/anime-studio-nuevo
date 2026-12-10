@@ -343,7 +343,20 @@ def prenda_con_color(etiqueta):
 
 
 NO_SUMAR = {"official_art", "anime_screencap", "simple_background", "white_background", "transparent_background",
-            "looking_at_viewer", "general", "sensitive", "questionable", "explicit"}
+            "looking_at_viewer", "general", "sensitive", "questionable", "explicit", "parody", "blurry",
+            "blurry_background", "blurry_foreground", "depth_of_field", "chromatic_aberration", "motion_blur",
+            "film_grain", r"\m/", "meme", "cosplay", "realistic"}
+# Peinados: si la descripción ya nombra uno, el etiquetador no suma otro (a Himari, con sus aros, le ponía
+# «twintails» y «braid»)
+PEINADO = re.compile(r"(^|_)(twintails|braids?|ponytail|buns?|hair_rings|drills?|one_side_up|two_side_up|"
+                     r"hime_cut|bob_cut|ahoge|odango|updo)($|_)")
+# lo que contradice a algo que la descripción ya tiene
+CHOCA = {"thigh_boots": {"thighhighs", "black_thighhighs", "white_thighhighs", "zettai_ryouiki", "kneehighs"},
+         "knee_boots": {"kneehighs"}, "pantyhose": {"thighhighs", "kneehighs", "bare_legs"},
+         "long_sleeves": {"short_sleeves", "sleeveless"}, "short_sleeves": {"long_sleeves", "sleeveless"},
+         "puffy_short_sleeves": {"long_sleeves", "sleeveless"}, "sleeveless": {"long_sleeves", "short_sleeves"},
+         "skirt": {"pants", "shorts"}, "pants": {"skirt", "miniskirt"}}
+SEGURIDAD_USUARIO = 0.6   # las referencias del usuario ya vienen descritas: el etiquetador solo suma lo muy seguro
 
 
 def escanear_carpeta(carpeta, etiquetadores, detector):
@@ -355,6 +368,7 @@ def escanear_carpeta(carpeta, etiquetadores, detector):
         hechas = json.loads(registro.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         hechas = {}
+    cuerpos = hechas.setdefault("_cuerpo", {})   # lo que ve del cuerpo: el entrenador lo usa sin medidas oficiales
     fotos = sorted(p for p in carpeta.iterdir() if p.suffix.lower() in EXTENSIONES and p.name not in hechas)
     total_sumadas = 0
     for n, foto in enumerate(fotos, 1):
@@ -369,13 +383,18 @@ def escanear_carpeta(carpeta, etiquetadores, detector):
         actual = [t.strip() for t in txt.read_text(encoding="utf-8-sig").split(",") if t.strip()] if txt.is_file() else []
         tiene = {t.lower().replace(" ", "_").strip("()").split(":")[0] for t in actual}
         con_pelo, con_ojos = any(COLOR_PELO.match(t) for t in tiene), any(COLOR_OJOS.match(t) for t in tiene)
+        con_peinado = any(PEINADO.search(t) for t in tiene)
+        chocan = set().union(*(CHOCA.get(t, set()) for t in tiene))
+        minimo = SEGURIDAD_USUARIO if foto.name.lower().startswith("referencia-usuario") else 0
         coloreadas = {prenda_con_color(t) for t in tiene} - {""}   # «blue_socks» ya dice el color de las medias
         nuevas = []
+        cuerpos[foto.name] = [i["etiqueta"] for i in vistas.get("etiquetas", []) if CUERPO.search(i["etiqueta"])]
         for item in vistas.get("etiquetas", []):
             t = item["etiqueta"]
             if (item["tipo"] != "general" or t in tiene or t in FUERA or t in NO_SUMAR or CUENTA.match(t)
                     or CUERPO.search(t) or (con_pelo and COLOR_PELO.match(t)) or (con_ojos and COLOR_OJOS.match(t))
-                    or prenda_con_color(t) in coloreadas):
+                    or prenda_con_color(t) in coloreadas or t in chocan or (con_peinado and PEINADO.search(t))
+                    or item["prob"] < minimo):
                 continue
             nuevas.append(t)
         if nuevas:

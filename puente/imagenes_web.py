@@ -612,8 +612,9 @@ DISTINCT_OUTFITS = {"Uniforme escolar", "Porrista", "Mucama", "Kimono", "Yukata"
 
 def outfit_title(tags):
     """Nombre del traje que llevan estas etiquetas, solo si es uno de los trajes completos de DISTINCT_OUTFITS."""
-    title = next((title for key, title in OUTFIT_NAMES if any(key in tag for tag in tags)), "")
-    return title if title in DISTINCT_OUTFITS else ""
+    # solo entre los trajes completos: un uniforme de mucama con «apron» o «dress» es «Mucama», no «Delantal»
+    return next((title for key, title in OUTFIT_NAMES
+                 if title in DISTINCT_OUTFITS and any(key in tag for tag in tags)), "")
 
 
 def main_outfit(posts):
@@ -625,7 +626,7 @@ def main_outfit(posts):
         return "", set()
     main, n = counts.most_common(1)[0]
     if n * 4 < sum(counts.values()) or n * 5 < len(posts):
-        return "", {key for key, title in titles.items() if title}
+        return "", set()   # sin un traje habitual claro no se descarta nada (el diseño puede no tener nombre)
     return main, {key for key, title in titles.items() if title and title != main}
 
 
