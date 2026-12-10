@@ -18,13 +18,24 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - PC instalada: 1.6.130. La 1.6.131 / APK 2.51 está compilada y sin instalar. El perfil web va en la 1.6.132.
 
 **Lo abierto, por prioridad**
-- [ ] Compilar e instalar la 1.6.132 (perfil web, escenarios de mar, ciudad y pueblo, y poses nuevas) con la GPU libre y ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Después, push a main y release.
+- [ ] Compilar e instalar la 1.6.132 (perfil web, escenarios nuevos y poses nuevas) con la GPU libre y ver que una ficha nueva llega con «Personalidad —» y «Rutina ·». Después, push a main y release.
 - [ ] Reentrenar a Azuma Himari y a Nibutani Shinka con la 1.6.131 o posterior, y comparar con las capturas del usuario.
 - [ ] Reentrenar a Alina Clover (su LoRA aprendió el texto) y a Suou Yuki (con las cuatro referencias de trajes).
 - [ ] En el celular: identificación (una foto, una tanda, una imagen de grupo, minimizar mientras identifica), barra de progreso y aviso de LoRA terminada, íconos de la 2.39, retratos y pintar retrato.
 - [ ] Comprobar que un personaje nuevo junta 40 imágenes; probar una pausa larga de entrenamiento.
 - [ ] Meta de 35 GB: el programa ocupa 35,33 GB; falta comprimir Anima Turbo v1.1 (≈0,9 GB, carga más lenta).
 - [ ] 77 fichas sin «Personalidad —»: con el perfil web se pueden completar solas al reentrenar, o con un pase aparte.
+
+### Próxima versión: escenarios de fantasía, medievales y de anime (pedido del 10-12-2026)
+Pedido: «Agregá a escenarios: gremio de aventureros, Recepción del gremio, oficina del gremio. Castillos varios, Mazmorras, cuevas. Casa de campo varias. Más tipos de Bosques. Y otras locaciones de las que se usan en el anime. Ciudad medieval europa».
+- [x] 210 lugares en Escenario, tres versiones cada uno, en nueve grupos con su «lugar aleatorio» (`SCENE_GROUPS`):
+  - **Gremio** (18): salón de aventureros, recepción, tablón de misiones, oficina, taberna y entrada.
+  - **Castillo** (30): del trono a la armería, castillos en colina, junto al lago, en ruinas, del rey demonio, de hielo, flotante.
+  - **Mazmorra** (18), **Cueva** (18), **Casa de campo** (18), **Bosque** (30), **Ciudad medieval** (24), **Fantasía** (24) y **Anime** (30).
+- [x] Traducción Danbooru de cada frase; se reemplazaron las etiquetas no verificadas (`battlements`, `castle wall`, `weapon rack`, `drawbridge`, `forge`, `clearing`, `entrance`, `iron bars`, `pew`…). Las frases con apóstrofo se escriben con `repr()` para no romper las comillas.
+- [x] Probado sin ventanas: 219 opciones, todas con traducción, sorteo por grupo, `condition_scene` en Illustrious y Anima, e `indoor_scene` reconoce interiores (sala del trono sí, bosque no).
+- [x] Instructivo: los nueve grupos en el párrafo de Escenario.
+- [ ] Generar imágenes de prueba de algunos lugares por grupo con la GPU libre (sobre todo gremio, mazmorra y ciudad medieval en Illustrious, que no tiene una etiqueta «guild»).
 
 ### Próxima versión: más variedad de poses (pedido del 10-12-2026)
 Pedido: «Agregá más variedad de poses también».

@@ -360,7 +360,8 @@ RANDOM_CHOICES = {
 }
 # «Sobre el mar», «Ciudad» y «Pueblo»: su «lugar aleatorio» sortea entre todos los de su grupo (cada lugar viene en
 # tres versiones: hora, clima o estación)
-SCENE_GROUPS = ("Sobre el mar", "Ciudad", "Pueblo")
+SCENE_GROUPS = ("Sobre el mar", "Ciudad", "Pueblo", "Gremio", "Castillo", "Mazmorra", "Cueva", "Casa de campo", "Bosque",
+                "Ciudad medieval", "Fantasía", "Anime")
 for _group in SCENE_GROUPS:
     RANDOM_CHOICES[f"{_group} · lugar aleatorio"] = tuple(
         name for name in CATALOG["fondo"][1] if name.startswith(f"{_group} · ") and name != f"{_group} · lugar aleatorio")
