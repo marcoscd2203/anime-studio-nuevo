@@ -17,6 +17,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import math
 import urllib.request
 from unittest.mock import patch
 
@@ -43,7 +44,18 @@ ANCHOS_MEDIO = 5.5
 PARTE_MEDIO = 0.85
 FIELES_SUFICIENTES = 12  # con tantas imágenes fieles (oficiales + capturas), el fan art se limita
 PARTE_FAN_ART = 0.5  # ... a esta parte de las fieles (mínimo 4)
-ORDEN_FAN_ART = ("danbooru-", "safebooru-", "konachan-", "yandere-")  # los boorus antes que la web y Pinterest
+# los oficiales de otro medio (novela, manga) primero, después los boorus y al final la web y Pinterest
+ORDEN_FAN_ART = ("oficial-", "obra-", "danbooru-", "safebooru-", "konachan-", "yandere-")
+# Referencias del anime: la web oficial, las imágenes del usuario, las capturas y el arte del estudio de Danbooru.
+# Si hay alguna, el resto de lo «oficial-» (ilustraciones de la novela o el manga, con otro diseño: Kei con ojos
+# azules y la chaqueta en la cintura) deja de ser referencia y entra como fan art de primera.
+DEL_ANIME = ("oficial-web-", "oficial-anime", "referencia-", "captura-", "video-")
+PESO_REFERENCIA_MAXIMO = 6
+# Fan art: solo entra el casi igual al diseño original. Distancia CCIP (la del reconocedor de personajes) a la
+# referencia más cercana; el umbral del modelo para «mismo personaje» es 0,178. Medido con Horikita y Amasawa
+# (11-12-2026): hasta ~0,11 son capturas del anime e ilustraciones fieles; arriba, otro estilo, otro cuerpo, bikinis.
+PARECIDO_FAN_ART = 0.11
+PARTE_REFERENCIAS = 0.4  # con pocas referencias, su peso sube hasta que sean ~40 % de lo que ve el entrenamiento
 LADO_CARA = 160  # recortes de cara más chicos que esto no enseñan nada
 LADO_CARA_GUARDADO = 512  # los más chicos se agrandan a esto (las oficiales de cuerpo entero suelen ser chicas)
 ANCHOS_CARA = 2.0  # lado del recorte, en anchos de cara: el detector marca ojos y nariz, esto suma pelo y cuello
@@ -240,6 +252,10 @@ def descripcion(imagen, disparador, base):
     texto = archivo.read_text(encoding="utf-8-sig").strip() if archivo.is_file() else ""
     texto = " ".join(texto.replace("\n", ", ").split()) or base
     etiquetas = [t.strip() for t in texto.split(",") if t.strip()]
+    if COLOR_OJOS["valor"]:
+        # el fan art tiñe los ojos a gusto: con el color del anime en todas, la LoRA lo ata al disparador
+        etiquetas = [COLOR_OJOS["valor"] if clave(t).endswith("_eyes") and color_de(clave(t))
+                     and not clave(t).startswith(("closed", "half", "one_")) else t for t in etiquetas]
     if not any(FONDO.search(t.lower()) for t in etiquetas):
         etiquetas += fondo_de(imagen)
     # la que quedó con texto lo nombra al final, sin recortar: así el texto no se ata al disparador
@@ -438,8 +454,130 @@ def sin_texto(muestras, o):
     return [m for m in muestras if m not in fuera]
 
 
+DEGRADADAS = set()   # «oficial-*» de otro medio en un dataset con referencias del anime (ver jerarquia)
+PESO_REF = {"valor": PESO_REFERENCIA}
+COLOR_OJOS = {"valor": ""}   # el del anime: reemplaza en las descripciones los colores de ojos del fan art
+
+
 def referencia(imagen):
-    return imagen.stem.lower().startswith(("referencia-", "oficial-"))
+    return imagen.stem.lower().startswith(("referencia-", "oficial-")) and imagen not in DEGRADADAS
+
+
+def del_anime(imagen):
+    return imagen.stem.lower().startswith(DEL_ANIME)
+
+
+def jerarquia(muestras, o):
+    """Lo del anime manda sobre lo oficial de otro medio, y eso sobre el fan art. Con referencias del anime, el resto
+    de lo «oficial-» deja de pesar ×3. Después, el peso de las referencias sube si son pocas frente al fan art, y el
+    color de ojos de las referencias del anime pasa a todas las descripciones."""
+    DEGRADADAS.clear()
+    muestras = otra_temporada(muestras, o)
+    anime = [m for m in muestras if del_anime(m)]
+    if anime:
+        DEGRADADAS.update(m for m in muestras if referencia(m) and not del_anime(m))
+        if DEGRADADAS:
+            nota = (f"{len(anime)} referencias del anime: {len(DEGRADADAS)} imágenes oficiales de otro medio (novela, "
+                    "manga) entran como fan art, para que manden el diseño y los colores del anime.")
+            o.notas.append(nota)
+            print(nota, flush=True)
+    muestras = fan_art_parecido(muestras, o)
+    refs = [m for m in muestras if referencia(m)]
+    otras = sum(1 for m in muestras if not fiel(m))
+    PESO_REF["valor"] = PESO_REFERENCIA
+    if refs and otras:
+        PESO_REF["valor"] = max(PESO_REFERENCIA, min(PESO_REFERENCIA_MAXIMO, math.ceil(
+            PARTE_REFERENCIAS * otras / ((1 - PARTE_REFERENCIAS) * len(refs)))))
+        if PESO_REF["valor"] > PESO_REFERENCIA:
+            print(f"Pocas referencias ({len(refs)}) frente a {otras} de fan art: pesan ×{PESO_REF['valor']}.", flush=True)
+    COLOR_OJOS["valor"] = ""
+    fuentes = anime or refs
+    colores = Counter()
+    for m in fuentes:
+        texto = m.with_suffix(".txt").read_text(encoding="utf-8-sig") if m.with_suffix(".txt").is_file() else ""
+        propios = {clave(t) for t in texto.split(",") if clave(t).endswith("_eyes") and color_de(clave(t))}
+        if any("heterochromia" in clave(t) for t in texto.split(",")):
+            return muestras
+        colores.update(propios)
+    if colores:
+        color, n = colores.most_common(1)[0]
+        if n >= min(2, len(fuentes)) and n * 2 >= len(fuentes):
+            COLOR_OJOS["valor"] = color
+            print(f"Color de ojos del diseño original: {color} (en {n} de {len(fuentes)} referencias).", flush=True)
+    return muestras
+
+
+def imagen_rgb(ruta):
+    from PIL import Image
+    with Image.open(ruta) as archivo:
+        img = archivo.convert("RGBA")
+    fondo = Image.new("RGB", img.size, "white")
+    fondo.paste(img, mask=img.getchannel("A"))
+    return fondo
+
+
+def fan_art_parecido(muestras, o):
+    """Saca el fan art que no es casi igual al diseño original: cada imagen que no es del anime ni oficial se compara
+    con CCIP contra las referencias (las del anime si hay) y queda solo si está a menos de PARECIDO_FAN_ART de alguna.
+    Sin referencias, se compara contra las tres imágenes más típicas del propio dataset. Lo de otro medio (novela,
+    manga) también pasa por acá. Sin el modelo CCIP, todo sigue como estaba."""
+    fan = [m for m in muestras if not fiel(m)]
+    if not fan:
+        return muestras
+    refs = [m for m in muestras if del_anime(m)] or [m for m in muestras if fiel(m)]
+    try:
+        import galeria_ccip
+        import numpy as np
+        ccip = galeria_ccip.Ccip(galeria_ccip.carpeta_de(herramientas(o)))
+        vf = np.concatenate([ccip.vectores([imagen_rgb(m) for m in fan[i:i + 16]]) for i in range(0, len(fan), 16)])
+        if refs:
+            vr = ccip.vectores([imagen_rgb(m) for m in refs])
+        else:
+            if len(fan) < 4:
+                return muestras
+            entre = (1 - vf @ vf.T) / 2
+            vr = vf[np.argsort(np.median(entre, axis=1))[:3]]
+        distancia = ((1 - vf @ vr.T) / 2).min(axis=1)
+    except Exception as error:  # noqa: BLE001 — sin CCIP no se juzga el parecido
+        print(f"Sin el reconocedor CCIP ({error}): el fan art no se filtra por parecido.", flush=True)
+        return muestras
+    fuera = {m for m, d in zip(fan, distancia) if d > PARECIDO_FAN_ART}
+    if fuera:
+        nota = (f"Fan art: quedan {len(fan) - len(fuera)} de {len(fan)}, los casi iguales al diseño original "
+                f"(distancia CCIP ≤ {PARECIDO_FAN_ART} a {'las referencias' if refs else 'lo más típico del dataset'}).")
+        o.notas.append(nota)
+        print(nota, flush=True)
+    return [m for m in muestras if m not in fuera]
+
+
+LARGOS_PELO = {"very_short_hair": "corto", "short_hair": "corto", "medium_hair": "medio", "long_hair": "largo",
+               "very_long_hair": "largo", "absurdly_long_hair": "largo"}
+
+
+def largo_pelo(imagen):
+    archivo = imagen.with_suffix(".txt")
+    texto = archivo.read_text(encoding="utf-8-sig") if archivo.is_file() else ""
+    largos = {LARGOS_PELO[clave(t)] for t in texto.split(",") if clave(t) in LARGOS_PELO}
+    return largos.pop() if len(largos) == 1 else ""
+
+
+def otra_temporada(muestras, o):
+    """La web oficial trae el diseño de cada temporada (Horikita se corta el pelo en la tercera). Si las referencias
+    del anime no coinciden en el largo del pelo, queda la versión de la mayoría del dataset y las otras salen: dos
+    diseños mezclados dan uno que no es ninguno. Para elegir la otra, basta borrar o renombrar esas referencias."""
+    cuenta = Counter(largo_pelo(m) for m in muestras)
+    cuenta.pop("", None)
+    refs = [m for m in muestras if del_anime(m) or referencia(m)]
+    if not cuenta or len({largo_pelo(m) for m in refs} - {""}) < 2:
+        return muestras
+    mayoria = cuenta.most_common(1)[0][0]
+    fuera = [m for m in refs if largo_pelo(m) not in ("", mayoria)]
+    if fuera:
+        nota = (f"Referencias de otra versión del diseño (pelo {largo_pelo(fuera[0])}) fuera del entrenamiento: "
+                f"{', '.join(m.name for m in fuera[:4])}. Manda la del dataset (pelo {mayoria}).")
+        o.notas.append(nota)
+        print(nota, flush=True)
+    return [m for m in muestras if m not in fuera]
 
 
 def captura(imagen):
@@ -457,7 +595,7 @@ def fiel(imagen):
 
 def peso(imagen):
     if referencia(imagen):
-        return PESO_REFERENCIA
+        return PESO_REF["valor"]
     if imagen.stem.lower().startswith("cara-"):
         return PESO_CARA
     if imagen.stem.lower().startswith("busto-"):
@@ -691,6 +829,97 @@ def etiquetas_comunes(textos, disparador, oficiales=()):
 ESCOTE = re.compile(r"(^|_)(cleavage|cutout|neckline)($|_)")
 
 
+# Ficha fiel: lo que el fan art repite y el diseño original contradice (medias de otro color, botas en vez de
+# mocasines, la chaqueta atada a la cintura) sale de la ropa de la ficha y va a su negativo de ropa. Antes había que
+# corregirlo a mano después de cada entrenamiento (Kei, 10-12-2026).
+GRUPOS_ROPA = {
+    "medias": {"socks", "kneehighs", "kneehigh", "thighhighs", "thighhigh", "pantyhose", "legwear", "leggings",
+               "stockings", "loose_socks"},
+    "calzado": {"shoes", "loafers", "boots", "sneakers", "sandals", "footwear", "heels", "mary_janes", "slippers",
+                "geta", "zouri"},
+    "abrigo": {"jacket", "blazer", "coat", "cardigan", "hoodie", "sweater", "parka", "capelet", "cape"},
+    "camisa": {"shirt", "blouse"},
+    "falda": {"skirt", "miniskirt", "shorts", "pants", "hakama"},
+    "cuello": {"bowtie", "bow", "necktie", "neckerchief", "ascot", "tie"},
+}
+TIPOS_ROPA = {"medias": ("kneehighs", "thighhighs", "pantyhose", "socks"),
+              "calzado": ("loafers", "boots", "sneakers", "sandals", "heels", "mary_janes"),
+              "cuello": ("bowtie", "necktie", "neckerchief", "ascot")}
+ESTADO_ROPA = re.compile(r"(around_waist|_removed$|^no_|unbuttoned|undone|_off$|_down$)")
+PARTE_FAN_CONTRADICE = 0.2  # el fan art lo tiene que repetir en al menos esta parte de sus imágenes
+COLORES_ROPA = ("light_blue", "dark_blue", "light_brown", "dark_red", "light_purple", "light_pink", "dark_green",
+                "black", "white", "grey", "gray", "brown", "beige", "navy", "silver", "gold", "red", "orange",
+                "yellow", "green", "aqua", "blue", "purple", "pink")
+
+
+def color_prenda(etiqueta):
+    """Color de una prenda, también los neutros (negro, blanco, marrón) que color_de no cuenta como tono."""
+    t = clave(etiqueta)
+    color = next((c for c in COLORES_ROPA if t.startswith(c + "_")), "")
+    return {"gray": "grey", "navy": "dark_blue"}.get(color, color)
+
+
+def grupo_ropa(etiqueta):
+    t = clave(etiqueta)
+    if "hair" in t:
+        return ""
+    if "around_waist" in t:
+        return "abrigo"
+    palabras = set(t.split("_")) | {t}
+    return next((g for g, nombres in GRUPOS_ROPA.items() if palabras & nombres), "")
+
+
+def tipo_ropa(etiqueta, grupo):
+    palabras = set(clave(etiqueta).split("_"))
+    return next((tipo for tipo in TIPOS_ROPA.get(grupo, ()) if tipo in palabras), "")
+
+
+def ficha_fiel(o, muestras):
+    """Corrige la ficha contra las referencias del diseño original (las del anime si hay): saca de las etiquetas la
+    ropa del fan art que el diseño contradice y la deja en o.ropa_negativo; los colores de ojos del fan art que no son
+    el del diseño van a o.negativo_extra."""
+    o.ropa_negativo, o.negativo_extra = [], []
+    refs = [m for m in muestras if referencia(m)]
+    fan = [m for m in muestras if not fiel(m)]
+    if not refs or not fan:
+        return
+    de_refs = [{clave(t) for t in descripcion(m, o.disparador, o.base_texto).split(",") if t.strip()} for m in refs]
+    crudas = []
+    for m in fan:
+        archivo = m.with_suffix(".txt")
+        texto = archivo.read_text(encoding="utf-8-sig") if archivo.is_file() else ""
+        crudas.append({clave(t) for t in texto.replace("\n", ",").split(",") if t.strip()})
+    cuenta = Counter(t for etiquetas in crudas for t in etiquetas)
+    oficiales = set().union(*de_refs)
+    for t, n in cuenta.most_common():
+        g = grupo_ropa(t)
+        if not g or n < PARTE_FAN_CONTRADICE * len(fan) or t in oficiales:
+            continue
+        con_grupo = [r for r in de_refs if any(grupo_ropa(x) == g for x in r)]
+        if not con_grupo:
+            continue   # ninguna referencia muestra esa prenda (un retrato no dice nada de las medias)
+        del_diseno = {x for r in con_grupo for x in r if grupo_ropa(x) == g}
+        colores = {color_prenda(x) for x in del_diseno if color_prenda(x)}
+        tipos = {tipo_ropa(x, g) for x in del_diseno} - {""}
+        contradice = ((color_prenda(t) and colores and color_prenda(t) not in colores)
+                      or (tipo_ropa(t, g) and tipos and tipo_ropa(t, g) not in tipos)
+                      or bool(ESTADO_ROPA.search(t)))
+        if contradice:
+            o.ropa_negativo.append(t)
+    if COLOR_OJOS["valor"]:
+        ojos = Counter(t for etiquetas in crudas for t in etiquetas if t.endswith("_eyes") and color_de(t))
+        o.negativo_extra = [t for t, n in ojos.most_common() if t != COLOR_OJOS["valor"]
+                            and n >= PARTE_FAN_CONTRADICE * len(fan)][:2]
+    if o.ropa_negativo:
+        fuera = set(o.ropa_negativo)
+        o.etiquetas = [t for t in o.etiquetas if clave(t) not in fuera]
+        nota = f"Del fan art y no del diseño original (al negativo de ropa): {', '.join(o.ropa_negativo)}."
+        o.notas.append(nota)
+        print(nota, flush=True)
+    if o.negativo_extra:
+        print(f"Colores de ojos del fan art al negativo: {', '.join(o.negativo_extra)}.", flush=True)
+
+
 def sin_memoria(error):
     texto = f"{type(error).__name__} {error}".lower()
     return "out of memory" in texto or "outofmemory" in texto
@@ -738,11 +967,13 @@ def entrenar(o):
     sys.path.insert(0, str(carpeta))
     os.chdir(carpeta)
     fase("preparar")
-    muestras = limitar_fan_art(sin_texto(depurar(imagenes(o.dataset)), o), o)
+    muestras = jerarquia(sin_texto(depurar(imagenes(o.dataset)), o), o)
+    muestras = limitar_fan_art(muestras, o)
     if len(muestras) < MINIMO:
         raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
     o.etiquetas = etiquetas_comunes([descripcion(m, o.disparador, o.base_texto) for m in muestras], o.disparador,
                                     [descripcion(m, o.disparador, o.base_texto) for m in muestras if referencia(m)])
+    ficha_fiel(o, muestras)
     oficiales = sum(map(referencia, muestras))
     o.expresion = expresion_oficial([descripcion(m, o.disparador, o.base_texto) for m in muestras if referencia(m)])
     if oficiales:
@@ -925,7 +1156,8 @@ ROPA = re.compile(r"(^|[_ ])(dress|shirt|skirt|cheerleader|pom_pom|shorts|pants|
                   r"rope|shimenawa|mask|zettai|geta|tabi|okobo|zouri|holding|"
                   # el escote es del traje (Miku Lucky Bon Bon): con otra ropa no tiene que quedar
                   r"cleavage|cutout|neckline|plunging|warmers|beanie|breastplate|pauldrons|gauntlets|bracer|armlet|"
-                  r"overalls|suspenders|camisole|tank_top|crop_top|t-shirt|blouse|cardigan|parka|robe|nightgown|pajamas)($|[_ ])")
+                  r"overalls|suspenders|camisole|tank_top|crop_top|t-shirt|blouse|cardigan|parka|robe|nightgown|pajamas|"
+                  r"blazer|loafers|mary_janes|heels|slippers|leggings|stockings|kneehighs|uwabaki)($|[_ ])")
 SUJETOS = {"1girl", "1boy", "1other", "girl", "boy", "woman", "man", "adult", "solo"}
 # Escenas de calibración tomadas de las opciones de escena: la LoRA tiene que aguantar el traje propio, otro traje
 # y otro fondo/luz. Si quema en cualquiera, no sirve para las opciones de escena ni para un prompt nuevo.
@@ -948,7 +1180,7 @@ def rasgos_y_ropa(etiquetas):
     return sin_ojos_repetidos(sin_colores_repetidos(sin_genericas(rasgos)))[:MAXIMO_RASGOS], sin_genericas(ropa)[:MAXIMO_ROPA]
 
 
-MAXIMO_RASGOS, MAXIMO_ROPA = 14, 10
+MAXIMO_RASGOS, MAXIMO_ROPA = 14, 16   # la ropa prenda por prenda: blazer, moño, medias y calzado incluidos
 
 
 def sin_ojos_repetidos(rasgos):
@@ -1398,7 +1630,8 @@ def main():
         resultado["etiquetas"] = o.etiquetas
         resultado["rasgos"], resultado["ropa"] = rasgos_y_ropa(o.etiquetas)
         resultado["rasgos"] = con_refuerzo(resultado["rasgos"])
-        resultado["negativo"] = negativo_cuerpo(o.etiquetas)
+        resultado["negativo"] = ", ".join(t for t in [negativo_cuerpo(o.etiquetas), *getattr(o, "negativo_extra", [])] if t)
+        resultado["ropa_negativo"] = getattr(o, "ropa_negativo", [])
         resultado["expresion"] = getattr(o, "expresion", EXPRESION_POR_DEFECTO)
         if not o.sin_muestra:
             try:

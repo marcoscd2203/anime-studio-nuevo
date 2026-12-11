@@ -428,6 +428,29 @@ def _walk_official(data, keys, base, found):
             _walk_official(valor, keys, base, found)
 
 
+CARD = re.compile(r"<(?:li|article|section|dl)\b|<div\b[^>]*\bid=", re.IGNORECASE)
+INLINE = re.compile(r"</?(?:span|b|i|em|strong|small|ruby|rb|rp|rt|br)\b[^>]*>", re.IGNORECASE)
+CARD_IMAGE = re.compile(r"""\b(?:data-src|data-original|data-lazy|src|href)=["']([^"']+\.(?:png|jpe?g|webp))(?:\?[^"']*)?["']""",
+                        re.IGNORECASE)
+
+
+def _card_images(html, keys):
+    """Imágenes de la ficha del personaje en una página de personajes: cada bloque (li, article, section o div con
+    id) que lo nombra en un texto corto (nombre, nombre en inglés, kana) aporta las imágenes de ese bloque. Muchas webs
+    de anime numeran los archivos («c/2d2.webp») y ponen el nombre al lado, no en el archivo (you-zitsu.com)."""
+    out = []
+    starts = [m.start() for m in CARD.finditer(html)] + [len(html)]
+    for start, end in zip(starts, starts[1:]):
+        bloque = html[start:end]
+        textos = [t.strip() for t in re.split(r"<[^>]+>", INLINE.sub("", bloque)) if t.strip()]
+        imagenes = [img for img in dict.fromkeys(CARD_IMAGE.findall(bloque))
+                    if not OFFICIAL_SKIP.search(img.rsplit("/", 1)[-1])]
+        # una ficha trae una a tres imágenes (cuerpo entero, cara, otro traje); más es la lista de todos
+        if len(imagenes) <= 3 and any(len(t) <= 48 and _mentions(t, keys) for t in textos):
+            out.extend(imagenes)
+    return out
+
+
 def official_images(site, names, native, limit=20):
     """Imágenes del personaje en la web oficial: recorre la portada y las páginas de personajes, lee los datos que
     cargan (muchas webs de anime arman la lista con un JSON) y se queda con las imágenes cercanas a su nombre o
@@ -443,7 +466,9 @@ def official_images(site, names, native, limit=20):
         surname = re.split(r"[\s_]+", names[0].lower())[-1]
         if len(surname) >= 4:
             path_keys.add(surname)
-    found, visited, pages, fetched = [], set(), [site], 0
+    # la portada de la web además de la temporada que da AniList («/1st/»): ahí está el diseño más nuevo
+    raiz = f"{urlsplit(site).scheme}://{urlsplit(site).netloc}/"
+    found, visited, pages, fetched = [], set(), list(dict.fromkeys([raiz, site])), 0
     while pages and fetched < OFFICIAL_MAX_PAGES:
         # las páginas de personajes antes que el resto
         pages.sort(key=lambda p: not re.search(r"chara", urlsplit(p).path, re.IGNORECASE))
@@ -480,6 +505,7 @@ def official_images(site, names, native, limit=20):
                 _walk_official(json.loads(_text(full, timeout=10)), keys, full, found)
             except (OSError, ValueError):
                 continue
+        found.extend(urljoin(base, image) for image in _card_images(text, keys))
         # en el HTML: imágenes con el nombre en el archivo («img_chara-kaguya.png») o en su texto alternativo
         for tag in re.findall(r"<img\b[^>]*>", text, re.IGNORECASE):
             alt = re.search(r"""\balt=["']([^"']*)["']""", tag, re.IGNORECASE)

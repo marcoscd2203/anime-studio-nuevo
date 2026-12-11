@@ -50,7 +50,30 @@ VARIANTS = {"alternate_costume", "alternate_hairstyle", "alternate_hair_color", 
             "alternate_universe", "age_progression", "age_regression", "aged_up", "genderbend",
             "fusion", "costume_switch", "style_parody", "official_alternate_costume",
             "official_alternate_hairstyle", "official_alternate_hair_length"}
-OFFICIAL = {"official_art", "anime_screencap", "game_cg", "official_wallpaper"}
+OFFICIAL = {"official_art", "anime_screencap", "anime_screenshot", "game_cg", "official_wallpaper", "promotional_art",
+            "key_visual"}
+# Búsquedas propias del diseño original, antes que la general: en un personaje popular las primeras páginas de
+# «personaje solo» son fan art reciente y el arte oficial (Horikita tiene 94) no llegaba a entrar.
+OFFICIAL_QUERIES = ("anime_screenshot", "official_art", "anime_coloring")
+OFFICIAL_PAGES = 3
+OFFICIAL_SHEET = 3   # con tantas imágenes del anime, la ficha (colores, rasgos y ropa) sale solo de ellas
+ANIME_STYLE = {"anime_coloring"}   # dibujado como el anime (arte del estudio o fan art que lo imita)
+ANIME = {"anime_screencap", "anime_screenshot", "key_visual"}
+# El «official_art» de Danbooru junta todo lo oficial: en una obra con novela o manga, la mayoría son ilustraciones
+# del libro, con otro diseño (Kei con ojos azules, medias negras y la chaqueta en la cintura).
+PRINTED = {"novel_illustration", "novel_cover", "cover", "cover_page", "scan", "magazine_scan", "manga_cover",
+           "light_novel", "official_comic"}
+
+
+def tier(post):
+    """0 del anime (capturas y arte del estudio), 1 oficial de otro medio (novela, manga, juego), 2 fan art con el
+    coloreado del anime, 3 el resto del fan art. La búsqueda y la ficha van en ese orden."""
+    tags = post_tags(post)
+    if tags & ANIME or (tags & OFFICIAL and tags & ANIME_STYLE and not tags & PRINTED):
+        return 0
+    if tags & OFFICIAL:
+        return 1
+    return 2 if tags & ANIME_STYLE else 3
 COVERAGE = ("full_body", "upper_body", "portrait", "from_behind", "from_side")
 NOISE = {"solo", "highres", "absurdres", "commentary", "commentary_request", "english_commentary", "translated",
          "signature", "watermark", "artist_name", "web_address", "dated", "twitter_username"}
@@ -96,8 +119,9 @@ def caption(post, character, series, sheet=None):
         tags.append(tag)
     subjects = [tag for tag in tags if tag in {"1girl", "1boy", "1other"}]
     present = set(post.get("tag_string_general", "").split())
-    fixed = [*sheet["cuerpo"], *sheet["rasgos"],
-             *(tag for tag in sheet["ropa"] if not PROP.search(tag) or tag in present)] if sheet else []
+    # La ropa del diseño solo se nombra en las imágenes que la muestran: pegada en todas (también en el fan art con
+    # otra ropa o la chaqueta en la cintura), la LoRA ataba al disparador lo que el fan art repite y no el diseño.
+    fixed = [*sheet["cuerpo"], *sheet["rasgos"], *(tag for tag in sheet["ropa"] if tag in present)] if sheet else []
     details = [tag for tag in tags if tag not in subjects and tag != "adult" and tag not in fixed]
     # Danbooru las da en orden alfabético: cortar así perdía «very_long_hair» o «white_shirt». Primero el aspecto
     # (pelo, ojos, ropa), después pose, encuadre y fondo; el entrenador las ordena y acorta para Anima.
@@ -366,12 +390,21 @@ def character_sheet(character, series):
     main, others = ("", set()) if costume or character == PEKORA_TAG else main_outfit(posts)
     alternates = [post for post in posts if post["id"] in others]
     posts = [post for post in posts if post["id"] not in others] or posts
-    weight = sum(3 if post_tags(post) & OFFICIAL else 1 for post in posts) or 1
+    # Con arte oficial suficiente, la ficha sale solo de él: el fan art tiñe ojos y medias a gusto y repite variantes
+    # (la chaqueta de Kei atada a la cintura) que por mayoría pasaban a ser el diseño. Si no alcanza, pesa ×3.
+    del_anime = [post for post in posts if tier(post) == 0]
+    oficiales = [post for post in posts if tier(post) <= 1]
+    base = (del_anime if len(del_anime) >= OFFICIAL_SHEET else oficiales if len(oficiales) >= OFFICIAL_SHEET + 1
+            else posts)
+    peso = (3, 2, 1, 1)   # el anime pesa más que lo oficial de otro medio y eso más que el fan art
+    weight = sum(peso[tier(post)] for post in base) or 1
     freq = {}
-    for post in posts:
+    for post in base:
         for tag in post_tags(post):
-            freq[tag] = freq.get(tag, 0) + (3 if post_tags(post) & OFFICIAL else 1) / weight
-    sources = ["Danbooru: imágenes del diseño original"]
+            freq[tag] = freq.get(tag, 0) + peso[tier(post)] / weight
+    sources = ([f"Danbooru: {len(del_anime)} imágenes del anime"] if base is del_anime
+               else [f"Danbooru: {len(oficiales)} imágenes oficiales"] if base is oficiales
+               else ["Danbooru: imágenes del diseño original"])
     try:
         traits = [tag for tag in _wiki_tags(_intro(body_text)) if freq.get(tag, 0) >= CORROBORATION]
         outfit = [tag for tag in _wiki_tags(_intro(costume_text)) if freq.get(tag, 0) >= CORROBORATION]
@@ -400,7 +433,8 @@ def character_sheet(character, series):
             traits.insert(0, tag)
     if main:
         # la ropa del traje habitual: lo que lleva la mayoría de las imágenes con ese traje (la wiki rara vez la nombra)
-        dressed = [post for post in posts if outfit_title(post_tags(post)) == main]
+        dressed = [post for post in base if outfit_title(post_tags(post)) == main] or \
+                  [post for post in posts if outfit_title(post_tags(post)) == main]
         worn_count = Counter(tag for post in dressed for tag in post_tags(post))
         for tag, n in worn_count.most_common():
             if (n * 100 >= len(dressed) * 35 and (ROPA_TAG.search(tag) or tag in OUTFIT_EXTRA) and "hair" not in tag
@@ -506,31 +540,36 @@ def candidates(character, wanted, series="", outfit="original", pages=5, costume
     """Posts de Danbooru del personaje solo, aptos (g/s), grandes, sin cómics ni bocetos, mejor puntaje primero."""
     found, seen = [], set()
     query_tag = PEKORA_COSTUMES[outfit] if character == PEKORA_TAG else (costume or character)
-    for page in range(1, pages + 1):
-        rows = _get("/posts.json", {"tags": f"{query_tag} solo", "limit": 200, "page": page,
+    # Primero el arte oficial y las capturas del anime (Danbooru deja dos etiquetas por búsqueda: «solo» se mira
+    # en cada post); después la búsqueda general completa lo que falte con fan art.
+    queries = [(f"{query_tag} {tag}", OFFICIAL_PAGES) for tag in OFFICIAL_QUERIES] + [(f"{query_tag} solo", pages)]
+    for tags, limit in queries:
+        for page in range(1, limit + 1):
+            rows = _get("/posts.json", {"tags": tags, "limit": 200, "page": page,
                                     "only": "id,rating,score,image_width,image_height,file_ext,file_size,file_url,"
-                                            "large_file_url,tag_string_general,tag_string_meta,tag_string_character,tag_string_copyright,is_deleted,is_banned"})
-        if not isinstance(rows, list) or not rows:
-            break
-        for post in rows:
-            if not isinstance(post, dict) or post.get("id") in seen:
-                continue
-            seen.add(post.get("id"))
-            if (not design_match(post, character, series, outfit, costume)
-                    or post.get("file_ext") not in ("jpg", "jpeg", "png", "webp")
-                    or min(post.get("image_width") or 0, post.get("image_height") or 0) < MIN_SIDE
-                    or not (post.get("file_url") or post.get("large_file_url"))):
-                continue
-            found.append({**post, "outfit": outfit})
+                                                "large_file_url,tag_string_general,tag_string_meta,tag_string_character,tag_string_copyright,is_deleted,is_banned"})
+            if not isinstance(rows, list) or not rows:
+                break
+            for post in rows:
+                if not isinstance(post, dict) or post.get("id") in seen:
+                    continue
+                seen.add(post.get("id"))
+                if (not design_match(post, character, series, outfit, costume)
+                        or post.get("file_ext") not in ("jpg", "jpeg", "png", "webp")
+                        or min(post.get("image_width") or 0, post.get("image_height") or 0) < MIN_SIDE
+                        or not (post.get("file_url") or post.get("large_file_url"))):
+                    continue
+                found.append({**post, "outfit": outfit})
+            if len(rows) < 200 or len(found) >= wanted * 3:
+                break
         if len(found) >= wanted * 3:
             break
-    found.sort(key=lambda post: (bool(post_tags(post) & SIGNED), not bool(post_tags(post) & OFFICIAL),
-                                 post.get("rating") != "g",
+    found.sort(key=lambda post: (tier(post), bool(post_tags(post) & SIGNED), post.get("rating") != "g",
                                  -(post.get("score") or 0), post["id"]))
     # Adelanta encuadres distintos dentro de cada grupo de procedencia.
     ordered = []
-    for official in (True, False):
-        group = [post for post in found if bool(post_tags(post) & OFFICIAL) == official]
+    for level in range(4):
+        group = [post for post in found if tier(post) == level]
         selected = set()
         for angle in COVERAGE:
             post = next((post for post in group if post["id"] not in selected and angle in post_tags(post)), None)
@@ -764,8 +803,8 @@ def search_images(query, count, add, existing=(), outfit="original"):
     except (HTTPError, URLError, TimeoutError, OSError, ValueError) as error:
         raise WebImagesError(f"No se pudo consultar Danbooru: {error}") from error
     existing = {str(name).rsplit(".", 1)[0] for name in existing}
-    posts = [post for post in posts
-             if f"danbooru-{post['id']}" not in existing and f"oficial-danbooru-{post['id']}" not in existing]
+    posts = [post for post in posts if not {f"{prefix}danbooru-{post['id']}"
+                                             for prefix in ("", "oficial-", "oficial-anime-", "obra-")} & existing]
     added, skipped, outfits = [], 0, []
     if sheet and character != PEKORA_TAG:
         try:   # la lista de trajes de la ficha no depende de cuántas imágenes alternativas entren al dataset
@@ -826,6 +865,7 @@ def search_images(query, count, add, existing=(), outfit="original"):
                 del verified[key]
                 skipped += 1
     hashes = set()
+    con_anime = sum(1 for post in posts if tier(post) == 0 and post["id"] in verified) >= OFFICIAL_SHEET
     for post in posts:
         if len(added) >= count:
             break
@@ -851,8 +891,12 @@ def search_images(query, count, add, existing=(), outfit="original"):
             description = f"{PEKORA_COSTUMES[post['outfit']]}, {description}"
         # El arte oficial (no el fan art) entra como referencia: el entrenador lo pesa ×3 y toma de él
         # los detalles finos del diseño para la ficha, aunque el resto del dataset no los muestre.
-        official = post.get("outfit") != "alternativo" and bool(post_tags(post) & OFFICIAL)
-        added.append(add(f"{'oficial-' if official else ''}danbooru-{post['id']}", data, description))
+        # Con arte del anime, lo oficial de la novela o el manga entra como «obra-» (sin el peso ×3 y antes que el
+        # fan art); sin anime, es la referencia del diseño.
+        level = tier(post) if post.get("outfit") != "alternativo" else 3
+        prefix = ("oficial-anime-" if level == 0 else "oficial-" if level == 1 and not con_anime
+                  else "obra-" if level == 1 else "")
+        added.append(add(f"{prefix}danbooru-{post['id']}", data, description))
     return {"personaje": character, "serie": series, "agregadas": len(added), "archivos": added,
             "omitidas": skipped, "disponibles": len(posts), "traje": sheet["traje"] if sheet else "",
             "fuentes": sheet["fuentes"] if sheet else [], "trajes": merge_outfits("", outfits).splitlines(),

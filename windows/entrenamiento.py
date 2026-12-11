@@ -1499,6 +1499,7 @@ class Entrenador:
             return
         info["trabajo_dir"], info["etiquetas"] = str(job), result.get("etiquetas") or []
         info["rasgos"], info["ropa"] = result.get("rasgos") or [], result.get("ropa") or []
+        info["ropa_negativo"] = result.get("ropa_negativo") or []
         info["negativo"] = sin_calidad(unir_etiquetas(info.get("negativo_web"), result.get("negativo")))
         info["expresion"] = result.get("expresion") or []
         if isinstance(result.get("fuerza"), (int, float)):
@@ -1587,6 +1588,7 @@ class Entrenador:
                 entry = {
                     "nombre": info["nombre"], "positivo": rasgos, "ropa": ", ".join(info.get("ropa") or []),
                     "negativo": info.get("negativo", ""), "trajes": trajes,
+                    "ropa_negativo": ", ".join(info.get("ropa_negativo") or []),
                     "loras": [lora],
                     "notas": f"LoRA de Anima entrenada en esta PC. Activación · {trigger}."
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")}
@@ -1672,6 +1674,12 @@ class Entrenador:
                     t for t in info["negativo"].split(",") if t.strip().lower() not in fijos))
             if not str(entry.get("ropa") or "").strip() and info.get("ropa"):
                 entry["ropa"] = ", ".join(info["ropa"])
+            if info.get("ropa_negativo"):
+                # lo que el fan art repite y el diseño original contradice: fuera de la ropa, al negativo de ropa
+                fuera = {t.strip().lower().replace(" ", "_") for t in info["ropa_negativo"]}
+                entry["ropa"] = ", ".join(t for t in str(entry.get("ropa") or "").split(",")
+                                          if t.strip() and t.strip().lower().replace(" ", "_").strip("()").split(":")[0] not in fuera)
+                entry["ropa_negativo"] = unir_etiquetas(entry.get("ropa_negativo"), ", ".join(info["ropa_negativo"]))
             if trajes:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
             entry["notas"] = Entrenador.notas_con_perfil(entry.get("notas"), info)
