@@ -273,17 +273,18 @@ def cuerpo_por_medidas(medidas):
     if nivel < 0 and busto and cintura:
         diferencia = busto - cintura
         # Horikita 79-54 (25) y Kei 76-54 (22) son medianas; Ichinose 95-61 (34, copa F) grande
-        nivel = 1 if diferencia < 18 else 2 if diferencia < 21 else 3 if diferencia < 28 else 5 if diferencia < 37 else 7
+        nivel = 1 if diferencia < 18 else 2 if diferencia < 21 else 3 if diferencia < 28 else 5 if diferencia < 37 else 8
     if nivel < 0 and busto:               # solo el busto (pocas wikis traen más): por centímetros
-        nivel = 1 if busto < 76 else 2 if busto < 80 else 3 if busto < 83 else 5 if busto < 100 else 7
-    # Como etiqueta Danbooru: AA plano, A-B chico, C mediano, D-F grande, G o más enorme
+        nivel = 1 if busto < 76 else 2 if busto < 80 else 3 if busto < 83 else 5 if busto < 100 else 8
+    # Como etiqueta Danbooru: AA plano, A-B chico, C-D mediano, E-G grande, H o más enorme. Horikita es B79 copa D
+    # según la web oficial (you-zitsu.com) y se ve mediana; Ichinose, copa F, grande
     positivas, negativas = [], []
     if nivel >= 0:
         if nivel <= 2:
             positivas, negativas = ["flat_chest" if nivel == 0 else "small_breasts"], ["large_breasts", "huge_breasts", "gigantic_breasts"]
-        elif nivel == 3:
+        elif nivel <= 4:
             positivas, negativas = ["medium_breasts"], ["large_breasts", "huge_breasts", "gigantic_breasts"]
-        elif nivel <= 6:
+        elif nivel <= 7:
             positivas, negativas = ["large_breasts"], ["flat_chest", "small_breasts", "huge_breasts", "gigantic_breasts"]
         else:
             positivas, negativas = ["huge_breasts"], ["flat_chest", "small_breasts", "gigantic_breasts"]
@@ -330,6 +331,9 @@ def aplicar_medidas(carpeta):
     art. Devuelve el negativo del cuerpo ("" si no hay ni medidas ni oficiales escaneadas)."""
     carpeta = Path(carpeta)
     medidas = leer_json(carpeta / "medidas.json") if (carpeta / "medidas.json").is_file() else None
+    hoja = leer_json(carpeta / "ficha-usuario.json") if (carpeta / "ficha-usuario.json").is_file() else None
+    if isinstance(hoja, dict) and isinstance(hoja.get("medidas"), dict) and hoja["medidas"]:
+        medidas = hoja["medidas"]   # las de la hoja que pasó el usuario mandan sobre las de la web
     positivas, negativo = cuerpo_por_medidas(medidas) if medidas else cuerpo_por_escaneo(carpeta)
     if not positivas:
         return ""
@@ -1627,6 +1631,40 @@ class Entrenador:
         return False
 
     @staticmethod
+    def ficha_usuario(info):
+        """La ficha que pasó el usuario («ficha-usuario.json» en el dataset: positivo, ropa, ropa_negativo, negativo,
+        medidas, personalidad, rutina; armada desde su hoja de personaje). Manda sobre lo que deduce el
+        entrenador y sobre la web. {} si no hay."""
+        carpeta = str(info.get("carpeta") or "")
+        archivo = Path(carpeta) / "ficha-usuario.json" if carpeta else None
+        datos = leer_json(archivo) if archivo and archivo.is_file() else None
+        return datos if isinstance(datos, dict) else {}
+
+    @staticmethod
+    def aplicar_ficha_usuario(entry, info, trigger):
+        """Pasa a la ficha lo que trae la ficha del usuario. El disparador y el ancla de edad quedan siempre
+        al principio del positivo."""
+        hoja = Entrenador.ficha_usuario(info)
+        if not hoja:
+            return entry
+        if str(hoja.get("positivo") or "").strip():
+            tags = [t.strip() for t in str(hoja["positivo"]).split(",") if t.strip()]
+            fijos = [t for t in ("1girl", "adult", trigger) if t.lower() not in {x.lower() for x in tags}]
+            entry["positivo"] = ", ".join(dict.fromkeys(fijos + tags))
+        for campo in ("ropa", "ropa_negativo", "negativo"):
+            if str(hoja.get(campo) or "").strip():
+                entry[campo] = str(hoja[campo]).strip()
+        if hoja.get("personalidad") or hoja.get("rutina"):
+            from puente.perfil_web import PERSONALIDAD_LINEA, RUTINA_LINEA, sumar_a_notas
+            lineas = str(entry.get("notas") or "").splitlines()
+            if hoja.get("personalidad"):
+                lineas = [x for x in lineas if not PERSONALIDAD_LINEA.search(x)]
+            if hoja.get("rutina"):
+                lineas = [x for x in lineas if not RUTINA_LINEA.search(x)]
+            entry["notas"] = sumar_a_notas("\n".join(lineas), hoja)
+        return entry
+
+    @staticmethod
     def notas_con_perfil(notas, info):
         """Las notas con la personalidad y la rutina del perfil web del dataset, si la ficha no las tiene."""
         carpeta = str(info.get("carpeta") or "")
@@ -1668,6 +1706,7 @@ class Entrenador:
                     "notas": f"LoRA de Anima entrenada en esta PC. Activación · {trigger}."
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")}
                 entry["notas"] = Entrenador.notas_con_perfil(entry["notas"], info)
+                entry = Entrenador.aplicar_ficha_usuario(entry, info, trigger)
                 entry["danbooru"] = prompt_danbooru(entry)
                 entry = library.save_character(entry)
                 if not Entrenador.poner_retrato(library, entry["id"], info):
@@ -1758,6 +1797,7 @@ class Entrenador:
             if trajes:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
             entry["notas"] = Entrenador.notas_con_perfil(entry.get("notas"), info)
+            entry = Entrenador.aplicar_ficha_usuario(entry, info, trigger)
             entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
             # el que elegiste antes de entrenar; si no, el que pintó el entrenador cuando la ficha no tenía retrato o

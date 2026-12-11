@@ -26,7 +26,7 @@ TIMEOUT = 8
 ERRORES = (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError)
 
 # «B86-W57-H83», «B86 / W57 / H83», «B: 86 W: 57 H: 83»
-TRES_BWH = re.compile(r"\bB\s*[:.]?\s*(\d{2,3}(?:\.\d)?)\s*(?:cm)?\s*[-/,;·|\s]+\s*W\s*[:.]?\s*(\d{2,3}(?:\.\d)?)"
+TRES_BWH = re.compile(r"(?:\b|(?<=[^\x00-\x7f]))B\s*[:.]?\s*(\d{2,3}(?:\.\d)?)\s*(?:cm)?\s*(?:\([A-K]\))?\s*[-/,;·|\s]+\s*W\s*[:.]?\s*(\d{2,3}(?:\.\d)?)"
                       r"\s*(?:cm)?\s*[-/,;·|\s]+\s*H\s*[:.]?\s*(\d{2,3}(?:\.\d)?)", re.IGNORECASE)
 # «three sizes = 86-57-83», «measurements: 86–57–83 cm»
 TRES_NUM = re.compile(r"(?:three[ _-]?sizes?|measurements?|3[ _-]?sizes|スリーサイズ|bwh|tres[ _]medidas)\W{0,12}"
@@ -64,7 +64,8 @@ def _limpio(texto):
 def leer_medidas(texto):
     """Las medidas que trae un texto: {'busto', 'cintura', 'cadera', 'copa', 'altura'} (solo las que estén).
     Descarta números fuera de lo humano (un 865 de una tabla, un busto de 20)."""
-    texto = _limpio(texto)
+    # las webs japonesas escriben «身長：156cm» y «スリーサイズ：B79(D)/W54/H79» (dos puntos de ancho completo)
+    texto = _limpio(texto).replace("：", ":").replace("／", "/")
     salida = {}
     tres = TRES_BWH.search(texto) or TRES_NUM.search(texto)
     if tres:

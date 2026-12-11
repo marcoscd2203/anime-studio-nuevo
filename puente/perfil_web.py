@@ -216,6 +216,15 @@ def textos(nombre, serie="", etiqueta=""):
             salida.append((url, _limpio(texto), _limpio(texto)))
     except ERRORES:
         pass
+    try:   # la ficha de la web oficial de la serie
+        from puente.fuentes_extra import official_profile, official_site, resolve
+        hallado = resolve(f"{nombre} ({serie})" if serie else nombre)
+        sitio = official_site(hallado.get("series") or titulos)
+        texto = official_profile(sitio, hallado.get("nombres") or [nombre], hallado.get("nativo", "")) if sitio else ""
+        if texto:
+            salida.append((sitio, _limpio(texto), _limpio(texto)))
+    except ERRORES + (KeyError, TypeError, ValueError):
+        pass
     if etiqueta:
         try:
             cuerpo = json.loads(_pedir(f"https://danbooru.donmai.us/wiki_pages/{quote(etiqueta)}.json")).get("body") or ""

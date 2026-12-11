@@ -451,6 +451,53 @@ def _card_images(html, keys):
     return out
 
 
+PROFILE_SKIP = re.compile(r"(STAFF|CAST|スタッフ|キャスト|Copyright|©)", re.IGNORECASE)
+
+
+def official_profile(site, names, native, max_pages=12):
+    """El texto de la ficha del personaje en la web oficial (perfil, personalidad, a veces altura o cumpleaños):
+    el bloque de la página de personajes que lo nombra en un texto corto. Lo usa puente/perfil_web.py junto con
+    AniList, Fandom y Baidu Baike. "" si no hay."""
+    from urllib.parse import urljoin
+    keys = _name_keys(names, native)
+    if not site or not keys:
+        return ""
+    raiz = f"{urlsplit(site).scheme}://{urlsplit(site).netloc}/"
+    pages, visited, textos, fetched = list(dict.fromkeys([raiz, site])), set(), [], 0
+    while pages and fetched < max_pages:
+        url = pages.pop(0)
+        if url in visited:
+            continue
+        visited.add(url)
+        try:
+            text, url = _page(url, timeout=10)
+        except OSError:
+            continue
+        fetched += 1
+        host = urlsplit(url).hostname
+        for link in re.findall(r"""<a\b[^>]*\bhref=["']([^"'#]+)["']""", text, re.IGNORECASE):
+            full = urljoin(url, link)
+            if urlsplit(full).hostname == host and OFFICIAL_PAGES.search(urlsplit(full).path) \
+                    and not urlsplit(full).path.lower().endswith(IMAGE_EXT) and full not in visited:
+                pages.append(full)
+        if not OFFICIAL_PAGES.search(urlsplit(url).path):
+            continue
+        sin_scripts = re.sub(r"<(script|style)\b.*?</\1>", " ", text, flags=re.IGNORECASE | re.DOTALL)
+        starts = [m.start() for m in CARD.finditer(sin_scripts)] + [len(sin_scripts)]
+        for start, end in zip(starts, starts[1:]):
+            bloque = sin_scripts[start:end]
+            partes = [html.unescape(t).strip() for t in re.split(r"<[^>]+>", INLINE.sub("", bloque)) if t.strip()]
+            if any(len(t) <= 48 and _mentions(t, keys) for t in partes):
+                cuerpo = " ".join(t for t in partes if len(t) > 1)
+                # un índice de personajes (muchos nombres sueltos) o un bloque sin una frase larga no es su ficha
+                if sum(1 for t in partes if len(t) <= 10) > 12 or not any(len(t) >= 40 for t in partes):
+                    continue
+                # la lista de staff y elenco nombra a todos: no es la ficha de nadie
+                if 40 <= len(cuerpo) <= 3000 and not PROFILE_SKIP.search(cuerpo):
+                    textos.append(cuerpo)
+    return max(textos, key=len) if textos else ""
+
+
 STILL_PAGES = re.compile(r"(story|episode|special|gallery|intro|movie|news|outline)", re.IGNORECASE)
 STILL_SKIP = re.compile(r"(logo|common|navi|bnr|banner|sns|icon|btn|button|arrow|bg[_-]|loading|favicon|ogp|"
                         r"twitter|x\.png|close|open)", re.IGNORECASE)
