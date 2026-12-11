@@ -85,7 +85,7 @@ def aprendido(ruta, nombre):
             refuerzos.extend(["full_body", "standing"])
         if tipo in NEGATIVO_FALLA:
             negativo.append(NEGATIVO_FALLA[tipo])
-        if tipo in ("peinado", "pelo", "ojos", "tono") and datos.get("vistos", {}).get(clave):
+        if tipo in ("peinado", "pelo", "ojos", "tono", "tono_ojos") and datos.get("vistos", {}).get(clave):
             negativo.append(datos["vistos"][clave].replace("_", " "))
     return list(dict.fromkeys(refuerzos)), list(dict.fromkeys(negativo))
 
