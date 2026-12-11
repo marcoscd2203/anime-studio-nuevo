@@ -26,6 +26,11 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
 - Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
 
+**1.6.152 — color del pelo medido en los píxeles** (11-12, pedido: «agregá la medición de color de pelo por píxeles»)
+- [x] `autocontrol.color_pelo`: zona del flequillo/arranque (arriba de la cara, sin la boina) y costados; descarta fondo (k-means del borde), piel y reflejos; el pelo es el grupo que domina el flequillo. `falla_de_tono`: violeta/rosa/etc. pedido sin «light_» no puede salir pálido (sat < 0,24 con valor > 0,7), lo claro/plateado no puede salir oscuro, el negro no puede salir claro, y tono a más de 55° del pedido. Falla «tono» con el tono visto en el negativo; queda en la memoria por personaje.
+- [x] Banco de 27: marca las 5 de Amasawa lavanda (sat 0,04–0,22; las violetas 0,30–0,34), ninguna falsa alarma en Horikita, Ichinose ni Sakayanagi; tres corregidas a violeta en un reintento (~15 s).
+- [ ] Ojos por píxeles (mismo método sobre la caja del ojo) y comparar contra el retrato o la hoja en lugar de solo la etiqueta.
+
 **1.6.151 — la app corrige sola lo que se corregía a mano** (11-12, pedido: «el modelo de corrección que estás usando, adaptalo al algoritmo de la app»)
 - [x] Autocontrol: `peinado` (pares opuestos: una trenza ↔ dos, coletas ↔ cola de caballo, corto ↔ largo) y `prohibida` (negativo de la ficha y, con el traje original, negativo de ropa; sin cuerpo ni calidad). `autocontrol.json` guarda lo visto («vistos») para el negativo de entrada.
 - [x] Trajes desde la hoja: `hoja_personaje.trajes_de_hoja` (OCR: título «Trajes alternativos», columnas parejas hasta la sección vecina, nombres con errores del OCR normalizados) → `trajes-hoja.json`; `entrenador/trajes_hoja.py` recorta y etiqueta con WD (un color por prenda, sin genéricas; «Uniforme» o «Uniforme sin blazer» según se vea el blazer). `Entrenador.trajes_de_ficha`: con hoja mandan esos trajes, el primero es el original completo y sin los rasgos (cinta del pelo); sin hoja, el traje del dataset con el nombre del original se arma con la ropa completa. Probado con las 4 hojas de COTE.

@@ -74,8 +74,9 @@ def cerca(a, b, grupos):
     return a == b or any(a in g and b in g for g in grupos)
 
 
-def evaluar(generales, caras, esperado):
-    """Fallas de la imagen: [{tipo, etiqueta, peso}] (peso: cuánto importa al elegir el mejor intento)."""
+def evaluar(generales, caras, esperado, pelo=None):
+    """Fallas de la imagen: [{tipo, etiqueta, peso}] (peso: cuánto importa al elegir el mejor intento). pelo: el
+    color medido en los píxeles (color_pelo), que ve lo que el etiquetador no: lavanda contra violeta."""
     fallas = []
     fichas = esperado.get("fichas") or []
     if len(fichas) == 1:   # con varias en la imagen, el color de cada una no se puede atribuir a nadie
@@ -91,6 +92,10 @@ def evaluar(generales, caras, esperado):
             mejor_pedido = max((generales.get(t, 0) for t in pedidos), default=0)
             if not any(cerca(principal, t, grupos) for t in pedidos) and vistos[principal] > mejor_pedido + 0.1:
                 fallas.append({"tipo": tipo, "etiqueta": pedidos[0], "visto": principal, "peso": 3})
+        if not any(f["tipo"] == "pelo" for f in fallas):
+            tono = falla_de_tono(ficha, pelo)
+            if tono:
+                fallas.append(tono)
         if not set(ficha.get("todo", [])) & DOS_COLORES:
             dos = [t for t in DOS_COLORES if generales.get(t, 0) >= UMBRAL_DOS_COLORES]
             if dos:
@@ -166,7 +171,7 @@ def ajustes(fallas):
         if falla.get("etiqueta"):
             refuerzos.append(falla["etiqueta"])
         refuerzos.extend(POSITIVO_FALLA.get(falla["tipo"], []))
-        if falla["tipo"] in ("pelo", "ojos", "peinado", "prohibida") and falla.get("visto"):
+        if falla["tipo"] in ("pelo", "ojos", "peinado", "prohibida", "tono") and falla.get("visto"):
             negativo.append(falla["visto"].replace("_", " "))
         if falla["tipo"] in NEGATIVO_FALLA:
             negativo.append(NEGATIVO_FALLA[falla["tipo"]])
@@ -261,7 +266,7 @@ def anotar(memoria, esperado, fallas_originales):
         etiqueta = falla.get("visto") if falla["tipo"] == "prohibida" else falla.get("etiqueta")
         clave = f"{falla['tipo']}:{etiqueta or ''}"
         ficha["fallas"][clave] = ficha["fallas"].get(clave, 0) + 1
-        if falla["tipo"] in ("pelo", "ojos", "peinado") and falla.get("visto"):
+        if falla["tipo"] in ("pelo", "ojos", "peinado", "tono") and falla.get("visto"):
             ficha.setdefault("vistos", {})[clave] = falla["visto"]   # lo que sale en su lugar: va al negativo
     ficha["actualizado"] = int(time.time())
     temporal = ruta.with_suffix(".tmp")
@@ -337,6 +342,117 @@ def texto_en_bordes(rgb):
 
 
 # Ejecución ---------------------------------------------------------------------------------------------------
+# Color del pelo medido en los píxeles ----------------------------------------------------------------------------
+# El etiquetador llama «purple_hair» tanto al violeta de Amasawa como a un lavanda pálido, y no ve el tono: se mide.
+# Zona: la coronilla y el flequillo (arriba de la cara y su cuarto superior) y los costados de la cara. Se descarta
+# el fondo (los colores del borde de la imagen) y la piel; del resto, el grupo de color más grande es el pelo.
+def color_pelo(rgb, caras):
+    """{"hsv": [h°, s, v], "rgb", "parte": fracción de la coronilla} del pelo de la cara más grande; None si no hay
+    cara o la zona no alcanza."""
+    import cv2
+    import numpy as np
+    if not caras:
+        return None
+    x, y, w, h = max(caras, key=lambda c: c[2] * c[3])
+    alto, ancho = rgb.shape[:2]
+    zonas = ((x - 0.2 * w, y - 0.22 * h, x + 1.2 * w, y + 0.2 * h),     # flequillo y arranque: casi todo pelo (más
+             # arriba entran la boina o el sombrero)
+             (x - 0.5 * w, y + 0.1 * h, x + 0.02 * w, y + 1.0 * h),     # costado izquierdo
+             (x + 0.98 * w, y + 0.1 * h, x + 1.5 * w, y + 1.0 * h))     # costado derecho
+    partes = []
+    for x0, y0, x1, y1 in zonas:
+        x0, y0, x1, y1 = (int(max(0, min(v, lim))) for v, lim in ((x0, ancho), (y0, alto), (x1, ancho), (y1, alto)))
+        partes.append(rgb[y0:y1, x0:x1].reshape(-1, 3) if x1 - x0 > 2 and y1 - y0 > 2 else np.zeros((0, 3), np.uint8))
+    if not len(partes[0]):
+        return None
+    zona = np.concatenate(partes)
+    es_coronilla = np.arange(len(zona)) < len(partes[0])
+    lab = cv2.cvtColor(zona[None].astype(np.uint8), cv2.COLOR_RGB2LAB)[0].astype(np.float32)
+    borde = np.concatenate([rgb[:6].reshape(-1, 3), rgb[-6:].reshape(-1, 3), rgb[:, :6].reshape(-1, 3),
+                            rgb[:, -6:].reshape(-1, 3)])
+    borde_lab = cv2.cvtColor(borde[None].astype(np.uint8), cv2.COLOR_RGB2LAB)[0].astype(np.float32)
+    criterio = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0)
+    _, _, fondos = cv2.kmeans(borde_lab, 3, None, criterio, 2, cv2.KMEANS_PP_CENTERS)
+    lejos_fondo = np.min(np.linalg.norm(lab[:, None] - fondos[None], axis=2), axis=1) > 14
+    hsv = cv2.cvtColor(zona[None].astype(np.uint8), cv2.COLOR_RGB2HSV_FULL)[0].astype(np.float32)
+    tono, sat, val = hsv[:, 0] * 360 / 256, hsv[:, 1] / 255, hsv[:, 2] / 255
+    piel = (tono >= 8) & (tono < 42) & (sat > 0.08) & (sat < 0.45) & (val > 0.7)
+    brillo = (sat < 0.06) & (val > 0.97)   # reflejos blancos sobre el pelo
+    sirve = lejos_fondo & ~piel & ~brillo
+    if sirve[es_coronilla].sum() < 150:
+        return None
+    quedan, coronilla = lab[sirve], es_coronilla[sirve]
+    k = 4
+    _, grupos, _ = cv2.kmeans(quedan, k, None, criterio, 3, cv2.KMEANS_PP_CENTERS)
+    grupos = grupos.flatten()
+    # el pelo es el grupo que más ocupa la coronilla (en los costados entran el saco o los hombros)
+    cuenta = np.bincount(grupos[coronilla], minlength=k)
+    mayor = int(np.argmax(cuenta))
+    centro = np.median(quedan[grupos == mayor], axis=0)
+    pixel = cv2.cvtColor(centro.reshape(1, 1, 3).astype(np.uint8), cv2.COLOR_LAB2RGB)
+    h_, s_, v_ = (float(v) for v in cv2.cvtColor(pixel, cv2.COLOR_RGB2HSV_FULL)[0, 0])
+    return {"hsv": [round(h_ * 360 / 256), round(s_ / 255, 2), round(v_ / 255, 2)],
+            "rgb": [int(v) for v in pixel[0, 0]], "parte": round(float(cuenta[mayor]) / max(1, coronilla.sum()), 2)}
+
+
+# Lo que la ficha pide del pelo, comparado con lo medido. Centro del tono (°) de cada color; los acromáticos no
+# tienen. Un color pedido sin «light_» (el violeta de Amasawa) no puede salir pálido; uno claro o plateado (Sakayanagi)
+# no puede salir oscuro; el negro no puede salir claro.
+TONO_COLOR = {"red": 0, "orange": 28, "brown": 25, "blonde": 48, "green": 120, "aqua": 180, "blue": 220,
+              "purple": 275, "pink": 335}
+CLAROS = {"white_hair", "silver_hair", "grey_hair", "platinum_blonde_hair"}
+PALABRAS_CLARO = re.compile(r"(^|_)(light|pale|pastel|lavender|platinum|silver|white)(_|$)")
+SATURACION_MINIMA = {"blonde": 0.18, "brown": 0.15}   # el resto: 0,24 (lo que separa el lavanda del violeta)
+PARTE_MINIMA = 0.35   # si el grupo del pelo no domina el flequillo, la medición no es confiable
+
+
+def nombre_de_color(hsv):
+    """Etiqueta de pelo para lo medido («light_purple_hair», «black_hair»…): va al negativo de la corrección."""
+    tono, sat, val = hsv
+    if val < 0.25:
+        return "black_hair"
+    if sat < 0.12:
+        return "white_hair" if val > 0.85 else "grey_hair"
+    color = min(TONO_COLOR, key=lambda c: min(abs(tono - TONO_COLOR[c]), 360 - abs(tono - TONO_COLOR[c]))
+                if c != "brown" else 999)
+    if color in ("orange", "blonde", "red") and val < 0.55:
+        color = "brown"
+    return f"light_{color}_hair" if val > 0.75 and sat < 0.35 and color not in ("blonde", "brown") else f"{color}_hair"
+
+
+def falla_de_tono(ficha, pelo):
+    """La falla de color del pelo medida en los píxeles, o None."""
+    if not pelo or pelo.get("parte", 0) < PARTE_MINIMA:
+        return None
+    pedido = next((t for t in ficha.get("pelo", []) if PELO.match(t)), None)
+    if not pedido:
+        return None
+    tono, sat, val = pelo["hsv"]
+    todo = set(ficha.get("todo", []))
+    base = PELO.match(pedido).group(1)
+    claro = pedido.startswith("light_") or pedido in CLAROS or bool(todo & CLAROS) \
+        or any(PALABRAS_CLARO.search(t) for t in todo if t.endswith("_hair"))
+    visto = nombre_de_color(pelo["hsv"])
+    if base == "black" or pedido.startswith("dark_"):
+        if val > 0.6:
+            return {"tipo": "tono", "etiqueta": pedido, "visto": visto, "medido": pelo["hsv"], "peso": 2}
+        return None
+    if claro:
+        if val < 0.5:
+            return {"tipo": "tono", "etiqueta": pedido, "visto": visto, "medido": pelo["hsv"], "peso": 2}
+        return None
+    if base in ("white", "grey", "silver"):
+        return None
+    if val > 0.7 and sat < SATURACION_MINIMA.get(base, 0.24):
+        return {"tipo": "tono", "etiqueta": pedido, "visto": f"light_{base}_hair, pale hair, pastel hair",
+                "medido": pelo["hsv"], "peso": 2}
+    if base in TONO_COLOR and base != "brown" and sat >= 0.3 and val >= 0.35:
+        distancia = abs(tono - TONO_COLOR[base])
+        if min(distancia, 360 - distancia) > 55 and visto != pedido:
+            return {"tipo": "tono", "etiqueta": pedido, "visto": visto, "medido": pelo["hsv"], "peso": 3}
+    return None
+
+
 class Mirada:
     """El etiquetador WD y el detector de caras YOLO, cargados una vez."""
 
@@ -373,6 +489,10 @@ class Mirada:
         if caras is not None:   # caras diminutas (un llavero, un póster) no cuentan como otra persona
             lado = max(rgb.shape[:2])
             caras = [c for c in caras if c[2] >= lado * 0.035]
+        try:
+            self.pelo = color_pelo(rgb, caras)
+        except Exception:  # noqa: BLE001 — sin medición de color queda el etiquetador
+            self.pelo = None
         return generales, caras
 
 
@@ -393,7 +513,7 @@ def controlar(ruta, herramientas, esperado, puerto=8188, comfy_dir=None, memoria
 
     def mirar(img):
         generales, caras = mirada(img)
-        fallas = evaluar(generales, caras, esperado)
+        fallas = evaluar(generales, caras, esperado, getattr(mirada, "pelo", None))
         for falla in fallas:
             if falla["tipo"] == "texto" and mirada.cajas_texto:
                 falla["cajas"] = mirada.cajas_texto
