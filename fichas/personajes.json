@@ -2351,5 +2351,24 @@
   ],
   "notas": "LoRA de Anima entrenada en esta PC. Activación · alinaclover. Etiquetas del dataset · adult, white_shirt, long_hair, black_skirt, black_bow, long_sleeves, black_bowtie, hair_ribbon, collared_shirt, black_hair, black_ribbon, large_breasts, green_eyes, hair_bow, single_braid, belt, black_belt, blue_bow, high-waist_skirt, high_collar, o-ring_belt, pleated_skirt, shirt_tucked_in, hammer.",
   "retrato": "388b5686c6a5.png"
+ },
+ {
+  "id": "ff3238ad8170",
+  "nombre": "Nibutani Shinka",
+  "creado": 1796853603,
+  "positivo": "1girl, adult, nibutanishinka, large_breasts, narrow_waist, long_hair, very_long_hair, brown_hair, side_ponytail, one_side_up, hair_between_eyes, (pink_hairclip:1.1), (brown_eyes:1.15), light_smile, closed_mouth",
+  "ropa": "icho_private_high_school_uniform, school_uniform, (black_jacket:1.1), blazer, long_sleeves, white_shirt, collared_shirt, (red_bowtie:1.1), (plaid_skirt:1.1), red_skirt, pleated_skirt, miniskirt, kneehighs, blue_socks, loafers, brown_footwear",
+  "danbooru": "nibutani shinka, chuunibyou demo koi ga shitai!, adult, nibutanishinka, large breasts, narrow waist, long hair, very long hair, brown hair, side ponytail, one side up, hair between eyes, pink hairclip, (brown eyes:1.15), light smile, closed mouth, icho private high school uniform, school uniform, black jacket, blazer, long sleeves, white shirt, collared shirt, red bowtie, plaid skirt, red skirt, pleated skirt, miniskirt, kneehighs, blue socks, loafers, brown footwear",
+  "negativo": "flat_chest, small_breasts, huge_breasts, gigantic_breasts, wide_hips, thick_thighs, plump",
+  "ropa_negativo": "",
+  "trajes": "Uniforme escolar: icho_private_high_school_uniform, school_uniform, black_jacket, blazer, white_shirt, collared_shirt, red_bowtie, red_skirt, plaid_skirt, pleated_skirt, miniskirt, kneehighs, blue_socks, loafers\nVerano: swimsuit\nVestido: dress_shirt, shirt\nCasual con chaqueta: belt, bracelet, cropped_jacket, jacket, midriff, short_shorts, shorts\nKimono: blue_hakama, bow, hakama, hakama_skirt, kimono, pink_kimono, red_bow, skirt\nThighhighs: thighhighs, white_thighhighs, wrist_cuffs\nDetached collar: detached_collar, fishnet_thighhighs, leotard, necktie, red_leotard, red_necktie, short_necktie, thighhighs\nTraje: collared_shirt, long_sleeves, pencil_skirt, shirt, skirt, skirt_suit, suit, uniform, white_shirt\nBlue shirt: blue_shirt, miniskirt, pleated_skirt, shirt, skirt, sleeveless_shirt, white_skirt\nSkirt: skirt",
+  "loras": [
+   {
+    "nombre": "Nibutani-Shinka.safetensors",
+    "fuerza": 0.45
+   }
+  ],
+  "notas": "LoRA de Anima entrenada en esta PC. Activación · nibutanishinka. Etiquetas del dataset · adult, large_breasts, long_hair, brown_hair, side_ponytail, hairclip, brown_eyes, cheerleader, skirt, one_side_up.\nPersonalidad — Temperamental, amable, dulce, sociable, formal, directa.\nRutina · reading, holding book | studying, holding pencil, notebook | fighting stance, serious | cheerleader, holding pom poms",
+  "retrato": "ff3238ad8170.png"
  }
 ]
