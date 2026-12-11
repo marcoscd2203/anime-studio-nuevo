@@ -858,6 +858,7 @@ def main():
     a.add_argument("--comfy")
     a.add_argument("--intentos", type=int, default=INTENTOS)
     a.add_argument("--retoque", action="store_true", help="después, el retoque de caras chicas")
+    a.add_argument("--reescalar", default="", help="al final, 2k o 4k (lado largo 2560 / 3840)")
     o = a.parse_args()
     try:
         esperado = json.loads(Path(o.esperado).read_text(encoding="utf-8")) if Path(o.esperado).is_file() \
@@ -871,6 +872,13 @@ def main():
             resultado["retoque"] = retocar(o.imagen, o.herramientas, o.puerto, o.comfy)
         except Exception as error:  # noqa: BLE001
             resultado["retoque"] = {"error": f"{type(error).__name__}: {error}"}
+    if o.reescalar:
+        try:
+            from reescalar import lado_de, reescalar
+            if lado_de(o.reescalar):
+                resultado["reescalado"] = reescalar(o.imagen, lado_de(o.reescalar), o.puerto, o.comfy)
+        except Exception as error:  # noqa: BLE001 — la imagen queda en 1080
+            resultado["reescalado"] = {"error": f"{type(error).__name__}: {error}"}
     print(json.dumps(resultado, ensure_ascii=False), flush=True)
 
 

@@ -229,11 +229,19 @@ def main():
     a.add_argument("--herramientas", required=True)
     a.add_argument("--puerto", type=int, default=8188)
     a.add_argument("--comfy", help="carpeta de ComfyUI (la de main.py), para borrar los recortes subidos")
+    a.add_argument("--reescalar", default="", help="al final, 2k o 4k (lado largo 2560 / 3840)")
     o = a.parse_args()
     try:
         resultado = retocar(o.imagen, o.herramientas, o.puerto, o.comfy)
     except Exception as error:  # noqa: BLE001 — la imagen original queda como estaba
         resultado = {"retocadas": 0, "error": f"{type(error).__name__}: {error}"}
+    if o.reescalar:
+        try:
+            from reescalar import lado_de, reescalar
+            if lado_de(o.reescalar):
+                resultado["reescalado"] = reescalar(o.imagen, lado_de(o.reescalar), o.puerto, o.comfy)
+        except Exception as error:  # noqa: BLE001 — la imagen queda en 1080
+            resultado["reescalado"] = {"error": f"{type(error).__name__}: {error}"}
     print(json.dumps(resultado, ensure_ascii=False), flush=True)
 
 

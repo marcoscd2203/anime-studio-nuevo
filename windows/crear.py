@@ -437,6 +437,15 @@ class Create(Page):
         self.count.valueChanged.connect(lambda value: (self.count.setSuffix(" imagen" if value == 1 else " imágenes"),
                                                        self.update_seed_warning(), self.save_session()))
         format_card.add(field("Cantidad de imágenes", self.count))
+        # Reescalado final con Real-ESRGAN anime: la imagen se genera, se controla y se retoca en 1080 y recién
+        # después se agranda (unos segundos más por imagen).
+        self.upscale = QComboBox()
+        for name, value in (("1080 (como sale)", "1080"), ("2K · 2560 px", "2k"), ("4K · 3840 px", "4k")):
+            self.upscale.addItem(name, value)
+        self.upscale.setToolTip("Tamaño final de la imagen. 2K y 4K la agrandan al final con un modelo hecho para "
+                                "anime: las líneas quedan nítidas, no estiradas. Suma unos segundos por imagen.")
+        self.upscale.activated.connect(lambda _: self.save_session())
+        format_card.add(field("Resolución final", self.upscale))
         self.sampling = label("", "faint", True)
         configure = button("Configurar", "ajustes", "ghost",
                            "Negativo, calidad, pasos, CFG, sampler y scheduler de este modelo (Ajustes → Motores y modelos)")
@@ -1030,7 +1039,8 @@ class Create(Page):
         negative = ", ".join(base + [tag for tag in split(self.character_negative) if tag not in base])
         body = {"positivo": positive, "negativo": negative,
                 "modelo": self.models.currentData(), "ancho": width, "alto": height,
-                "loras": self.loras.value(), "escena": self.scene.parameters(), "cantidad": self.count.value()}
+                "loras": self.loras.value(), "escena": self.scene.parameters(), "cantidad": self.count.value(),
+                "reescalar": self.upscale.currentData() or "1080"}
         if values:
             body.update(pasos=values["pasos"], cfg=values["cfg"], sampler=values["sampler"],
                         scheduler=values["scheduler"], calidad=values["calidad"],
@@ -1090,7 +1100,8 @@ class Create(Page):
         self.view.set_pixmap(pixmap, animate=True, duration=1250)
         self.shown_row = 0
         self.offline.hide()
-        self.result_badge.setText(f'{job.get("ancho", pixmap.width())} × {job.get("alto", pixmap.height())}')
+        self.result_badge.setText(f'{pixmap.width()} × {pixmap.height()}' if job.get("reescalar") else
+                                  f'{job.get("ancho", pixmap.width())} × {job.get("alto", pixmap.height())}')
         self.result_badge.show()
         self.info.setText(f'Semilla {job.get("semilla", "—")} · {job.get("pasos", "—")} pasos · CFG {job.get("cfg", "—")}')
         self.set_result_actions(True)
@@ -1256,6 +1267,8 @@ class Create(Page):
         self.count.setSuffix(" imagen" if self.count.value() == 1 else " imágenes")
         self.count.blockSignals(False)
         self.update_seed_warning()
+        reescalar = self.upscale.findData(self.preferences.value("crear/reescalar", "1080", type=str))
+        self.upscale.setCurrentIndex(max(0, reescalar))
         tamano = self.preferences.value("crear/tamano", "", type=str)
         index = next((i for i, item in enumerate(SIZES) if item[0] == tamano), -1)
         if index >= 0:
@@ -1292,6 +1305,7 @@ class Create(Page):
         self.preferences.setValue("crear/personajes", json.dumps([entry.get("id") for entry in self.selected_characters]))
         self.preferences.setValue("crear/tamano", SIZES[self.sizes.currentIndex()][0])
         self.preferences.setValue("crear/cantidad", self.count.value())
+        self.preferences.setValue("crear/reescalar", self.upscale.currentData() or "1080")
         self.queue_share()
 
     # Sesión compartida con el celular ------------------------------------------------
@@ -1307,7 +1321,7 @@ class Create(Page):
                 "tamano": SIZES[self.sizes.currentIndex()][0], "loras": self.loras.value(),
                 "escena": {key: value for key, value in self.scene.parameters().items() if value},
                 "semilla_azar": self.random_seed.isChecked(), "semilla": self.seed.value(),
-                "cantidad": self.count.value(),
+                "cantidad": self.count.value(), "reescalar": self.upscale.currentData() or "1080",
                 # El muestreo tomado de una imagen solo existe en el celular: se conserva.
                 "ajustes_imagen": self.catalog.library.create_session().get("ajustes_imagen")}
 
@@ -1369,6 +1383,8 @@ class Create(Page):
             self.seed.setValue(min(data["semilla"], self.seed.maximum()))
         if isinstance(data.get("cantidad"), int):
             self.count.setValue(max(1, min(MAX_BATCH, data["cantidad"])))
+        if data.get("reescalar") in ("1080", "2k", "4k"):
+            self.upscale.setCurrentIndex(max(0, self.upscale.findData(data["reescalar"])))
         scene = data.get("escena") or {}
         self.scene.set_choices(scene)
         self.scene.custom.setText(scene.get("ropa_personalizada", ""))

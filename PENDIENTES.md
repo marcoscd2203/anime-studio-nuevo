@@ -26,6 +26,13 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
 - Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
 
+**1.6.159 + APK 2.53 — resolución final 1080 / 2K / 4K** (11-12, pedido: «agregamos un reescalador a 2K y 4K… por defecto a 1080»)
+- [x] Modelo `RealESRGAN_x4plus_anime_6B.pth` (17,9 MB, GitHub xinntao/Real-ESRGAN v0.2.2.4, SHA-256 f872d837…99da; descargado con OK del usuario) en `motor\…\models\upscale_models`.
+- [x] `entrenador/reescalar.py`: LoadImage → UpscaleModelLoader → ImageUpscaleWithModel (×4) → ImageScale lanczos al lado largo 2560 / 3840; reemplaza el PNG conservando sus datos + chunk «reescalado». Va al final de todo (después del autocontrol y el retoque, que trabajan en 1080): `--reescalar` en autocontrol.py y retocar_caras.py, o solo. `comfy.reescalado(parameters)` valida «1080/2k/4k» antes de encolar; `job["reescalar"]`.
+- [x] PC: «Resolución final» en la tarjeta Formato de Crear (se guarda y se comparte con el celular). APK 2.53: el mismo selector debajo de la cantidad, con su novedad.
+- [x] Prueba: ~4 s por imagen (2K o 4K); de punta a punta con `Comfy.start` (Kei 4K 2624×3840 y 2K 1752×2560, metadatos conservados). Mucho más nítido que estirar.
+- [ ] El instalador no trae el modelo: en otra PC hay que bajarlo (o sumarlo a la descarga del motor).
+
 **1.6.158 — lo que el retrato muestra no es falla** (11-12)
 - [x] El autocontrol marcaba el mechón rojo de Ran Mitake como «pelo de dos colores» y lo rehacía. `medir_referencia` guarda los `rasgos` de dos colores del retrato (multicolored/streaked…) y `evaluar` no los marca si el retrato los tiene. Ichinose (retrato sin dos colores) sigue marcando las puntas celestes. Memoria de referencias en marca «v2» (se remiden).
 - [ ] La medición de ojos puede tomar un mechón de color que cae sobre los ojos (en Ran midió el mechón rojo).

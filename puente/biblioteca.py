@@ -176,7 +176,8 @@ def clean_create_session(data):
             "personaje_texto": text("personaje_texto", 8000, None), "tamano": text("tamano", 40),
             "loras": loras[:4], "escena": scene, "semilla_azar": data.get("semilla_azar") is not False,
             "semilla": seed, "ajustes_imagen": image,
-            "cantidad": max(1, min(15, data["cantidad"])) if type(data.get("cantidad")) is int else 1}
+            "cantidad": max(1, min(15, data["cantidad"])) if type(data.get("cantidad")) is int else 1,
+            "reescalar": data["reescalar"] if data.get("reescalar") in ("1080", "2k", "4k") else "1080"}
 
 
 def image_kind(data):

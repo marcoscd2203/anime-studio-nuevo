@@ -71,7 +71,7 @@ final class PantallaCrear {
     private final Lienzo lienzo;
     private final HorizontalScrollView loteScroll;
     private final LinearLayout lote, acciones, elegidosCaja, lorasCaja, controlCaja;
-    private final Selector modelo, tamano, controlModelo;
+    private final Selector modelo, tamano, controlModelo, reescalado;
     private final EditText positivo, semilla;
     private final EditText[] controlNumeros = new EditText[5];
     private final CheckBox semillaAzar, controlActivo;
@@ -230,6 +230,20 @@ final class PantallaCrear {
         menos.setOnClickListener(v -> { ponerCantidad(cantidad() - 1); guardarSesion(); });
         mas.setOnClickListener(v -> { ponerCantidad(cantidad() + 1); guardarSesion(); });
         col.addView(Estilo.nota(c, "Cada imagen usa otra semilla y sortea de nuevo lo aleatorio de la Escena."), Estilo.arriba(c, 6));
+
+        // Resolución final: la imagen se genera, se controla y se retoca en 1080 y al final la PC la agranda con un
+        // modelo hecho para anime (Real-ESRGAN): las líneas quedan nítidas, no estiradas.
+        col.addView(titulo("Resolución final"), Estilo.arriba(c, 14));
+        reescalado = new Selector(c, e.capas).titulo("Resolución final");
+        ArrayList<String[]> resoluciones = new ArrayList<>();
+        resoluciones.add(new String[]{"1080", "1080 (como sale)"});
+        resoluciones.add(new String[]{"2k", "2K · 2560 px"});
+        resoluciones.add(new String[]{"4k", "4K · 3840 px"});
+        reescalado.opciones(resoluciones);
+        reescalado.poner("1080");
+        reescalado.alCambiar(v -> guardarSesion());
+        col.addView(reescalado, Estilo.arriba(c, 6));
+        col.addView(Estilo.nota(c, "2K y 4K suman unos segundos por imagen."), Estilo.arriba(c, 6));
 
         LinearLayout sf = Estilo.fila(c);
         semillaAzar = Estilo.interruptor(c, "Semilla al azar", true);
@@ -586,7 +600,8 @@ final class PantallaCrear {
         return EstudioNativo.obj("modelo", modelo.valor(), "positivo", positivo.getText().toString(), "negativo_ficha", negativoExtra,
                 "personajes", pj, "personaje_texto", personajeTexto == null ? JSONObject.NULL : personajeTexto, "tamano", tamano.valor(),
                 "loras", lr, "escena", escena, "semilla_azar", semillaAzar.isChecked(), "semilla", sem,
-                "ajustes_imagen", ajustesImagen == null ? JSONObject.NULL : ajustesImagen, "cantidad", cantidad());
+                "ajustes_imagen", ajustesImagen == null ? JSONObject.NULL : ajustesImagen, "cantidad", cantidad(),
+                "reescalar", reescalar());
     }
 
     void guardarSesion() {
@@ -643,6 +658,7 @@ final class PantallaCrear {
             Object sem = s.opt("semilla");
             semilla.setText(sem == null || sem == JSONObject.NULL ? "" : numero(sem));
             ponerCantidad(Math.max(1, s.optInt("cantidad", 1)));
+            reescalado.poner(s.optString("reescalar", "1080"));
             loraFilas.clear();
             JSONArray lr = s.optJSONArray("loras");
             if (lr != null) for (int i = 0; i < lr.length() && loraFilas.size() < 4; i++) {
@@ -1030,6 +1046,11 @@ final class PantallaCrear {
 
     int cantidad() { return cantidad.getProgress() + 1; }
 
+    String reescalar() {
+        String v = reescalado.valor();
+        return "2k".equals(v) || "4k".equals(v) ? v : "1080";
+    }
+
     private void ponerCantidad(int n) {
         cantidad.setProgress(Math.max(1, Math.min(15, n)) - 1);
         pintarCantidad();
@@ -1330,6 +1351,7 @@ final class PantallaCrear {
             EstudioNativo.poner(cuerpo, "personajes_prompt", promptCombinado());
         }
         EstudioNativo.poner(cuerpo, "cantidad", cant > 0 ? cant : cantidad());
+        EstudioNativo.poner(cuerpo, "reescalar", reescalar());
         // Lo que se crea desde el celular queda «Sin guardar» en la PC hasta que se toca Guardar.
         EstudioNativo.poner(cuerpo, "temporal", true);
         if (sem != null) EstudioNativo.poner(cuerpo, "semilla", sem);

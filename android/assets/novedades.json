@@ -1,18 +1,57 @@
 {
  "versiones": [
   {
+   "version": "2.53",
+   "codigo": 253,
+   "fecha": "11-12-2026",
+   "cambios": [
+    {
+     "titulo": "Resolución final: 1080, 2K o 4K",
+     "detalle": "En Crear, debajo de la cantidad de imágenes, elegí el tamaño final. 1080 es la imagen como sale; 2K (2560 px) y 4K (3840 px) la agrandan al final con un modelo hecho para anime, con las líneas nítidas. Suma unos segundos por imagen."
+    },
+    {
+     "titulo": "Cada imagen se revisa sola",
+     "detalle": "La PC compara cada imagen con la ficha: color de pelo y ojos (contra el retrato y la hoja del personaje), peinado, firmas, clones y cuerpo cortado. Si algo sale mal, la rehace sola."
+    }
+   ]
+  },
+  {
    "version": "2.52",
    "codigo": 252,
    "fecha": "10-12-2026",
    "cambios": [
-    {"titulo": "Aviso de novedades", "detalle": "Después de cada actualización la app muestra qué cambió. También se abre cuando quieras desde el menú del logo → 🆕 Novedades."},
-    {"titulo": "Personajes: filtros y orden", "detalle": "Filtrá por Todos, Con LoRA, Sin LoRA, En Crear o ★ Fijados, y ordená de la A a la Z o por los más nuevos. Arriba de la grilla ves cuántos personajes hay."},
-    {"titulo": "Personajes: fijar arriba y copiar el prompt", "detalle": "Mantené presionada una ficha: «📌 Fijar arriba» la deja primera y con su ★, y «📋 Copiar prompt» copia su prompt de Danbooru para pegarlo donde quieras."},
-    {"titulo": "Personajes: búsqueda más completa", "detalle": "El buscador encuentra por nombre y también por obra, etiquetas, notas y LoRA."},
-    {"titulo": "Crear: cantidad rápida y prompts recientes", "detalle": "Elegí 1, 2, 4 u 8 imágenes con un toque. Debajo del prompt aparecen los últimos que generaste: tocá uno para reusarlo o mantenelo presionado para quitarlo. El botón ✕ borra el prompt y se puede deshacer."},
-    {"titulo": "Galería: tamaño de miniaturas", "detalle": "El botón ⊞ cambia entre miniaturas chicas, medianas y grandes, y la app lo recuerda."},
-    {"titulo": "Menos memoria", "detalle": "La foto del retrato en el editor y la muestra del aviso de LoRA terminada se achican al cargarlas."},
-    {"titulo": "Entrenador más fiel al anime (PC 1.6.137)", "detalle": "Al crear una LoRA, la PC busca primero en la web oficial del anime y en Pinterest capturas y arte oficial, descarta lo que no se parece al diseño oficial y aprende la cara de las imágenes oficiales."}
+    {
+     "titulo": "Aviso de novedades",
+     "detalle": "Después de cada actualización la app muestra qué cambió. También se abre cuando quieras desde el menú del logo → 🆕 Novedades."
+    },
+    {
+     "titulo": "Personajes: filtros y orden",
+     "detalle": "Filtrá por Todos, Con LoRA, Sin LoRA, En Crear o ★ Fijados, y ordená de la A a la Z o por los más nuevos. Arriba de la grilla ves cuántos personajes hay."
+    },
+    {
+     "titulo": "Personajes: fijar arriba y copiar el prompt",
+     "detalle": "Mantené presionada una ficha: «📌 Fijar arriba» la deja primera y con su ★, y «📋 Copiar prompt» copia su prompt de Danbooru para pegarlo donde quieras."
+    },
+    {
+     "titulo": "Personajes: búsqueda más completa",
+     "detalle": "El buscador encuentra por nombre y también por obra, etiquetas, notas y LoRA."
+    },
+    {
+     "titulo": "Crear: cantidad rápida y prompts recientes",
+     "detalle": "Elegí 1, 2, 4 u 8 imágenes con un toque. Debajo del prompt aparecen los últimos que generaste: tocá uno para reusarlo o mantenelo presionado para quitarlo. El botón ✕ borra el prompt y se puede deshacer."
+    },
+    {
+     "titulo": "Galería: tamaño de miniaturas",
+     "detalle": "El botón ⊞ cambia entre miniaturas chicas, medianas y grandes, y la app lo recuerda."
+    },
+    {
+     "titulo": "Menos memoria",
+     "detalle": "La foto del retrato en el editor y la muestra del aviso de LoRA terminada se achican al cargarlas."
+    },
+    {
+     "titulo": "Entrenador más fiel al anime (PC 1.6.137)",
+     "detalle": "Al crear una LoRA, la PC busca primero en la web oficial del anime y en Pinterest capturas y arte oficial, descarta lo que no se parece al diseño oficial y aprende la cara de las imágenes oficiales."
+    }
    ]
   }
  ]

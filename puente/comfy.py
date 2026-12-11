@@ -244,7 +244,8 @@ class Comfy:
                               for image in output.get("images", []) if image.get("type") == "output"]
                     messages = record.get("status", {}).get("messages", [])
                     interrupted = any(message[0] == "execution_interrupted" for message in messages)
-                    if images and not interrupted and (job.get("retoque") or job.get("autocontrol")) \
+                    if images and not interrupted and (job.get("retoque") or job.get("autocontrol")
+                                                       or job.get("reescalar")) \
                             and not job["cancelado"] and not self.retoque_listo(identifier, images[0], job, index):
                         continue   # controlando la imagen y retocando las caras chicas: se muestra cuando termina
                     job["imagenes"][index] = slashed(images[0]) if images and not interrupted else None
@@ -293,7 +294,10 @@ class Comfy:
                            and (tools / "modelos" / "wd-vit-tagger-v3.onnx").is_file() and script_autocontrol().is_file())
         except Exception:  # noqa: BLE001 — sin galería, rutas raras: sin retoque
             ready = retoque = control = False
-        if not (retoque or control):
+        lado = str((job or {}).get("reescalar") or "")
+        reescalar = bool(ready and lado and script_reescalar().is_file()
+                         and (Path(main).parent / "models" / "upscale_models" / MODELO_REESCALADO).is_file())
+        if not (retoque or control or reescalar):
             self.retoques[identifier] = "listo"
             return True
         if control:
@@ -305,9 +309,14 @@ class Comfy:
                 comando += ["--memoria", str(memoria)]
             if retoque:
                 comando.append("--retoque")
-        else:
+        elif retoque:
             comando = [python, "-s", "-X", "utf8", str(script_retoque()), "--imagen", str(path), "--herramientas",
                        str(tools), "--puerto", str(self.port), "--comfy", str(Path(main).parent)]
+        else:
+            comando = [python, "-s", "-X", "utf8", str(script_reescalar()), "--imagen", str(path), "--lado", lado,
+                       "--puerto", str(self.port), "--comfy", str(Path(main).parent)]
+        if reescalar and (control or retoque):
+            comando += ["--reescalar", lado]   # al final, después del control y el retoque
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         try:
             process = subprocess.Popen(
@@ -355,6 +364,7 @@ class Comfy:
                                          or not -3 <= item.get("fuerza", 1.0) <= 3 for item in loras)):
             raise EngineError(f"Revisá el prompt, el modelo, el tamaño y la cantidad (1 a {MAX_BATCH}).", 400)
         width, height = dimensions(parameters)
+        reescalar = reescalado(parameters)   # se valida antes de encolar nada
         scene = parameters.get("escena", {})
         original_outfit = parameters.get("ropa_original", "")
         character_text = parameters.get("personajes_prompt", "")
@@ -478,7 +488,9 @@ class Comfy:
                         "control": control,
                         # Caras chicas (cuerpo entero, varios personajes): se retocan de cerca con la misma LoRA.
                         "retoque": parameters.get("retoque_cara", True) is not False and not control,
-                        "autocontrol": expected if control_on else []}
+                        "autocontrol": expected if control_on else [],
+                        # 1080 (como sale), 2k o 4k: el reescalado con Real-ESRGAN anime va al final de todo
+                        "reescalar": reescalar}
             self.save()
             return self.public(self.job)
 
@@ -588,6 +600,22 @@ class Comfy:
             if not payload.startswith(b"\x89PNG\r\n\x1a\n"):
                 raise EngineError("ComfyUI no devolvió una imagen PNG.", 502)
             return payload
+
+REESCALADOS = ("1080", "2k", "4k")
+MODELO_REESCALADO = "RealESRGAN_x4plus_anime_6B.pth"
+
+
+def reescalado(parameters):
+    """«2k» / «4k» si se pidió reescalar; «» para 1080 (la imagen tal como sale, lo de siempre)."""
+    valor = str(parameters.get("reescalar") or "1080").strip().lower()
+    if valor not in REESCALADOS:
+        raise EngineError("El reescalado puede ser 1080, 2k o 4k.", 400)
+    return "" if valor == "1080" else valor
+
+
+def script_reescalar():
+    return script_retoque().with_name("reescalar.py")
+
 
 def dimensions(parameters):
     if "ancho" in parameters or "alto" in parameters:
