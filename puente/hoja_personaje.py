@@ -148,7 +148,7 @@ COLORES = [  # (palabra en castellano, color Danbooru) — lo más específico p
     ("granate", "red"), ("bordo", "red"), ("rojo", "red"), ("rosado", "pink"), ("rosa", "pink"), ("fucsia", "pink"),
     ("ciruela", "purple"), ("purpura", "purple"), ("violeta", "purple"), ("morado", "purple"), ("lila", "light_purple"),
     ("lavanda", "light_purple"), ("azul marino", "blue"), ("celeste", "light_blue"), ("turquesa", "aqua"),
-    ("aguamarina", "aqua"), ("azul", "blue"), ("verde", "green"), ("amarillo", "yellow"), ("dorado", "yellow"),
+    ("aguamarina", "aqua"), ("marino", "blue"), ("merino", "blue"), ("azul", "blue"), ("blanca", "white"), ("verde", "green"), ("amarillo", "yellow"), ("dorado", "yellow"),
     ("ambar", "orange"), ("naranja", "orange"), ("anaranjado", "orange"), ("rubio", "blonde"), ("castano", "brown"),
     ("marron", "brown"), ("chocolate", "brown"), ("plateado", "silver"), ("plata", "silver"), ("gris", "grey"),
     ("negro", "black"), ("azabache", "black"), ("blanco", "white"),
@@ -171,6 +171,8 @@ def color_de_hex(codigo, de_pelo=False):
     h *= 360
     if v < 0.2:
         return "black"
+    if v < 0.35 and s >= 0.3 and 200 <= h < 330:   # azul marino «#2A3050», púrpura oscuro de ojos «#4A3252»
+        return "blue" if h < 250 else "purple"
     if v < 0.35:   # muy oscuro: negro, o marrón oscuro si tira a rojo (zapatos «#3A2A2A»)
         return "black" if s < 0.25 or 45 <= h < 345 else "brown"
     if s < 0.15:
@@ -240,13 +242,22 @@ def tabla(lineas):
     return salida
 
 
+CLAVES_VINETA = (("flequ", "flequillo"), ("flaqu", "flequillo"), ("acces", "accesorios"), ("acceo", "accesorios"),
+                 ("esti", "estilo"), ("larg", "largo"), ("colo", "color"))
+
+
+def clave_vineta(clave):
+    """La clave de la viñeta con los errores típicos del OCR corregidos («flequlllo» → «flequillo»)."""
+    return next((buena for prefijo, buena in CLAVES_VINETA if clave.startswith(prefijo)), clave)
+
+
 def vinetas(lineas):
     """{campo: texto} de las listas «• Color: …», «• Largo: …» (sigue en el renglón de abajo si continúa)."""
     salida, actual, padre = {}, None, None
     for x, y, texto in sorted(lineas, key=lambda l: (l[0] // 300, l[1])):
         m = re.match(r"^[•·\-*]?\s*([A-Za-zÁÉÍÓÚáéíóúñÑ ()/]{3,30}):\s*(.*)$", texto)
         if m and texto.lstrip().startswith(("•", "·", "-", "*")):
-            clave = plano(m.group(1))
+            clave = clave_vineta(plano(m.group(1)))
             # «• Lazos (coletas):» sin valor y debajo, más adentro, «• Color: Negro» → «lazos (coletas).color»
             if padre and x > padre[1] + 10 and x // 300 == padre[1] // 300:
                 actual = f"{padre[0]}.{clave}"
@@ -316,18 +327,19 @@ ACCESORIOS_PELO = [(r"lazo|mono|moño", "hair_bow"), (r"cinta", "hair_ribbon"), 
                    (r"boina", "beret")]
 PRENDAS = [  # (palabra, prenda Danbooru, ¿lleva color?)
     (r"blazer|saco", "blazer", True), (r"chaqueta|campera", "jacket", True), (r"camisa", "shirt", True),
-    (r"corbata", "necktie", True), (r"lazo (?:al cuello|escolar|del uniforme)|corbata de (?:lazo|mono)|mono (?:al cuello|escolar)", "bowtie", True),
-    (r"falda plisada|pollera plisada", "pleated_skirt", False),
-    (r"falda|pollera", "skirt", True), (r"cinturon", "belt", False), (r"liguero|portaligas", "garter_straps", False),
+    (r"corbata", "necktie", True),
+    (r"la[zc]o (?:al cuello|escolar|del? uniforme|\((?:rojo|azul|verde|negro|blanco|amarillo|rosa)\))|corbata de (?:lazo|mono)|mono (?:al cuello|escolar)", "bowtie", True),
+    (r"fald[ae] plisad|pollera plisad", "pleated_skirt", False),
+    (r"fald[ae]\b|pollera", "skirt", True), (r"[bp][rlio]{1,2}azalete|brazal\b", "armband", True), (r"cinturon", "belt", False), (r"liguero|portaligas", "garter_straps", False),
     (r"medias largas|medias altas|medias (?:hasta|por encima)", "thighhighs", True),
     (r"medias (?:a|hasta|por) la rodilla|calcetas", "kneehighs", True), (r"calcetines|soquetes", "socks", True),
     (r"\bmedias\b", "thighhighs", True), (r"mocasines|zapatos escolares|zapatos", "loafers", False),
     (r"botas", "boots", True), (r"pin|broche", "brooch", False), (r"boina", "beret", False),
     (r"manga larga", "long_sleeves", False), (r"manga corta", "short_sleeves", False), (r"baston", "cane", False),
 ]
-CON_COLOR = {"blazer": "jacket", "jacket": "jacket", "shirt": "shirt", "necktie": "necktie", "bowtie": "bowtie",
+CON_COLOR = {"armband": "armband", "blazer": "jacket", "jacket": "jacket", "shirt": "shirt", "necktie": "necktie", "bowtie": "bowtie",
              "skirt": "skirt", "thighhighs": "thighhighs", "kneehighs": "socks", "socks": "socks", "boots": "boots"}
-PALETA_PRENDA = {"blazer": ("uniforme", "blazer", "saco"), "jacket": ("chaqueta", "uniforme", "blazer"),
+PALETA_PRENDA = {"armband": ("brazalete",), "blazer": ("uniforme", "blazer", "saco"), "jacket": ("chaqueta", "uniforme", "blazer"),
                  "shirt": ("camisa",), "necktie": ("corbata",), "bowtie": ("lazo (escuela)", "lazo", "mono"),
                  "skirt": ("falda", "pollera"), "thighhighs": ("medias",), "kneehighs": ("medias",),
                  "socks": ("medias", "calcetines"), "boots": ("botas", "zapatos")}
@@ -349,7 +361,11 @@ def _palabra_rara(w):
 def limpiar_ocr(texto):
     """El texto sin los pedazos que el OCR leyó mal («Lc ustan IOS SUIccs•»): un pedazo (entre comas o puntos) con
     muchas palabras raras (mayúsculas en el medio, sin vocales, símbolos) se descarta."""
-    pedazos = re.split(r"(?<=[.,;])\s+", " ".join(str(texto or "").split()))
+    texto = " ".join(str(texto or "").split())
+    inicio = re.match(r"^\(([^)]{0,40})\)\s*", texto)
+    if inicio and sum(bool(_palabra_rara(w)) for w in inicio.group(1).split()) >= max(1, len(inicio.group(1).split()) / 2):
+        texto = texto[inicio.end():]   # «(AoodM1bp ó&t01) Refinada…»: la aclaración ilegible del renglón de arriba
+    pedazos = re.split(r"(?<=[.,;])\s+", texto)
     buenos = []
     for pedazo in pedazos:
         palabras = pedazo.split()
@@ -471,10 +487,12 @@ def _ficha_de_hoja(lineas):
         if etiqueta in ("hair_bow", "hair_ribbon") and color_lazo:
             positivo.append(f"{color_lazo}_{etiqueta.split('_')[1]}")
     # ojos: la paleta o la descripción al lado de «Ojos»
-    ojos_texto = " ".join(texto for x, y, texto in lineas if re.match(r"^(rojo|azul|verde|violeta|morado|amarill|"
+    ojos_texto = " ".join(texto for x, y, texto in lineas if re.match(r"^(rojo|azul|verde|violeta|morado|purpur|amarill|"
                                                                    r"castan|ambar|dorad|celeste|gris|negro|rosa|carmes)",
                                                                    plano(texto)))
     color_ojos = p.get("ojos") or color_de_texto(ojos_texto)
+    if color_ojos in ("black", "grey") and color_de_texto(ojos_texto) not in ("", "black", "grey"):
+        color_ojos = color_de_texto(ojos_texto)   # el hex oscuro se leyó negro; el texto dice el tono
     if color_ojos:
         positivo.append(f"({color_ojos}_eyes:1.3)")
     # ropa: el desglose de la vestimenta principal, cada prenda con el color de la paleta
@@ -490,7 +508,9 @@ def _ficha_de_hoja(lineas):
                 prenda_color = prenda
             ropa.append(prenda)
             if colorea:
-                color = next((p[k] for k in PALETA_PRENDA.get(prenda_color, ()) if k in p), "") or color_de_texto(
+                escrito = re.search("(?:" + patron + r")[a-z]*[^.,;()]{0,22}?\((?P<col>\w+(?: \w+)?)\)", vestimenta)
+                escrito = color_de_texto(escrito.group("col")) if escrito else ""
+                color = escrito or next((p[k] for k in PALETA_PRENDA.get(prenda_color, ()) if k in p), "") or color_de_texto(
                     " ".join(x for k, x in v.items() if k.startswith(PALETA_PRENDA.get(prenda_color, ("-",)))
                              and k.endswith(".color")))
                 if color:

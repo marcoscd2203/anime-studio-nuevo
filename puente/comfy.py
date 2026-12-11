@@ -446,6 +446,7 @@ class Comfy:
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
                     pos = with_personality(pos, picked[0], randbits(31) if fixed else seed + 7, scene=each_scene)
                 pos, neg = no_clones(pos, neg, genders, family == "anima")   # nunca el mismo personaje dos veces en la imagen
+                pos, neg = autocontrol.ojos_vivos(pos, neg)   # ojos con vida: revisados antes de generar
                 if control_on and len(picked) == 1:
                     boosts, extra_negative = autocontrol.aprendido(learned, str(picked[0].get("nombre", "")))
                     if boosts or extra_negative:

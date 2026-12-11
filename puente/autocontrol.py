@@ -114,6 +114,40 @@ def reforzar(texto, etiqueta, extra=0.2, tope=1.5):
     return texto[:hallada.start()] + f"({nombre}:{min(tope, actual + extra):.2f})" + texto[hallada.end():]
 
 
+# Ojos con vida (pedido del 11-12: «sus ojos salen muy apagados»). Se revisa antes de generar cada imagen: si el
+# prompt pide un color de ojos, un «light_X_eyes» al lado del color fuerte lo lava (Yuki: purple + light_purple),
+# así que se saca; se suman pestañas y el reflejo del ojo, y «empty_eyes» (mirada sin vida) va al negativo.
+OJOS_COLOR = re.compile(r"\(?\s*((?:light|dark)[ _])?(black|blue|brown|green|grey|orange|pink|purple|red|yellow|aqua|"
+                        r"amber|gold)[ _]eyes\b", re.IGNORECASE)
+OJOS_VIVOS = ("eyelashes", "eye_reflection")
+SIN_OJOS = re.compile(r"\b(closed[ _]eyes|covered[ _]eyes|blindfold|eyes[ _]closed|empty[ _]eyes|hypnosis|"
+                      r"mind[ _]control)\b", re.IGNORECASE)
+
+
+def ojos_vivos(positivo, negativo):
+    """El positivo y el negativo con los ojos revisados antes de generar (ver arriba). Sin color de ojos en el
+    prompt, u ojos cerrados o vacíos pedidos a propósito, no toca nada."""
+    colores = OJOS_COLOR.findall(positivo)
+    if not colores or SIN_OJOS.search(positivo):
+        return positivo, negativo
+    fuertes = {color.lower() for claro, color in colores if not claro}
+    partes = [p.strip() for p in positivo.split(",")]
+    limpias = []
+    for parte in partes:
+        m = re.fullmatch(r"\(?\s*light[ _](\w+)[ _]eyes(?:\s*:\s*[\d.]+)?\s*\)?", parte, re.IGNORECASE)
+        if m and m.group(1).lower() in fuertes:
+            continue   # «light_purple_eyes» junto a «purple_eyes»: lava el color
+        limpias.append(parte)
+    positivo = ", ".join(p for p in limpias if p)
+    tiene = {re.sub(r"[ _]+", "_", t.strip(" ()").split(":")[0].lower()) for t in positivo.split(",")}
+    nuevas = [t for t in OJOS_VIVOS if t not in tiene]
+    if nuevas:
+        positivo = positivo.rstrip(", ") + ", " + ", ".join(t.replace("_", " ") for t in nuevas)
+    if "empty eyes" not in negativo.lower().replace("_", " "):
+        negativo = (negativo.strip().rstrip(",") + ", empty eyes") if negativo.strip() else "empty eyes"
+    return positivo, negativo
+
+
 def aplicar(positivo, negativo, refuerzos, extra_negativo):
     for etiqueta in refuerzos:
         positivo = reforzar(positivo, etiqueta)
