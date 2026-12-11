@@ -92,7 +92,8 @@ def main():
             etapa(f"Buscando al personaje en las escenas de la web oficial… {i} de {len(urls)} "
                   f"({len(hallados)} halladas)")
         nombre = "captura-oficial-" + hashlib.md5(url.encode()).hexdigest()[:10]
-        if nombre in ya:
+        hoja = url.startswith("file:")
+        if nombre in ya or (hoja and any(y.startswith(nombre) for y in ya)):
             continue
         rgb = None
         for opcion in grande(url):
@@ -109,6 +110,12 @@ def main():
             continue
         v = ccip.vectores(candidatos)
         d = ((1 - v @ vr.T) / 2).min(axis=1)
+        if hoja:
+            # una hoja de personaje trae varias vistas del diseño (frente, espalda, caras): cada una que se parezca
+            for k in np.argsort(d)[:8]:
+                if d[k] <= o.umbral:
+                    hallados.append((float(d[k]), f"{nombre}-h{int(k)}", candidatos[int(k)], v[int(k)]))
+            continue
         j = int(np.argmin(d))
         if d[j] <= o.umbral:
             hallados.append((float(d[j]), nombre, candidatos[j], v[j]))

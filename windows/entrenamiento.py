@@ -1100,7 +1100,17 @@ class Entrenador:
                     self.agregar(carpeta.name, archivo, datos)
             escenas = official_stills(sitio)
         except Exception:  # noqa: BLE001 — sin la web oficial se entrena con lo que hay
-            return
+            escenas = []
+        # las hojas de personaje (del usuario y las oficiales de Danbooru): de cada figura y cara del diseño original
+        # sale una imagen más, con el mismo filtro de parecido que las escenas de la web oficial
+        try:
+            from puente.hoja_personaje import hojas_web
+            hojas_web(carpeta, etiqueta)
+        except Exception:  # noqa: BLE001
+            pass
+        hojas = [p.resolve().as_uri() for p in sorted((Path(carpeta) / "hojas").glob("*"))
+                 if p.suffix.lower() in EXTENSIONES] if (Path(carpeta) / "hojas").is_dir() else []
+        escenas = hojas + list(escenas or [])
         if not escenas:
             return
         self._etapa(f"Buscando a «{nombre}» en {len(escenas)} escenas de la web oficial del anime…", nombre=nombre)
@@ -1133,7 +1143,7 @@ class Entrenador:
         (puente/perfil_web.py) las medidas oficiales («medidas.json», si no estaba) y la personalidad y la rutina
         («perfil.json», que asignar() suma a las notas de la ficha). Sin internet, nada y se reintenta la próxima."""
         destino, de_perfil = Path(carpeta) / "medidas.json", Path(carpeta) / "perfil.json"
-        self._leer_hojas(carpeta, nombre)
+        self._leer_hojas(carpeta, nombre, etiqueta)
         previo = leer_json(de_perfil) if de_perfil.is_file() else None
         previo = previo if isinstance(previo, dict) else {}
         completo = previo.get("personalidad") and previo.get("rutina") and \
@@ -1164,7 +1174,7 @@ class Entrenador:
             self._etapa(f"Medidas de «{nombre}»: " + ", ".join(f"{k} {v}" for k, v in medidas.items() if k != "fuente")
                         + f" ({medidas.get('fuente', '')}).", nombre=nombre)
 
-    def _leer_hojas(self, carpeta, nombre):
+    def _leer_hojas(self, carpeta, nombre, etiqueta=""):
         """Las hojas de personaje del dataset («hojas/»; una imagen «hoja*» suelta en el dataset se pasa ahí para
         que no se entrene) se leen con el OCR de Windows y arman «ficha-usuario.json» (puente/hoja_personaje.py),
         que manda en la ficha. Una ficha escrita a mano no se pisa."""
@@ -1179,9 +1189,19 @@ class Entrenador:
                     hoja.with_suffix(".txt").unlink(missing_ok=True)
                 except OSError:
                     pass
-        if not (carpeta / "hojas").is_dir():
+        if etiqueta:
+            self._etapa(f"Buscando hojas de personaje de «{nombre}» en la web…", nombre=nombre)
+            try:
+                from puente.hoja_personaje import hojas_web
+                halladas = hojas_web(carpeta, etiqueta)
+                if halladas:
+                    self._etapa(f"Hojas de «{nombre}» en la web: {len(halladas)}.", nombre=nombre)
+            except Exception:  # noqa: BLE001 — sin hojas de la web se sigue con las que haya
+                pass
+        if not (carpeta / "hojas").is_dir() or not any(p.suffix.lower() in EXTENSIONES
+                                                        for p in (carpeta / "hojas").iterdir()):
             return
-        self._etapa(f"Leyendo la hoja de personaje de «{nombre}»…", nombre=nombre)
+        self._etapa(f"Leyendo las hojas de personaje de «{nombre}»…", nombre=nombre)
         try:
             from puente.hoja_personaje import leer_hojas
             ficha = leer_hojas(carpeta)

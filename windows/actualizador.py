@@ -263,8 +263,41 @@ def clean_downloads(keep=None):
                 pass
 
 
-def run_setup(setup, open_as=""):
-    """Lanza el setup en silencio. open_as: ventana, bandeja, puente o "" (no abrir nada al terminar)."""
+def traspaso(texto):
+    """Anota cada paso de la instalación en actualizaciones/traspaso.log (para saber dónde se cortó una)."""
+    try:
+        with open(downloads_folder() / "traspaso.log", "a", encoding="utf-8") as archivo:
+            archivo.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} · {VERSION} · pid {os.getpid()} · {texto}\n")
+    except OSError:
+        pass
+
+
+def _ps(texto):
+    return "'" + str(texto).replace("'", "''") + "'"
+
+
+def _vigilante(setup, arguments, pid):
+    """La línea de PowerShell (oculta, codificada) que espera a que el programa (pid) termine de cerrarse del todo y
+    recién ahí abre el setup. El 11-12-2026 el programa se cayó tres veces seguidas (access violation en el bucle de
+    Qt) porque se cerraba a la vez que el setup intentaba cerrarlo a la fuerza, y el setup no llegaba a instalar."""
+    import base64
+    log = downloads_folder() / "traspaso.log"
+    script = (f"$p={int(pid)}; $log={_ps(log)};"
+              " try { Wait-Process -Id $p -Timeout 120 -ErrorAction Stop } catch {};"
+              " if (Get-Process -Id $p -ErrorAction SilentlyContinue) { Stop-Process -Id $p -Force -ErrorAction SilentlyContinue;"
+              " Start-Sleep -Seconds 3 };"
+              " Start-Sleep -Seconds 2;"
+              " Add-Content -LiteralPath $log -Encoding UTF8 -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') +"
+              f" ' · vigilante · el programa ya cerró: abre el setup');"
+              f" Start-Process -FilePath {_ps(setup)} -ArgumentList {_ps(' '.join(arguments))}"
+              f" -WorkingDirectory {_ps(Path(setup).parent)} -WindowStyle Hidden")
+    codificado = base64.b64encode(script.encode("utf-16-le")).decode()
+    return f'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand {codificado}'
+
+
+def run_setup(setup, open_as="", wait_pid=None):
+    """Lanza el setup en silencio. open_as: ventana, bandeja, puente o "" (no abrir nada al terminar). Con wait_pid,
+    el setup recién arranca cuando ese proceso (el programa) terminó de cerrarse: lo espera un vigilante aparte."""
     log = downloads_folder() / "setup.log"
     arguments = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS",
                  f'/LOG="{log}"', "/ACTUALIZACION"] + ([f"/ABRIR={open_as}"] if open_as else [])
@@ -275,8 +308,15 @@ def run_setup(setup, open_as=""):
         arguments.append(f'/DIR="{rutas.programa()}"')
         if rutas.portable():
             arguments.append("/PORTABLE=1")
-    if _admin() and (_launch_outside_job(setup, arguments) or _launch_with_wmi(setup, arguments)):
-        return
+    if _admin():
+        comando = _vigilante(setup, arguments, wait_pid) if wait_pid else f'"{setup}" ' + " ".join(arguments)
+        if _launch_outside_job(comando, setup.parent):
+            traspaso("setup encargado fuera del grupo de la tarea" + (" (vigilante)" if wait_pid else ""))
+            return
+        if _launch_with_wmi(comando, setup.parent):
+            traspaso("setup encargado por WMI" + (" (vigilante)" if wait_pid else ""))
+            return
+        traspaso("no se pudo lanzar fuera del grupo: se pide permiso")
     # «runas»: si el programa no es administrador, Windows pide permiso.
     os.startfile(str(setup), "runas", " ".join(arguments), str(setup.parent), 0)
 
@@ -293,10 +333,11 @@ def _admin():
 # lo cierra, la tarea termina y Windows mata todo el grupo, setup incluido (el registro quedaba cortado en «Shutting
 # down applications»). Por eso el setup se lanza fuera del grupo: primero saliéndose del job y, si el job no lo
 # permite, creándolo con WMI (el proceso lo crea el servicio de WMI, fuera de cualquier job, con los mismos permisos).
-def _launch_outside_job(setup, arguments):
-    flags = 0x01000000 | 0x00000008 | subprocess.CREATE_NO_WINDOW  # BREAKAWAY_FROM_JOB | DETACHED_PROCESS
+def _launch_outside_job(command, folder):
+    # BREAKAWAY_FROM_JOB con consola oculta: sin consola (DETACHED_PROCESS) el PowerShell del vigilante no corría
+    flags = 0x01000000 | subprocess.CREATE_NO_WINDOW
     try:
-        subprocess.Popen(f'"{setup}" ' + " ".join(arguments), cwd=str(setup.parent), creationflags=flags,
+        subprocess.Popen(command, cwd=str(folder), creationflags=flags,
                          close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
         return True
@@ -304,14 +345,13 @@ def _launch_outside_job(setup, arguments):
         return False
 
 
-def _launch_with_wmi(setup, arguments):
-    command = f'"{setup}" ' + " ".join(arguments)
+def _launch_with_wmi(command, folder):
     script = ("$s = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ShowWindow=[uint16]0} -ClientOnly;"
               " $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:KIF_SETUP;"
               " CurrentDirectory=$env:KIF_CARPETA; ProcessStartupInformation=$s}; exit $r.ReturnValue")
     try:
         result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                                env=dict(os.environ, KIF_SETUP=command, KIF_CARPETA=str(setup.parent)),
+                                env=dict(os.environ, KIF_SETUP=command, KIF_CARPETA=str(folder)),
                                 capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
         return result.returncode == 0
     except (OSError, subprocess.SubprocessError):
@@ -461,6 +501,7 @@ class Updater(QObject):
                             page="", notes="")
         self.setup = setup
         self._say(f"Compilación local {version} lista: se instala cuando no haya nada generándose.")
+        traspaso(f"aviso de compilación local {version}")
         self._install_when_idle()
         return True
 
@@ -569,8 +610,10 @@ class Updater(QObject):
             return
         version = self.release["version"]
         self._say(f"Instalando la versión {version}…")
+        traspaso(f"instala la {version} desde {self.setup}")
         try:
-            run_setup(self.setup, self.open_as())
+            # el setup espera a que el programa se cierre del todo (antes se pisaban y el programa se caía)
+            run_setup(self.setup, self.open_as(), wait_pid=os.getpid())
         except OSError as error:
             self.working = False
             self._say(f"No se pudo abrir el setup: {error}")
@@ -580,4 +623,5 @@ class Updater(QObject):
             return
         if not self.quiet:
             self.installing.emit(version)
-        QTimer.singleShot(1500, self.quit_program)
+        traspaso("el programa se cierra para que instale el setup")
+        QTimer.singleShot(300, self.quit_program)

@@ -303,6 +303,9 @@ def ficha_de_hoja(lineas):
     todo = plano(" ".join(texto for _, _, texto in lineas))
     medidas = medidas_de(" ".join(t.get(k, "") for k in ("medidas", "busto", "cintura", "cadera")))
     altura = re.search(r"(\d{3})\s*cm", t.get("estatura", "") or t.get("altura", ""))
+    if not altura:   # «145cm» suelto en una hoja en japonés («身長» no se lee): la única estatura posible
+        sueltas = {int(x) for x in re.findall(r"\b(1[2-9]\d)\s*cm\b", todo)}
+        altura = re.match(r"(\d+)", str(sueltas.pop())) if len(sueltas) == 1 else None
     if altura and 120 <= int(altura.group(1)) <= 210:
         medidas["altura"] = int(altura.group(1))
     if "copa" not in medidas:
@@ -377,12 +380,60 @@ def ficha_de_hoja(lineas):
             "detalles": {"tabla": t, "vinetas": v, "paleta": p}}
 
 
+CONSULTAS_HOJA = ("reference_sheet", "color_guide", "settei", "turnaround")
+MARCA_BUSCADAS = ".buscadas-en-la-web"
+
+
+def hojas_web(carpeta, etiqueta, maximo=4):
+    """Busca en Danbooru las hojas del personaje (reference_sheet, color_guide, settei, turnaround; primero el arte
+    oficial) y las guarda en «hojas/» como «web-danbooru-<id>»: el OCR las lee como las que pasa el usuario. Una vez
+    por dataset (queda la marca «.buscadas-en-la-web»). Devuelve las guardadas."""
+    from urllib.request import Request, urlopen
+    from puente.imagenes_web import AGENT, _get
+    carpeta = Path(carpeta) / "hojas"
+    if not etiqueta or (carpeta / MARCA_BUSCADAS).is_file():
+        return []
+    posts = {}
+    for consulta in CONSULTAS_HOJA:
+        try:
+            for post in _get("/posts.json", {"tags": f"{etiqueta} {consulta}", "limit": 20}) or []:
+                # solo las del personaje solo: una imagen grupal con la etiqueta de hoja no sirve (recortes ajenos)
+                if post.get("rating") in ("g", "s") and post.get("file_url") and post.get("id") not in posts \
+                        and len(str(post.get("tag_string_character") or "").split()) == 1:
+                    posts[post["id"]] = post
+        except Exception:  # noqa: BLE001 — sin internet o Danbooru caído: se intenta en el próximo entrenamiento
+            return []
+    # primero el arte oficial, después las que traen texto legible (inglés o castellano) y las más grandes
+    def orden(post):
+        etiquetas = set(str(post.get("tag_string", "")).split())
+        return ("official_art" not in etiquetas and "settei" not in etiquetas,
+                not etiquetas & {"english_text", "spanish_text", "translated"},
+                -(post.get("image_width") or 0) * (post.get("image_height") or 0))
+    guardadas = []
+    carpeta.mkdir(parents=True, exist_ok=True)
+    for post in sorted(posts.values(), key=orden)[:maximo]:
+        extension = Path(str(post["file_url"]).split("?")[0]).suffix.lower()
+        if extension not in EXTENSIONES:
+            continue
+        destino = carpeta / f"web-danbooru-{post['id']}{extension}"
+        try:
+            with urlopen(Request(post["file_url"], headers={"User-Agent": AGENT}), timeout=40) as respuesta:
+                datos = respuesta.read(40_000_000)
+        except Exception:  # noqa: BLE001
+            continue
+        if len(datos) < 40_000_000:
+            destino.write_bytes(datos)
+            guardadas.append(destino)
+    (carpeta / MARCA_BUSCADAS).write_text(f"{etiqueta}: {len(guardadas)} hojas\n", encoding="utf-8")
+    return guardadas
+
+
 def leer_hojas(carpeta):
     """Lee las hojas de «hojas/» del dataset y escribe «ficha-usuario.json» (si no hay uno escrito a mano). Devuelve
     la ficha o {}. Varias hojas: la primera manda y las otras completan lo que falte."""
     carpeta = Path(carpeta)
-    hojas = sorted(p for p in (carpeta / "hojas").glob("*") if p.suffix.lower() in EXTENSIONES) \
-        if (carpeta / "hojas").is_dir() else []
+    hojas = sorted((p for p in (carpeta / "hojas").glob("*") if p.suffix.lower() in EXTENSIONES),
+                   key=lambda p: (p.name.startswith("web-"), p.name.lower())) if (carpeta / "hojas").is_dir() else []
     destino = carpeta / "ficha-usuario.json"
     if not hojas:
         return {}
