@@ -214,7 +214,8 @@ def es_texto(etiqueta):
 
 # Estilo de la ilustración («anime_screencap», «1990s_(style)», «retro_artstyle»): atado al disparador, la LoRA
 # arrastra ese estilo a todas las imágenes y pelea con el que se elige en Crear.
-ESTILO = re.compile(r"(\(style\)$|artstyle|screencap|^\d{4}s$|(^| )(style|medium|coloring|shading)$)")
+ESTILO = re.compile(r"(\(style\)$|artstyle|screencap|tachi-e|official art|key visual|character sheet|^\d{4}s$|"
+                    r"(^| )(style|medium|coloring|shading)$)")
 
 
 # Etiquetas que ya dicen algo del fondo. Si una descripción no tiene ninguna, el entrenador mira la imagen.
