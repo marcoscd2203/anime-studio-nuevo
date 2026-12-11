@@ -293,13 +293,41 @@ PERSONALIDAD_LINEA = re.compile(r"^\s*personalidad\s*[·—:\-–]", re.IGNORECA
 RUTINA_LINEA = re.compile(r"^\s*rutina\s*[·—:\-–]", re.IGNORECASE | re.MULTILINE)
 
 
+def _partes(texto):
+    """Los datos sueltos de un texto de personalidad o rutina (separados por punto, punto y coma o coma)."""
+    return [p.strip(" .") for p in re.split(r"[.;,]\s+|\s+y\s+(?=[a-záéíóú]+[,.]?$)", str(texto or "")) if p.strip(" .")]
+
+
+def _clave_parte(texto):
+    import unicodedata
+    t = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.findall(r"[a-z0-9]{3,}", t))
+
+
+def completar_linea(vieja, nueva):
+    """Lo que la línea vieja no dice de la nueva, agregado al final; lo que ya decía queda como estaba."""
+    tiene = _clave_parte(vieja)
+    faltan = [p for p in _partes(nueva) if _clave_parte(p) and _clave_parte(p) not in tiene
+              and not all(w in tiene.split() for w in _clave_parte(p).split())]
+    if not faltan:
+        return vieja
+    return vieja.rstrip(" .") + "; " + "; ".join(faltan) + "."
+
+
 def sumar_a_notas(notas, hallado):
-    """Las notas de la ficha con «Personalidad — …» y «Rutina · …» del perfil web («perfil.json» del dataset),
-    solo las que la ficha no tiene: lo escrito a mano (o por una versión anterior) nunca se pisa."""
+    """Las notas de la ficha con «Personalidad — …» y «Rutina · …» del perfil (web o ficha del usuario). La primera
+    vez se agregan enteras; después, si ya están, se compara con lo nuevo que llegó y solo se suma lo que falta:
+    lo escrito a mano (o por una versión anterior) nunca se borra."""
     notas = str(notas or "").rstrip()
-    lineas = []
-    if (hallado or {}).get("personalidad") and not PERSONALIDAD_LINEA.search(notas):
-        lineas.append(f"Personalidad — {hallado['personalidad']}")
-    if (hallado or {}).get("rutina") and not RUTINA_LINEA.search(notas):
-        lineas.append(f"Rutina · {hallado['rutina']}")
-    return "\n".join(([notas] if notas else []) + lineas)
+    lineas = notas.splitlines() if notas else []
+    for campo, patron, rotulo in (("personalidad", PERSONALIDAD_LINEA, "Personalidad — "),
+                                  ("rutina", RUTINA_LINEA, "Rutina · ")):
+        nuevo = str((hallado or {}).get(campo) or "").strip()
+        if not nuevo:
+            continue
+        donde = next((i for i, x in enumerate(lineas) if patron.search(x)), None)
+        if donde is None:
+            lineas.append(rotulo + nuevo)
+        else:
+            lineas[donde] = completar_linea(lineas[donde], nuevo)
+    return "\n".join(lineas)

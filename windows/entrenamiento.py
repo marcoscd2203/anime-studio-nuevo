@@ -1133,8 +1133,13 @@ class Entrenador:
         (puente/perfil_web.py) las medidas oficiales («medidas.json», si no estaba) y la personalidad y la rutina
         («perfil.json», que asignar() suma a las notas de la ficha). Sin internet, nada y se reintenta la próxima."""
         destino, de_perfil = Path(carpeta) / "medidas.json", Path(carpeta) / "perfil.json"
-        if de_perfil.is_file():
-            return  # ya se buscó (perfil.json queda aunque no se halle nada: no se repite en cada reentreno)
+        self._leer_hojas(carpeta, nombre)
+        previo = leer_json(de_perfil) if de_perfil.is_file() else None
+        previo = previo if isinstance(previo, dict) else {}
+        completo = previo.get("personalidad") and previo.get("rutina") and \
+            any(k in (previo.get("medidas") or {}) for k in ("busto", "copa"))
+        if completo or destino.is_file() and previo.get("personalidad") and previo.get("rutina"):
+            return  # ya está todo: no se repite en cada reentreno; si faltaba algo, se vuelve a buscar y se completa
         self._etapa(f"Buscando medidas, personalidad y rutina de «{nombre}» (AniList, Fandom, Baidu Baike, Danbooru)…",
                     nombre=nombre)
         try:
@@ -1142,6 +1147,13 @@ class Entrenador:
             hallado = perfil(nombre, serie, etiqueta)
         except Exception:  # noqa: BLE001 — sin medidas se usa el escaneo de las imágenes oficiales
             return
+        from puente.perfil_web import completar_linea
+        for campo in ("personalidad", "rutina"):   # lo que ya se sabía queda; de lo nuevo, solo lo que faltaba
+            if previo.get(campo):
+                hallado[campo] = completar_linea(previo[campo], hallado.get(campo) or "") if hallado.get(campo) \
+                    else previo[campo]
+        hallado["medidas"] = {**(hallado.get("medidas") or {}), **(previo.get("medidas") or {})} \
+            if any(k in (previo.get("medidas") or {}) for k in ("busto", "copa")) else (hallado.get("medidas") or previo.get("medidas") or {})
         medidas = hallado.get("medidas") or {}
         escribir_json(de_perfil, {k: hallado.get(k) or "" for k in ("personalidad", "rutina", "fuentes", "medidas")})
         if hallado.get("personalidad") or hallado.get("rutina"):
@@ -1151,6 +1163,33 @@ class Entrenador:
             escribir_json(destino, medidas)
             self._etapa(f"Medidas de «{nombre}»: " + ", ".join(f"{k} {v}" for k, v in medidas.items() if k != "fuente")
                         + f" ({medidas.get('fuente', '')}).", nombre=nombre)
+
+    def _leer_hojas(self, carpeta, nombre):
+        """Las hojas de personaje del dataset («hojas/»; una imagen «hoja*» suelta en el dataset se pasa ahí para
+        que no se entrene) se leen con el OCR de Windows y arman «ficha-usuario.json» (puente/hoja_personaje.py),
+        que manda en la ficha. Una ficha escrita a mano no se pisa."""
+        carpeta = Path(carpeta)
+        sueltas = [p for p in imagenes(carpeta) if p.stem.lower().startswith(("hoja", "ficha", "character_sheet",
+                                                                              "character-sheet", "reference_sheet"))]
+        if sueltas:
+            (carpeta / "hojas").mkdir(exist_ok=True)
+            for hoja in sueltas:
+                try:
+                    hoja.replace(carpeta / "hojas" / hoja.name)
+                    hoja.with_suffix(".txt").unlink(missing_ok=True)
+                except OSError:
+                    pass
+        if not (carpeta / "hojas").is_dir():
+            return
+        self._etapa(f"Leyendo la hoja de personaje de «{nombre}»…", nombre=nombre)
+        try:
+            from puente.hoja_personaje import leer_hojas
+            ficha = leer_hojas(carpeta)
+        except Exception:  # noqa: BLE001 — sin la hoja se entrena con lo que había
+            return
+        if ficha:
+            self._etapa(f"Hoja de «{nombre}»: " + " · ".join(x for x in (ficha.get("positivo"), ficha.get("ropa")) if x),
+                        nombre=nombre)
 
     def _escanear(self, carpeta, nombre):
         """Escaneo a fondo (WD + Camie, la imagen entera y las caras) de cada imagen del dataset: suma a su .txt lo
@@ -1650,18 +1689,24 @@ class Entrenador:
         if str(hoja.get("positivo") or "").strip():
             tags = [t.strip() for t in str(hoja["positivo"]).split(",") if t.strip()]
             fijos = [t for t in ("1girl", "adult", trigger) if t.lower() not in {x.lower() for x in tags}]
+            negativo_cuerpo = ""
+            if isinstance(hoja.get("medidas"), dict) and hoja["medidas"] and \
+                    not any(CUERPO_DESCRIPCION.match(t.strip("()").split(":")[0].replace(" ", "_").lower()) and "breast" in t
+                            for t in tags):
+                positivas, negativo_cuerpo = cuerpo_por_medidas(hoja["medidas"])   # el talle sale de sus medidas
+                tags = [t for t in tags if not CUERPO_DESCRIPCION.match(t.strip("()").split(":")[0].replace(" ", "_").lower())
+                        or t in positivas] + [t for t in positivas if t not in tags]
             entry["positivo"] = ", ".join(dict.fromkeys(fijos + tags))
+            if negativo_cuerpo and not str(hoja.get("negativo") or "").strip():
+                entry["negativo"] = unir_etiquetas(", ".join(
+                    t for t in str(entry.get("negativo") or "").split(",")
+                    if t.strip() and not CUERPO_DESCRIPCION.match(t.strip().replace(" ", "_").lower())), negativo_cuerpo)
         for campo in ("ropa", "ropa_negativo", "negativo"):
             if str(hoja.get(campo) or "").strip():
                 entry[campo] = str(hoja[campo]).strip()
         if hoja.get("personalidad") or hoja.get("rutina"):
-            from puente.perfil_web import PERSONALIDAD_LINEA, RUTINA_LINEA, sumar_a_notas
-            lineas = str(entry.get("notas") or "").splitlines()
-            if hoja.get("personalidad"):
-                lineas = [x for x in lineas if not PERSONALIDAD_LINEA.search(x)]
-            if hoja.get("rutina"):
-                lineas = [x for x in lineas if not RUTINA_LINEA.search(x)]
-            entry["notas"] = sumar_a_notas("\n".join(lineas), hoja)
+            from puente.perfil_web import sumar_a_notas   # la primera vez entera; después solo lo que falte
+            entry["notas"] = sumar_a_notas(entry.get("notas"), hoja)
         return entry
 
     @staticmethod
