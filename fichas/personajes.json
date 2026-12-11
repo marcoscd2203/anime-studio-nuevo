@@ -2201,7 +2201,7 @@
   "trajes": "Casual con chaqueta: anti-demon_corps_uniform, belt, black_jacket, brown_belt, gloves, jacket, long_sleeves, white_gloves\nVestido: anti-demon_corps_uniform, blue_dress, blue_hat, boots, dress, gloves, hat, long_sleeves, peaked_cap, uniform",
   "loras": [
    {
-    "nombre": "Uzen-Kyouka.safetensors",
+    "nombre": "Uzen-Kyouka-v3.safetensors",
     "fuerza": 0.45
    }
   ],

@@ -27,9 +27,10 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
 
 **Lo que sigue**
-- [ ] Kyouka v3: comparar con la actual, pasar la ficha a v3 si mejora (fuerza de `resultado.json`), retrato nuevo, mandar la comparación. v2 no sirve (4 imágenes).
+- [x] Kyouka v3 (32 imágenes ponderadas, fuerza 0.45): mejor que la actual (adornos azules fieles, cara nítida, uniforme completo de cerca y de lejos). Ficha viva y `fichas/` pasadas a `Uzen-Kyouka-v3.safetensors` 0.45 y retrato nuevo (el anterior en `retratos\anteriores`; respaldo `personajes.json.antes-kyouka-v3-*`). Ojo: en una toma lejana salió una firma chica en la esquina (viene de un fan art de Danbooru; la actual también la hace).
+- [x] **1.6.142 instalada** (10-12 ~22:20, sola tras Kyouka v3, sin UAC).
 - [ ] Hoja de referencia de Kyouka en alta resolución (la que mandó el usuario es chica: recortes de 77-123 px, el entrenador los saltea).
-- [ ] Verificar la 1.6.142 instalada y probar poses de sesión en una generación real.
+- [ ] Probar poses de sesión en una generación real.
 - [ ] Publicar el setup (con permiso).
 - [ ] Probar «Uniforme original» con algunas de las 18 fichas de ropa nueva.
 - [ ] Limpiar los captions del dataset de Nibutani (uniforme en todas las imágenes) si hace falta reentrenar.
