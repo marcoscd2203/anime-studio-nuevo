@@ -1844,6 +1844,24 @@ CATALOG = {
         "Paisaje amplio": "wide landscape shot",
         "Primer plano de ojos": "close-up of eyes",
         "Plano medio": "medium shot",
+        "Primer plano desde arriba": "close-up from above, looking up at the viewer",
+        "Primer plano desde abajo": "close-up from below",
+        "Primer plano lateral": "close-up from the side",
+        "Busto de perfil": "bust shot, side profile",
+        "Busto en tres cuartos": "bust shot, three-quarter view",
+        "Plano medio desde arriba": "upper body, from above",
+        "Plano medio contrapicado": "upper body, from below",
+        "Plano medio frontal a la altura de los ojos": "upper body, straight-on eye-level camera",
+        "Plano medio inclinado": "upper body, dutch angle",
+        "Plano americano desde arriba": "cowboy shot, from above",
+        "Plano americano inclinado": "cowboy shot, dutch angle",
+        "Cuerpo entero frontal": "full body, straight-on front view",
+        "Cuerpo entero inclinado": "full body, dutch angle",
+        "Cuerpo entero con gran angular": "full body, wide-angle lens with strong perspective",
+        "Tres cuartos desde arriba": "three-quarter view from above",
+        "Tres cuartos desde abajo": "three-quarter view from below",
+        "Retrato con bokeh": "portrait with a soft bokeh background",
+        "Teleobjetivo con fondo comprimido": "telephoto shot with a compressed blurry background",
         "Plano medio corto": "medium close-up, chest-up framing",
         "Plano entero": "full length shot, full body",
         "Gran plano general": "extreme wide shot",
@@ -2165,6 +2183,13 @@ CATALOG = {
 # usarla como situación de la imagen. «(aleatoria)» sortea una pose distinta en cada imagen, igual que en Pose.
 CATALOG["contexto"][1].update({name: text for name, text in CATALOG["pose"][1].items()
                                if name.startswith("Posando para la foto")})
+
+# Encuadres que traen su propio objeto o lugar: estaban en Cámara y al azar metían un piano, una puerta, un pasillo,
+# un auto o un arma en cualquier escena. Son situaciones: pasan a Contexto. Un pedido guardado con uno de ellos en
+# Cámara sigue valiendo (escena.MOVED_CAMERA lo manda a Contexto).
+MOVED_CAMERA = ("Encuadre detrás de un instrumento", "Plano corto por una puerta entreabierta", "Plano medio desde el pasillo",
+                "Vista desde el interior de un vehículo", "Arma en primer término")
+CATALOG["contexto"][1].update({name: CATALOG["camara"][1].pop(name) for name in MOVED_CAMERA})
 
 # Opciones que van al prompt tal cual (sin traducir a etiquetas) y su negativo propio, que se suma al de la ficha.
 VERBATIM = {("contexto", "Masturbing")}

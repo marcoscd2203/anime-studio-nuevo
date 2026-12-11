@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from puente.danbooru import AGE_ANCHORS, name_guesses, to_tag
-from puente.escena_catalogo import CATALOG, OPTION_NEGATIVE, VERBATIM, VERBATIM_ROLES
+from puente.escena_catalogo import CATALOG, MOVED_CAMERA, OPTION_NEGATIVE, VERBATIM, VERBATIM_ROLES
 from puente.escena_danbooru import TAGS as DANBOORU
 from puente.frases import to_tags as to_phrase_tags
 from puente.etiquetas import EXPLICIT, split
@@ -637,6 +637,7 @@ def resolve_random(choices, rng):
     grabación» elegido, «luz de fuegos artificiales» o «iluminar el camino con un farol» arrastraban la imagen a un
     festival nocturno y el estudio no aparecía.
     """
+    choices = moved_camera(choices)
     out = dict(choices)
     if out.get("fondo") == RANDOM_ANY and RANDOM_POOL.get("fondo"):
         out["fondo"] = rng.choice(RANDOM_POOL["fondo"])
@@ -758,8 +759,20 @@ GROUP_POSES = {
 }
 
 
+def moved_camera(choices):
+    """Un pedido guardado con un encuadre que pasó de Cámara a Contexto: va a Contexto (si estaba libre)."""
+    if not isinstance(choices, dict) or choices.get("camara") not in MOVED_CAMERA \
+            or choices["camara"] in CUSTOM_STATE["data"].get("camara", {}):
+        return choices
+    out = dict(choices, camara="")
+    if not out.get("contexto"):
+        out["contexto"] = choices["camara"]
+    return out
+
+
 def valid_scene(choices):
     refresh_custom()
+    choices = moved_camera(choices)
     if not isinstance(choices, dict) or choices.keys() - (SCENE_OPTIONS.keys() | {CUSTOM_KEY}):
         return False
     custom = choices.get(CUSTOM_KEY, "")
@@ -775,6 +788,7 @@ PHOTO_POSE = "Posando para la foto"
 def scene_tags(choices, rng=None, routine=()):
     if not valid_scene(choices):
         raise ValueError("Opción de escena inválida.")
+    choices = moved_camera(choices)
     tags = {}
     for key, (_, options) in SCENE_OPTIONS.items():
         mine = CUSTOM_STATE["data"].get(key, {})  # lo editado o agregado por el usuario se usa tal cual
