@@ -996,7 +996,9 @@ class Entrenador:
                 self.auto["previas"] = [p.name for p in carpeta.iterdir()] if carpeta.is_dir() else []
         carpeta.mkdir(parents=True, exist_ok=True)
         actuales = imagenes(carpeta)
-        if info.get("descripcion") and len(actuales) < tarea["cantidad"]:
+        # el entrenador deja solo el fan art casi igual al diseño (CCIP): se juntan más candidatas que las pedidas
+        meta = min(80, round(tarea["cantidad"] * 1.5))
+        if info.get("descripcion") and len(actuales) < meta:
             self._etapa(f"Descargando imágenes del diseño original de «{nombre}»…", nombre=nombre)
 
             def agregar(archivo, datos, texto):
@@ -1005,7 +1007,7 @@ class Entrenador:
                 guardar_descripcion(carpeta / guardado, texto)
                 return guardado
             try:
-                hallado = search_images(consulta, tarea["cantidad"] - len(actuales), agregar,
+                hallado = search_images(consulta, meta - len(actuales), agregar,
                                         [p.name for p in actuales])
                 save_outfits(carpeta, hallado.get("trajes"))
             except WebImagesError:
@@ -1018,12 +1020,12 @@ class Entrenador:
         # WD. De la web pasa una de cada cuatro, así que si no alcanza se busca otra vez con las páginas siguientes y
         # otras frases (hasta tres rondas); las que ya están en la carpeta no se repiten.
         for ronda in range(3):
-            if cantidad >= tarea["cantidad"]:
+            if cantidad >= meta:
                 break
-            self._etapa(f"Hay {cantidad} de {tarea['cantidad']} imágenes: buscando más de «{nombre}» en otras "
+            self._etapa(f"Hay {cantidad} de {meta} imágenes: buscando más de «{nombre}» en otras "
                         f"fuentes{f' (ronda {ronda + 1})' if ronda else ''}…", nombre=nombre)
             try:
-                nuevo = self.otras_fuentes(consulta, carpeta, tarea["cantidad"] - cantidad,
+                nuevo = self.otras_fuentes(consulta, carpeta, meta - cantidad,
                                            info.get("personaje", "") or extra.get("etiqueta", ""),
                                            info.get("serie", ""), avisar=self._etapa, automatico=True, ronda=ronda)
             except ValueError:

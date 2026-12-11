@@ -5,7 +5,8 @@
   a ponerse lado a lado al agrandarla. Cada orientación recuerda sus propias medidas.
 - Doble clic en un divisor: vuelve a la medida de fábrica.
 """
-from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt, QTimer
+from PySide6.QtCore import QByteArray, QCoreApplication, QEvent, QObject, QSettings, Qt, QTimer
+from shiboken6 import isValid
 from PySide6.QtWidgets import (QFrame, QGridLayout, QScrollArea, QSplitter, QSplitterHandle, QStackedWidget,
                                QWidget)
 
@@ -97,8 +98,15 @@ class Paneles(QSplitter):
         self.watch.start()
 
     def eventFilter(self, obj, event):
-        if event.type() in (QEvent.Type.LayoutRequest, QEvent.Type.Show, QEvent.Type.Hide):
-            self.watch.start()
+        # Al cerrar (salir, actualizar) los paneles se destruyen mientras sus hijos todavía mandan eventos: tocar el
+        # temporizador ya borrado cerraba el programa con un access violation (errores-graves.log, 4 veces hasta la
+        # 1.6.142, siempre al recibir un setup local). Durante el cierre o con algo ya destruido, no se hace nada.
+        try:
+            if (event.type() in (QEvent.Type.LayoutRequest, QEvent.Type.Show, QEvent.Type.Hide)
+                    and not QCoreApplication.closingDown() and isValid(self) and isValid(self.watch)):
+                self.watch.start()
+        except RuntimeError:
+            pass
         return False
 
     def minimumSizeHint(self):

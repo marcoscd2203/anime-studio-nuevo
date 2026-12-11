@@ -55,6 +55,12 @@ PESO_REFERENCIA_MAXIMO = 6
 # referencia más cercana; el umbral del modelo para «mismo personaje» es 0,178. Medido con Horikita y Amasawa
 # (11-12-2026): hasta ~0,11 son capturas del anime e ilustraciones fieles; arriba, otro estilo, otro cuerpo, bikinis.
 PARECIDO_FAN_ART = 0.11
+# Autocontrol: al terminar, la muestra y el retrato se comparan con CCIP contra las referencias. Medido el 11-12-2026:
+# Kei v3 (buena) 0,09-0,11, Kei v2 (peor) 0,12-0,15, Horikita con el dataset lleno de fan art 0,26, otro personaje 0,4.
+FIDELIDAD = 0.12
+PASOS_SEGUNDO_INTENTO = 400   # el segundo intento suma estos pasos (hasta PASOS_TOPE) y aprieta referencias y fan art
+PASOS_TOPE = 1400
+AJUSTE = {"peso_maximo": PESO_REFERENCIA_MAXIMO, "parecido": PARECIDO_FAN_ART}
 PARTE_REFERENCIAS = 0.4  # con pocas referencias, su peso sube hasta que sean ~40 % de lo que ve el entrenamiento
 LADO_CARA = 160  # recortes de cara más chicos que esto no enseñan nada
 LADO_CARA_GUARDADO = 512  # los más chicos se agrandan a esto (las oficiales de cuerpo entero suelen ser chicas)
@@ -486,7 +492,7 @@ def jerarquia(muestras, o):
     otras = sum(1 for m in muestras if not fiel(m))
     PESO_REF["valor"] = PESO_REFERENCIA
     if refs and otras:
-        PESO_REF["valor"] = max(PESO_REFERENCIA, min(PESO_REFERENCIA_MAXIMO, math.ceil(
+        PESO_REF["valor"] = max(PESO_REFERENCIA, min(AJUSTE["peso_maximo"], math.ceil(
             PARTE_REFERENCIAS * otras / ((1 - PARTE_REFERENCIAS) * len(refs)))))
         if PESO_REF["valor"] > PESO_REFERENCIA:
             print(f"Pocas referencias ({len(refs)}) frente a {otras} de fan art: pesan ×{PESO_REF['valor']}.", flush=True)
@@ -541,13 +547,103 @@ def fan_art_parecido(muestras, o):
     except Exception as error:  # noqa: BLE001 — sin CCIP no se juzga el parecido
         print(f"Sin el reconocedor CCIP ({error}): el fan art no se filtra por parecido.", flush=True)
         return muestras
-    fuera = {m for m, d in zip(fan, distancia) if d > PARECIDO_FAN_ART}
+    fuera = {m for m, d in zip(fan, distancia) if d > AJUSTE["parecido"]}
     if fuera:
         nota = (f"Fan art: quedan {len(fan) - len(fuera)} de {len(fan)}, los casi iguales al diseño original "
-                f"(distancia CCIP ≤ {PARECIDO_FAN_ART} a {'las referencias' if refs else 'lo más típico del dataset'}).")
+                f"(distancia CCIP ≤ {AJUSTE['parecido']} a {'las referencias' if refs else 'lo más típico del dataset'}).")
         o.notas.append(nota)
         print(nota, flush=True)
     return [m for m in muestras if m not in fuera]
+
+
+def fidelidad(o, trabajo):
+    """Qué tan cerca del diseño original salió la LoRA: la menor distancia CCIP entre la muestra o el retrato y las
+    referencias. None si no hay referencias, imágenes o modelo."""
+    refs = getattr(o, "referencias_fieles", [])
+    hechas = [trabajo / n for n in ("muestra.png", "retrato.png") if (trabajo / n).is_file()]
+    if not refs or not hechas:
+        return None
+    try:
+        import galeria_ccip
+        ccip = galeria_ccip.Ccip(galeria_ccip.carpeta_de(herramientas(o)))
+        vr = ccip.vectores([imagen_rgb(m) for m in refs if m.is_file()])
+        vm = ccip.vectores([imagen_rgb(m) for m in hechas])
+        return round(float(((1 - vm @ vr.T) / 2).min()), 3)
+    except Exception as error:  # noqa: BLE001 — sin CCIP no hay autocontrol
+        print(f"Sin el reconocedor CCIP ({error}): no se mide la fidelidad.", flush=True)
+        return None
+
+
+def muestra_y_retrato(o, trabajo, resultado):
+    try:
+        resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")
+        resultado["muestra"] = "muestra.png"
+        resultado["prompt_muestra"] = prompt_muestra(o)
+        if (trabajo / "retrato.png").is_file():
+            resultado["retrato"] = "retrato.png"
+            resultado["prompt_retrato"] = prompt_retrato(o)
+        if getattr(o, "calibracion_fuga", None):
+            resultado["fuga_traje"] = o.calibracion_fuga
+    except Exception:  # noqa: BLE001 — la LoRA ya está guardada; la muestra es un extra
+        logging.exception("No se pudo generar la muestra")
+        o.notas.append("No se pudo generar la imagen de muestra.")
+
+
+def completar(o, resultado):
+    resultado["etiquetas"] = o.etiquetas
+    resultado["rasgos"], resultado["ropa"] = rasgos_y_ropa(o.etiquetas)
+    resultado["rasgos"] = con_refuerzo(resultado["rasgos"])
+    resultado["negativo"] = ", ".join(t for t in [negativo_cuerpo(o.etiquetas), *getattr(o, "negativo_extra", [])] if t)
+    resultado["ropa_negativo"] = getattr(o, "ropa_negativo", [])
+    resultado["expresion"] = getattr(o, "expresion", EXPRESION_POR_DEFECTO)
+
+
+def autocontrol(o, trabajo, resultado):
+    """Si la LoRA no quedó fiel al diseño original, la reentrena una vez sola, con más pasos, las referencias con más
+    peso y el fan art más estricto, y se queda con la mejor de las dos (la LoRA, la muestra y el retrato)."""
+    primera = fidelidad(o, trabajo)
+    if primera is None:
+        return
+    resultado["fidelidad"] = primera
+    print(f"Fidelidad al diseño original: {primera} (fiel hasta {FIDELIDAD}).", flush=True)
+    if primera <= FIDELIDAD or o.sin_muestra or o.pasos >= PASOS_TOPE:
+        return
+    import shutil
+    respaldo = trabajo / "intento-1"
+    respaldo.mkdir(exist_ok=True)
+    shutil.copy2(o.salida, respaldo / Path(o.salida).name)
+    for nombre in ("muestra.png", "retrato.png"):
+        if (trabajo / nombre).is_file():
+            shutil.copy2(trabajo / nombre, respaldo / nombre)
+    anterior = dict(resultado)
+    nota = (f"Fidelidad {primera}: no alcanza ({FIDELIDAD}). Segundo intento solo, con más pasos, las referencias "
+            "con más peso y el fan art más estricto.")
+    o.notas.append(nota)
+    print(nota, flush=True)
+    o.pasos = min(PASOS_TOPE, o.pasos + PASOS_SEGUNDO_INTENTO)
+    AJUSTE.update(peso_maximo=8, parecido=0.09)
+    try:
+        resultado.update(entrenar_con_reintentos(o))
+        completar(o, resultado)
+        muestra_y_retrato(o, trabajo, resultado)
+        segunda = fidelidad(o, trabajo)
+    except Exception:  # noqa: BLE001 — si el segundo intento falla, queda el primero
+        logging.exception("Falló el segundo intento")
+        segunda = None
+    if segunda is not None and segunda < primera:
+        resultado["fidelidad"], resultado["fidelidad_primer_intento"] = segunda, primera
+        o.notas.append(f"Segundo intento más fiel: {segunda} (antes {primera}).")
+        print(o.notas[-1], flush=True)
+        return
+    # el primero era mejor (o el segundo falló): vuelve todo a como estaba
+    shutil.copy2(respaldo / Path(o.salida).name, o.salida)
+    for nombre in ("muestra.png", "retrato.png"):
+        if (respaldo / nombre).is_file():
+            shutil.copy2(respaldo / nombre, trabajo / nombre)
+    resultado.clear()
+    resultado.update(anterior)
+    o.notas.append(f"El segundo intento no mejoró ({segunda}): queda el primero ({primera}).")
+    print(o.notas[-1], flush=True)
 
 
 LARGOS_PELO = {"very_short_hair": "corto", "short_hair": "corto", "medium_hair": "medio", "long_hair": "largo",
@@ -968,6 +1064,7 @@ def entrenar(o):
     os.chdir(carpeta)
     fase("preparar")
     muestras = jerarquia(sin_texto(depurar(imagenes(o.dataset)), o), o)
+    o.referencias_fieles = [m for m in muestras if del_anime(m)] or [m for m in muestras if referencia(m)]
     muestras = limitar_fan_art(muestras, o)
     if len(muestras) < MINIMO:
         raise RuntimeError(f"La carpeta tiene {len(muestras)} imágenes útiles; hacen falta al menos {MINIMO}.")
@@ -1627,25 +1724,10 @@ def main():
     resultado = {"ok": False}
     try:
         resultado = {"ok": True, "archivo": Path(o.salida).name, **entrenar_con_reintentos(o)}
-        resultado["etiquetas"] = o.etiquetas
-        resultado["rasgos"], resultado["ropa"] = rasgos_y_ropa(o.etiquetas)
-        resultado["rasgos"] = con_refuerzo(resultado["rasgos"])
-        resultado["negativo"] = ", ".join(t for t in [negativo_cuerpo(o.etiquetas), *getattr(o, "negativo_extra", [])] if t)
-        resultado["ropa_negativo"] = getattr(o, "ropa_negativo", [])
-        resultado["expresion"] = getattr(o, "expresion", EXPRESION_POR_DEFECTO)
+        completar(o, resultado)
         if not o.sin_muestra:
-            try:
-                resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")
-                resultado["muestra"] = "muestra.png"
-                resultado["prompt_muestra"] = prompt_muestra(o)
-                if (trabajo / "retrato.png").is_file():
-                    resultado["retrato"] = "retrato.png"
-                    resultado["prompt_retrato"] = prompt_retrato(o)
-                if getattr(o, "calibracion_fuga", None):
-                    resultado["fuga_traje"] = o.calibracion_fuga
-            except Exception:  # noqa: BLE001 — la LoRA ya está guardada; la muestra es un extra
-                logging.exception("No se pudo generar la muestra")
-                o.notas.append("No se pudo generar la imagen de muestra.")
+            muestra_y_retrato(o, trabajo, resultado)
+            autocontrol(o, trabajo, resultado)
     except BaseException as error:  # noqa: BLE001 — también KeyboardInterrupt: queda registrado
         logging.exception("Falló el entrenamiento")
         mensaje = str(error) or type(error).__name__
