@@ -1,0 +1,462 @@
+"""Autocontrol de cada imagen generada: la compara con lo que pidió la ficha y, si salió mal, la rehace sola.
+
+Con Anima Turbo (CFG 1) el negativo no actúa: las firmas, el pelo de dos colores o un fantasma del personaje en el
+fondo no se evitan escribiendo negativos en la ficha. Acá se miran en la imagen ya hecha, con el etiquetador WD y el
+detector de caras del entrenador, y se corrigen:
+  · pelo / ojos de otro color que el de la ficha, o pelo de dos colores que la ficha no tiene → se repite reforzando
+    el color de la ficha en el positivo (ahí sí actúa con Turbo);
+  · firma, marca de agua, texto o paneles al costado → se repite con otra semilla;
+  · más caras que personajes (clon, fantasma, «zoom layer») → otra semilla;
+  · cuerpo entero pedido y salió cortada → otra semilla con «full_body» reforzado.
+Se queda con el intento con menos fallas. Además anota en --memoria qué le falla a cada personaje: el programa
+(puente/autocontrol.py) refuerza de entrada lo que a esa ficha le falla seguido.
+
+Corre con el Python de ComfyUI, como el retoque de caras, y al final hace el retoque si se pidió:
+    python autocontrol.py --imagen <png> --herramientas <datos/herramientas> --esperado <json> [--retoque]
+Imprime una línea JSON con el resultado.
+"""
+import argparse
+import copy
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+INTENTOS = 2           # repeticiones como máximo, además de la imagen original
+UMBRAL_COLOR = 0.35
+UMBRAL_TEXTO = 0.3     # en una imagen generada una firma clara da 0,4+; 0,12 (el del dataset) marca ruido
+UMBRAL_DOS_COLORES = 0.2   # puntas celestes bien visibles en Ichinose daban 0,23
+UMBRAL_ENCUADRE = 0.5
+REFUERZO = 0.25        # se suma al peso del rasgo que salió mal (tope 1,5)
+TOPE_PESO = 1.5
+
+PELO = re.compile(r"^(?:(?:light|dark)_)?(black|blonde|blue|brown|green|grey|orange|pink|purple|red|white|aqua|silver)_hair$"
+                  r"|^strawberry_blonde$")
+OJOS = re.compile(r"^(?:(?:light|dark)_)?(black|blue|brown|green|grey|orange|pink|purple|red|yellow|aqua|white|amber|gold)_eyes$")
+# Colores que el etiquetador confunde entre sí en el anime: no cuentan como error.
+CERCA_PELO = [{"pink_hair", "strawberry_blonde", "light_pink_hair"},
+              {"blonde_hair", "strawberry_blonde", "light_brown_hair", "orange_hair"},
+              {"grey_hair", "white_hair", "silver_hair", "light_purple_hair", "light_blue_hair"},
+              {"black_hair", "dark_blue_hair", "dark_purple_hair"},
+              {"brown_hair", "light_brown_hair", "dark_brown_hair"},
+              {"red_hair", "dark_red_hair", "orange_hair"},
+              {"purple_hair", "dark_purple_hair", "light_purple_hair"},
+              {"blue_hair", "light_blue_hair", "dark_blue_hair", "aqua_hair"},
+              {"aqua_hair", "green_hair"}]
+CERCA_OJOS = [{"red_eyes", "pink_eyes", "purple_eyes"},
+              {"purple_eyes", "light_purple_eyes", "violet_eyes", "pink_eyes"},
+              {"blue_eyes", "light_blue_eyes", "aqua_eyes"},
+              {"yellow_eyes", "orange_eyes", "amber_eyes", "brown_eyes", "gold_eyes"},
+              {"green_eyes", "aqua_eyes"},
+              {"black_eyes", "brown_eyes", "grey_eyes"}]
+DOS_COLORES = {"gradient_hair", "multicolored_hair", "two-tone_hair", "colored_tips", "streaked_hair",
+               "colored_inner_hair", "split-color_hair"}
+VISTAS = {"multiple_views", "zoom_layer", "reference_sheet", "character_sheet", "split_screen", "variations"}
+TEXTO = re.compile(r"^(signature|artist_name|(.+_)?username|watermark|web_address|dated|text|english_text|"
+                   r"(.+_)?logo|copyright_name|copyright_notice|copyright|character_name|border|"
+                   r"(white|black|outside|colored|rounded)_border|framed|pillarboxed|letterboxed|speech_bubble|"
+                   r"autograph|patterned_background|texto_en_borde)$")
+CORTADA = ("cowboy_shot", "upper_body", "portrait", "close-up", "lower_body", "head_out_of_frame")
+PIDE_CUERPO = re.compile(r"\b(full[ _]body)\b", re.IGNORECASE)
+
+
+def cerca(a, b, grupos):
+    return a == b or any(a in g and b in g for g in grupos)
+
+
+def evaluar(generales, caras, esperado):
+    """Fallas de la imagen: [{tipo, etiqueta, peso}] (peso: cuánto importa al elegir el mejor intento)."""
+    fallas = []
+    fichas = esperado.get("fichas") or []
+    if len(fichas) == 1:   # con varias en la imagen, el color de cada una no se puede atribuir a nadie
+        ficha = fichas[0]
+        for tipo, patron, grupos in (("pelo", PELO, CERCA_PELO), ("ojos", OJOS, CERCA_OJOS)):
+            pedidos = [t for t in ficha.get(tipo, []) if patron.match(t)]
+            if not pedidos:
+                continue
+            vistos = {t: p for t, p in generales.items() if patron.match(t) and p >= UMBRAL_COLOR}
+            if not vistos:
+                continue
+            principal = max(vistos, key=vistos.get)
+            mejor_pedido = max((generales.get(t, 0) for t in pedidos), default=0)
+            if not any(cerca(principal, t, grupos) for t in pedidos) and vistos[principal] > mejor_pedido + 0.1:
+                fallas.append({"tipo": tipo, "etiqueta": pedidos[0], "visto": principal, "peso": 3})
+        if not set(ficha.get("todo", [])) & DOS_COLORES:
+            dos = [t for t in DOS_COLORES if generales.get(t, 0) >= UMBRAL_DOS_COLORES]
+            if dos:
+                color = next((t for t in ficha.get("pelo", []) if PELO.match(t)), None)
+                fallas.append({"tipo": "dos_colores", "etiqueta": color, "visto": dos[0], "peso": 2})
+    textos = sorted((t for t, p in generales.items() if p >= UMBRAL_TEXTO and TEXTO.match(t)),
+                    key=lambda t: -generales[t])
+    if textos:
+        fallas.append({"tipo": "texto", "visto": textos[0], "peso": 2})
+    personas = int(esperado.get("personas") or max(1, len(fichas)))
+    vistas = [t for t in VISTAS if generales.get(t, 0) >= UMBRAL_COLOR]
+    if caras is not None and len(caras) > personas or vistas:
+        fallas.append({"tipo": "clon", "visto": vistas[0] if vistas else f"{len(caras)} caras", "peso": 3})
+    # con 0,3 / 0,5 pasaba un bikini cortado por los muslos (cowboy_shot 0,49); las de cuerpo entero dan 0,75+
+    if esperado.get("cuerpo_entero") and generales.get("full_body", 0) < 0.5 \
+            and any(generales.get(t, 0) >= UMBRAL_ENCUADRE - 0.15 for t in CORTADA):
+        fallas.append({"tipo": "encuadre", "etiqueta": "full_body",
+                       "visto": max(CORTADA, key=lambda t: generales.get(t, 0)), "peso": 1})
+    return fallas
+
+
+def puntaje(fallas):
+    return sum(f["peso"] for f in fallas)
+
+
+# Corrección en el positivo -----------------------------------------------------------------------------------
+def _patron_etiqueta(etiqueta):
+    palabras = r"[ _]".join(map(re.escape, etiqueta.split("_")))
+    return re.compile(r"\(\s*" + palabras + r"\s*:\s*([\d.]+)\s*\)|(?<![\w(])" + palabras + r"(?![\w:])", re.IGNORECASE)
+
+
+def reforzar(texto, etiqueta, extra=REFUERZO):
+    """Sube el peso de la etiqueta en el positivo (o la agrega con peso si no estaba)."""
+    patron = _patron_etiqueta(etiqueta)
+    hallada = patron.search(texto)
+    nombre = etiqueta.replace("_", " ")
+    if not hallada:
+        return f"({nombre}:{1 + extra:.2f}), " + texto
+    actual = float(hallada.group(1)) if hallada.group(1) else 1.0
+    nuevo = f"({nombre}:{min(TOPE_PESO, actual + extra):.2f})"
+    return texto[:hallada.start()] + nuevo + texto[hallada.end():]
+
+
+# Con Turbo (CFG 1) el negativo no actúa. En el reintento se sube a CFG 2 y el negativo lleva la falla vista: probado
+# con Ichinose (puntas celestes en 2 de 4 semillas a CFG 1, en 0 de 4 a CFG 2, la misma calidad; 11-12-2026).
+CFG_REINTENTO = 2.0
+NEGATIVO_FALLA = {
+    "texto": "signature, artist name, watermark, text, english text, copyright notice, username, logo",
+    "clon": "multiple views, zoom layer, clone, split screen, reference sheet, multiple girls",
+    "dos_colores": "gradient hair, multicolored hair, two-tone hair, colored tips, streaked hair",
+    "encuadre": "cowboy shot, upper body, close-up, cropped legs, head out of frame",
+}
+POSITIVO_FALLA = {"clon": ["solo"], "encuadre": ["full_body", "standing"]}
+
+
+def ajustes(fallas):
+    """(refuerzos del positivo, etiquetas del negativo) para corregir estas fallas."""
+    refuerzos, negativo = [], []
+    for falla in fallas:
+        if falla.get("etiqueta"):
+            refuerzos.append(falla["etiqueta"])
+        refuerzos.extend(POSITIVO_FALLA.get(falla["tipo"], []))
+        if falla["tipo"] in ("pelo", "ojos") and falla.get("visto"):
+            negativo.append(falla["visto"].replace("_", " "))
+        if falla["tipo"] in NEGATIVO_FALLA:
+            negativo.append(NEGATIVO_FALLA[falla["tipo"]])
+    return list(dict.fromkeys(refuerzos)), list(dict.fromkeys(negativo))
+
+
+def con_negativo(texto, extra):
+    tiene = {t.strip().lower() for t in texto.split(",")}
+    nuevas = [t.strip() for parte in extra for t in parte.split(",") if t.strip().lower() not in tiene]
+    return ", ".join([texto.strip().rstrip(",")] + nuevas) if texto.strip() else ", ".join(nuevas)
+
+
+def corregir(grafo, fallas, intento):
+    """El mismo grafo con otra semilla, el positivo reforzado y el negativo con lo que salió mal (a CFG 2 en Turbo)."""
+    g = copy.deepcopy(grafo)
+    muestreo = next((k for k, n in g.items() if n.get("class_type") == "KSampler"), None)
+    if not muestreo:
+        return None
+    ks = g[muestreo]["inputs"]
+    ks["seed"] = (int(ks.get("seed", 0)) + 7919 * (intento + 1)) % 2 ** 48
+    refuerzos, negativo = ajustes(fallas)
+    nodo = ks.get("positive", [None])[0]
+    if nodo is not None and g.get(nodo, {}).get("class_type") == "CLIPTextEncode":
+        texto = g[nodo]["inputs"]["text"]
+        for etiqueta in refuerzos:
+            texto = reforzar(texto, etiqueta, REFUERZO * (intento + 1))
+        g[nodo]["inputs"]["text"] = texto
+    nodo = ks.get("negative", [None])[0]
+    if negativo and nodo is not None and g.get(nodo, {}).get("class_type") == "CLIPTextEncode":
+        g[nodo]["inputs"]["text"] = con_negativo(g[nodo]["inputs"]["text"], negativo)
+        if float(ks.get("cfg", 7)) < CFG_REINTENTO:
+            ks["cfg"] = CFG_REINTENTO
+    return g
+
+
+def borrar_texto(comfy, imagen, grafo, cajas, comfy_dir=None, aire=10):
+    """Pinta encima de las cajas de texto con el mismo modelo (inpaint): el resto de la imagen no cambia."""
+    from PIL import Image, ImageDraw, ImageFilter
+    g = copy.deepcopy(grafo)
+    muestreo = next((k for k, n in g.items() if n.get("class_type") == "KSampler"), None)
+    vae = next(([k, 0] for k, n in g.items() if n.get("class_type") == "VAELoader"), None) or \
+        next(([k, 2] for k, n in g.items() if n.get("class_type") == "CheckpointLoaderSimple"), None)
+    if not muestreo or vae is None:
+        return None
+    mascara = Image.new("L", imagen.size, 0)
+    dibujo = ImageDraw.Draw(mascara)
+    for x0, y0, x1, y1 in cajas:
+        dibujo.rectangle((x0 - aire, y0 - aire, x1 + aire, y1 + aire), fill=255)
+    con_alfa = imagen.convert("RGBA")
+    con_alfa.putalpha(Image.eval(mascara, lambda v: 255 - v))   # LoadImage: la máscara es lo transparente
+    subida = comfy.subir(con_alfa)
+    try:
+        ks = g[muestreo]["inputs"]
+        for clave in [k for k, n in g.items() if n.get("class_type") in ("EmptyLatentImage", "SaveImage")]:
+            del g[clave]
+        g["95"] = {"class_type": "LoadImage", "inputs": {"image": subida}}
+        g["96"] = {"class_type": "VAEEncode", "inputs": {"pixels": ["95", 0], "vae": vae}}
+        g["97"] = {"class_type": "SetLatentNoiseMask", "inputs": {"samples": ["96", 0], "mask": ["95", 1]}}
+        ks["latent_image"] = ["97", 0]
+        ks["denoise"] = 1.0
+        ks["seed"] = (int(ks.get("seed", 0)) + 104729) % 2 ** 48
+        nodo = ks.get("negative", [None])[0]
+        if nodo is not None and g.get(nodo, {}).get("class_type") == "CLIPTextEncode":
+            g[nodo]["inputs"]["text"] = con_negativo(g[nodo]["inputs"]["text"], [NEGATIVO_FALLA["texto"]])
+            ks["cfg"] = max(float(ks.get("cfg", 1)), CFG_REINTENTO)
+        decodificar = next(k for k, n in g.items() if n.get("class_type") == "VAEDecode")
+        g["98"] = {"class_type": "PreviewImage", "inputs": {"images": [decodificar, 0]}}
+        nueva = comfy.generar(g, limite=240)
+    finally:
+        if comfy_dir:
+            (Path(comfy_dir) / "input" / subida).unlink(missing_ok=True)
+    resultado = imagen.copy()
+    resultado.paste(nueva.resize(imagen.size), (0, 0), mascara.filter(ImageFilter.GaussianBlur(3)))
+    return resultado
+
+
+# Memoria por personaje ---------------------------------------------------------------------------------------
+def anotar(memoria, esperado, fallas_originales):
+    """Cuenta, por ficha, las imágenes y las fallas de cada rasgo (solo con un personaje en la imagen)."""
+    fichas = esperado.get("fichas") or []
+    if len(fichas) != 1 or not memoria:
+        return
+    ruta = Path(memoria)
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        datos = {}
+    nombre = fichas[0].get("nombre") or "?"
+    ficha = datos.setdefault(nombre, {"imagenes": 0, "fallas": {}})
+    ficha["imagenes"] += 1
+    for falla in fallas_originales:
+        clave = f"{falla['tipo']}:{falla.get('etiqueta') or ''}"
+        ficha["fallas"][clave] = ficha["fallas"].get(clave, 0) + 1
+    ficha["actualizado"] = int(time.time())
+    temporal = ruta.with_suffix(".tmp")
+    temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(temporal, ruta)
+
+
+# Texto en los bordes, por su forma -----------------------------------------------------------------------------
+# El etiquetador WD no ve las firmas en letras japonesas («© 竜蒼むウクマ…» abajo a la derecha da < 0,01) y el OCR
+# de Windows en español tampoco las lee. Una firma, en cualquier idioma, es una hilera de trazos oscuros chicos de la
+# misma altura (o, con letras que se tocan por el contorno, una tira baja, muy ancha y poco rellena) en la franja de
+# abajo o de arriba. Banco de 27 imágenes de COTE (11-12-2026): las 3 firmas encontradas, ninguna falsa alarma.
+def texto_en_bordes(rgb):
+    """Cajas (x0, y0, x1, y1) de las hileras de letras en la franja de abajo (14 %) o de arriba (8 %)."""
+    import cv2
+    import numpy as np
+    alto = rgb.shape[0]
+    cajas = []
+    for y0, y1 in ((int(alto * 0.86), alto), (0, int(alto * 0.08))):
+        oscuro = (cv2.cvtColor(np.ascontiguousarray(rgb[y0:y1]), cv2.COLOR_RGB2GRAY) < 90).astype(np.uint8)
+        n, _, st, _ = cv2.connectedComponentsWithStats(oscuro, 8)
+        piezas = [tuple(int(v) for v in st[i]) for i in range(1, n)]
+        for x, y, w, h, area in piezas:
+            if 10 <= h <= 32 and w >= 4 * h and 0.12 <= area / (w * h) <= 0.5:
+                cajas.append((x, y0 + y, x + w, y0 + y + h))
+        letras = sorted((x, y, w, h) for x, y, w, h, area in piezas if 4 <= h <= 28 and 2 <= w <= 30 and area >= 6)
+        usadas = set()
+        for i, (x, y, w, h) in enumerate(letras):
+            if i in usadas:
+                continue
+            fila = [i]
+            for j in range(i + 1, len(letras)):
+                x2, y2, w2, h2 = letras[j]
+                ultimo = letras[fila[-1]]
+                if abs(y2 + h2 / 2 - (y + h / 2)) <= 6 and x2 - (ultimo[0] + ultimo[2]) <= 18:
+                    fila.append(j)
+            alturas = [letras[k][3] for k in fila]
+            if len(fila) >= 6 and max(alturas) <= 2.2 * min(alturas) + 4:
+                usadas.update(fila)
+                cajas.append((min(letras[k][0] for k in fila), y0 + min(letras[k][1] for k in fila),
+                              max(letras[k][0] + letras[k][2] for k in fila),
+                              y0 + max(letras[k][1] + letras[k][3] for k in fila)))
+    # La caja crece hasta tomar el renglón entero: con letras sueltas al lado de una tira, el borrado dejaba la mitad
+    # de la firma (Horikita: «…な最匠ゆア» quedaba a la derecha de la parte borrada).
+    gris_bajo = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2GRAY) < 90
+    n, _, st, _ = cv2.connectedComponentsWithStats(gris_bajo.astype(np.uint8), 8)
+    trazos = [tuple(int(v) for v in st[i][:4]) for i in range(1, n) if st[i][3] <= 34 and st[i][4] >= 3]
+    crecidas = []
+    for x0, y0, x1, y1 in cajas:
+        cambio = True
+        while cambio:
+            cambio = False
+            for x, y, w, h in trazos:
+                medio = y + h / 2
+                if y0 - 6 <= medio <= y1 + 6 and x < x1 + 24 and x + w > x0 - 24 \
+                        and (x < x0 or x + w > x1 or y < y0 or y + h > y1):
+                    x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x + w), max(y1, y + h)
+                    cambio = True
+        crecidas.append((x0, y0, x1, y1))
+    cajas = crecidas
+
+    # Una firma está sola sobre el fondo: claro arriba y abajo. La coronilla del pelo o el borde de un zapato forman
+    # tiras parecidas, pero pegadas a una zona oscura grande (la coronilla de Horikita daba una «tira» de 84×15 px).
+    gris = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2GRAY)
+
+    def aislada(x0, y0, x1, y1, aire=8):
+        arriba = gris[max(0, y0 - aire):y0, x0:x1]
+        abajo = gris[y1:min(alto, y1 + aire), x0:x1]
+        borde = np.concatenate([arriba.ravel(), abajo.ravel()])
+        return borde.size == 0 or (borde > 170).mean() >= 0.8
+
+    return [c for c in cajas if aislada(*c)]
+
+
+# Ejecución ---------------------------------------------------------------------------------------------------
+class Mirada:
+    """El etiquetador WD y el detector de caras YOLO, cargados una vez."""
+
+    def __init__(self, herramientas):
+        sys.path.append(str(Path(herramientas) / "lib"))
+        import video_dataset as vd
+        modelos = Path(herramientas) / "modelos"
+        self.etiquetador = vd.Etiquetador(modelos / "wd-vit-tagger-v3.onnx", modelos / "wd-vit-tagger-v3.csv")
+        try:
+            from identificar_imagen import CarasYolo
+            self.caras = CarasYolo(modelos / "caras_yolo") if (modelos / "caras_yolo" / "model.onnx").is_file() else None
+        except Exception:  # noqa: BLE001 — sin detector de caras: no se cuentan clones por caras
+            self.caras = None
+
+    def __call__(self, imagen):
+        import numpy as np
+        rgb = np.array(imagen.convert("RGB"))
+        probs = self.etiquetador.probabilidades(rgb)
+        generales = {n: float(p) for n, c, p in zip(self.etiquetador.nombres, self.etiquetador.categorias, probs)
+                     if c == 0 and p >= 0.1}
+        # Las firmas van chicas en un borde: agrandada, la franja de abajo deja ver lo que en la imagen entera no
+        # llega al umbral (la firma de la esquina de un uniforme de Horikita daba < 0,1 entera y 0,4+ en la franja).
+        alto = rgb.shape[0]
+        for franja in (rgb[int(alto * 0.8):], rgb[:int(alto * 0.12)]):
+            extra = self.etiquetador.probabilidades(franja)
+            for i in self.etiquetador.de_texto:
+                nombre = self.etiquetador.nombres[i]
+                if extra[i] > generales.get(nombre, 0):
+                    generales[nombre] = float(extra[i])
+        self.cajas_texto = texto_en_bordes(rgb)
+        if self.cajas_texto:
+            generales["texto_en_borde"] = 1.0
+        caras = self.caras.caras(rgb) if self.caras else None
+        if caras is not None:   # caras diminutas (un llavero, un póster) no cuentan como otra persona
+            lado = max(rgb.shape[:2])
+            caras = [c for c in caras if c[2] >= lado * 0.035]
+        return generales, caras
+
+
+def puntaje_final(fallas):
+    """Como puntaje, pero el texto con caja vale poco: se borra después sin repetir la imagen."""
+    return sum(0.5 if f["tipo"] == "texto" and f.get("cajas") else f["peso"] for f in fallas)
+
+
+def controlar(ruta, herramientas, esperado, puerto=8188, comfy_dir=None, memoria=None, intentos=INTENTOS):
+    from PIL import Image, PngImagePlugin
+    from retocar_caras import Comfy
+    with Image.open(ruta) as archivo:
+        info = dict(archivo.info)
+        imagen = archivo.convert("RGB")
+    if info.get("autocontrol"):
+        return {"motivo": "ya controlada"}
+    mirada = Mirada(herramientas)
+
+    def mirar(img):
+        generales, caras = mirada(img)
+        fallas = evaluar(generales, caras, esperado)
+        for falla in fallas:
+            if falla["tipo"] == "texto" and mirada.cajas_texto:
+                falla["cajas"] = mirada.cajas_texto
+        return fallas
+
+    fallas = mirar(imagen)
+    anotar(memoria, esperado, fallas)
+    resultado = {"fallas": fallas, "intentos": 0, "borrado": False}
+    try:
+        grafo = json.loads(info.get("prompt") or "")
+    except ValueError:
+        grafo = None
+    mejor = (puntaje_final(fallas), imagen, grafo, fallas)
+    comfy = Comfy(puerto)
+    for intento in range(intentos if grafo else 0):
+        if mejor[0] <= 0.5:   # nada, o solo una firma que se borra
+            break
+        nuevo = corregir(grafo, mejor[3], intento)
+        if nuevo is None:
+            break
+        for clave in [k for k, n in nuevo.items() if n.get("class_type") == "SaveImage"]:
+            nuevo[clave] = {"class_type": "PreviewImage", "inputs": {"images": nuevo[clave]["inputs"]["images"]}}
+        try:
+            otra = comfy.generar(nuevo, limite=240)
+        except Exception as error:  # noqa: BLE001 — ComfyUI ocupado o caído: queda la mejor que hay
+            resultado["error"] = f"{type(error).__name__}: {error}"
+            break
+        resultado["intentos"] = intento + 1
+        f2 = mirar(otra)
+        if puntaje_final(f2) < mejor[0]:
+            mejor = (puntaje_final(f2), otra, nuevo, f2)
+    cajas = [c for f in mejor[3] if f["tipo"] == "texto" for c in f.get("cajas", [])]
+    if cajas and mejor[2]:
+        try:
+            limpia = borrar_texto(comfy, mejor[1], mejor[2], cajas, comfy_dir)
+            if limpia is not None:
+                f3 = mirar(limpia)
+                if puntaje(f3) < puntaje(mejor[3]):
+                    mejor = (puntaje_final(f3), limpia, mejor[2], f3)
+                    resultado["borrado"] = True
+        except Exception as error:  # noqa: BLE001
+            resultado["error"] = f"{type(error).__name__}: {error}"
+    resultado["quedan"] = mejor[3]
+    if mejor[1] is imagen:
+        return resultado   # sin cambios: la imagen queda como salió (y se puede volver a controlar)
+    datos = PngImagePlugin.PngInfo()
+    for clave, valor in info.items():
+        if isinstance(valor, str) and clave != "prompt":
+            datos.add_text(clave, valor)
+    datos.add_text("prompt", json.dumps(mejor[2] if mejor[2] is not None else grafo))
+    datos.add_text("autocontrol", json.dumps({"fallas": [f["tipo"] for f in fallas],
+                                              "quedan": [f["tipo"] for f in mejor[3]],
+                                              "intentos": resultado["intentos"], "borrado": resultado["borrado"]}))
+    temporal = Path(ruta).with_suffix(".control.tmp")
+    mejor[1].save(temporal, "PNG", pnginfo=datos)
+    os.replace(temporal, ruta)
+    resultado["reemplazada"] = True
+    return resultado
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--imagen", required=True)
+    a.add_argument("--herramientas", required=True)
+    a.add_argument("--esperado", required=True, help="JSON: {fichas: [{nombre, pelo, ojos, todo}], personas, cuerpo_entero}")
+    a.add_argument("--memoria", help="archivo donde se cuentan las fallas por personaje")
+    a.add_argument("--puerto", type=int, default=8188)
+    a.add_argument("--comfy")
+    a.add_argument("--intentos", type=int, default=INTENTOS)
+    a.add_argument("--retoque", action="store_true", help="después, el retoque de caras chicas")
+    o = a.parse_args()
+    try:
+        esperado = json.loads(Path(o.esperado).read_text(encoding="utf-8")) if Path(o.esperado).is_file() \
+            else json.loads(o.esperado)
+        resultado = controlar(o.imagen, o.herramientas, esperado, o.puerto, o.comfy, o.memoria, o.intentos)
+    except Exception as error:  # noqa: BLE001 — la imagen queda como estaba
+        resultado = {"error": f"{type(error).__name__}: {error}"}
+    if o.retoque:
+        try:
+            from retocar_caras import retocar
+            resultado["retoque"] = retocar(o.imagen, o.herramientas, o.puerto, o.comfy)
+        except Exception as error:  # noqa: BLE001
+            resultado["retoque"] = {"error": f"{type(error).__name__}: {error}"}
+    print(json.dumps(resultado, ensure_ascii=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 from puente.biblioteca import UNSAVED
 from puente.danbooru import to_tag
 from puente.anticlon import chosen, gender, no_clones
+from puente import autocontrol
 from puente.escena import (FORMATS, ORIGINAL_OUTFITS, condition_scene, resolve_alternate, routine_of, shared_expression,
                            valid_scene)
 from puente.etiquetas import split
@@ -29,12 +30,16 @@ from puente.procesos import entrenamiento_activo
 
 MAX_SEED = 2**48 - 1
 MAX_BATCH = 15
-RETOQUE_LIMITE = 150   # segundos: si el retoque de caras se cuelga, la imagen queda como salió
+RETOQUE_LIMITE = 330   # segundos: si el autocontrol o el retoque se cuelgan, la imagen queda como salió
 
 
 def script_retoque():
     raiz = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
     return raiz / "entrenador" / "retocar_caras.py"
+
+
+def script_autocontrol():
+    return script_retoque().with_name("autocontrol.py")
 
 
 class EngineError(Exception):
@@ -239,9 +244,9 @@ class Comfy:
                               for image in output.get("images", []) if image.get("type") == "output"]
                     messages = record.get("status", {}).get("messages", [])
                     interrupted = any(message[0] == "execution_interrupted" for message in messages)
-                    if images and not interrupted and job.get("retoque") and not job["cancelado"] \
-                            and not self.retoque_listo(identifier, images[0]):
-                        continue   # retocando las caras chicas: la imagen se muestra cuando termina
+                    if images and not interrupted and (job.get("retoque") or job.get("autocontrol")) \
+                            and not job["cancelado"] and not self.retoque_listo(identifier, images[0], job, index):
+                        continue   # controlando la imagen y retocando las caras chicas: se muestra cuando termina
                     job["imagenes"][index] = slashed(images[0]) if images and not interrupted else None
                     job["fin"][index] = "cancelada" if interrupted else "completada" if images else "error"
                     if images and not interrupted:
@@ -258,10 +263,11 @@ class Comfy:
                     else "en_cola"
             return self.public(job)
 
-    def retoque_listo(self, identifier, image):
-        """Lanza (una vez) el retoque de caras chicas de la imagen recién generada y dice si ya terminó.
-        Corre aparte, con el Python de ComfyUI y el detector de caras del entrenador; si algo falta o falla,
-        la imagen queda tal como salió."""
+    def retoque_listo(self, identifier, image, job=None, index=0):
+        """Lanza (una vez) el autocontrol y el retoque de caras chicas de la imagen recién generada y dice si ya
+        terminó. El autocontrol (entrenador/autocontrol.py) la compara con la ficha y la rehace o le borra la firma
+        si salió mal; después, el retoque de caras. Corren aparte, con el Python de ComfyUI y las herramientas del
+        entrenador; si algo falta o falla, la imagen queda tal como salió."""
         running = self.retoques.get(identifier)
         if running == "listo":
             return True
@@ -278,18 +284,34 @@ class Comfy:
             tools = Path(self.herramientas()) if callable(self.herramientas) else None
             base = Path(self.salida()).resolve() if callable(self.salida) else None
             path = (base / str(image.get("subfolder") or "") / str(image["filename"])).resolve() if base else None
-            ready = (python and main and Path(python).is_file() and tools and (tools / "modelos" / "animeface.xml").is_file()
-                     and path and path.is_relative_to(base) and path.is_file() and script_retoque().is_file())
+            ready = (python and main and Path(python).is_file() and tools and path and path.is_relative_to(base)
+                     and path.is_file())
+            retoque = bool(ready and (job or {}).get("retoque", True) and (tools / "modelos" / "animeface.xml").is_file()
+                           and script_retoque().is_file())
+            esperados = (job or {}).get("autocontrol") or []
+            control = bool(ready and index < len(esperados) and esperados[index]
+                           and (tools / "modelos" / "wd-vit-tagger-v3.onnx").is_file() and script_autocontrol().is_file())
         except Exception:  # noqa: BLE001 — sin galería, rutas raras: sin retoque
-            ready = False
-        if not ready:
+            ready = retoque = control = False
+        if not (retoque or control):
             self.retoques[identifier] = "listo"
             return True
+        if control:
+            comando = [python, "-s", "-X", "utf8", str(script_autocontrol()), "--imagen", str(path),
+                       "--herramientas", str(tools), "--esperado", json.dumps(esperados[index], ensure_ascii=False),
+                       "--puerto", str(self.port), "--comfy", str(Path(main).parent)]
+            memoria = autocontrol.memoria(self.store.parent if self.store else None)
+            if memoria:
+                comando += ["--memoria", str(memoria)]
+            if retoque:
+                comando.append("--retoque")
+        else:
+            comando = [python, "-s", "-X", "utf8", str(script_retoque()), "--imagen", str(path), "--herramientas",
+                       str(tools), "--puerto", str(self.port), "--comfy", str(Path(main).parent)]
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
         try:
             process = subprocess.Popen(
-                [python, "-s", "-X", "utf8", str(script_retoque()), "--imagen", str(path), "--herramientas", str(tools),
-                 "--puerto", str(self.port), "--comfy", str(Path(main).parent)],
+                comando,
                 cwd=str(Path(main).parent), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except OSError:
@@ -303,7 +325,7 @@ class Comfy:
     @staticmethod
     def public(job):
         """Lo que ven los clientes: el lote completo y, arriba, los datos de la última imagen lista."""
-        data = {key: value for key, value in job.items() if key not in ("fin", "quitados", "cancelado")}
+        data = {key: value for key, value in job.items() if key not in ("fin", "quitados", "cancelado", "autocontrol")}
         index = job.get("indice")
         data["imagen"] = job["imagenes"][index] if index is not None else None
         data["semilla"] = job["semillas"][index if index is not None else 0]
@@ -383,8 +405,12 @@ class Comfy:
             base = file_name(picked)
             prefix = (f"{GALLERY}/{UNSAVED}/{base}_{time.strftime('%Y%m%d-%H%M%S')}"
                       if parameters.get("temporal") is True else f"{GALLERY}/{base}")
-            ids, seeds = [], []
+            ids, seeds, expected = [], [], []
             client = str(uuid4())
+            # Autocontrol: cada imagen se compara con su ficha al terminar; lo que a una ficha le falla seguido se
+            # corrige de entrada (refuerzo en el positivo y, en Turbo, CFG 2 con la falla en el negativo).
+            control_on = parameters.get("autocontrol", True) is not False and not control
+            learned = autocontrol.memoria(self.store.parent if self.store else None)
             for index in range(count):
                 # Semilla fija: la elegida y las siguientes. Al azar: una nueva por imagen (y un sorteo de escena nuevo).
                 seed = (options["semilla"] + index) % (MAX_SEED + 1) if fixed else (
@@ -410,6 +436,13 @@ class Comfy:
                 if len(picked) == 1 and parameters.get("personalidad", True) is not False:
                     pos = with_personality(pos, picked[0], randbits(31) if fixed else seed + 7, scene=each_scene)
                 pos, neg = no_clones(pos, neg, genders, family == "anima")   # nunca el mismo personaje dos veces en la imagen
+                if control_on and len(picked) == 1:
+                    boosts, extra_negative = autocontrol.aprendido(learned, str(picked[0].get("nombre", "")))
+                    if boosts or extra_negative:
+                        pos, neg = autocontrol.aplicar(pos, neg, boosts, extra_negative)
+                        if extra_negative and each["cfg"] < autocontrol.CFG_APRENDIDO:
+                            each = dict(each, cfg=autocontrol.CFG_APRENDIDO)
+                each_expected = autocontrol.esperado(picked, pos) if control_on else None
                 if parameters.get("calidad", False) is True:
                     pos = with_quality(pos, PROFILES[model["perfil"]])
                 pos = for_model(pos, family, rating=parameters.get("clasificacion", True) is not False)
@@ -430,6 +463,7 @@ class Comfy:
                     break
                 ids.append(str(UUID(identifier)))
                 seeds.append(seed)
+                expected.append(each_expected)
             if self.job:
                 self.recent[self.job["id"]] = self.job
                 while len(self.recent) > 60:
@@ -441,7 +475,8 @@ class Comfy:
                             {"nombre": name, "fuerza": strength} for name, strength in chain],
                         "control": control,
                         # Caras chicas (cuerpo entero, varios personajes): se retocan de cerca con la misma LoRA.
-                        "retoque": parameters.get("retoque_cara", True) is not False and not control}
+                        "retoque": parameters.get("retoque_cara", True) is not False and not control,
+                        "autocontrol": expected if control_on else []}
             self.save()
             return self.public(self.job)
 
