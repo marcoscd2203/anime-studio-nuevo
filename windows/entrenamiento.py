@@ -268,10 +268,13 @@ def cuerpo_por_medidas(medidas):
     except (TypeError, ValueError):
         busto = cintura = cadera = 0
     nivel = COPAS.index(copa) if copa in COPAS else -1
-    if nivel < 0 and busto and cintura:   # sin copa: la diferencia busto-cintura da una idea
-        nivel = 2 if busto - cintura < 20 else 3 if busto - cintura < 25 else 5 if busto - cintura < 34 else 7
+    # Sin copa: la diferencia busto-cintura da una idea. Ichinose Honami (95-61, copa F oficial) caía en «enorme»
+    # con el corte viejo de 34 cm y la ficha salía con el busto exagerado (11-12-2026): hasta F es «large».
+    if nivel < 0 and busto and cintura:
+        diferencia = busto - cintura
+        nivel = 1 if diferencia < 16 else 2 if diferencia < 20 else 3 if diferencia < 24 else 5 if diferencia < 37 else 7
     if nivel < 0 and busto:               # solo el busto (pocas wikis traen más): por centímetros
-        nivel = 1 if busto < 76 else 2 if busto < 80 else 3 if busto < 83 else 5 if busto < 95 else 7
+        nivel = 1 if busto < 76 else 2 if busto < 80 else 3 if busto < 83 else 5 if busto < 100 else 7
     # Como etiqueta Danbooru: AA plano, A-B chico, C mediano, D-F grande, G o más enorme
     positivas, negativas = [], []
     if nivel >= 0:
