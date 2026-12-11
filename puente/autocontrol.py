@@ -41,10 +41,11 @@ def _etiquetas(texto):
     return [to_tag(re.sub(r"^\(+|:[\d.]+\)+$|\)+$", "", parte.strip())) for parte in split(texto or "") if parte.strip()]
 
 
-def esperado(fichas, positivo, traje_original=True):
+def esperado(fichas, positivo, traje_original=True, retratos=None):
     """Lo que la imagen tiene que mostrar, para el control: {fichas: [{nombre, pelo, ojos, todo, prohibidas}],
     personas, cuerpo_entero}. Prohibidas: el negativo de la ficha y, con su traje original, el de ropa (con otro
-    traje, «white_shirt» puede ser justo lo que se pidió); nada de lo que el positivo de esta imagen pide."""
+    traje, «white_shirt» puede ser justo lo que se pidió); nada de lo que el positivo de esta imagen pide.
+    retratos: la carpeta de los retratos; el de cada ficha sirve de referencia del color de pelo y ojos."""
     pedidas = set(_etiquetas(positivo))
     lista = []
     for ficha in fichas or []:
@@ -54,6 +55,9 @@ def esperado(fichas, positivo, traje_original=True):
                       if t and t not in pedidas and t not in todo and not NO_CONTROLAR.search(t)]
         lista.append({"nombre": str(ficha.get("nombre", "")), "pelo": [t for t in todo if PELO.match(t)],
                       "ojos": [t for t in todo if OJOS.match(t)], "todo": todo, "prohibidas": prohibidas})
+        retrato = Path(retratos) / str(ficha.get("retrato") or "") if retratos and ficha.get("retrato") else None
+        if retrato and retrato.is_file():
+            lista[-1]["retrato"] = str(retrato)
     varias = VARIAS.search(positivo or "")
     personas = max(len(lista), int(varias.group(1)) if varias and varias.group(1) else 2 if varias else 1)
     return {"fichas": lista, "personas": personas, "cuerpo_entero": bool(CUERPO_ENTERO.search(positivo or ""))}
@@ -85,7 +89,8 @@ def aprendido(ruta, nombre):
             refuerzos.extend(["full_body", "standing"])
         if tipo in NEGATIVO_FALLA:
             negativo.append(NEGATIVO_FALLA[tipo])
-        if tipo in ("peinado", "pelo", "ojos", "tono", "tono_ojos") and datos.get("vistos", {}).get(clave):
+        if tipo in ("peinado", "pelo", "ojos", "tono", "tono_ojos", "retrato_pelo", "retrato_ojos") \
+                and datos.get("vistos", {}).get(clave):
             negativo.append(datos["vistos"][clave].replace("_", " "))
     return list(dict.fromkeys(refuerzos)), list(dict.fromkeys(negativo))
 

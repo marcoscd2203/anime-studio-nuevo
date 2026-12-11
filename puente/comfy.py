@@ -442,7 +442,9 @@ class Comfy:
                         pos, neg = autocontrol.aplicar(pos, neg, boosts, extra_negative)
                         if extra_negative and each["cfg"] < autocontrol.CFG_APRENDIDO:
                             each = dict(each, cfg=autocontrol.CFG_APRENDIDO)
-                each_expected = autocontrol.esperado(picked, pos, traje_original=not swapped) if control_on else None
+                each_expected = autocontrol.esperado(
+                    picked, pos, traje_original=not swapped,
+                    retratos=Path(self.store).parent / "retratos" if self.store else None) if control_on else None
                 if parameters.get("calidad", False) is True:
                     pos = with_quality(pos, PROFILES[model["perfil"]])
                 pos = for_model(pos, family, rating=parameters.get("clasificacion", True) is not False)

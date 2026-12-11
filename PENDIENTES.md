@@ -26,6 +26,11 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
 - Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
 
+**1.6.154 — pelo y ojos comparados contra el retrato** (11-12, pedido: «compará pelo y ojos contra el retrato también»)
+- [x] `puente/autocontrol.esperado(..., retratos=datos/retratos)` pasa la ruta del retrato; `entrenador/autocontrol.referencia_retrato` lo mide una vez (guardado en `autocontrol.json` → «retrato», con marca nombre:mtime) y solo lo toma si cumple la ficha. `fallas_contra_retrato`: pelo ±0,32 de valor, −0,22 de saturación o > 40° de tono; ojos > 45° de tono; en ambos, un tono a ≤ 20° de un color que la ficha nombra vale igual. Fallas «retrato_pelo» / «retrato_ojos», sin duplicar las de etiqueta o tono.
+- [x] Banco de 27: 0 falsas alarmas; el retrato de Ichinose queda descartado para el pelo (casi blanco por la luz). Pruebas alteradas: iris de Ichinose girado a 304° y pelo de Horikita aclarado a gris (valor 0,51) → los marca solo la comparación con el retrato. De punta a punta con `Comfy.start`: el retrato se mide y queda en la memoria.
+- [ ] Hoja de personaje como segunda referencia de color.
+
 **1.6.153 — color de ojos medido en los píxeles** (11-12, pedido: «agregá también la medición de ojos por píxeles»)
 - [x] `autocontrol.color_ojos`: franja 27–52 % del alto de la caja de la cara (YOLO la arranca en la coronilla), sin piel, rubor, blanco, oscuros (< 0,32: pestañas, delineado, pupila) ni el color/tono del pelo; el iris es el grupo más saturado × luminoso. `falla_de_ojos`: tono a más de 50° de todos los colores de ojos de la ficha (etiquetas y descripciones: amber, violet, reddish_purple…), solo con sat ≥ 0,35, valor ≥ 0,4 y ≥ 50 píxeles; si el etiquetador ya marcó «ojos», no se duplica. Falla «tono_ojos» con lo visto al negativo y a la memoria.
 - [x] Banco de 27: medición coherente (Horikita 325–347°, Ichinose 246–263°, Amasawa 11–53°, Sakayanagi 252–262°), 0 falsas alarmas; con ojos cruzados entre fichas marca violeta↔rojo, que el etiquetador no veía.
@@ -35,7 +40,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - [x] `autocontrol.color_pelo`: zona del flequillo/arranque (arriba de la cara, sin la boina) y costados; descarta fondo (k-means del borde), piel y reflejos; el pelo es el grupo que domina el flequillo. `falla_de_tono`: violeta/rosa/etc. pedido sin «light_» no puede salir pálido (sat < 0,24 con valor > 0,7), lo claro/plateado no puede salir oscuro, el negro no puede salir claro, y tono a más de 55° del pedido. Falla «tono» con el tono visto en el negativo; queda en la memoria por personaje.
 - [x] Banco de 27: marca las 5 de Amasawa lavanda (sat 0,04–0,22; las violetas 0,30–0,34), ninguna falsa alarma en Horikita, Ichinose ni Sakayanagi; tres corregidas a violeta en un reintento (~15 s).
 - [x] Ojos por píxeles → 1.6.153.
-- [ ] Comparar pelo y ojos contra el retrato o la hoja además de la etiqueta.
+- [x] Comparar pelo y ojos contra el retrato → 1.6.154 (falta la hoja de personaje como segunda referencia).
 
 **1.6.151 — la app corrige sola lo que se corregía a mano** (11-12, pedido: «el modelo de corrección que estás usando, adaptalo al algoritmo de la app»)
 - [x] Autocontrol: `peinado` (pares opuestos: una trenza ↔ dos, coletas ↔ cola de caballo, corto ↔ largo) y `prohibida` (negativo de la ficha y, con el traje original, negativo de ropa; sin cuerpo ni calidad). `autocontrol.json` guarda lo visto («vistos») para el negativo de entrada.
