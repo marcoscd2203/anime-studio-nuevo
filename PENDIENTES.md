@@ -26,6 +26,12 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
 - Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
 
+**1.6.160 + APK 2.54 — créditos** (11-12, pedido: «agregá los créditos al setup y a la app en acerca de versión»)
+- [x] Un solo archivo `android/assets/creditos.json` (motor y modelos, reconocimiento, datos, programa) → `windows/creditos.py` (HTML para la PC, texto para el setup).
+- [x] PC: Ajustes → Acerca de → botón «Créditos» (diálogo con enlaces). APK: Ajustes → Acerca de → «Créditos» (hoja, cada crédito abre su página) + versión de la app.
+- [x] Setup: página «Créditos» antes de instalar (InfoBeforeFile) y `Creditos.txt` en la carpeta del programa.
+- [ ] Licencias que no figuran (Anima, Camie, DeepGHS): confirmarlas en sus páginas antes de la release.
+
 **1.6.159 + APK 2.53 — resolución final 1080 / 2K / 4K** (11-12, pedido: «agregamos un reescalador a 2K y 4K… por defecto a 1080»)
 - [x] Modelo `RealESRGAN_x4plus_anime_6B.pth` (17,9 MB, GitHub xinntao/Real-ESRGAN v0.2.2.4, SHA-256 f872d837…99da; descargado con OK del usuario) en `motor\…\models\upscale_models`.
 - [x] `entrenador/reescalar.py`: LoadImage → UpscaleModelLoader → ImageUpscaleWithModel (×4) → ImageScale lanczos al lado largo 2560 / 3840; reemplaza el PNG conservando sus datos + chunk «reescalado». Va al final de todo (después del autocontrol y el retoque, que trabajan en 1080): `--reescalar` en autocontrol.py y retocar_caras.py, o solo. `comfy.reescalado(parameters)` valida «1080/2k/4k» antes de encolar; `job["reescalar"]`.

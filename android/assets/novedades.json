@@ -1,6 +1,17 @@
 {
  "versiones": [
   {
+   "version": "2.54",
+   "codigo": 254,
+   "fecha": "11-12-2026",
+   "cambios": [
+    {
+     "titulo": "Créditos",
+     "detalle": "En Ajustes → Acerca de, el botón «Créditos» muestra los proyectos, modelos y datos en los que se apoya la app (ComfyUI, Anima, Real-ESRGAN, los etiquetadores, Danbooru…). Tocá uno para abrir su página. Acerca de también muestra la versión de la app."
+    }
+   ]
+  },
+  {
    "version": "2.53",
    "codigo": 253,
    "fecha": "11-12-2026",

@@ -1,0 +1,48 @@
+{
+ "intro": "Kizuna Image Forge se apoya en el trabajo de estos proyectos y personas. Cada modelo y cada LoRA que descargues de Hugging Face o CivitAI sigue siendo de su autor, con su propia licencia.",
+ "grupos": [
+  {
+   "titulo": "Motor y modelos",
+   "items": [
+    {"nombre": "ComfyUI", "autor": "Comfy Org y colaboradores", "licencia": "GPL-3.0", "uso": "Motor de generación y de entrenamiento de LoRA", "url": "https://github.com/Comfy-Org/ComfyUI"},
+    {"nombre": "Anima", "autor": "CircleStone Labs", "licencia": "", "uso": "Modelo de imagen anime (Turbo y Aesthetic)", "url": "https://huggingface.co/circlestone-labs/Anima"},
+    {"nombre": "Qwen3 0.6B y VAE de Qwen-Image", "autor": "Equipo Qwen, Alibaba Cloud", "licencia": "Apache-2.0", "uso": "Codificador de texto y VAE de Anima", "url": "https://huggingface.co/Qwen"},
+    {"nombre": "Real-ESRGAN (anime x4 6B)", "autor": "Xintao Wang y colaboradores", "licencia": "BSD-3-Clause", "uso": "Reescalado a 2K y 4K", "url": "https://github.com/xinntao/Real-ESRGAN"}
+   ]
+  },
+  {
+   "titulo": "Reconocimiento de personajes y etiquetas",
+   "items": [
+    {"nombre": "WD ViT Tagger v3", "autor": "SmilingWolf", "licencia": "Apache-2.0", "uso": "Etiquetas Danbooru de cada imagen, autocontrol y datasets", "url": "https://huggingface.co/SmilingWolf/wd-vit-tagger-v3"},
+    {"nombre": "Camie Tagger v2", "autor": "Camais03", "licencia": "", "uso": "Identificar personaje y serie de una imagen", "url": "https://huggingface.co/Camais03/camie-tagger-v2"},
+    {"nombre": "CCIP", "autor": "DeepGHS", "licencia": "", "uso": "Reconocer al mismo personaje en distintas imágenes", "url": "https://huggingface.co/deepghs/ccip_onnx"},
+    {"nombre": "Anime Face Detection (YOLO)", "autor": "DeepGHS", "licencia": "", "uso": "Encontrar las caras para el autocontrol y el retoque", "url": "https://huggingface.co/deepghs/anime_face_detection"},
+    {"nombre": "lbpcascade_animeface", "autor": "nagadomi", "licencia": "MIT", "uso": "Detector de caras anime para el retoque", "url": "https://github.com/nagadomi/lbpcascade_animeface"}
+   ]
+  },
+  {
+   "titulo": "Datos de personajes",
+   "items": [
+    {"nombre": "Danbooru", "autor": "Danbooru", "licencia": "", "uso": "Vocabulario de etiquetas de los prompts y las fichas", "url": "https://danbooru.donmai.us"},
+    {"nombre": "Safebooru", "autor": "Safebooru", "licencia": "", "uso": "Imágenes de referencia para los datasets", "url": "https://safebooru.org"},
+    {"nombre": "AniList", "autor": "AniList", "licencia": "", "uso": "Datos de series y personajes", "url": "https://anilist.co"},
+    {"nombre": "Fandom", "autor": "Comunidades de Fandom", "licencia": "CC BY-SA", "uso": "Wikis de personajes", "url": "https://www.fandom.com"},
+    {"nombre": "Hugging Face y CivitAI", "autor": "Sus autores", "licencia": "", "uso": "Descarga de modelos y LoRA", "url": "https://huggingface.co"}
+   ]
+  },
+  {
+   "titulo": "Programa, app e instalador",
+   "items": [
+    {"nombre": "Python", "autor": "Python Software Foundation", "licencia": "PSF-2.0", "uso": "Lenguaje del programa y del entrenador", "url": "https://www.python.org"},
+    {"nombre": "Qt for Python (PySide6)", "autor": "The Qt Company", "licencia": "LGPL-3.0", "uso": "Interfaz del programa de PC", "url": "https://www.qt.io/qt-for-python"},
+    {"nombre": "Pillow", "autor": "Jeffrey A. Clark y colaboradores", "licencia": "MIT-CMU", "uso": "Lectura y escritura de imágenes", "url": "https://python-pillow.org"},
+    {"nombre": "ONNX Runtime", "autor": "Microsoft", "licencia": "MIT", "uso": "Corre los modelos de reconocimiento", "url": "https://onnxruntime.ai"},
+    {"nombre": "OpenCV", "autor": "OpenCV", "licencia": "Apache-2.0", "uso": "Análisis de imagen y caras", "url": "https://opencv.org"},
+    {"nombre": "yt-dlp", "autor": "yt-dlp", "licencia": "Unlicense", "uso": "Capturas de video para los datasets", "url": "https://github.com/yt-dlp/yt-dlp"},
+    {"nombre": "PyInstaller", "autor": "PyInstaller Development Team", "licencia": "GPL-2.0 con excepción", "uso": "Empaquetado del programa de PC", "url": "https://pyinstaller.org"},
+    {"nombre": "Inno Setup", "autor": "Jordan Russell y Martijn Laan", "licencia": "Licencia de Inno Setup", "uso": "Instalador de Windows", "url": "https://jrsoftware.org/isinfo.php"},
+    {"nombre": "Android SDK", "autor": "Google", "licencia": "Apache-2.0", "uso": "App del celular", "url": "https://developer.android.com"}
+   ]
+  }
+ ]
+}

@@ -184,6 +184,7 @@ def windows(sdk=None, jdk=None, con_zip=True):
             "--icon", art / "icon.ico", "--add-data", f"{art};windows/arte",
             "--add-data", f"{mobile};windows/movil",
             "--add-data", f"{ROOT / 'entrenador'};entrenador",
+            "--add-data", f"{ROOT / 'android' / 'assets' / 'creditos.json'};windows",
             "--add-data", f"{build_guide().parent};windows/ayuda",
             ROOT / "windows" / "__main__.py")
     package = release / "KizunaImageForge"
@@ -243,6 +244,10 @@ def stage_setup(fichas=None):
     shutil.rmtree(stage, ignore_errors=True)
     portraits = stage / "fichas" / "retratos"
     portraits.mkdir(parents=True)
+    # Créditos: página del setup antes de instalar y Creditos.txt en la carpeta del programa.
+    sys.path.insert(0, str(ROOT))
+    from windows import creditos
+    (stage / "Creditos.txt").write_text(creditos.como_texto(version=VERSION), encoding="utf-8-sig")
     # LoRAs propias que viajan con el setup (fichas/loras): el programa las copia a la carpeta de LoRAs del motor
     # apenas se descarga. La ficha conserva la LoRA y su disparador.
     incluidas = ["Romelia-von-Graham.safetensors"]
@@ -608,6 +613,7 @@ def android(sdk, jdk):
         assets.mkdir()
         shutil.copy2(ROOT / "android/assets/logo.png", assets / "logo.png")
         shutil.copy2(ROOT / "android/assets/novedades.json", assets / "novedades.json")
+        shutil.copy2(ROOT / "android/assets/creditos.json", assets / "creditos.json")
         shutil.copy2(build_guide(), assets / "instructivo.html")
         generated = tmp / "gen"
         generated.mkdir()

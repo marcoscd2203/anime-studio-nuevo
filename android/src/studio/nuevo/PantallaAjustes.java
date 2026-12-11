@@ -344,6 +344,14 @@ final class PantallaAjustes {
         t = tarjeta(col, "Acerca de");
         versionPc = valor();
         t.addView(Estilo.dato(c, "Kizuna Image Forge en la PC", versionPc));
+        String versionApp = "—";
+        try { versionApp = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception ignorada) { }
+        TextView valorApp = valor();
+        valorApp.setText(versionApp);
+        t.addView(Estilo.dato(c, "App del celular", valorApp), Estilo.arriba(c, 6));
+        TextView creditos = Estilo.secundario(c, "Créditos");
+        creditos.setOnClickListener(v -> { Vibra.toque(v); Creditos.abrir(c, e.capas); });
+        t.addView(creditos, Estilo.arriba(c, 10));
 
         pagina = e.pagina(col, false);
         pintarAnimacion();

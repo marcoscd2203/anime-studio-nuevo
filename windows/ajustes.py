@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QMessageBox, QT
 
 from puente.perfiles import PROFILES
 
-from windows import ayuda, limpieza, red
+from windows import ayuda, creditos, limpieza, red
 from windows.deteccion import output_folder
 from windows.galeria import save_folder
 from windows.ui import (ANIMATION, ANIMATION_STYLES, Card, Dot, GeneratingOverlay, ImageView, Page, button, field, label,
@@ -864,8 +864,34 @@ class SettingsPage(Page):
         card = Card("Acerca de", icon="info")
         data = button("Carpeta de datos", "folder", "ghost")
         data.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.data_dir))))
-        card.add(row(label(f"Kizuna Image Forge {VERSION} · puente local en el puerto {red.HTTP_PORT}", "muted"), None, data))
+        credits = button("Créditos", "info", "ghost", "Los proyectos, modelos y datos en los que se apoya la app")
+        credits.clicked.connect(self.show_credits)
+        card.add(row(label(f"Kizuna Image Forge {VERSION} · puente local en el puerto {red.HTTP_PORT}", "muted"), None,
+                     credits, data))
         return card
+
+    def show_credits(self):
+        """Créditos (android/assets/creditos.json, el mismo de la APK y el setup). Los enlaces abren el navegador."""
+        from PySide6.QtWidgets import QDialog, QHBoxLayout, QTextBrowser
+        from windows import tema
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Créditos · Kizuna Image Forge {VERSION}")
+        box = QVBoxLayout(dialog)
+        box.setContentsMargins(20, 18, 20, 16)
+        view = QTextBrowser()
+        view.setOpenExternalLinks(True)
+        view.setStyleSheet(f"QTextBrowser {{ background: {tema.CARD}; border: 1px solid {tema.BORDER}; "
+                           "border-radius: 10px; padding: 10px; }")
+        view.setHtml(creditos.como_html(acento=tema.ACCENT_HOVER, suave=tema.MUTED))
+        box.addWidget(view, 1)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        close = button("Cerrar", None, "ghost")
+        close.clicked.connect(dialog.accept)
+        buttons.addWidget(close)
+        box.addLayout(buttons)
+        dialog.resize(560, 640)
+        dialog.exec()
 
     def showEvent(self, event):
         super().showEvent(event)

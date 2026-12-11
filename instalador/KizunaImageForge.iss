@@ -61,6 +61,8 @@ WizardImageFile={#Art}\bienvenida_100.png,{#Art}\bienvenida_125.png,{#Art}\bienv
 WizardSmallImageFile={#Art}\icono_100.png,{#Art}\icono_125.png,{#Art}\icono_150.png,{#Art}\icono_175.png,{#Art}\icono_200.png,{#Art}\icono_225.png,{#Art}\icono_250.png
 CloseApplications=yes
 RestartApplications=no
+; Página «Créditos» (los proyectos y modelos en los que se apoya la app) antes de instalar; también queda en {app}.
+InfoBeforeFile={#Extras}\Creditos.txt
 
 [Languages]
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -71,6 +73,9 @@ es.WelcomeLabel2=Este asistente instalará Kizuna Image Forge en tu PC, con la l
 es.FinishedHeadingLabel=Kizuna Image Forge está listo
 es.FinishedLabel=Abrí Kizuna Image Forge: el asistente de configuración descarga el motor y los modelos y deja todo listo. Si lo cerrás antes de terminar, vuelve a aparecer la próxima vez. El instructivo explica cómo usar el programa y la app del celular.
 es.FinishedLabelNoIcons=Kizuna Image Forge se instaló correctamente.
+es.WizardInfoBefore=Créditos
+es.InfoBeforeLabel=Kizuna Image Forge se apoya en el trabajo de estos proyectos, modelos y personas.
+es.InfoBeforeClickLabel=Cuando termines de leer, hacé clic en Siguiente.
 
 [Tasks]
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"
@@ -80,6 +85,7 @@ Source: "{#Art}\banner.png"; Flags: dontcopy
 Source: "firewall.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "..\dist\windows\{#AppVersion}\KizunaImageForge\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Extras}\Instructivo.html"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Extras}\Creditos.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Extras}\fichas\*"; DestDir: "{app}\fichas"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [InstallDelete]
