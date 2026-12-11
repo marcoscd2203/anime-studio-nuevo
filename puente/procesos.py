@@ -158,11 +158,18 @@ def descendientes(pid):
     return orden
 
 
+PROTEGIDOS = set()   # pids que el apagado no cierra: el vigilante que instala la actualización y lo que abra
+
+
 def cerrar_descendientes(pid, saltear=("explorer.exe",)):
-    """Cierra todo lo que abrió pid (salvo el Explorador que abre «Mostrar en carpeta»). Cuántos cerró."""
+    """Cierra todo lo que abrió pid (salvo el Explorador que abre «Mostrar en carpeta» y los PROTEGIDOS con lo que
+    abrieron: el 11-12-2026 el apagado mataba al vigilante de la actualización y el setup nunca arrancaba)."""
     cerrados = 0
+    protegidos = set(PROTEGIDOS)
+    for p in list(PROTEGIDOS):
+        protegidos.update(descendientes(p))
     for hijo in descendientes(pid):
-        if Path(ruta(hijo)).name.lower() in saltear:
+        if Path(ruta(hijo)).name.lower() in saltear or hijo in protegidos:
             continue
         if vivo(hijo) and terminar(hijo, 3):
             cerrados += 1

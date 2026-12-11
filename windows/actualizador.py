@@ -337,9 +337,14 @@ def _launch_outside_job(command, folder):
     # BREAKAWAY_FROM_JOB con consola oculta: sin consola (DETACHED_PROCESS) el PowerShell del vigilante no corría
     flags = 0x01000000 | subprocess.CREATE_NO_WINDOW
     try:
-        subprocess.Popen(command, cwd=str(folder), creationflags=flags,
-                         close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
+        proceso = subprocess.Popen(command, cwd=str(folder), creationflags=flags,
+                                   close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+        try:   # el apagado del programa cierra todo lo que abrió: esto no (si no, el setup nunca arranca)
+            from puente.procesos import PROTEGIDOS
+            PROTEGIDOS.add(proceso.pid)
+        except ImportError:
+            pass
         return True
     except OSError:
         return False
