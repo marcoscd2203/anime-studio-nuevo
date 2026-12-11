@@ -1491,6 +1491,10 @@ def main(start_in_tray=False, show_credentials=False, start_motor=False):
                     library=context.library, desktop=context.desktop,
                     log=user_data() / "puente.log") as server:
             context.server = server
+            if os.name == "nt":   # el OCR japonés para las hojas oficiales: se instala solo (corre como admin)
+                from puente.hoja_personaje import asegurar_ocr_japones
+                threading.Thread(target=asegurar_ocr_japones, args=(user_data() / "ocr-japones.log",),
+                                 daemon=True, name="ocr-japones").start()
             wizard_done = context.preferences.value("asistente/completado", False, type=bool)
             hidden = context.preferences.value("bandeja/iniciar_oculto", False, type=bool) and wizard_done
             # Sin configurar todavía (PC nueva), se abre la ventana con el asistente aunque pidan la bandeja.

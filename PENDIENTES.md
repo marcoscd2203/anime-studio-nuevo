@@ -31,8 +31,15 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - [ ] Autocontrol: la medición de ojos puede tomar un mechón de color (Ran); mostrar en Crear / APK qué corrigió y un interruptor para apagarlo; interruptor «Retocar caras».
 - [ ] Imágenes de COTE: pies cortados de Horikita, camisa naranja de Amasawa, martillo de Alina; rehacer el retrato de Horikita.
 - [ ] Entrenar a Kotori con su hoja; reentrenar a Alina Clover y a Suou Yuki; hoja de Kyouka en alta resolución.
-- [ ] Cierre del programa al recibir un setup local (access violation, `__main__.py:1582`): vigilar `errores-graves.log` y `traspaso.log`.
+- [ ] Cierre del programa al recibir un setup local: en la 1.6.162 la salida es con TerminateProcess (la caída era `os._exit` descargando Qt con hilos vivos) y `traspaso.log` ya no se borra; confirmar en la próxima actualización que no haya entrada nueva en `errores-graves.log`.
 - [ ] Probar en el teléfono lo que solo se ve a la vista (selector de resolución, créditos, novedades) y la página «Créditos» del setup.
+
+**1.6.162 — hojas en japonés y cierre sin caída** (11-12, pedidos: «Si hacelo» al OCR japonés, «revisa el proyecto antes»)
+- [x] Revisión: las actualizaciones 1.6.158-160 seguían cayendo al salir (access violation en `os._exit`, el setup igual instalaba) y `traspaso.log` no existía porque `clean_downloads` borraba todo en `actualizaciones`.
+- [x] Salida con `TerminateProcess` (tipos de ctypes declarados: sin ellos el manejador se cortaba y no hacía nada) y la limpieza respeta `.log`/`.txt`.
+- [x] El programa (admin) instala solo `Language.OCR~~~ja-JP~0.0.1.0` en un hilo al abrir; queda en `ocr-japones.log`.
+- [x] `hoja_personaje`: motor de OCR por idioma, `ficha_japonesa` (身長, スリーサイズ/B-W-H, カップ, 髪, 瞳, 性格) que completa lo que el castellano no leyó.
+- [ ] Probar con la hoja oficial de Kotori (Danbooru 10793297) cuando el paquete japonés esté instalado.
 
 **1.6.161 — ojos de los planos enteros** (11-12, pedido: «los ojos de Yuki no están nada bien»)
 - [x] Causa: el retoque de caras solo buscaba en la imagen agrandada ×2, y ahí no ve las caras medianas (~155-185 px a 832×1216): Yuki, Ran, Ichinose, Sakayanagi, Horikita… quedaban sin retoque y el 4K agrandaba pupilas deformes. Ahora busca también a tamaño normal.

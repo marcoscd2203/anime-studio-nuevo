@@ -20,9 +20,10 @@ from pathlib import Path
 EXTENSIONES = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
 OCR_PS1 = r"""
-param([string]$Ruta)
+param([string]$Ruta, [string]$Idioma = "")
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+$null = [Windows.Globalization.Language, Windows.Globalization, ContentType = WindowsRuntime]
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType = WindowsRuntime]
 $asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and
@@ -32,7 +33,9 @@ $file = Esperar ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Ruta)) ([W
 $stream = Esperar ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
 $dec = Esperar ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
 $bmp = Esperar ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
-$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+if ($Idioma) { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new($Idioma)) }
+else { $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
+if ($null -eq $engine) { exit 3 }
 $res = Esperar ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 foreach ($l in $res.Lines) { $r = $null; foreach ($w in $l.Words) { $r = $w.BoundingRect; break }
@@ -40,9 +43,76 @@ foreach ($l in $res.Lines) { $r = $null; foreach ($w in $l.Words) { $r = $w.Boun
 """
 
 
-def ocr(ruta):
+IDIOMAS_PS1 = r"""
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType = WindowsRuntime]
+[Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag }
+"""
+
+# El paquete de texto japonés de Windows (para las hojas oficiales: 身長, スリーサイズ, 性格). Se instala solo
+# (el programa corre como administrador); sin él las hojas japonesas se leen igual, pero sin esos campos.
+CAPACIDAD_JA = "Language.OCR~~~ja-JP~0.0.1.0"
+INSTALAR_JA_PS1 = r"""
+$ErrorActionPreference = 'Stop'
+try {
+    $c = Get-WindowsCapability -Online -Name '%s'
+    if ($c.State -eq 'Installed') { 'ya instalado'; exit 0 }
+    Add-WindowsCapability -Online -Name '%s' | Out-Null
+    'instalado'
+} catch { 'error: ' + $_.Exception.Message; exit 1 }
+""" % (CAPACIDAD_JA, CAPACIDAD_JA)
+_IDIOMAS = None
+
+
+def _powershell(script, *argumentos, timeout=180):
+    with tempfile.TemporaryDirectory() as carpeta:
+        archivo = Path(carpeta) / "script.ps1"
+        archivo.write_text(script, encoding="utf-8-sig")
+        return subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(archivo),
+                               *argumentos], capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL,
+                              creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+
+
+def idiomas_ocr(refrescar=False):
+    """Las etiquetas de idioma que el OCR de Windows sabe leer («es-MX», «ja»…)."""
+    global _IDIOMAS
+    if _IDIOMAS is None or refrescar:
+        try:
+            salida = _powershell(IDIOMAS_PS1, timeout=60)
+            _IDIOMAS = [x.strip() for x in salida.stdout.decode("utf-8", "replace").splitlines() if x.strip()]
+        except (OSError, subprocess.TimeoutExpired):
+            _IDIOMAS = []
+    return _IDIOMAS
+
+
+def japones_disponible(refrescar=False):
+    return any(x.lower().startswith("ja") for x in idiomas_ocr(refrescar))
+
+
+def asegurar_ocr_japones(registro=None):
+    """Instala el OCR japonés de Windows si falta (necesita administrador; tarda unos minutos la primera vez).
+    Pensado para un hilo de fondo al abrir el programa. Devuelve True si quedó disponible."""
+    if os.name != "nt" or japones_disponible():
+        return os.name == "nt"
+    try:
+        salida = _powershell(INSTALAR_JA_PS1, timeout=1800)
+        texto = salida.stdout.decode("utf-8", "replace").strip() or salida.stderr.decode("utf-8", "replace").strip()
+    except (OSError, subprocess.TimeoutExpired) as error:
+        texto = f"error: {error}"
+    listo = not texto.startswith("error") and japones_disponible(refrescar=True)
+    if registro:
+        try:
+            from datetime import datetime
+            with Path(registro).open("a", encoding="utf-8") as archivo:
+                archivo.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} OCR japonés: {texto}\n")
+        except OSError:
+            pass
+    return listo
+
+
+def ocr(ruta, idioma=""):
     """[(x, y, texto)] de la imagen, con el OCR de Windows sobre la imagen ampliada al doble (la letra chica de las
-    hojas se lee mucho mejor). [] si no hay OCR (otro sistema, sin el idioma)."""
+    hojas se lee mucho mejor). Con «idioma» («ja») usa ese motor. [] si no hay OCR (otro sistema, sin el idioma)."""
     from PIL import Image
     with tempfile.TemporaryDirectory() as carpeta:
         ampliada = Path(carpeta) / "hoja.png"
@@ -55,7 +125,7 @@ def ocr(ruta):
         try:
             salida = subprocess.run(
                 ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Ruta",
-                 str(ampliada)], capture_output=True, timeout=180, stdin=subprocess.DEVNULL,
+                 str(ampliada), *(["-Idioma", idioma] if idioma else [])], capture_output=True, timeout=180, stdin=subprocess.DEVNULL,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         except (OSError, subprocess.TimeoutExpired):
             return []
@@ -295,8 +365,66 @@ def limpiar_ocr(texto):
     return " ".join(buenos).strip(" ,;")
 
 
-def ficha_de_hoja(lineas):
-    """La ficha (positivo sin disparador, ropa, medidas, personalidad, detalles) de las líneas leídas de la hoja."""
+# Hojas oficiales en japonés -------------------------------------------------------------------------------------
+COLORES_JA = [  # lo más específico primero
+    ("ピンク", "pink"), ("桃", "pink"), ("紫", "purple"), ("すみれ", "purple"), ("赤", "red"), ("紅", "red"),
+    ("水色", "light_blue"), ("青", "blue"), ("蒼", "blue"), ("緑", "green"), ("翠", "green"), ("金", "blonde"),
+    ("黄", "yellow"), ("橙", "orange"), ("オレンジ", "orange"), ("茶", "brown"), ("銀", "silver"),
+    ("灰", "grey"), ("グレー", "grey"), ("黒", "black"), ("白", "white"),
+]
+CAMPOS_JA = r"(身長|体重|スリーサイズ|3サイズ|バスト|ウエスト|ヒップ|性格|髪|瞳|誕生日|年齢|血液型|趣味|好き|嫌い|特技|所属|一人称|CV|声優)"
+
+
+def ficha_japonesa(lineas):
+    """{'medidas', 'personalidad', 'pelo', 'ojos'} de las líneas que leyó el OCR japonés. El OCR separa cada
+    carácter con espacios: se juntan antes de buscar. La edad de la hoja no se usa (la edad es de la ficha)."""
+    texto = unicodedata.normalize("NFKC", " ".join(x for _, _, x in lineas))
+    junto = re.sub(r"\s+", "", texto)
+    salida = {"medidas": {}, "personalidad": "", "pelo": "", "ojos": ""}
+    m = re.search(r"身長[:：]?(\d{3})", junto)
+    if m and 120 <= int(m.group(1)) <= 210:
+        salida["medidas"]["altura"] = int(m.group(1))
+    for clave, patron in (("busto", r"(?:バスト|B)[:：]?(\d{2,3})"), ("cintura", r"(?:ウエスト|ウェスト|W)[:：]?(\d{2,3})"),
+                          ("cadera", r"(?:ヒップ|H)[:：]?(\d{2,3})")):
+        m = re.search(patron, junto)
+        if m and 40 <= int(m.group(1)) <= 130:
+            salida["medidas"][clave] = int(m.group(1))
+    m = re.search(r"([A-K])カップ|カップ[:：]?([A-K])|\(([A-K])\)", junto)
+    if m:
+        salida["medidas"]["copa"] = next(x for x in m.groups() if x)
+    m = re.search(r"性格[:：]?(.+?)(?=" + CAMPOS_JA + r"|$)", junto)
+    if m:
+        salida["personalidad"] = m.group(1).strip("。、・:： ")[:200]
+    for clave, patron in (("pelo", r"(?:髪色|髪の色|髪)[:：]?(.{1,6})"), ("ojos", r"(?:瞳の色|瞳|目の色)[:：]?(.{1,6})")):
+        m = re.search(patron, junto)
+        if m:
+            salida[clave] = next((d for palabra, d in COLORES_JA if palabra in m.group(1)), "")
+    return salida
+
+
+def ficha_de_hoja(lineas, lineas_ja=()):
+    """La ficha (positivo sin disparador, ropa, medidas, personalidad, detalles) de las líneas leídas de la hoja.
+    «lineas_ja»: lo que leyó el OCR japonés de la misma hoja; completa lo que el castellano no leyó."""
+    ficha = _ficha_de_hoja(lineas)
+    if not lineas_ja:
+        return ficha
+    ja = ficha_japonesa(lineas_ja)
+    for clave, valor in ja["medidas"].items():
+        ficha["medidas"].setdefault(clave, valor)
+    positivo = [x for x in ficha["positivo"].split(", ") if x]
+    if ja["pelo"] and not any(x.endswith("_hair") and x.split("_")[0] in {c for _, c in COLORES + COLORES_JA}
+                              or x == "strawberry_blonde" for x in positivo):
+        positivo.insert(0, f"{ja['pelo']}_hair")
+    if ja["ojos"] and not any("_eyes" in x for x in positivo):
+        positivo.append(f"({ja['ojos']}_eyes:1.3)")
+    ficha["positivo"] = ", ".join(dict.fromkeys(positivo))
+    if ja["personalidad"] and not ficha["personalidad"]:
+        ficha["personalidad"] = f"(hoja japonesa) {ja['personalidad']}"
+    ficha["detalles"]["japones"] = ja
+    return ficha
+
+
+def _ficha_de_hoja(lineas):
     t = tabla(lineas)
     v = vinetas(lineas)
     p = paleta(lineas)
@@ -541,7 +669,7 @@ def leer_hojas(carpeta):
             return actual   # la escrita a mano (o por Claude desde la hoja) no se pisa
     ficha = {}
     for hoja in hojas:
-        leida = ficha_de_hoja(ocr(hoja))
+        leida = ficha_de_hoja(ocr(hoja), ocr(hoja, "ja") if japones_disponible() else ())
         for clave, valor in leida.items():
             if valor and not ficha.get(clave):
                 ficha[clave] = valor
@@ -554,4 +682,5 @@ def leer_hojas(carpeta):
 
 if __name__ == "__main__":
     import sys
-    print(json.dumps(ficha_de_hoja(ocr(sys.argv[1])), ensure_ascii=False, indent=1))
+    print(json.dumps(ficha_de_hoja(ocr(sys.argv[1]), ocr(sys.argv[1], "ja") if japones_disponible() else ()),
+                     ensure_ascii=False, indent=1))
