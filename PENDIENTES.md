@@ -26,6 +26,12 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
 - Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
 
+**1.6.161 — ojos de los planos enteros** (11-12, pedido: «los ojos de Yuki no están nada bien»)
+- [x] Causa: el retoque de caras solo buscaba en la imagen agrandada ×2, y ahí no ve las caras medianas (~155-185 px a 832×1216): Yuki, Ran, Ichinose, Sakayanagi, Horikita… quedaban sin retoque y el 4K agrandaba pupilas deformes. Ahora busca también a tamaño normal.
+- [x] Fuerza escalonada hasta 190 px (turbo 0,62 → 0,42): las caras medianas se corrigen sin cambiar a la chica. Tono igualado a la cara original (el turbo de cerca aclaraba la piel).
+- [x] Bug de la 1.6.159: con solo el retoque (sin autocontrol) el 4K/2K fallaba (`No module named 'reescalar'`: el Python embebido no suma la carpeta del script).
+- [x] Prueba: Yuki 1080 → retoque + 4K con pupilas y brillos bien; Ichinose casi igual a su original.
+
 **1.6.160 + APK 2.54 — créditos** (11-12, pedido: «agregá los créditos al setup y a la app en acerca de versión»)
 - [x] Un solo archivo `android/assets/creditos.json` (motor y modelos, reconocimiento, datos, programa) → `windows/creditos.py` (HTML para la PC, texto para el setup).
 - [x] PC: Ajustes → Acerca de → botón «Créditos» (diálogo con enlaces). APK: Ajustes → Acerca de → «Créditos» (hoja, cada crédito abre su página) + versión de la app.

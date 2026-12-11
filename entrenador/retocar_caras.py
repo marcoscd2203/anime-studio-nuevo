@@ -20,6 +20,8 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # el Python embebido no suma la carpeta del script
+
 LADO = 1024            # el recorte se genera a este tamaño
 AIRE = 2.4             # lado del recorte, en anchos de la caja de la cara: suma pelo, orejas y cuello
 CARA_CHICA = 0.22      # solo caras más angostas que esta parte del lado menor de la imagen
@@ -27,9 +29,9 @@ CARA_MINIMA = 14       # px en la imagen: se busca en la imagen agrandada ×2 pa
 MAX_CARAS = 6
 # Cuanto más chica la cara, más hay que redibujar: de 0,50 (caja de ~140 px, plano medio) a 0,62 (~40 px, muy lejos).
 # Anima Turbo (CFG ≤ 1,5) con euler; probado con Azuma Himari de cuerpo entero y de lejos (10-12-2026).
-DENOISE_TURBO = (0.50, 0.62)
+DENOISE_TURBO = (0.42, 0.62)
 DENOISE_CFG = (0.38, 0.5)
-CAJA_GRANDE, CAJA_CHICA = 140, 40
+CAJA_GRANDE, CAJA_CHICA = 190, 40   # caras de planos enteros a 832×1216: ~160 px
 LORA_CERCA = 1.8       # de cerca la LoRA de un personaje aguanta casi el doble sin quemar
 LORA_TOPE = 0.9
 LEJOS = re.compile(r"\(?\b(full body|wide shot|very wide shot|from afar|from a distance|distant)\b(:[\d.]+\))?\)?,?\s*",
@@ -63,8 +65,9 @@ def detectar(rgb, xml):
     detector = cv2.CascadeClassifier(str(xml))
     alto, ancho = rgb.shape[:2]
     grande = cv2.resize(rgb, (ancho * 2, alto * 2), interpolation=cv2.INTER_CUBIC)
-    candidatas = sorted(((x // 2, y // 2, w // 2, h // 2) for x, y, w, h in _buscar(detector, grande, 5, CARA_MINIMA * 2)),
-                        key=lambda c: -c[2])
+    # además a tamaño normal: en ×2 se pierden las caras medianas (planos enteros a 832×1216, ~160 px)
+    candidatas = sorted([(x // 2, y // 2, w // 2, h // 2) for x, y, w, h in _buscar(detector, grande, 5, CARA_MINIMA * 2)]
+                        + _buscar(detector, rgb, 5, CARA_MINIMA * 4), key=lambda c: -c[2])
     vistas, elegidas = [], []
     for x, y, w, h in candidatas:
         cx, cy = x + w / 2, y + h / 2
@@ -168,6 +171,23 @@ def grafo_cerca(original, imagen_subida, caja=100):
     return g
 
 
+def igualar_tono(nueva, vieja, mascara):
+    """El turbo de cerca aclara la piel: se lleva el color de la cara retocada (media y contraste por canal, medidos
+    dentro de la elipse) al de la cara original, para que no quede una cara blanca sobre un cuello rosado."""
+    import numpy as np
+    from PIL import Image
+    zona = np.array(mascara) > 128
+    if zona.sum() < 100:
+        return nueva
+    n = np.asarray(nueva, dtype=np.float32)
+    v = np.asarray(vieja, dtype=np.float32)
+    for c in range(3):
+        mn, sn = n[..., c][zona].mean(), n[..., c][zona].std() + 1e-3
+        mv, sv = v[..., c][zona].mean(), v[..., c][zona].std()
+        n[..., c] = (n[..., c] - mn) * min(1.5, max(0.67, sv / sn)) + mv
+    return Image.fromarray(np.clip(n, 0, 255).astype(np.uint8))
+
+
 def retocar(ruta, herramientas, puerto=8188, comfy_dir=None):
     sys.path.append(str(Path(herramientas) / "lib"))
     import numpy as np
@@ -210,6 +230,7 @@ def retocar(ruta, herramientas, puerto=8188, comfy_dir=None):
         mascara = Image.new("L", (lado, lado), 0)
         fx, fy = cx - x0, cy - y0
         ImageDraw.Draw(mascara).ellipse((fx - w * 0.5, fy - w * 0.5, fx + w * 0.5, fy + w * 0.56), fill=255)   # la caja incluye pelo
+        nueva = igualar_tono(nueva, imagen.crop((x0, y0, x0 + lado, y0 + lado)), mascara)
         imagen.paste(nueva, (x0, y0), mascara.filter(ImageFilter.GaussianBlur(max(2, w * 0.12))))
         hechas += 1
     datos = PngImagePlugin.PngInfo()
