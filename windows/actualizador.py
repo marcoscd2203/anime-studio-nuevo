@@ -256,7 +256,8 @@ def clean_downloads(keep=None):
     if not folder.is_dir():
         return
     for path in folder.iterdir():
-        if keep is None or path.name != keep:
+        # solo los setups bajados: los registros (traspaso.log, setup.log) y las carpetas quedan
+        if path.is_file() and path.suffix.lower() not in (".log", ".txt") and (keep is None or path.name != keep):
             try:
                 path.unlink()
             except OSError:

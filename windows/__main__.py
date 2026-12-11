@@ -1591,4 +1591,17 @@ if __name__ == "__main__":
         sys.stderr.flush()
     except Exception:
         pass
-    os._exit(code if isinstance(code, int) else 0)
+    salida = code if isinstance(code, int) else 0
+    if os.name == "nt":
+        # TerminateProcess y no os._exit: os._exit descarga las DLL de Qt mientras los hilos del puente siguen
+        # vivos, y cada cierre (sobre todo al instalar una versión) terminaba con un access violation en esta
+        # línea (errores-graves.log, 1.6.150-161). TerminateProcess termina el proceso sin descargar nada.
+        try:
+            import ctypes
+            kernel = ctypes.windll.kernel32
+            kernel.GetCurrentProcess.restype = ctypes.c_void_p   # sin esto el manejador se corta a 32 bits y falla
+            kernel.TerminateProcess.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+            kernel.TerminateProcess(kernel.GetCurrentProcess(), salida)
+        except Exception:
+            pass
+    os._exit(salida)
