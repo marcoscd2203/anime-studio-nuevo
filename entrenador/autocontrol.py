@@ -107,7 +107,7 @@ def evaluar(generales, caras, esperado, pelo=None, ojos=None):
         if not set(ficha.get("todo", [])) & DOS_COLORES:
             dos = [t for t in DOS_COLORES if generales.get(t, 0) >= UMBRAL_DOS_COLORES]
             if dos:
-                color = next((t for t in ficha.get("pelo", []) if PELO.match(t)), None)
+                color = pelo_pedido(ficha)
                 fallas.append({"tipo": "dos_colores", "etiqueta": color, "visto": dos[0], "peso": 2})
         todo = set(ficha.get("todo", []))
         for lado_a, lado_b in PEINADOS_OPUESTOS:
@@ -468,6 +468,13 @@ SATURACION_MINIMA = {"blonde": 0.18, "brown": 0.15}   # el resto: 0,24 (lo que s
 PARTE_MINIMA = 0.35   # si el grupo del pelo no domina el flequillo, la medición no es confiable
 
 
+def pelo_pedido(ficha):
+    """La primera etiqueta de pelo de la ficha que nombra un color («pink_hair»; «strawberry_blonde», sin color
+    separable, se saltea si hay otra)."""
+    pedidos = [t for t in ficha.get("pelo", []) if PELO.match(t)]
+    return next((t for t in pedidos if PELO.match(t).group(1)), pedidos[0] if pedidos else None)
+
+
 def nombre_de_color(hsv):
     """Etiqueta de pelo para lo medido («light_purple_hair», «black_hair»…): va al negativo de la corrección."""
     tono, sat, val = hsv
@@ -486,12 +493,14 @@ def falla_de_tono(ficha, pelo):
     """La falla de color del pelo medida en los píxeles, o None."""
     if not pelo or pelo.get("parte", 0) < PARTE_MINIMA:
         return None
-    pedido = next((t for t in ficha.get("pelo", []) if PELO.match(t)), None)
+    pedido = pelo_pedido(ficha)
     if not pedido:
         return None
     tono, sat, val = pelo["hsv"]
     todo = set(ficha.get("todo", []))
     base = PELO.match(pedido).group(1)
+    if not base:
+        return None
     claro = pedido.startswith("light_") or pedido in CLAROS or bool(todo & CLAROS) \
         or any(PALABRAS_CLARO.search(t) for t in todo if t.endswith("_hair"))
     visto = nombre_de_color(pelo["hsv"])
@@ -558,8 +567,8 @@ def falla_de_ojos(ficha, ojos):
     return {"tipo": "tono_ojos", "etiqueta": pedido, "visto": visto, "medido": ojos["hsv"], "peso": 3}
 
 
-# Contra el retrato del personaje: el color de su retrato (el que se eligió como cara de la ficha) es la referencia
-# fina; la ficha solo dice «purple_hair». El retrato vale solo si él mismo cumple la ficha (el de Ichinose tiene el pelo
+# Contra el retrato y las hojas del personaje: el color de su retrato (el que se eligió como cara de la ficha) y el de
+# su hoja de personaje son la referencia fina; la ficha solo dice «purple_hair». El retrato vale solo si él mismo cumple la ficha (el de Ichinose tiene el pelo
 # casi blanco por la luz: no sirve de referencia del pelo). La medida se guarda en la memoria y se renueva si cambia.
 TOLERANCIA_TONO_RETRATO = 40       # grados, pelo con color
 TOLERANCIA_OJOS_RETRATO = 45
@@ -570,68 +579,132 @@ TOLERANCIA_SATURACION_RETRATO = 0.22
 CERCA_DE_LA_FICHA = 20
 
 
-def referencia_retrato(mirada, ficha, memoria=None):
-    """{"pelo": medida o None, "ojos": medida o None} del retrato de la ficha; None si no tiene retrato."""
+def medir_referencia(mirada, ruta, hoja=False):
+    """(pelo, ojos) medidos en un retrato o en una hoja de personaje. En la hoja (varias vistas y paneles oscuros) se
+    mide la cara más grande de la parte de arriba (la ilustración principal), recortada con su panel: el «fondo» que
+    se descarta es el de ese panel."""
+    import numpy as np
     from PIL import Image
-    ruta = Path(ficha.get("retrato") or "")
-    if not ficha.get("retrato") or not ruta.is_file():
-        return None
-    marca = f"{ruta.name}:{int(ruta.stat().st_mtime)}"
+    with Image.open(ruta) as imagen:
+        imagen = imagen.convert("RGB")
+    if not hoja:
+        mirada(imagen)
+        return getattr(mirada, "pelo", None), getattr(mirada, "ojos", None)
+    if not mirada.caras:
+        return None, None
+    rgb = np.array(imagen)
+    # la ilustración principal va arriba (a la izquierda); más abajo, el primer plano del ojo y las referencias
+    caras = [c for c in mirada.caras.caras(rgb) if c[2] >= 24 and c[1] + c[3] / 2 < rgb.shape[0] * 0.4]
+    if not caras:
+        return None, None
+    x, y, w, h = max(caras, key=lambda c: c[2] * c[3])
+    x0, y0 = max(0, int(x - 1.2 * w)), max(0, int(y - 0.8 * h))
+    x1, y1 = min(rgb.shape[1], int(x + 2.2 * w)), min(rgb.shape[0], int(y + 2.4 * h))
+    recorte = np.ascontiguousarray(rgb[y0:y1, x0:x1])
+    caja = [(x - x0, y - y0, w, h)]
+    pelo = color_pelo(recorte, caja)
+    return pelo, color_ojos(recorte, caja, pelo)
+
+
+def _pelo_como_pide_la_ficha(ficha, pelo):
+    """Más estricto que el control de cada imagen: una referencia con color tiene que estar en el tono que pide la
+    ficha (la hoja de Ichinose da 69°, amarillento, con «pink_hair» en la ficha)."""
+    if not pelo or pelo.get("parte", 0) < PARTE_MINIMA or falla_de_tono(ficha, pelo):
+        return False
+    pedido = pelo_pedido(ficha)
+    base = PELO.match(pedido).group(1) if pedido else None
+    if base in TONO_COLOR and pelo["hsv"][1] >= 0.15 and pelo["hsv"][2] >= 0.3:
+        return _distancia_tono(pelo["hsv"][0], TONO_COLOR[base]) <= 45
+    return True
+
+
+def _referencia_valida(ficha, pelo, ojos):
+    """Solo sirve de referencia lo que cumple la ficha (un retrato con el pelo lavado por la luz no, ni una hoja con
+    el pelo de otro color que el que eligió el usuario)."""
+    return (pelo if _pelo_como_pide_la_ficha(ficha, pelo) else None,
+            ojos if ojos and ojos.get("pixeles", 0) >= 30 and ojos["hsv"][1] >= 0.35 and ojos["hsv"][2] >= 0.4
+            and not falla_de_ojos(ficha, dict(ojos, pixeles=max(50, ojos["pixeles"]))) else None)
+
+
+def referencias_de_color(mirada, ficha, memoria=None):
+    """[{origen, pelo, ojos}] del retrato y de las hojas de personaje de la ficha (las válidas). Se miden una vez y
+    quedan en la memoria del autocontrol; se vuelven a medir si cambia algún archivo."""
+    fuentes = []
+    if ficha.get("retrato") and Path(ficha["retrato"]).is_file():
+        fuentes.append(("retrato", Path(ficha["retrato"]), False))
+    for hoja in (ficha.get("hojas") or [])[:3]:
+        if Path(hoja).is_file():
+            fuentes.append((f"hoja {Path(hoja).name}", Path(hoja), True))
+    if not fuentes:
+        return []
+    marca = "|".join(f"{ruta.name}:{int(ruta.stat().st_mtime)}" for _, ruta, _ in fuentes)
     datos = {}
     if memoria and Path(memoria).is_file():
         try:
             datos = json.loads(Path(memoria).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             datos = {}
-    guardada = (datos.get(ficha.get("nombre", "")) or {}).get("retrato")
+    guardada = (datos.get(ficha.get("nombre", "")) or {}).get("referencias")
     if isinstance(guardada, dict) and guardada.get("marca") == marca:
-        return guardada
-    with Image.open(ruta) as imagen:
-        mirada(imagen.convert("RGB"))
-    pelo, ojos = getattr(mirada, "pelo", None), getattr(mirada, "ojos", None)
-    referencia = {"marca": marca,
-                  "pelo": pelo if pelo and pelo.get("parte", 0) >= PARTE_MINIMA and not falla_de_tono(ficha, pelo)
-                  else None,
-                  "ojos": ojos if ojos and ojos.get("pixeles", 0) >= 50 and ojos["hsv"][1] >= 0.35
-                  and ojos["hsv"][2] >= 0.4 and not falla_de_ojos(ficha, ojos) else None}
+        return guardada.get("fuentes") or []
+    medidas = []
+    for origen, ruta, es_hoja in fuentes:
+        try:
+            pelo, ojos = _referencia_valida(ficha, *medir_referencia(mirada, ruta, es_hoja))
+        except Exception:  # noqa: BLE001 — una hoja que no se puede medir no frena el control
+            continue
+        if pelo or ojos:
+            medidas.append({"origen": origen, "pelo": pelo, "ojos": ojos})
     if memoria:
         try:
-            datos.setdefault(ficha.get("nombre", ""), {"imagenes": 0, "fallas": {}})["retrato"] = referencia
+            ficha_memoria = datos.setdefault(ficha.get("nombre", ""), {"imagenes": 0, "fallas": {}})
+            ficha_memoria.pop("retrato", None)
+            ficha_memoria["referencias"] = {"marca": marca, "fuentes": medidas}
             temporal = Path(memoria).with_suffix(".tmp")
-            temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+            temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=1, default=float), encoding="utf-8")
             temporal.replace(memoria)
         except OSError:
             pass
-    return referencia
+    return medidas
+
+
+def _aparta_pelo(ref, pelo, base):
+    """El tono de pelo visto si «pelo» se aparta de la referencia; None si se parece."""
+    (t0, s0, v0), (t1, s1, v1) = ref["hsv"], pelo["hsv"]
+    acromatico = base in ("black", "white", "grey", "silver")
+    if v1 - v0 > TOLERANCIA_VALOR_RETRATO:
+        return f"light_{base}_hair" if not acromatico else nombre_de_color(pelo["hsv"])
+    if v0 - v1 > TOLERANCIA_VALOR_RETRATO:
+        return f"dark_{base}_hair" if not acromatico else nombre_de_color(pelo["hsv"])
+    if base != "black" and s0 - s1 > TOLERANCIA_SATURACION_RETRATO and v1 > 0.6:
+        return f"light_{base}_hair, pale hair"
+    if base != "black" and s0 >= 0.2 and s1 >= 0.2 and _distancia_tono(t0, t1) > TOLERANCIA_TONO_RETRATO \
+            and _distancia_tono(t1, TONO_COLOR.get(base, t0)) > CERCA_DE_LA_FICHA:
+        return nombre_de_color(pelo["hsv"])
+    return None
 
 
 def fallas_contra_retrato(ficha, pelo, ojos):
-    """Lo que se aparta del color del retrato: [{tipo: retrato_pelo | retrato_ojos, ...}]."""
-    fallas, ref = [], ficha.get("referencia") or {}
-    pedido = next((t for t in ficha.get("pelo", []) if PELO.match(t)), None)
-    if pedido and ref.get("pelo") and pelo and pelo.get("parte", 0) >= PARTE_MINIMA:
-        (t0, s0, v0), (t1, s1, v1) = ref["pelo"]["hsv"], pelo["hsv"]
-        base = PELO.match(pedido).group(1)
-        visto = None
-        if v1 - v0 > TOLERANCIA_VALOR_RETRATO:
-            visto = f"light_{base}_hair" if base not in ("black", "white", "grey", "silver") else nombre_de_color(pelo["hsv"])
-        elif v0 - v1 > TOLERANCIA_VALOR_RETRATO:
-            visto = f"dark_{base}_hair" if base not in ("black", "white", "grey", "silver") else nombre_de_color(pelo["hsv"])
-        elif base != "black" and s0 - s1 > TOLERANCIA_SATURACION_RETRATO and v1 > 0.6:
-            visto = f"light_{base}_hair, pale hair"
-        elif base != "black" and s0 >= 0.2 and s1 >= 0.2 and _distancia_tono(t0, t1) > TOLERANCIA_TONO_RETRATO \
-                and _distancia_tono(t1, TONO_COLOR.get(base, t0)) > CERCA_DE_LA_FICHA:
-            visto = nombre_de_color(pelo["hsv"])
-        if visto:
-            fallas.append({"tipo": "retrato_pelo", "etiqueta": pedido, "visto": visto if visto != pedido else None,
-                           "medido": pelo["hsv"], "retrato": ref["pelo"]["hsv"], "peso": 2})
+    """Lo que se aparta del color de TODAS las referencias (retrato y hojas): [{tipo: retrato_pelo | retrato_ojos}].
+    Basta con parecerse a una: el retrato y la hoja pueden diferir un poco por la luz y los dos son el personaje."""
+    fallas, refs = [], ficha.get("referencias") or []
+    pedido = pelo_pedido(ficha)
+    con_pelo = [r for r in refs if r.get("pelo")]
+    base = PELO.match(pedido).group(1) if pedido else None
+    if base and con_pelo and pelo and pelo.get("parte", 0) >= PARTE_MINIMA:
+        vistos = [_aparta_pelo(r["pelo"], pelo, base) for r in con_pelo]
+        if all(vistos):
+            fallas.append({"tipo": "retrato_pelo", "etiqueta": pedido, "visto": vistos[0] if vistos[0] != pedido else None,
+                           "medido": pelo["hsv"], "referencias": [r["origen"] for r in con_pelo], "peso": 2})
     pedido = next((t for t in ficha.get("ojos", []) if OJOS.match(t)), None)
-    if pedido and ref.get("ojos") and ojos and ojos.get("pixeles", 0) >= 50 and ojos["hsv"][1] >= 0.35 \
-            and ojos["hsv"][2] >= 0.4 and _distancia_tono(ref["ojos"]["hsv"][0], ojos["hsv"][0]) > TOLERANCIA_OJOS_RETRATO \
+    con_ojos = [r for r in refs if r.get("ojos")]
+    if pedido and con_ojos and ojos and ojos.get("pixeles", 0) >= 50 and ojos["hsv"][1] >= 0.35 \
+            and ojos["hsv"][2] >= 0.4 \
+            and all(_distancia_tono(r["ojos"]["hsv"][0], ojos["hsv"][0]) > TOLERANCIA_OJOS_RETRATO for r in con_ojos) \
             and all(_distancia_tono(ojos["hsv"][0], c) > CERCA_DE_LA_FICHA for c in centros_ojos(ficha)):
         visto = min(NOMBRE_OJOS, key=lambda c: _distancia_tono(ojos["hsv"][0], NOMBRE_OJOS[c])) + "_eyes"
         fallas.append({"tipo": "retrato_ojos", "etiqueta": pedido, "visto": visto if visto != pedido else None,
-                       "medido": ojos["hsv"], "retrato": ref["ojos"]["hsv"], "peso": 2})
+                       "medido": ojos["hsv"], "referencias": [r["origen"] for r in con_ojos], "peso": 2})
     return fallas
 
 
@@ -697,9 +770,9 @@ def controlar(ruta, herramientas, esperado, puerto=8188, comfy_dir=None, memoria
         return {"motivo": "ya controlada"}
     mirada = Mirada(herramientas)
     fichas = esperado.get("fichas") or []
-    if len(fichas) == 1 and fichas[0].get("retrato"):
+    if len(fichas) == 1 and (fichas[0].get("retrato") or fichas[0].get("hojas")):
         try:
-            fichas[0]["referencia"] = referencia_retrato(mirada, fichas[0], memoria)
+            fichas[0]["referencias"] = referencias_de_color(mirada, fichas[0], memoria)
         except Exception:  # noqa: BLE001 — sin referencia queda la comparación con la ficha
             pass
 

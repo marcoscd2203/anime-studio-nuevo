@@ -45,7 +45,8 @@ def esperado(fichas, positivo, traje_original=True, retratos=None):
     """Lo que la imagen tiene que mostrar, para el control: {fichas: [{nombre, pelo, ojos, todo, prohibidas}],
     personas, cuerpo_entero}. Prohibidas: el negativo de la ficha y, con su traje original, el de ropa (con otro
     traje, «white_shirt» puede ser justo lo que se pidió); nada de lo que el positivo de esta imagen pide.
-    retratos: la carpeta de los retratos; el de cada ficha sirve de referencia del color de pelo y ojos."""
+    retratos: la carpeta de los retratos; el de cada ficha y sus hojas de personaje (datasets/<nombre>/hojas) sirven
+    de referencia del color de pelo y ojos."""
     pedidas = set(_etiquetas(positivo))
     lista = []
     for ficha in fichas or []:
@@ -58,6 +59,12 @@ def esperado(fichas, positivo, traje_original=True, retratos=None):
         retrato = Path(retratos) / str(ficha.get("retrato") or "") if retratos and ficha.get("retrato") else None
         if retrato and retrato.is_file():
             lista[-1]["retrato"] = str(retrato)
+        carpeta = Path(retratos).parent / "datasets" / str(ficha.get("nombre", "")) / "hojas" if retratos else None
+        if carpeta and ficha.get("nombre") and carpeta.is_dir():
+            hojas = sorted((p for p in carpeta.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")),
+                           key=lambda p: (p.name.startswith("web-"), p.name.lower()))   # las del usuario primero
+            if hojas:
+                lista[-1]["hojas"] = [str(p) for p in hojas[:3]]
     varias = VARIAS.search(positivo or "")
     personas = max(len(lista), int(varias.group(1)) if varias and varias.group(1) else 2 if varias else 1)
     return {"fichas": lista, "personas": personas, "cuerpo_entero": bool(CUERPO_ENTERO.search(positivo or ""))}
