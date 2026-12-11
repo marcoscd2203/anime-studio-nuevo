@@ -949,6 +949,15 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
     trainer = Entrenador(lambda: (fresh_value("motor/python"), fresh_value("motor/main")), studio.busy, data_dir,
                          lambda: fresh_value("entrenar/carpeta"))
     window.trainer = trainer   # el botón de encendido corta el entrenamiento al apagar
+
+    def completar_colores():
+        try:
+            trainer.completar_colores(library)
+        except Exception:  # noqa: BLE001 — sin colores del retrato quedan las fichas como están
+            pass
+    colores_timer = threading.Timer(90, completar_colores)   # después del arranque: no compite con abrir el motor
+    colores_timer.daemon = True
+    colores_timer.start()
     train = TrainPage(studio, library, preferences, trainer)
     stack = disposicion.Paginas()
     for page in (create, catalog, scene, gallery, train, motor_page, settings):

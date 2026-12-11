@@ -1212,6 +1212,38 @@ class Entrenador:
                         nombre=nombre)
         self._trajes_de_hojas(carpeta, nombre)
 
+    def completar_colores(self, library):
+        """Fichas sin color de pelo o de ojos: se leen de su retrato (entrenador/colores_retrato.py, etiquetador
+        WD en el Python del motor) y se suman con puente/mejorar_fichas. Una vez por ficha, en segundo plano."""
+        from puente import mejorar_fichas
+        lista = mejorar_fichas.sin_colores(library)
+        python, script = self.paths()[0], script_entrenador("colores_retrato.py")
+        if not lista or not python or not Path(python).is_file() or not script.is_file():
+            return {}
+        archivo = self.jobs.parent / "colores_retrato.tmp.json"
+        archivo.write_text(json.dumps(lista, ensure_ascii=False), encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            proceso = subprocess.run([python, "-s", "-X", "utf8", "-u", str(script), "--lista", str(archivo),
+                                      "--herramientas", str(self.jobs.parent / "herramientas")],
+                                     stdin=subprocess.DEVNULL, capture_output=True, env=env, text=True,
+                                     encoding="utf-8", errors="replace", timeout=900,
+                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except (OSError, subprocess.TimeoutExpired):
+            return {}
+        finally:
+            archivo.unlink(missing_ok=True)
+        for linea in proceso.stdout.splitlines():
+            if linea.startswith("RESULTADO "):
+                try:
+                    colores = json.loads(linea[10:])
+                except ValueError:
+                    return {}
+                if "error" in colores:
+                    return {}
+                return mejorar_fichas.mejorar_biblioteca(library, colores)
+        return {}
+
     def _trajes_de_hojas(self, carpeta, nombre):
         """Los trajes alternativos de la hoja: el OCR ubica cada imagen de la sección «Trajes alternativos»
         (puente/hoja_personaje.guardar_trajes_hoja) y entrenador/trajes_hoja.py, con el Python del motor, la etiqueta

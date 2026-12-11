@@ -206,6 +206,11 @@ class Library:
         self._characters = None
         self._mobile = None
         self.seed_characters()
+        try:   # las reglas que se corrigieron a mano, pasadas a todas las fichas (una vez por versión)
+            from puente.mejorar_fichas import mejorar_biblioteca
+            mejorar_biblioteca(self)
+        except Exception:  # noqa: BLE001 — una mejora que falla no frena la biblioteca
+            pass
 
     def seed_characters(self):
         """Primera vez en una PC: copia las fichas y retratos que trae el instalador (carpeta «fichas» al lado
