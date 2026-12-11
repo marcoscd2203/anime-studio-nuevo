@@ -411,10 +411,65 @@ ROUTINE = "Rutina"
 ROUTINE_LINE = re.compile(r"^\s*rutina\s*[·—:\-–]\s*(.+)$", re.I | re.M)
 
 
+# La rutina escrita en prosa (la de las hojas de personaje y la web: «Estudia sola en su cuarto o en la biblioteca;
+# cocina bien…») iba entera al prompt como si fuera una actividad. Se pasa a actividades con esta tabla; el
+# refinador general traducía «estudia» como «studio background» y «grupo» como «group».
+ROUTINE_WORDS = (
+    (r"\bestudi|\bdeberes|\btarea", "studying, holding pencil, notebook"),
+    (r"biblioteca", "library, bookshelf, holding book"),
+    (r"\blee\b|\bleer|\blibro|novela|manga", "reading, holding book"),
+    (r"cocin", "cooking, apron, kitchen"),
+    (r"ajedrez", "chess, playing chess, chess piece"),
+    (r"\bt[eé]\b|tetera", "holding cup, drinking, teacup"),
+    (r"caf[eé]", "holding cup, coffee"),
+    (r"camin|pase|bast[oó]n", "walking"),
+    (r"deport|entren|corre|gimnas|atletis", "sportswear, running"),
+    (r"nad[ao]|pileta|piscina", "swimming, swimsuit"),
+    (r"canta|karaoke", "singing, microphone"),
+    (r"guitarra", "playing guitar, holding instrument"),
+    (r"piano", "playing piano"),
+    (r"m[uú]sica|auricular", "earphones, listening to music"),
+    (r"dibuj|pinta|ilustr", "drawing, holding pencil, sketchbook"),
+    (r"videojuego|juega.*(consola|juegos)|gamer", "playing games, holding controller"),
+    (r"compras|tienda", "shopping, shopping bag"),
+    (r"consejo estudiantil|organiza|reuni[oó]n|lider", "holding clipboard, holding paper"),
+    (r"cuarto|habitaci[oó]n|residencia|dormitorio", "bedroom, sitting on bed"),
+    (r"durm|siesta", "sleeping, lying"),
+    (r"come|almuerz|desayun|bento|comida", "eating, holding food"),
+    (r"tel[eé]fono|celular|m[oó]vil", "holding phone, looking at phone"),
+    (r"jard[ií]n|flores|plantas", "garden, watering can, flowers"),
+    (r"\bclase\b|aula|escuela", "classroom, sitting, desk"),
+)
+
+
+def _routine_tags(text):
+    """Las actividades de una rutina en prosa, en el orden en que aparecen."""
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", text.lower()).encode("ascii", "ignore").decode()
+    found = []
+    for pattern, tags in ROUTINE_WORDS:
+        hit = re.search(unicodedata.normalize("NFKD", pattern).encode("ascii", "ignore").decode(), plain)
+        if hit and tags not in (t for _, t in found):
+            found.append((hit.start(), tags))
+    return tuple(tags for _, tags in sorted(found))
+
+
+def _is_activity(item):
+    """«holding bread, apron» sí; «Lidera la Clase A desde su asiento» no (prosa: no va al prompt)."""
+    parts = [part.strip() for part in item.split(",") if part.strip()]
+    return bool(parts) and item.isascii() and all(len(part.split()) <= 4 for part in parts)
+
+
 def routine_of(entry):
-    """Rutina de una ficha: las actividades de su día, separadas por «|» en la línea «Rutina · …» de sus notas."""
+    """Rutina de una ficha: las actividades de su día, separadas por «|» en la línea «Rutina · …» de sus notas. Lo
+    escrito en prosa (después de «;» o sin «|») se pasa a actividades; nunca entra al prompt como texto."""
     found = ROUTINE_LINE.search(str((entry or {}).get("notas", "")))
-    return tuple(item.strip(" ,") for item in found.group(1).split("|") if item.strip(" ,")) if found else ()
+    if not found:
+        return ()
+    items = [item.strip(" ,.") for chunk in found.group(1).split("|") for item in chunk.split(";") if item.strip(" ,.")]
+    activities = [item for item in items if _is_activity(item)]
+    prose = " ".join(item for item in items if not _is_activity(item))
+    return tuple(dict.fromkeys(activities + list(_routine_tags(prose) if prose else ())))
 
 
 def routine_moment(rng, routine=()):

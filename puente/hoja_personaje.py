@@ -380,6 +380,101 @@ def ficha_de_hoja(lineas):
             "detalles": {"tabla": t, "vinetas": v, "paleta": p}}
 
 
+# Trajes alternativos de la hoja --------------------------------------------------------------------------------
+# Las hojas traen una sección «TRAJES ALTERNATIVOS / OUTFITS» con una fila de imágenes y el nombre de cada traje
+# debajo. Acá se ubica la caja de cada imagen (las columnas son parejas entre el título y la sección de al lado);
+# entrenador/trajes_hoja.py la recorta y la etiqueta con WD para sacar sus prendas. Es lo que se hacía a mano con
+# las hojas de Classroom of the Elite (11-12-2026): los trajes del dataset traían armaduras y enfermeras de fan art.
+TITULO_TRAJES = re.compile(r"trajes?\s+alternativ|outfits?\b|vestuario\s+alternativ")
+NOMBRES_TRAJE = (   # (patrón sobre el texto leído, con los errores típicos del OCR; nombre)
+    (r"unifor.*(sin|cin)\s*blaz|sin\s*blaz", "Uniforme sin blazer"),
+    (r"unifor|blazer", "Uniforme"),
+    (r"depor|deper|gimnas|sport|educaci.n\s*f", "Deportivo"),
+    (r"ba[nñ]o|batio|bano\b|playa|piscina|swim|bikini|malla", "Traje de baño"),
+    (r"estar|relaj|en\s*casa|pijama|dormir", "Ropa de estar"),
+    (r"vestido|formal|fermal|fiesta|gala", "Vestido formal"),
+    (r"paseo", "De paseo"),
+    (r"salida", "Casual de salida"),
+    (r"casu.l.*invier", "Casual de invierno"),
+    (r"casu.l.*verano", "Casual de verano"),
+    (r"invier|abrigo|frio", "Invierno"),
+    (r"verano|calor", "Verano"),
+    (r"kimono|yukata", "Kimono"),
+    (r"casual|diari|rapa|repa", "Casual"),
+)
+
+
+def nombre_traje(texto):
+    t = plano(texto)
+    return next((nombre for patron, nombre in NOMBRES_TRAJE if re.search(patron, t)),
+                " ".join(texto.split()).strip(" ()").capitalize() or "Traje")
+
+
+def trajes_de_hoja(lineas, ancho):
+    """[{nombre, caja: [x0, y0, x1, y1]}] de la sección de trajes alternativos de la hoja; [] si no la tiene."""
+    titulo = next(((x, y) for x, y, t in lineas if TITULO_TRAJES.search(plano(t))), None)
+    if not titulo:
+        return []
+    tx, ty = titulo
+    vecinos = [x for x, y, t in lineas if abs(y - ty) <= 14 and x > tx + 150]   # el título de la sección de al lado
+    izquierda, derecha = max(0, tx - 10), (min(vecinos) - 8 if vecinos else ancho)
+    debajo = sorted(((x, y, t) for x, y, t in lineas if izquierda <= x < derecha and ty + 60 < y < ty + 500
+                     and not TITULO_TRAJES.search(plano(t))), key=lambda l: l[1])
+    if not debajo:
+        return []
+    fila = debajo[0][1]
+    primeras = sorted(x for x, y, t in debajo if y <= fila + 8)
+    columnas = []
+    for x in primeras:   # «raje» y «e bano» leídos aparte son un solo nombre
+        if columnas and x - columnas[-1] < 45:
+            continue
+        columnas.append(x)
+    if not 2 <= len(columnas) <= 10:
+        return []
+    paso = (derecha - izquierda) / len(columnas)
+    nombres = [[] for _ in columnas]
+    for x, y, t in debajo:
+        if y <= fila + 30:   # el nombre ocupa una o dos líneas
+            nombres[min(len(columnas) - 1, max(0, int((x - izquierda + 4) / paso)))].append((y, x, t))
+    trajes = []
+    for i, partes in enumerate(nombres):
+        texto = " ".join(t for _, _, t in sorted(partes))
+        trajes.append({"nombre": nombre_traje(texto), "leido": texto,
+                       "caja": [round(izquierda + i * paso), ty + 20, round(izquierda + (i + 1) * paso), fila - 3]})
+    vistos = set()
+    for traje in trajes:   # dos «Casual» en la misma hoja: el segundo con su número
+        base, n = traje["nombre"], 2
+        while traje["nombre"] in vistos:
+            traje["nombre"], n = f"{base} {n}", n + 1
+        vistos.add(traje["nombre"])
+    return trajes
+
+
+def guardar_trajes_hoja(carpeta):
+    """Ubica los trajes alternativos de las hojas de «hojas/» y los deja en «trajes-hoja.json» para que
+    entrenador/trajes_hoja.py los etiquete. Una vez por hoja (si cambian las hojas, se vuelve a leer)."""
+    from PIL import Image
+    carpeta = Path(carpeta)
+    hojas = sorted((p for p in (carpeta / "hojas").glob("*") if p.suffix.lower() in EXTENSIONES),
+                   key=lambda p: (p.name.startswith("web-"), p.name.lower())) if (carpeta / "hojas").is_dir() else []
+    destino = carpeta / "trajes-hoja.json"
+    try:
+        previo = json.loads(destino.read_text(encoding="utf-8")) if destino.is_file() else {}
+    except (OSError, ValueError):
+        previo = {}
+    if previo.get("hoja") and (carpeta / "hojas" / previo["hoja"]).is_file():
+        return previo
+    for hoja in hojas:
+        with Image.open(hoja) as imagen:
+            ancho = imagen.width
+        trajes = trajes_de_hoja(ocr(hoja), ancho)
+        if trajes:
+            datos = {"hoja": hoja.name, "trajes": trajes}
+            destino.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+            return datos
+    return {}
+
+
 CONSULTAS_HOJA = ("reference_sheet", "color_guide", "settei", "turnaround")
 MARCA_BUSCADAS = ".buscadas-en-la-web"
 

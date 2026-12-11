@@ -60,6 +60,12 @@ TEXTO = re.compile(r"^(signature|artist_name|(.+_)?username|watermark|web_addres
                    r"(.+_)?logo|copyright_name|copyright_notice|copyright|character_name|border|"
                    r"(white|black|outside|colored|rounded)_border|framed|pillarboxed|letterboxed|speech_bubble|"
                    r"autograph|patterned_background|texto_en_borde)$")
+# Peinados que se excluyen: la ficha pide uno y la imagen muestra el otro (Horikita, una trenza al costado, salía con
+# dos). Cada par se mira en los dos sentidos.
+PEINADOS_OPUESTOS = (({"single_braid", "side_braid"}, {"twin_braids", "crown_braid"}),
+                     ({"twintails", "two_side_up", "low_twintails"}, {"ponytail", "high_ponytail", "side_ponytail"}),
+                     ({"short_hair", "very_short_hair"}, {"long_hair", "very_long_hair", "absurdly_long_hair"}))
+UMBRAL_PROHIBIDA = 0.5
 CORTADA = ("cowboy_shot", "upper_body", "portrait", "close-up", "lower_body", "head_out_of_frame")
 PIDE_CUERPO = re.compile(r"\b(full[ _]body)\b", re.IGNORECASE)
 
@@ -90,6 +96,19 @@ def evaluar(generales, caras, esperado):
             if dos:
                 color = next((t for t in ficha.get("pelo", []) if PELO.match(t)), None)
                 fallas.append({"tipo": "dos_colores", "etiqueta": color, "visto": dos[0], "peso": 2})
+        todo = set(ficha.get("todo", []))
+        for lado_a, lado_b in PEINADOS_OPUESTOS:
+            for pedido, opuesto in ((lado_a, lado_b), (lado_b, lado_a)):
+                if not todo & pedido:
+                    continue
+                visto = max(opuesto, key=lambda t: generales.get(t, 0))
+                if generales.get(visto, 0) >= UMBRAL_PROHIBIDA and max(generales.get(t, 0) for t in pedido) < 0.3:
+                    fallas.append({"tipo": "peinado", "etiqueta": next(t for t in ficha["todo"] if t in pedido),
+                                   "visto": visto, "peso": 2})
+        # lo que la ficha prohíbe (su negativo y, con el traje original, el de ropa) y la imagen muestra igual
+        for prohibida in ficha.get("prohibidas", []):
+            if generales.get(prohibida, 0) >= UMBRAL_PROHIBIDA:
+                fallas.append({"tipo": "prohibida", "visto": prohibida, "peso": 2})
     textos = sorted((t for t, p in generales.items() if p >= UMBRAL_TEXTO and TEXTO.match(t)),
                     key=lambda t: -generales[t])
     if textos:
@@ -147,7 +166,7 @@ def ajustes(fallas):
         if falla.get("etiqueta"):
             refuerzos.append(falla["etiqueta"])
         refuerzos.extend(POSITIVO_FALLA.get(falla["tipo"], []))
-        if falla["tipo"] in ("pelo", "ojos") and falla.get("visto"):
+        if falla["tipo"] in ("pelo", "ojos", "peinado", "prohibida") and falla.get("visto"):
             negativo.append(falla["visto"].replace("_", " "))
         if falla["tipo"] in NEGATIVO_FALLA:
             negativo.append(NEGATIVO_FALLA[falla["tipo"]])
@@ -239,8 +258,11 @@ def anotar(memoria, esperado, fallas_originales):
     ficha = datos.setdefault(nombre, {"imagenes": 0, "fallas": {}})
     ficha["imagenes"] += 1
     for falla in fallas_originales:
-        clave = f"{falla['tipo']}:{falla.get('etiqueta') or ''}"
+        etiqueta = falla.get("visto") if falla["tipo"] == "prohibida" else falla.get("etiqueta")
+        clave = f"{falla['tipo']}:{etiqueta or ''}"
         ficha["fallas"][clave] = ficha["fallas"].get(clave, 0) + 1
+        if falla["tipo"] in ("pelo", "ojos", "peinado") and falla.get("visto"):
+            ficha.setdefault("vistos", {})[clave] = falla["visto"]   # lo que sale en su lugar: va al negativo
     ficha["actualizado"] = int(time.time())
     temporal = ruta.with_suffix(".tmp")
     temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -436,7 +458,8 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--imagen", required=True)
     a.add_argument("--herramientas", required=True)
-    a.add_argument("--esperado", required=True, help="JSON: {fichas: [{nombre, pelo, ojos, todo}], personas, cuerpo_entero}")
+    a.add_argument("--esperado", required=True,
+                   help="JSON: {fichas: [{nombre, pelo, ojos, todo, prohibidas}], personas, cuerpo_entero}")
     a.add_argument("--memoria", help="archivo donde se cuentan las fallas por personaje")
     a.add_argument("--puerto", type=int, default=8188)
     a.add_argument("--comfy")

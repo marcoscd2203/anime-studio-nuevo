@@ -30,20 +30,30 @@ NEGATIVO_FALLA = {   # el mismo de entrenador/autocontrol.py
     "encuadre": "cowboy shot, upper body, close-up, cropped legs, head out of frame",
 }
 ARCHIVO = "autocontrol.json"
+# Del negativo de la ficha se controlan las prendas, peinados, colores y accesorios; el cuerpo no (el etiquetador
+# confunde talles vecinos: «large_breasts» en un busto mediano) ni lo genérico de calidad.
+NO_CONTROLAR = re.compile(r"breasts|chest|hips|thighs|waist|plump|curvy|muscular|petite|tall|short_stature|"
+                          r"quality|score_|blurry|lowres|jpeg|artifacts|bad_|extra_|missing_|fewer_|deformed|"
+                          r"signature|artist|watermark|text|username|logo|clone|duplicate|multiple|split|^\d|girls$|boys$")
 
 
 def _etiquetas(texto):
     return [to_tag(re.sub(r"^\(+|:[\d.]+\)+$|\)+$", "", parte.strip())) for parte in split(texto or "") if parte.strip()]
 
 
-def esperado(fichas, positivo):
-    """Lo que la imagen tiene que mostrar, para el control: {fichas: [{nombre, pelo, ojos, todo}], personas,
-    cuerpo_entero}."""
+def esperado(fichas, positivo, traje_original=True):
+    """Lo que la imagen tiene que mostrar, para el control: {fichas: [{nombre, pelo, ojos, todo, prohibidas}],
+    personas, cuerpo_entero}. Prohibidas: el negativo de la ficha y, con su traje original, el de ropa (con otro
+    traje, «white_shirt» puede ser justo lo que se pidió); nada de lo que el positivo de esta imagen pide."""
+    pedidas = set(_etiquetas(positivo))
     lista = []
     for ficha in fichas or []:
         todo = _etiquetas(ficha.get("positivo", ""))
+        fuentes = [ficha.get("negativo", "")] + ([ficha.get("ropa_negativo", "")] if traje_original else [])
+        prohibidas = [t for t in dict.fromkeys(_etiquetas(", ".join(fuentes)))
+                      if t and t not in pedidas and t not in todo and not NO_CONTROLAR.search(t)]
         lista.append({"nombre": str(ficha.get("nombre", "")), "pelo": [t for t in todo if PELO.match(t)],
-                      "ojos": [t for t in todo if OJOS.match(t)], "todo": todo})
+                      "ojos": [t for t in todo if OJOS.match(t)], "todo": todo, "prohibidas": prohibidas})
     varias = VARIAS.search(positivo or "")
     personas = max(len(lista), int(varias.group(1)) if varias and varias.group(1) else 2 if varias else 1)
     return {"fichas": lista, "personas": personas, "cuerpo_entero": bool(CUERPO_ENTERO.search(positivo or ""))}
@@ -66,12 +76,17 @@ def aprendido(ruta, nombre):
         if veces / datos["imagenes"] < PARTE:
             continue
         tipo, _, etiqueta = clave.partition(":")
+        if tipo == "prohibida":
+            negativo.append(etiqueta.replace("_", " "))
+            continue
         if etiqueta:
             refuerzos.append(etiqueta)
         if tipo == "encuadre":
             refuerzos.extend(["full_body", "standing"])
         if tipo in NEGATIVO_FALLA:
             negativo.append(NEGATIVO_FALLA[tipo])
+        if tipo in ("peinado", "pelo", "ojos") and datos.get("vistos", {}).get(clave):
+            negativo.append(datos["vistos"][clave].replace("_", " "))
     return list(dict.fromkeys(refuerzos)), list(dict.fromkeys(negativo))
 
 

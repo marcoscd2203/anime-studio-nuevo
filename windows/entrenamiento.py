@@ -1210,6 +1210,40 @@ class Entrenador:
         if ficha:
             self._etapa(f"Hoja de «{nombre}»: " + " · ".join(x for x in (ficha.get("positivo"), ficha.get("ropa")) if x),
                         nombre=nombre)
+        self._trajes_de_hojas(carpeta, nombre)
+
+    def _trajes_de_hojas(self, carpeta, nombre):
+        """Los trajes alternativos de la hoja: el OCR ubica cada imagen de la sección «Trajes alternativos»
+        (puente/hoja_personaje.guardar_trajes_hoja) y entrenador/trajes_hoja.py, con el Python del motor, la etiqueta
+        con WD. Quedan en «trajes-hoja.json» y mandan sobre los trajes del dataset al asignar la ficha."""
+        try:
+            from puente.hoja_personaje import guardar_trajes_hoja
+            datos = guardar_trajes_hoja(carpeta)
+        except Exception:  # noqa: BLE001 — sin trajes de la hoja quedan los del dataset
+            return
+        python, script = self.paths()[0], script_entrenador("trajes_hoja.py")
+        if not datos.get("trajes") or datos.get("lineas") or not python or not Path(python).is_file() \
+                or not script.is_file():
+            return
+        self._etapa(f"Leyendo los trajes alternativos de la hoja de «{nombre}»…", nombre=nombre)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            proceso = subprocess.run([python, "-s", "-X", "utf8", "-u", str(script), "--carpeta", str(carpeta),
+                                      "--herramientas", str(self.jobs.parent / "herramientas")],
+                                     stdin=subprocess.DEVNULL, capture_output=True, env=env, text=True,
+                                     encoding="utf-8", errors="replace", timeout=600,
+                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except (OSError, subprocess.TimeoutExpired):
+            return
+        for linea in proceso.stdout.splitlines():
+            if linea.startswith("RESULTADO "):
+                try:
+                    trajes = json.loads(linea[10:]).get("trajes") or []
+                except ValueError:
+                    trajes = []
+                if trajes:
+                    self._etapa(f"Trajes de la hoja de «{nombre}»: " + " · ".join(t.split(":")[0] for t in trajes),
+                                nombre=nombre)
 
     def _escanear(self, carpeta, nombre):
         """Escaneo a fondo (WD + Camie, la imagen entera y las caras) de cada imagen del dataset: suma a su .txt lo
@@ -1730,6 +1764,38 @@ class Entrenador:
         return entry
 
     @staticmethod
+    def trajes_de_ficha(entry, info):
+        """Los trajes alternativos que quedan en la ficha. Con hoja de personaje mandan los de su sección «Trajes
+        alternativos» («trajes-hoja.json»): los del dataset traían armaduras y enfermeras de fan art. El primero es
+        siempre el traje original completo (la ropa de la ficha), y de cada traje se sacan los rasgos del personaje
+        (la cinta del pelo no es una prenda). Sin hoja, un traje del dataset con el nombre del original se arma con
+        la ropa completa de la ficha (el «Uniforme escolar» de Horikita era el de verano, sin blazer)."""
+        ropa = str(entry.get("ropa") or "").strip()
+        rasgos = {t.strip().strip("()").split(":")[0].strip().lower().replace(" ", "_")
+                  for t in str(entry.get("positivo") or "").split(",")}
+        original = ("Uniforme escolar" if "school_uniform" in ropa.replace(" ", "_") else "Traje original") if ropa else ""
+        carpeta = str(info.get("carpeta") or "")
+        hoja = leer_json(Path(carpeta) / "trajes-hoja.json") if carpeta and (Path(carpeta) / "trajes-hoja.json").is_file() \
+            else None
+        lineas = (hoja or {}).get("lineas") if isinstance(hoja, dict) else None
+        if lineas:
+            nuevas = [f"{original}: {ropa}"] if original else []
+            for linea in lineas:
+                nombre, _, tags = str(linea).partition(":")
+                if nombre.strip() == "Uniforme" and original:
+                    continue   # el uniforme completo ya es el primero
+                tags = [t.strip() for t in tags.split(",") if t.strip() and t.strip().lower().replace(" ", "_") not in rasgos]
+                if tags:
+                    nuevas.append(f"{nombre.strip()}: {', '.join(tags)}")
+            entry["trajes"] = "\n".join(nuevas)
+            return entry
+        if original:
+            lineas = str(entry.get("trajes") or "").splitlines()
+            entry["trajes"] = "\n".join(f"{original}: {ropa}" if l.split(":", 1)[0].strip().lower() == original.lower()
+                                        else l for l in lineas)
+        return entry
+
+    @staticmethod
     def notas_con_perfil(notas, info):
         """Las notas con la personalidad y la rutina del perfil web del dataset, si la ficha no las tiene."""
         carpeta = str(info.get("carpeta") or "")
@@ -1772,6 +1838,7 @@ class Entrenador:
                              + (f" Etiquetas del dataset · {', '.join(etiquetas)}." if etiquetas else "")}
                 entry["notas"] = Entrenador.notas_con_perfil(entry["notas"], info)
                 entry = Entrenador.aplicar_ficha_usuario(entry, info, trigger)
+                entry = Entrenador.trajes_de_ficha(entry, info)
                 entry["danbooru"] = prompt_danbooru(entry)
                 entry = library.save_character(entry)
                 if not Entrenador.poner_retrato(library, entry["id"], info):
@@ -1863,6 +1930,7 @@ class Entrenador:
                 entry["trajes"] = merge_outfits(entry.get("trajes"), trajes.splitlines())
             entry["notas"] = Entrenador.notas_con_perfil(entry.get("notas"), info)
             entry = Entrenador.aplicar_ficha_usuario(entry, info, trigger)
+            entry = Entrenador.trajes_de_ficha(entry, info)
             entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
             # el que elegiste antes de entrenar; si no, el que pintó el entrenador cuando la ficha no tenía retrato o
