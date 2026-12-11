@@ -14,7 +14,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual** (11-12-2026, noche)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.161 instalada** (sin UAC, Instructivo.html de la raíz restaurado). **APK 2.54** instalada en `datos\movil` (créditos; la 2.53 trajo «Resolución final»).
+- **PC: 1.6.163 instalada** (OCR japonés instalado; el traspaso 162→163 cerró sin caída) (sin UAC, Instructivo.html de la raíz restaurado). **APK 2.54** instalada en `datos\movil` (créditos; la 2.53 trajo «Resolución final»).
 - **GitHub**: rama y **main en 6e2458a** (subidas el 11-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después».
 - GPU libre, sin entrenamientos en curso.
 
@@ -31,7 +31,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - [ ] Autocontrol: la medición de ojos puede tomar un mechón de color (Ran); mostrar en Crear / APK qué corrigió y un interruptor para apagarlo; interruptor «Retocar caras».
 - [ ] Imágenes de COTE: pies cortados de Horikita, camisa naranja de Amasawa, martillo de Alina; rehacer el retrato de Horikita.
 - [ ] Entrenar a Kotori con su hoja; reentrenar a Alina Clover y a Suou Yuki; hoja de Kyouka en alta resolución.
-- [ ] Cierre del programa al recibir un setup local: en la 1.6.162 la salida es con TerminateProcess (la caída era `os._exit` descargando Qt con hilos vivos) y `traspaso.log` ya no se borra; confirmar en la próxima actualización que no haya entrada nueva en `errores-graves.log`.
+- [x] Cierre del programa al recibir un setup local: la 1.6.162 cerró sin caída al recibir la 1.6.163; en la 1.6.162 la salida es con TerminateProcess (la caída era `os._exit` descargando Qt con hilos vivos) y `traspaso.log` ya no se borra; confirmar en la próxima actualización que no haya entrada nueva en `errores-graves.log`.
 - [ ] Probar en el teléfono lo que solo se ve a la vista (selector de resolución, créditos, novedades) y la página «Créditos» del setup.
 
 **1.6.162 — hojas en japonés y cierre sin caída** (11-12, pedidos: «Si hacelo» al OCR japonés, «revisa el proyecto antes»)
