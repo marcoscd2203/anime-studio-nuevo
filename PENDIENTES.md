@@ -39,7 +39,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - [x] Salida con `TerminateProcess` (tipos de ctypes declarados: sin ellos el manejador se cortaba y no hacía nada) y la limpieza respeta `.log`/`.txt`.
 - [x] El programa (admin) instala solo `Language.OCR~~~ja-JP~0.0.1.0` en un hilo al abrir; queda en `ocr-japones.log`.
 - [x] `hoja_personaje`: motor de OCR por idioma, `ficha_japonesa` (身長, スリーサイズ/B-W-H, カップ, 髪, 瞳, 性格) que completa lo que el castellano no leyó.
-- [ ] Probar con la hoja oficial de Kotori (Danbooru 10793297) cuando el paquete japonés esté instalado.
+- [x] El programa instaló el japonés solo (`ocr-japones.log`: «instalado», 16:22). La actualización 1.6.161→162 abrió el setup por el vigilante y `traspaso.log` quedó escrito.
+- [x] 1.6.163: hoja oficial de Kotori (Danbooru 10793297) leída en japonés: 身長 145 y 性格 completo («士道の義妹。強気で毒舌でドSな性格だが、実はかなりの兄想い»). La personalidad cortaba en el segundo «性格» del texto; ahora corta solo ante otro «campo:».
 
 **1.6.161 — ojos de los planos enteros** (11-12, pedido: «los ojos de Yuki no están nada bien»)
 - [x] Causa: el retoque de caras solo buscaba en la imagen agrandada ×2, y ahí no ve las caras medianas (~155-185 px a 832×1216): Yuki, Ran, Ichinose, Sakayanagi, Horikita… quedaban sin retoque y el 4K agrandaba pupilas deformes. Ahora busca también a tamaño normal.

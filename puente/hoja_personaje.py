@@ -392,7 +392,7 @@ def ficha_japonesa(lineas):
     m = re.search(r"([A-K])カップ|カップ[:：]?([A-K])|\(([A-K])\)", junto)
     if m:
         salida["medidas"]["copa"] = next(x for x in m.groups() if x)
-    m = re.search(r"性格[:：]?(.+?)(?=" + CAMPOS_JA + r"|$)", junto)
+    m = re.search(r"性格[:：]?(.+?)(?=" + CAMPOS_JA + r"[:：]|$)", junto)   # corta en el próximo «campo:»
     if m:
         salida["personalidad"] = m.group(1).strip("。、・:： ")[:200]
     for clave, patron in (("pelo", r"(?:髪色|髪の色|髪)[:：]?(.{1,6})"), ("ojos", r"(?:瞳の色|瞳|目の色)[:：]?(.{1,6})")):
