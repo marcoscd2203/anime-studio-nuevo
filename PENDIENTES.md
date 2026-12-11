@@ -8,23 +8,31 @@
   - Lo que solo se puede probar a la vista queda anotado acá para que lo pruebe el usuario.
 - Antes de compilar o instalar: revisar este archivo y el registro de versiones (`compilar.py` lo controla), y no actualizar con la GPU ocupada.
 
-## Lo que falta (resumen al 10 de diciembre de 2026)
+## Lo que falta (resumen al 11 de diciembre de 2026, noche)
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se actualiza sobre la marcha, en cada paso.
 
-**Estado actual** (10-12-2026, ~22:15)
+**Estado actual** (11-12-2026, noche)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.141 instalada** (21:47). **1.6.142 compilada** (b9cd281), se instala sola cuando termine Kyouka v3 (tarea en segundo plano que espera la GPU libre).
-- **GitHub**: rama y main en 3432f46 (ficha de Kyouka y ropa de 18 fichas). **Sin subir**: 1.6.141 y 1.6.142 (b3bdd45..efcdeea). **Sin release publicada** desde la 1.6.137: el actualizador de GitHub sigue ofreciendo una vieja. El usuario pidió publicar el setup; el control de permisos lo frenó y falta su confirmación explícita (push a la rama y a main + `compilar.py publicar`).
-- **APK 2.52** publicada para el celular (sin cambios desde entonces).
-- **GPU**: entrenando Kyouka v3 (`datos\reentreno-distancias\Uzen-Kyouka-v3`, 800 pasos, la APK lo muestra).
+- **PC: 1.6.161 instalada** (sin UAC, Instructivo.html de la raíz restaurado). **APK 2.54** instalada en `datos\movil` (créditos; la 2.53 trajo «Resolución final»).
+- **GitHub**: rama y **main en 6e2458a** (subidas el 11-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después».
+- GPU libre, sin entrenamientos en curso.
 
-**Hecho hoy (10-12, noche)**
-- 1.6.141: 25 poses más de foto; la Cámara en Aleatorio ya no mete objetos (el piano de «Encuadre detrás de un instrumento») ni planos de espaldas con pose de foto; esos 5 encuadres con objeto pasaron a Contexto; 18 ángulos nuevos de cámara; Nibutani en las fichas del instalador.
-- 1.6.142: 26 poses de sesión de fotos profesional (93 en «Posando para la foto», también en Contexto).
-- Fichas: uniforme de Icho completo en Nibutani; ropa canónica prenda por prenda en 18 fichas (Rem, Frieren, Nijika, Neru, Luka, Rin, Mikoto, Takina, Chisato, Megumin, Shana, Louise, Madoka, Hitori, Ryo, Kita, Shizuku, Kotori).
-- Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
-- Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
+**Hecho hoy (11-12)**
+- 1.6.150-158: autocontrol de cada imagen contra su ficha (pelo y ojos medidos en píxeles, contra el retrato y la hoja), las mejoras de COTE pasadas a las 136 fichas sin reentrenar.
+- 1.6.159 / APK 2.53: «Resolución final» 1080 / 2K / 4K con Real-ESRGAN anime (~4 s por imagen).
+- 1.6.160 / APK 2.54: créditos en Acerca de (PC y APK) y en el setup.
+- 1.6.161: el retoque de caras ve las caras de planos enteros (Yuki salía con pupilas deformes), fuerza escalonada y tono igualado; el 2K/4K funciona con solo el retoque.
+
+**Lo que sigue abierto (lo más importante)**
+- [ ] Publicar la release (solo cuando el usuario lo pida). Antes: confirmar las licencias de Anima, Camie y DeepGHS para los créditos.
+- [ ] El instalador no trae el modelo de Real-ESRGAN: en otra PC el 2K/4K no corre (sumarlo a la descarga del motor).
+- [ ] Las imágenes viejas de planos enteros que quedaron sin retoque (Ran, Ichinose, Sakayanagi, Horikita…) siguen como estaban; se podría ofrecer «retocar caras» sobre imágenes de la galería.
+- [ ] Autocontrol: la medición de ojos puede tomar un mechón de color (Ran); mostrar en Crear / APK qué corrigió y un interruptor para apagarlo; interruptor «Retocar caras».
+- [ ] Imágenes de COTE: pies cortados de Horikita, camisa naranja de Amasawa, martillo de Alina; rehacer el retrato de Horikita.
+- [ ] Entrenar a Kotori con su hoja; reentrenar a Alina Clover y a Suou Yuki; hoja de Kyouka en alta resolución.
+- [ ] Cierre del programa al recibir un setup local (access violation, `__main__.py:1582`): vigilar `errores-graves.log` y `traspaso.log`.
+- [ ] Probar en el teléfono lo que solo se ve a la vista (selector de resolución, créditos, novedades) y la página «Créditos» del setup.
 
 **1.6.161 — ojos de los planos enteros** (11-12, pedido: «los ojos de Yuki no están nada bien»)
 - [x] Causa: el retoque de caras solo buscaba en la imagen agrandada ×2, y ahí no ve las caras medianas (~155-185 px a 832×1216): Yuki, Ran, Ichinose, Sakayanagi, Horikita… quedaban sin retoque y el 4K agrandaba pupilas deformes. Ahora busca también a tamaño normal.
