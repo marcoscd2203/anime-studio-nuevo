@@ -31,7 +31,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - [x] `pelo_pedido`: el primer color de pelo con nombre (Ichinose pide primero `strawberry_blonde`, que dejaba el control de tono sin color base).
 - [x] Hojas de COTE copiadas de `reentreno-distancias\referencias-coté` a `datasets\<nombre>\hojas` (antes solo Kotori la tenía). Sirven Horikita (pelo y ojos) y Sakayanagi (pelo); Ichinose (pelo amarillento) y Amasawa (rojizo, el usuario eligió el violeta del anime) quedan descartadas por la ficha.
 - [x] Banco de 27: 0 falsas alarmas; el iris girado de Ichinose se sigue marcando.
-- [ ] Con dos referencias la tolerancia se ensancha: el gris de prueba de Horikita (valor 0,51) pasa porque su hoja dibuja el negro más claro (0,31). Si molesta, para el negro usar la referencia más oscura.
+- [x] Con dos referencias la tolerancia se ensanchaba (el gris de prueba de Horikita, 0,51, pasaba por su hoja de 0,31): desde la 1.6.156 el negro se compara solo contra la referencia más oscura (decisión del usuario, 11-12). Gris marcado otra vez, banco de 27 sin falsas alarmas.
 
 **1.6.154 — pelo y ojos comparados contra el retrato** (11-12, pedido: «compará pelo y ojos contra el retrato también»)
 - [x] `puente/autocontrol.esperado(..., retratos=datos/retratos)` pasa la ruta del retrato; `entrenador/autocontrol.referencia_retrato` lo mide una vez (guardado en `autocontrol.json` → «retrato», con marca nombre:mtime) y solo lo toma si cumple la ficha. `fallas_contra_retrato`: pelo ±0,32 de valor, −0,22 de saturación o > 40° de tono; ojos > 45° de tono; en ambos, un tono a ≤ 20° de un color que la ficha nombra vale igual. Fallas «retrato_pelo» / «retrato_ojos», sin duplicar las de etiqueta o tono.

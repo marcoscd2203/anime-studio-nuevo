@@ -691,6 +691,10 @@ def fallas_contra_retrato(ficha, pelo, ojos):
     pedido = pelo_pedido(ficha)
     con_pelo = [r for r in refs if r.get("pelo")]
     base = PELO.match(pedido).group(1) if pedido else None
+    if con_pelo and (base == "black" or (pedido or "").startswith("dark_")):
+        # el negro, contra la referencia más oscura: una hoja que lo dibuja más claro (Horikita: 0,31 contra 0,18 del
+        # retrato) dejaba pasar un gris de 0,51
+        con_pelo = [min(con_pelo, key=lambda r: r["pelo"]["hsv"][2])]
     if base and con_pelo and pelo and pelo.get("parte", 0) >= PARTE_MINIMA:
         vistos = [_aparta_pelo(r["pelo"], pelo, base) for r in con_pelo]
         if all(vistos):
