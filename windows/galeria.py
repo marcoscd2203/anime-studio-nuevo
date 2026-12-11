@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, QSize, QSizeF, Qt, QTimer, QUrl, Signal
+from windows.disposicion import instalar_filtro
 from PySide6.QtGui import QColor, QDesktopServices, QGuiApplication, QIcon, QImage, QImageReader, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit,
                                QStyle, QVBoxLayout)
@@ -222,7 +223,7 @@ class Gallery(Page):
         self.grid.customContextMenuRequested.connect(self.context_menu)
         self.grid.currentItemChanged.connect(lambda item, _: self.show_item(item))
         self.grid.itemDoubleClicked.connect(lambda item: self.open_viewer())
-        self.grid.installEventFilter(self)
+        instalar_filtro(self.grid, self)
         self.priority = QTimer(self, singleShot=True, interval=40)
         self.priority.timeout.connect(self._prioritize)
         self.grid.verticalScrollBar().valueChanged.connect(lambda _: self.priority.start())
@@ -242,7 +243,7 @@ class Gallery(Page):
         self.view.step.connect(self.step)
         self.view.setMinimumHeight(300)
         self.view.setToolTip("Doble clic para verla en grande")
-        self.view.installEventFilter(self)
+        instalar_filtro(self.view, self)
         side.add(self.view, 1)
         self.name = label("", "h2", True)
         self.details = label("", "faint", True)

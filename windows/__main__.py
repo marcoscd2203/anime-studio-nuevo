@@ -44,6 +44,7 @@ from windows.ui import Dot, ICONS, avatar, button, fade_in, glyph, glyph_icon, l
 from windows.version import VERSION
 from PySide6.QtCore import (QBuffer, QCoreApplication, QEasingCurve, QEvent, QIODevice, QObject, QPointF, QRectF, QSettings, QSize, Qt,
                             QTimer, QUrl, QVariantAnimation, Signal)
+from windows.disposicion import instalar_filtro
 from PySide6.QtGui import (QColor, QDesktopServices, QImage, QImageReader, QLinearGradient, QPainter, QPen, QPixmap,
                            QBrush, QConicalGradient, QRadialGradient)
 from PySide6.QtGui import QIcon
@@ -382,7 +383,7 @@ class ShutdownOverlay(QWidget):
         self.note.setStyleSheet("color: #8b8ba0; font-size: 11px;")
         box.addWidget(self.note)
         outer.addWidget(card, 0, Qt.AlignmentFlag.AlignCenter)
-        window.installEventFilter(self)
+        instalar_filtro(window, self)
         self.setGeometry(window.rect())
         self.show()
         self.raise_()
@@ -457,6 +458,8 @@ class StudioWindow(QMainWindow):
             return
         if self.tray is not None:
             self.tray.hide()
+        from windows.disposicion import soltar_filtros
+        soltar_filtros()   # antes de destruir nada: sin filtros, Qt no llama a Python con objetos a medio borrar
         QApplication.instance().quit()
 
     def ask_shutdown(self):

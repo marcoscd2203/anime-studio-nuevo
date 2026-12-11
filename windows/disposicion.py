@@ -15,6 +15,36 @@ WIDGET_MAX = 16777215
 PANEL_MIN = 260       # ancho mínimo de cualquier panel al arrastrar un divisor
 
 
+FILTROS = []   # (objeto vigilado, filtro): se quitan todos al empezar el cierre
+CERRANDO = False
+
+
+def soltar_filtros():
+    """Quita todos los filtros de eventos escritos en Python apenas empieza el cierre (salir, actualizar). Al
+    destruir los paneles, Qt seguía llamando a eventFilter sobre objetos a medio borrar y el programa se caía con
+    un access violation (disposicion.py:105, también el 11-12-2026 en la 1.6.146): ninguna comprobación dentro
+    del filtro alcanza, porque el fallo es al llamarlo. Sin filtros instalados, Qt ya no llama a nada."""
+    global CERRANDO
+    CERRANDO = True
+    while FILTROS:
+        objeto, filtro = FILTROS.pop()
+        try:
+            if isValid(objeto) and isValid(filtro):
+                objeto.removeEventFilter(filtro)
+        except RuntimeError:
+            pass
+
+
+def instalar_filtro(objeto, filtro):
+    if not FILTROS and not getattr(instalar_filtro, "conectado", False):
+        app = QCoreApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(soltar_filtros)
+            instalar_filtro.conectado = True
+    objeto.installEventFilter(filtro)
+    FILTROS.append((objeto, filtro))
+
+
 def preferences():
     return PREFERENCES if PREFERENCES is not None else QSettings()
 
@@ -47,7 +77,7 @@ class Paneles(QSplitter):
 
     def addWidget(self, widget, stretch=0):
         super().addWidget(widget)
-        widget.installEventFilter(self)   # si un panel cambia su mínimo (aparecen botones, etc.) se vuelve a medir
+        instalar_filtro(widget, self)   # si un panel cambia su mínimo (aparecen botones, etc.) se vuelve a medir
         # Ningún panel se deja aplastar hasta quedar ilegible (la grilla de Galería llegaba a 94 px).
         if widget.minimumWidth() < PANEL_MIN:
             widget.setMinimumWidth(PANEL_MIN)
@@ -101,6 +131,8 @@ class Paneles(QSplitter):
         # Al cerrar (salir, actualizar) los paneles se destruyen mientras sus hijos todavía mandan eventos: tocar el
         # temporizador ya borrado cerraba el programa con un access violation (errores-graves.log, 4 veces hasta la
         # 1.6.142, siempre al recibir un setup local). Durante el cierre o con algo ya destruido, no se hace nada.
+        if CERRANDO:
+            return False
         try:
             if (event.type() in (QEvent.Type.LayoutRequest, QEvent.Type.Show, QEvent.Type.Hide)
                     and not QCoreApplication.closingDown() and isValid(self) and isValid(self.watch)):
@@ -155,7 +187,7 @@ class Barra:
         self.full, self.compact = full, compact
         self.state = None
         toggle.clicked.connect(self.user_toggle)
-        window.installEventFilter(self._filter())
+        instalar_filtro(window, self._filter())
         QTimer.singleShot(0, self.apply)
 
     def _filter(self):
@@ -163,6 +195,8 @@ class Barra:
 
         class Filter(QObject):
             def eventFilter(self, obj, event):
+                if CERRANDO:
+                    return False
                 if event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
                     QTimer.singleShot(0, bar.apply)
                 return False
@@ -206,12 +240,14 @@ def remember_window(window):
 
     class Filter(QObject):
         def eventFilter(self, obj, event):
+            if CERRANDO:
+                return False
             if event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.WindowStateChange) and \
                     window.isVisible():
                 timer.start()
             return False
     window._geometry_filter = Filter(window)
-    window.installEventFilter(window._geometry_filter)
+    instalar_filtro(window, window._geometry_filter)
 
 
 class Paginas(QStackedWidget):

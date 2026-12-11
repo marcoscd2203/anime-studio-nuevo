@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
+from windows.disposicion import instalar_filtro
 from PySide6.QtGui import QColor, QIcon, QImage, QImageReader, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QSizePolicy, QToolButton,
                                QVBoxLayout, QWidget)
@@ -425,7 +426,7 @@ class Viewer(QWidget):
 
         self.chrome = True
         self.faders = [_Fader(w) for w in (self.top, self.bottom, self.side_prev, self.side_next)]
-        window.installEventFilter(self)
+        instalar_filtro(window, self)
 
     @staticmethod
     def _sep():

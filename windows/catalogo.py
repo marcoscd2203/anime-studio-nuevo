@@ -5,6 +5,7 @@ import random
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QRectF, QSize, Qt, QTimer, Signal
+from windows.disposicion import instalar_filtro
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QGridLayout, QHBoxLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QToolButton, QVBoxLayout,
@@ -398,7 +399,7 @@ class Catalog(Page):
         # Ctrl o Mayús + clic: varias fichas a la vez (para «Crear retrato»)
         self.grid.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         self.grid.setStyleSheet("QListWidget#thumbs::item { color: #f0f0f7; padding: 6px 4px 4px 4px; }")
-        self.grid.viewport().installEventFilter(self)
+        instalar_filtro(self.grid.viewport(), self)
         self.grid.currentItemChanged.connect(lambda item, _: self.select(item))
         self.grid.itemDoubleClicked.connect(lambda item: self.apply())
         # Clic derecho: el mismo menú que al mantener presionada una ficha en el celular.
@@ -991,7 +992,7 @@ class Scene(Page):
             group.completer().setFilterMode(Qt.MatchFlag.MatchContains)
             group.completer().setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
             # Clic en el texto: despliega la lista completa (escribir sigue buscando).
-            group.lineEdit().installEventFilter(self)
+            instalar_filtro(group.lineEdit(), self)
             self._combo_of_edit[group.lineEdit()] = group
             group.lineEdit().editingFinished.connect(
                 lambda group=group: group.setEditText(group.itemText(group.currentIndex())))

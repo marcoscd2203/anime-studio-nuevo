@@ -2,6 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, QSizeF, Qt, QTimer, Signal
+from windows.disposicion import instalar_filtro
 from PySide6.QtGui import QFontMetrics, QGuiApplication, QIcon, QImage, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
@@ -61,7 +62,7 @@ class FitWidth(QObject):
     def __init__(self, panel, area, content):
         super().__init__(panel)
         self.panel, self.area, self.content = panel, area, content
-        content.installEventFilter(self)
+        instalar_filtro(content, self)
         QTimer.singleShot(0, self.fit)
 
     def eventFilter(self, obj, event):
@@ -488,7 +489,7 @@ class Create(Page):
         self.view = ImageView("", arrows=True)
         self.view.step.connect(self.step_recent)
         self.view.setToolTip("Doble clic para verla en grande, con zoom y herramientas")
-        self.view.installEventFilter(self)
+        instalar_filtro(self.view, self)
         self.viewer = None
         self.viewer_source = None
         self.offline = QWidget()
