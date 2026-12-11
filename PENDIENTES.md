@@ -12,14 +12,30 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se actualiza sobre la marcha, en cada paso.
 
-**Estado actual**
-- Rama con lo más nuevo: `claude/project-review-da8a8b` (worktree `project-review-da8a8b`). Trae toda `claude/revision-pendientes-ba5683` (1.6.127 a 1.6.131) más el perfil web terminado.
-- main y GitHub: 1.6.138; la 1.6.139 (08722a0) y la **1.6.140** (171814c) están instaladas pero sin subir (1.6.138 / APK 2.52 subidas el 10-12 en c0258b3; sin release publicada: el actualizador de GitHub sigue ofreciendo la anterior). **APK 2.52** compilada y publicada para el celular (10-12 19:07).
-- **1.6.136 compilada** (10-12, sin instalar ni publicar): setup Normal o Portable y carpeta del motor elegible. El instalador se le pasó al usuario para probarlo.
-- **1.6.137 instalada** (10-12 ~18:55, sin UAC): entrenador fiel a la obra sobre la 1.6.136; rama `claude/vigilant-swirles-9f87c3`, subida a GitHub y main al día con ella. Antes, PC instalada: **1.6.135** (10-12 03:07: Pose «Posando para la foto» y setup fuera del job de la tarea). Antes: 1.6.134 (9-12 22:44, instalada sin UAC por el propio programa): perfil web, escenarios, poses e instalación local sin UAC. Exe 1.6.134, puente y ComfyUI respondiendo, `Instructivo.html` de la raíz restaurado. La APK sigue en 2.51 (sin cambios). Nada posterior a la 1.6.126 está en GitHub.
+**Estado actual** (10-12-2026, ~22:15)
+- Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
+- **PC: 1.6.141 instalada** (21:47). **1.6.142 compilada** (b9cd281), se instala sola cuando termine Kyouka v3 (tarea en segundo plano que espera la GPU libre).
+- **GitHub**: rama y main en 3432f46 (ficha de Kyouka y ropa de 18 fichas). **Sin subir**: 1.6.141 y 1.6.142 (b3bdd45..efcdeea). **Sin release publicada** desde la 1.6.137: el actualizador de GitHub sigue ofreciendo una vieja. El usuario pidió publicar el setup; el control de permisos lo frenó y falta su confirmación explícita (push a la rama y a main + `compilar.py publicar`).
+- **APK 2.52** publicada para el celular (sin cambios desde entonces).
+- **GPU**: entrenando Kyouka v3 (`datos\reentreno-distancias\Uzen-Kyouka-v3`, 800 pasos, la APK lo muestra).
+
+**Hecho hoy (10-12, noche)**
+- 1.6.141: 25 poses más de foto; la Cámara en Aleatorio ya no mete objetos (el piano de «Encuadre detrás de un instrumento») ni planos de espaldas con pose de foto; esos 5 encuadres con objeto pasaron a Contexto; 18 ángulos nuevos de cámara; Nibutani en las fichas del instalador.
+- 1.6.142: 26 poses de sesión de fotos profesional (93 en «Posando para la foto», también en Contexto).
+- Fichas: uniforme de Icho completo en Nibutani; ropa canónica prenda por prenda en 18 fichas (Rem, Frieren, Nijika, Neru, Luka, Rin, Mikoto, Takina, Chisato, Megumin, Shana, Louise, Madoka, Hitori, Ryo, Kita, Shizuku, Kotori).
+- Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
+- Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
+
+**Lo que sigue**
+- [ ] Kyouka v3: comparar con la actual, pasar la ficha a v3 si mejora (fuerza de `resultado.json`), retrato nuevo, mandar la comparación. v2 no sirve (4 imágenes).
+- [ ] Hoja de referencia de Kyouka en alta resolución (la que mandó el usuario es chica: recortes de 77-123 px, el entrenador los saltea).
+- [ ] Verificar la 1.6.142 instalada y probar poses de sesión en una generación real.
+- [ ] Publicar el setup (con permiso).
+- [ ] Probar «Uniforme original» con algunas de las 18 fichas de ropa nueva.
+- [ ] Limpiar los captions del dataset de Nibutani (uniforme en todas las imágenes) si hace falta reentrenar.
 
 **Lo abierto, por prioridad**
-- [ ] **Cierre del programa** (access violation en `windows\disposicion.py` línea 100, `eventFilter` que llama a `self.watch.start()`): 3 veces en `datos\errores-graves.log`; la última el 10-12 a las 18:41 en la 1.6.135, justo al recibir el setup local, que quedó sin instalar hasta relanzar con la tarea. Probable panel o temporizador ya destruido: proteger con `shiboken6.isValid` y desinstalar el filtro al destruir.
+- [ ] **Cierre del programa** (access violation en `windows\disposicion.py` línea 100, `eventFilter` que llama a `self.watch.start()`): 4 veces en `datos\errores-graves.log`; la última el 10-12 a las 21:29 en la 1.6.140 (también al recibir el setup local de la 1.6.141; antes 18:41 en la 1.6.135), justo al recibir el setup local, que quedó sin instalar hasta relanzar con la tarea. Probable panel o temporizador ya destruido: proteger con `shiboken6.isValid` y desinstalar el filtro al destruir.
 - [x] El aviso «la APK cambió pero sigue con versionCode 251» era falsa alarma: la huella de `android/` dependía del fin de línea (CRLF/LF según el worktree). Ahora `apk_source_hash` normaliza CRLF en .java/.xml/.json/.md/.txt.
 - [x] **APK 2.52** (10-12): aviso de novedades tras cada actualización (`Novedades.java` + `android/assets/novedades.json`, también en el menú del logo → 🆕 Novedades); Personajes con filtros (Todos/Con LoRA/Sin LoRA/En Crear/★ Fijados), orden A–Z o más nuevos, contador, búsqueda por obra/etiquetas/notas/LoRA, «📌 Fijar arriba» y «📋 Copiar prompt»; Crear con cantidad rápida (1/2/4/8), prompts recientes y ✕ para borrar el prompt con deshacer; Galería con tamaño de miniaturas (⊞ chicas/medianas/grandes); menos memoria al decodificar retratos y la muestra del aviso de LoRA.
   - [ ] **Probar en el teléfono** (no hay emulador): que el aviso salga una sola vez tras actualizar, los filtros y fijados de Personajes, los recientes de Crear y el ⊞ de la Galería.
