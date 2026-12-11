@@ -608,6 +608,13 @@ OUTDOOR = re.compile(
     r"garden|balcony|courtyard|yard|plaza|park)\b", re.I)
 # Tomas de grupo: al azar sacaban «1girl» y ponían «multiple girls» con un solo personaje (clones). Se eligen a mano.
 GROUP_SHOT = re.compile(r"\b(?:group|multiple (?:girls|boys|people)|[2-9](?:girls|boys)|couple|crowd of friends)\b", re.I)
+# Cámara al azar: encuadres que meten un objeto o un lugar propio (el piano de «detrás de un instrumento», la puerta,
+# el pasillo, el auto, un arma o los pies delante) o que cortan a la persona (detalle de manos u ojos, entre las piernas).
+# Elegidos a mano funcionan; sorteados aparecían en cualquier escena (el piano salía con «Posando para la foto»).
+PROP_SHOT = re.compile(r"\b(?:instrument|partly open door|hallway|inside a vehicle|in the foreground|detail of|"
+                       r"close-up of eyes|reaction shot|crotch|between her legs)\b", re.I)
+# De espaldas: con una pose de foto (mira a cámara) el sorteo no elige planos desde atrás, salvo que la pose mire atrás.
+BEHIND_SHOT = re.compile(r"\b(?:from behind|rear|three quarters from behind)\b", re.I)
 # Lo que sale de la ventana: con un fondo de interior, el clima elegido a mano se ve afuera, no encima de ella.
 THROUGH_WINDOW = "seen through a window, window"
 
@@ -634,14 +641,28 @@ def resolve_random(choices, rng):
     if out.get("fondo") == RANDOM_ANY and RANDOM_POOL.get("fondo"):
         out["fondo"] = rng.choice(RANDOM_POOL["fondo"])
     indoor = indoor_scene(out)
-    for key, value in choices.items():
-        if key == "fondo" or value != RANDOM_ANY or not RANDOM_POOL.get(key):
+    # La cámara va al final: depende de la pose y el contexto ya sorteados
+    for key in sorted(choices, key=lambda k: k == "camara"):
+        if key == "fondo" or choices[key] != RANDOM_ANY or not RANDOM_POOL.get(key):
             continue
         pool = [name for name in RANDOM_POOL[key] if not GROUP_SHOT.search(_scene_text(key, name))] or RANDOM_POOL[key]
         if indoor and key != "ropa":
             pool = [name for name in pool if not OUTDOOR.search(_scene_text(key, name))] or pool
+        if key == "camara":
+            pool = [name for name in pool if not PROP_SHOT.search(_scene_text(key, name))] or pool
+            if _faces_camera(out):
+                pool = [name for name in pool if not BEHIND_SHOT.search(_scene_text(key, name))] or pool
         out[key] = rng.choice(pool)
     return out
+
+
+def _faces_camera(choices):
+    """¿La pose o el contexto es una pose de foto mirando a cámara (y no «mirando sobre el hombro»)?"""
+    for key in ("pose", "contexto"):
+        name = str(choices.get(key) or "")
+        if name.startswith(PHOTO_POSE) and "looking back" not in _scene_text(key, name):
+            return True
+    return False
 
 
 OUTFIT_TAG = re.compile(
