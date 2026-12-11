@@ -26,11 +26,15 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - Reentrenos comparados: Himari v4 ≈ v3, Kei v2 peor, Nibutani v2 ≈ actual → las fichas siguen con las LoRA actuales.
 - Los entrenamientos lanzados a mano no se veían en la APK: la marca iba a AppData y el `--log` a un archivo inexistente (memoria `entrenar-a-mano`).
 
+**1.6.158 — lo que el retrato muestra no es falla** (11-12)
+- [x] El autocontrol marcaba el mechón rojo de Ran Mitake como «pelo de dos colores» y lo rehacía. `medir_referencia` guarda los `rasgos` de dos colores del retrato (multicolored/streaked…) y `evaluar` no los marca si el retrato los tiene. Ichinose (retrato sin dos colores) sigue marcando las puntas celestes. Memoria de referencias en marca «v2» (se remiden).
+- [ ] La medición de ojos puede tomar un mechón de color que cae sobre los ojos (en Ran midió el mechón rojo).
+
 **1.6.157 — las mejoras de las fichas de COTE pasadas a toda la biblioteca, sin reentrenar** (11-12, pedido: «revisá la ficha de todos los personajes y agregá estas mejoras… sin entrenar de vuelta»; incluye la 1.6.156: negro contra la referencia más oscura)
 - [x] `puente/mejorar_fichas.py`, desde `Library.__init__`, una vez por ficha y versión (`datos/fichas_mejoradas.json`; respaldo `personajes.json.antes-mejoras-*`): negativo `signature, watermark, artist_name, text` (132 de 136), primer color de ojos con peso 1,2 (90), «Uniforme escolar» del dataset → ropa completa de la ficha (34: muchos eran fan art con crop_top/midriff).
 - [x] `entrenador/colores_retrato.py` + `Entrenador.completar_colores` (90 s después de abrir, en segundo plano): color de pelo/ojos faltante leído del retrato con WD (≥ 0,5; sin ojos si hay heterocromía, Kurumi). En la copia de prueba: 19 fichas, 16 con colores sumados; segunda pasada sin cambios.
 - [x] Todo lo demás (autocontrol de pelo, ojos, peinado, prohibidas, firmas, clones, encuadre; retrato y hojas como referencia; rutina en prosa) ya corre para todas las fichas sin tocarlas.
-- [ ] Ran Mitake: el retrato dice `purple_eyes` (en el anime son rojos): revisar su retrato.
+- [x] Ran Mitake: ojos corregidos a mano a `(red eyes:1.3)` con `purple eyes, pink eyes` en el negativo (pedido del usuario; la LoRA los tira a rosa). Salen rojo rosado, como en el juego.
 
 **1.6.155 — la hoja de personaje como segunda referencia de color** (11-12, pedido: «falta usar la hoja de personaje como segunda referencia de color, hacé eso»)
 - [x] `puente/autocontrol.esperado` suma hasta 3 hojas de `datasets/<nombre>/hojas` (las del usuario antes que las `web-`). `entrenador/autocontrol.medir_referencia(hoja=True)`: la cara más grande del 40 % de arriba (la ilustración principal; más abajo está el primer plano del ojo), recortada con su panel. `referencias_de_color` mide retrato y hojas una vez (memoria «referencias», marca con nombre:mtime de cada archivo). Una referencia de pelo con color tiene que estar a ≤ 45° del color de la ficha. `fallas_contra_retrato`: falla solo si se aparta de TODAS las referencias.

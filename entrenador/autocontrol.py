@@ -104,7 +104,8 @@ def evaluar(generales, caras, esperado, pelo=None, ojos=None):
         for falla in fallas_contra_retrato(ficha, pelo, ojos):
             if not ({"pelo", "tono"} & ya if falla["tipo"] == "retrato_pelo" else {"ojos", "tono_ojos"} & ya):
                 fallas.append(falla)
-        if not set(ficha.get("todo", [])) & DOS_COLORES:
+        propios = {t for r in ficha.get("referencias") or [] for t in r.get("rasgos") or []}
+        if not set(ficha.get("todo", [])) & DOS_COLORES and not propios:   # el retrato también lo tiene: es suyo
             dos = [t for t in DOS_COLORES if generales.get(t, 0) >= UMBRAL_DOS_COLORES]
             if dos:
                 color = pelo_pedido(ficha)
@@ -580,7 +581,8 @@ CERCA_DE_LA_FICHA = 20
 
 
 def medir_referencia(mirada, ruta, hoja=False):
-    """(pelo, ojos) medidos en un retrato o en una hoja de personaje. En la hoja (varias vistas y paneles oscuros) se
+    """(pelo, ojos, rasgos) medidos en un retrato o en una hoja de personaje. rasgos: las etiquetas de pelo de dos
+    colores que el retrato muestra (el mechón rojo de Ran Mitake), que entonces no son una falla. En la hoja (varias vistas y paneles oscuros) se
     mide la cara más grande de la parte de arriba (la ilustración principal), recortada con su panel: el «fondo» que
     se descarta es el de ese panel."""
     import numpy as np
@@ -588,22 +590,23 @@ def medir_referencia(mirada, ruta, hoja=False):
     with Image.open(ruta) as imagen:
         imagen = imagen.convert("RGB")
     if not hoja:
-        mirada(imagen)
-        return getattr(mirada, "pelo", None), getattr(mirada, "ojos", None)
+        generales, _ = mirada(imagen)
+        rasgos = sorted(t for t in DOS_COLORES if generales.get(t, 0) >= UMBRAL_DOS_COLORES + 0.1)
+        return getattr(mirada, "pelo", None), getattr(mirada, "ojos", None), rasgos
     if not mirada.caras:
-        return None, None
+        return None, None, []
     rgb = np.array(imagen)
     # la ilustración principal va arriba (a la izquierda); más abajo, el primer plano del ojo y las referencias
     caras = [c for c in mirada.caras.caras(rgb) if c[2] >= 24 and c[1] + c[3] / 2 < rgb.shape[0] * 0.4]
     if not caras:
-        return None, None
+        return None, None, []
     x, y, w, h = max(caras, key=lambda c: c[2] * c[3])
     x0, y0 = max(0, int(x - 1.2 * w)), max(0, int(y - 0.8 * h))
     x1, y1 = min(rgb.shape[1], int(x + 2.2 * w)), min(rgb.shape[0], int(y + 2.4 * h))
     recorte = np.ascontiguousarray(rgb[y0:y1, x0:x1])
     caja = [(x - x0, y - y0, w, h)]
     pelo = color_pelo(recorte, caja)
-    return pelo, color_ojos(recorte, caja, pelo)
+    return pelo, color_ojos(recorte, caja, pelo), []
 
 
 def _pelo_como_pide_la_ficha(ficha, pelo):
@@ -637,7 +640,7 @@ def referencias_de_color(mirada, ficha, memoria=None):
             fuentes.append((f"hoja {Path(hoja).name}", Path(hoja), True))
     if not fuentes:
         return []
-    marca = "|".join(f"{ruta.name}:{int(ruta.stat().st_mtime)}" for _, ruta, _ in fuentes)
+    marca = "v2|" + "|".join(f"{ruta.name}:{int(ruta.stat().st_mtime)}" for _, ruta, _ in fuentes)
     datos = {}
     if memoria and Path(memoria).is_file():
         try:
@@ -650,11 +653,12 @@ def referencias_de_color(mirada, ficha, memoria=None):
     medidas = []
     for origen, ruta, es_hoja in fuentes:
         try:
-            pelo, ojos = _referencia_valida(ficha, *medir_referencia(mirada, ruta, es_hoja))
+            pelo, ojos, rasgos = medir_referencia(mirada, ruta, es_hoja)
+            pelo, ojos = _referencia_valida(ficha, pelo, ojos)
         except Exception:  # noqa: BLE001 — una hoja que no se puede medir no frena el control
             continue
-        if pelo or ojos:
-            medidas.append({"origen": origen, "pelo": pelo, "ojos": ojos})
+        if pelo or ojos or rasgos:
+            medidas.append({"origen": origen, "pelo": pelo, "ojos": ojos, "rasgos": rasgos})
     if memoria:
         try:
             ficha_memoria = datos.setdefault(ficha.get("nombre", ""), {"imagenes": 0, "fallas": {}})
