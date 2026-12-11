@@ -42,8 +42,8 @@ PARTE_BUSTO = 0.7  # solo si el busto ocupa menos que esto del lado mayor (si no
 PESO_MEDIO = 1
 ANCHOS_MEDIO = 5.5
 PARTE_MEDIO = 0.85
-FIELES_SUFICIENTES = 12  # con tantas imágenes fieles (oficiales + capturas), el fan art se limita
-PARTE_FAN_ART = 0.5  # ... a esta parte de las fieles (mínimo 4)
+FIELES_SUFICIENTES = 10  # con tantas imágenes fieles (oficiales + capturas), el fan art se limita
+PARTE_FAN_ART = 0.3  # ... a esta parte de las fieles (mínimo 4): manda el anime
 # los oficiales de otro medio (novela, manga) primero, después los boorus y al final la web y Pinterest
 ORDEN_FAN_ART = ("oficial-", "obra-", "danbooru-", "safebooru-", "konachan-", "yandere-")
 # Referencias del anime: la web oficial, las imágenes del usuario, las capturas y el arte del estudio de Danbooru.
@@ -192,7 +192,17 @@ def circunstancial(etiqueta):
     """Encuadre, pose, fondo, expresión o metadato: nada de eso es rasgo fijo del personaje."""
     t = etiqueta.strip().lower().replace("_", " ")
     return (t in CIRCUNSTANCIALES or t in EXPRESIONES or bool(META.match(t)) or t.endswith("background")
-            or bool(ESTILO.search(t)) or es_texto(etiqueta))
+            or bool(ESTILO.search(t)) or es_texto(etiqueta) or bool(FONDO.search(t)) or bool(ESCENA.search(t)))
+
+
+# Objetos, encuadre y lugar de una imagen: si el fan art repite una escena (Horikita con una botella de agua, un día
+# de sol y árboles) no son rasgos del personaje. Antes llegaban a la ficha («bottle, day, cloud, tree»).
+ESCENA = re.compile(r"(^| )(holding|bottle|cup|can|phone|smartphone|bag|book|umbrella|food|drink|glass|"
+                    r"dutch angle|from above|from below|from behind|from side|pov|angle|lens flare|"
+                    r"light rays|sunlight|shadow|depth of field|blurry|bokeh|motion blur|wind|"
+                    r"railing|fence|wall|floor|ground|bench|chair|desk|table|bed|pillow|door|stairs|"
+                    r"hallway|rooftop|pool|park|school|train|car|bus|leaf|leaves|bush|plant|vase|"
+                    r"v|peace sign|one eye closed|wink|hand up|arm up|hands up|arms up|leaning)( |$)")
 
 
 def es_texto(etiqueta):
@@ -574,6 +584,37 @@ def fidelidad(o, trabajo):
         return None
 
 
+ROPA_GENERICA = {"school_uniform", "uniform", "serafuku", "shirt", "skirt", "jacket", "long_sleeves", "short_sleeves"}
+COBERTURA_ROPA = 0.5   # parte de las prendas del diseño que la muestra tiene que mostrar
+
+
+def cobertura_ropa(o, trabajo):
+    """Qué parte de la ropa del diseño original muestra la muestra (etiquetador WD). CCIP reconoce al personaje pero
+    no el traje: Horikita salió con el uniforme de verano y otra pollera y CCIP la daba por fiel (0,088)."""
+    pedidas = [t for t in getattr(o, "ropa_oficial", []) if t not in ROPA_GENERICA]
+    muestra = trabajo / "muestra.png"
+    if len(pedidas) < 2 or not muestra.is_file():
+        return None
+    try:
+        import numpy as np
+        from PIL import Image
+        wd = etiquetador_wd(o)
+        with Image.open(muestra) as archivo:
+            generales, _ = wd(np.asarray(archivo.convert("RGB")))
+        vistas = {clave(t) for t in generales}
+        del wd
+        gc.collect()
+    except Exception as error:  # noqa: BLE001
+        print(f"Sin el etiquetador WD ({error}): no se mide la ropa.", flush=True)
+        return None
+    return round(sum(1 for t in pedidas if clave(t) in vistas) / len(pedidas), 2)
+
+
+def puntaje_fiel(distancia, ropa):
+    """Menor es mejor: la distancia CCIP más lo que falta de la ropa del diseño."""
+    return distancia + (0.15 * (1 - ropa) if ropa is not None else 0)
+
+
 def muestra_y_retrato(o, trabajo, resultado):
     try:
         resultado["fuerza"], resultado["calibracion"] = generar_muestra(o, trabajo / "muestra.png")
@@ -604,9 +645,13 @@ def autocontrol(o, trabajo, resultado):
     primera = fidelidad(o, trabajo)
     if primera is None:
         return
+    ropa1 = cobertura_ropa(o, trabajo)
     resultado["fidelidad"] = primera
-    print(f"Fidelidad al diseño original: {primera} (fiel hasta {FIDELIDAD}).", flush=True)
-    if primera <= FIDELIDAD or o.sin_muestra or o.pasos >= PASOS_TOPE:
+    if ropa1 is not None:
+        resultado["ropa_fiel"] = ropa1
+    print(f"Fidelidad al diseño original: {primera} (fiel hasta {FIDELIDAD})"
+          + (f", ropa del diseño en la muestra: {round(ropa1 * 100)} %." if ropa1 is not None else "."), flush=True)
+    if (primera <= FIDELIDAD and (ropa1 is None or ropa1 >= COBERTURA_ROPA)) or o.sin_muestra or o.pasos >= PASOS_TOPE:
         return
     import shutil
     respaldo = trabajo / "intento-1"
@@ -616,8 +661,9 @@ def autocontrol(o, trabajo, resultado):
         if (trabajo / nombre).is_file():
             shutil.copy2(trabajo / nombre, respaldo / nombre)
     anterior = dict(resultado)
-    nota = (f"Fidelidad {primera}: no alcanza ({FIDELIDAD}). Segundo intento solo, con más pasos, las referencias "
-            "con más peso y el fan art más estricto.")
+    nota = (f"Fidelidad {primera}" + (f", ropa {round(ropa1 * 100)} %" if ropa1 is not None else "")
+            + f": no alcanza ({FIDELIDAD}, ropa {round(COBERTURA_ROPA * 100)} %). Segundo intento solo, con más "
+            "pasos, las referencias con más peso y el fan art más estricto.")
     o.notas.append(nota)
     print(nota, flush=True)
     o.pasos = min(PASOS_TOPE, o.pasos + PASOS_SEGUNDO_INTENTO)
@@ -627,11 +673,14 @@ def autocontrol(o, trabajo, resultado):
         completar(o, resultado)
         muestra_y_retrato(o, trabajo, resultado)
         segunda = fidelidad(o, trabajo)
+        ropa2 = cobertura_ropa(o, trabajo)
     except Exception:  # noqa: BLE001 — si el segundo intento falla, queda el primero
         logging.exception("Falló el segundo intento")
-        segunda = None
-    if segunda is not None and segunda < primera:
+        segunda, ropa2 = None, None
+    if segunda is not None and puntaje_fiel(segunda, ropa2) < puntaje_fiel(primera, ropa1):
         resultado["fidelidad"], resultado["fidelidad_primer_intento"] = segunda, primera
+        if ropa2 is not None:
+            resultado["ropa_fiel"] = ropa2
         o.notas.append(f"Segundo intento más fiel: {segunda} (antes {primera}).")
         print(o.notas[-1], flush=True)
         return
@@ -970,11 +1019,43 @@ def tipo_ropa(etiqueta, grupo):
     return next((tipo for tipo in TIPOS_ROPA.get(grupo, ()) if tipo in palabras), "")
 
 
+def es_prenda(t):
+    t = t.lower()
+    return bool(ROPA.search(t)) and "hair" not in t
+
+
+def ropa_del_diseno(o, muestras):
+    """La ropa del diseño original: lo que muestran las imágenes oficiales del personaje (fichas de la web, las del
+    usuario) o, sin ellas, la mitad de tres o más capturas del anime. Con eso, la ropa de la ficha es la del anime:
+    las prendas que solo trae el fan art (el uniforme de verano, una pollera de otro color) salen."""
+    disenos = [m for m in muestras if m.name.lower().startswith(("oficial-web-", "oficial-anime-", "referencia-"))
+               and m not in DEGRADADAS]
+    capturas = [m for m in muestras if captura(m) and m not in disenos]
+    fuente = disenos or (capturas if len(capturas) >= 3 else [])
+    if not fuente:
+        return []
+    textos = [descripcion(m, o.disparador, o.base_texto) for m in fuente]
+    return [t for t in _mayoria(textos, o.disparador) if es_prenda(t)][:MAXIMO_ROPA]
+
+
 def ficha_fiel(o, muestras):
     """Corrige la ficha contra las referencias del diseño original (las del anime si hay): saca de las etiquetas la
     ropa del fan art que el diseño contradice y la deja en o.ropa_negativo; los colores de ojos del fan art que no son
-    el del diseño van a o.negativo_extra."""
+    el del diseño van a o.negativo_extra. Si hay imágenes oficiales del diseño, la ropa es la de ellas."""
     o.ropa_negativo, o.negativo_extra = [], []
+    o.ropa_oficial = ropa_del_diseno(o, muestras)
+    if o.ropa_oficial:
+        oficial = set(o.ropa_oficial)
+        # con el diseño completo a la vista (4 prendas o más) manda solo él; con un retrato o un busto, lo que muestra
+        # se suma y el resto queda como estaba
+        sacadas = [t for t in o.etiquetas if es_prenda(t) and t not in oficial] if len(oficial) >= 4 else []
+        o.etiquetas = [t for t in o.etiquetas if t not in sacadas]
+        o.etiquetas += [t for t in o.ropa_oficial if t not in o.etiquetas]
+        nota = f"Ropa del diseño original: {', '.join(o.ropa_oficial)}."
+        if sacadas:
+            nota += f" Fuera, por no estar en el diseño: {', '.join(sacadas)}."
+        o.notas.append(nota)
+        print(nota, flush=True)
     refs = [m for m in muestras if referencia(m)]
     fan = [m for m in muestras if not fiel(m)]
     if not refs or not fan:

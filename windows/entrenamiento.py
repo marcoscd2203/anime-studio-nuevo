@@ -4,6 +4,7 @@ Todo lo que hace se puede llamar desde cualquier hilo, salvo `finalizar`, que to
 corre en el temporizador de la página de PC. El trabajo en curso se recuerda en entrenamientos/actual.json.
 """
 import copy
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,8 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from puente.procesos import (congelar, entrenamiento_activo, fase_entrenamiento, marca_entrenamiento,
                              progreso_entrenamiento, terminar, vivo)
@@ -1040,6 +1043,9 @@ class Entrenador:
             antes, cantidad = cantidad, len(imagenes(carpeta))
             if cantidad == antes and ronda:
                 break   # la web ya no da nada nuevo
+        self._capturas_oficiales(carpeta, nombre, consulta, info.get("personaje") or extra.get("personaje") or "",
+                                 info.get("serie") or "")
+        cantidad = len(imagenes(carpeta))
         if cantidad < 12:
             raise ValueError(f"Solo se encontraron {cantidad} imágenes fieles de «{nombre}» en Danbooru, Safebooru, "
                              "Konachan, Yande.re, la web y Pinterest; hacen falta 12. Si el nombre se repite en otras obras, "
@@ -1050,6 +1056,68 @@ class Entrenador:
         self._aprender(carpeta, info.get("personaje") or extra.get("personaje"), nombre, info.get("serie") or "")
         self._entrenar_auto(tarea, carpeta, nombre, base or "1girl, adult, solo", negativo, cantidad)
         return f"«{nombre}»: {cantidad} imágenes del diseño original, entrenamiento iniciado."
+
+    def _capturas_oficiales(self, carpeta, nombre, consulta, etiqueta, serie):
+        """Escenas del anime de la web oficial (historia, episodios, especiales de cada temporada): el entrenador
+        (capturas_oficiales.py) recorta cada figura y guarda solo las del personaje, comparadas con CCIP contra sus
+        imágenes oficiales. Son el trazo y los colores exactos del anime. Si la carpeta no tiene todavía imágenes
+        oficiales del personaje, primero baja sus fichas de la web. Si algo falla, se sigue con lo que había."""
+        python, script = self.paths()[0], script_entrenador("capturas_oficiales.py")
+        if not python or not Path(python).is_file() or not script.is_file():
+            return
+        try:
+            from puente.fuentes_extra import official_images, official_site, official_stills, resolve, resolve_for
+            hallado = resolve_for(consulta, etiqueta, serie)
+            if not hallado.get("nombres"):
+                hallado = resolve(consulta)   # con la etiqueta de booru ya conocida, resolve_for a veces no da nada
+            sitio = official_site(hallado.get("series") or [serie or hallado.get("serie", "")])
+            if not sitio:
+                return
+            # las fichas oficiales de cada temporada, siempre (el filtro de texto de la búsqueda descartaba la de
+            # Horikita de pelo largo por la frase en japonés; el entrenador recorta el texto o la aparta él mismo)
+            if hallado.get("nombres"):
+                filas = official_images(sitio, hallado["nombres"], hallado.get("nativo", ""))
+                urls = [f["url"] if isinstance(f, dict) else str(f) for f in filas]
+                grandes = {u.replace("_th.", ".") for u in urls}
+                for url in [u for u in urls if not ("_th." in u and u.replace("_th.", ".") in grandes)][:8]:
+                    extension = Path(urlsplit(url).path).suffix.lower() or ".png"
+                    archivo = "oficial-web-" + hashlib.md5(url.encode()).hexdigest()[:10] + extension
+                    if (carpeta / archivo).exists():
+                        continue
+                    try:
+                        datos = urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=20).read()
+                    except OSError:
+                        continue
+                    self.agregar(carpeta.name, archivo, datos)
+            escenas = official_stills(sitio)
+        except Exception:  # noqa: BLE001 — sin la web oficial se entrena con lo que hay
+            return
+        if not escenas:
+            return
+        self._etapa(f"Buscando a «{nombre}» en {len(escenas)} escenas de la web oficial del anime…", nombre=nombre)
+        lista = self.jobs.parent / "herramientas" / "capturas-urls.json"
+        escribir_json(lista, escenas)
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        try:
+            proceso = subprocess.Popen([python, "-s", "-X", "utf8", "-u", str(script), "--herramientas",
+                                        str(self.jobs.parent / "herramientas"), "--carpeta", str(carpeta),
+                                        "--urls", str(lista)],
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       env=env, text=True, encoding="utf-8", errors="replace",
+                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        except OSError:
+            return
+        self.subproceso = proceso.pid
+        try:
+            for linea in proceso.stdout:
+                if self.cancelar_auto:
+                    terminar(proceso.pid, 5)
+                    raise Cancelado()
+                if linea.startswith("ETAPA: "):
+                    self._etapa(linea[7:].strip(), nombre=nombre)
+            proceso.wait()
+        finally:
+            self.subproceso = 0
 
     def _buscar_medidas(self, carpeta, nombre, serie, etiqueta):
         """Una vez por dataset busca en AniList, la wiki de Fandom de la serie, Baidu Baike y la wiki de Danbooru

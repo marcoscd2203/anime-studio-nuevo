@@ -451,6 +451,55 @@ def _card_images(html, keys):
     return out
 
 
+STILL_PAGES = re.compile(r"(story|episode|special|gallery|intro|movie|news|outline)", re.IGNORECASE)
+STILL_SKIP = re.compile(r"(logo|common|navi|bnr|banner|sns|icon|btn|button|arrow|bg[_-]|loading|favicon|ogp|"
+                        r"twitter|x\.png|close|open)", re.IGNORECASE)
+STILL_SEASON = re.compile(r"^/(?:\d+(?:st|nd|rd|th)|season\d*|s\d+|\d+)/?$", re.IGNORECASE)
+
+
+def official_stills(site, limit=900, max_pages=40):
+    """Capturas del anime en la web oficial: las páginas de historia, episodios, especiales y galería de la portada
+    y de cada temporada («/1st/», «/2nd/»...). Traen escenas con varios personajes: entrenador/capturas_oficiales.py
+    recorta cada figura y se queda con las del personaje (CCIP). Devuelve las direcciones de las imágenes."""
+    from urllib.parse import urljoin
+    if not site:
+        return []
+    host = urlsplit(site).netloc
+    raiz = f"{urlsplit(site).scheme}://{host}/"
+    roots = list(dict.fromkeys([raiz, site]))
+    pages, visited, found, fetched = list(roots), set(), [], 0
+    while pages and fetched < max_pages and len(found) < limit:
+        url = pages.pop(0)
+        if url in visited:
+            continue
+        visited.add(url)
+        try:
+            text, url = _page(url, timeout=10)
+        except OSError:
+            continue
+        fetched += 1
+        path = urlsplit(url).path
+        for link in re.findall(r"""<a\b[^>]*\bhref=["']([^"'#]+)["']""", text, re.IGNORECASE):
+            full = urljoin(url, link)
+            parts = urlsplit(full)
+            if parts.netloc != host or parts.path.lower().endswith(IMAGE_EXT) or full in visited or full in pages:
+                continue
+            if STILL_SEASON.match(parts.path):
+                pages.insert(0, full)   # otra temporada: su portada antes que el resto
+            elif STILL_PAGES.search(parts.path) and parts.path.count("/") <= 4:
+                pages.append(full)
+        if not STILL_PAGES.search(path):
+            continue   # en la portada y las de personajes no hay escenas (los retratos ya los trae official_images)
+        for image in re.findall(r"""(?:src|data-src|data-original|href)=["']([^"']+\.(?:png|jpe?g|webp))["']""", text,
+                                re.IGNORECASE):
+            if STILL_SKIP.search(image.rsplit("/", 1)[-1]) or STILL_SKIP.search(image):
+                continue
+            full = urljoin(url, image)
+            if urlsplit(full).netloc == host:
+                found.append(full)
+    return list(dict.fromkeys(found))[:limit]
+
+
 def official_images(site, names, native, limit=20):
     """Imágenes del personaje en la web oficial: recorre la portada y las páginas de personajes, lee los datos que
     cargan (muchas webs de anime arman la lista con un JSON) y se queda con las imágenes cercanas a su nombre o
