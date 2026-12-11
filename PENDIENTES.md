@@ -40,6 +40,9 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - [x] El programa (admin) instala solo `Language.OCR~~~ja-JP~0.0.1.0` en un hilo al abrir; queda en `ocr-japones.log`.
 - [x] `hoja_personaje`: motor de OCR por idioma, `ficha_japonesa` (身長, スリーサイズ/B-W-H, カップ, 髪, 瞳, 性格) que completa lo que el castellano no leyó.
 - [x] El programa instaló el japonés solo (`ocr-japones.log`: «instalado», 16:22). La actualización 1.6.161→162 abrió el setup por el vigilante y `traspaso.log` quedó escrito.
+- [x] 1.6.164: ojos con vida antes de generar (`autocontrol.ojos_vivos`: saca el light_X_eyes que lava el color, suma eyelashes y eye reflection, empty eyes al negativo). Lector de hojas: ojos oscuros de la paleta, color escrito junto a la prenda, lazo al cuello, brazalete, falda plisada, claves mal leídas. Ficha de Yuki corregida según su hoja (viva y semilla; respaldo `personajes.json.antes-yuki-hoja-20261211-163223`; `ficha-usuario.json` en su dataset).
+- [ ] Yuki: reentrenar su LoRA con la ficha nueva (el dataset original ya no está; solo `hojas\hoja-yuki.jpg`). La LoRA actual aprendió ojos castaños/negros y uniforme marrón: si sigue saliendo así, hace falta dataset nuevo.
+- [ ] Lector de hojas: la personalidad en español de la hoja de Yuki sale ilegible (OCR); se cargó a mano.
 - [x] 1.6.163: hoja oficial de Kotori (Danbooru 10793297) leída en japonés: 身長 145 y 性格 completo («士道の義妹。強気で毒舌でドSな性格だが、実はかなりの兄想い»). La personalidad cortaba en el segundo «性格» del texto; ahora corta solo ante otro «campo:».
 
 **1.6.161 — ojos de los planos enteros** (11-12, pedido: «los ojos de Yuki no están nada bien»)
