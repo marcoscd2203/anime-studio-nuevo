@@ -19,7 +19,8 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 
-UMBRAL = 0.12        # distancia CCIP a la referencia más cercana (el de «mismo personaje» es 0,178)
+UMBRAL = 0.15        # distancia CCIP a la referencia más cercana (el de «mismo personaje» es 0,178). Probado con
+#                      Amasawa (11-12-2026): a 0,15 las 3 que pasan los filtros de otra persona y texto son ella
 MAXIMO = 30
 LADO_MINIMO = 320
 DUPLICADA = 0.02     # dos recortes más cerca que esto son el mismo cuadro
