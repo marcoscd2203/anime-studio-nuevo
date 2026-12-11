@@ -256,9 +256,25 @@ class Library:
                 pass
 
     # Fichas ----------------------------------------------------------------------
+    def _cambiado_afuera(self):
+        """El archivo de fichas lo cambió otro proceso (otra sesión, un script, el celular por otra vía): la copia en
+        memoria ya no vale. Sin esto, la próxima ficha guardada escribía la copia vieja encima de todo y se perdían
+        los cambios de afuera (la ficha de Kei volvió a la versión anterior el 11-12-2026)."""
+        try:
+            marca = self.characters_file.stat().st_mtime_ns
+        except OSError:
+            return False
+        return marca != getattr(self, "_marca_fichas", None)
+
     def characters(self):
         with self.lock:
+            if self._characters is not None and self._cambiado_afuera():
+                self._characters = None
             if self._characters is None:
+                try:
+                    self._marca_fichas = self.characters_file.stat().st_mtime_ns
+                except OSError:
+                    self._marca_fichas = None
                 try:
                     data = json.loads(self.characters_file.read_text(encoding="utf-8"))
                     self._characters = [normalize(entry) for entry in data if isinstance(entry, dict)]
@@ -274,6 +290,10 @@ class Library:
         with self.lock:
             write_json(self.characters_file, entries)
             self._characters = entries
+            try:
+                self._marca_fichas = self.characters_file.stat().st_mtime_ns
+            except OSError:
+                self._marca_fichas = None
         if notify:
             self.notify("personajes")
         return entries

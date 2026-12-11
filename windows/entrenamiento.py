@@ -272,7 +272,8 @@ def cuerpo_por_medidas(medidas):
     # con el corte viejo de 34 cm y la ficha salía con el busto exagerado (11-12-2026): hasta F es «large».
     if nivel < 0 and busto and cintura:
         diferencia = busto - cintura
-        nivel = 1 if diferencia < 16 else 2 if diferencia < 20 else 3 if diferencia < 24 else 5 if diferencia < 37 else 7
+        # Horikita 79-54 (25) y Kei 76-54 (22) son medianas; Ichinose 95-61 (34, copa F) grande
+        nivel = 1 if diferencia < 18 else 2 if diferencia < 21 else 3 if diferencia < 28 else 5 if diferencia < 37 else 7
     if nivel < 0 and busto:               # solo el busto (pocas wikis traen más): por centímetros
         nivel = 1 if busto < 76 else 2 if busto < 80 else 3 if busto < 83 else 5 if busto < 100 else 7
     # Como etiqueta Danbooru: AA plano, A-B chico, C mediano, D-F grande, G o más enorme
@@ -289,7 +290,8 @@ def cuerpo_por_medidas(medidas):
     if cintura and cintura <= 58:
         positivas.append("narrow_waist")
     if cadera and busto:
-        if cadera >= busto + 4 or (cintura and cadera - cintura >= 33):
+        # cadera ancha de verdad (88 cm o más): Sakayanagi, 70-54-77, es menuda aunque la cadera pase al busto
+        if cadera >= 88 and (cadera >= busto + 4 or (cintura and cadera - cintura >= 33)):
             positivas.append("wide_hips")
         else:
             negativas += ["wide_hips", "thick_thighs", "plump"]
