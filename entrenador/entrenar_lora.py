@@ -1449,7 +1449,11 @@ CUERPO_NEGATIVO = {
 
 
 def negativo_cuerpo(etiquetas):
-    return next((CUERPO_NEGATIVO[t.lower()] for t in etiquetas if t.lower() in CUERPO_NEGATIVO), "")
+    """El negativo del tipo de cuerpo, sin lo que el propio personaje tiene: Sakayanagi (small_breasts) llevaba
+    «wide_hips» en sus rasgos y en el negativo a la vez (11-12-2026)."""
+    negativo = next((CUERPO_NEGATIVO[t.lower()] for t in etiquetas if t.lower() in CUERPO_NEGATIVO), "")
+    propias = {clave(t) for t in etiquetas}
+    return ", ".join(t.strip() for t in negativo.split(",") if t.strip() and clave(t) not in propias)
 
 
 OJOS_PALIDOS = ("light_", "pale_", "grey_", "gray_", "white_")
