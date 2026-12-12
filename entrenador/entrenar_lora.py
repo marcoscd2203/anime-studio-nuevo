@@ -608,7 +608,34 @@ def cobertura_ropa(o, trabajo):
     except Exception as error:  # noqa: BLE001
         print(f"Sin el etiquetador WD ({error}): no se mide la ropa.", flush=True)
         return None
+    o.paleta = paleta_ropa(pedidas, {clave(t): p for t, p in generales.items()})
+    if o.paleta["reforzar"]:
+        print("Paleta de la muestra contra el diseño: " + ", ".join(
+            f"{a} salió {b}" for a, b in zip(o.paleta["reforzar"], o.paleta["negar"])) + ".", flush=True)
     return round(sum(1 for t in pedidas if clave(t) in vistas) / len(pedidas), 2)
+
+
+PRENDA_COLOR = re.compile(r"^(black|white|red|blue|green|yellow|orange|pink|purple|brown|grey|gray|aqua|navy|beige)_"
+                          r"(jacket|blazer|skirt|bow|bowtie|ribbon|neckerchief|necktie|footwear|shirt|dress|vest|"
+                          r"cardigan|coat|thighhighs|kneehighs|socks|pantyhose|headwear|hairband|gloves)$")
+PALETA_VISTA = 0.35
+
+
+def paleta_ropa(pedidas, generales):
+    """La paleta de la muestra contra la del diseño (Horikita, 12-12-2026: la chaqueta roja salía bordó y morada).
+    Cada prenda de color del diseño que la muestra no tiene y muestra en otro color: {"reforzar": [del diseño],
+    "negar": [la que salió]}; la ficha suma la del diseño con peso y la otra al negativo de ropa."""
+    reforzar, negar = [], []
+    for pedida in pedidas:
+        m = PRENDA_COLOR.match(pedida)
+        if not m or generales.get(pedida, 0) >= PALETA_VISTA:
+            continue
+        otras = {t: p for t, p in generales.items() if p >= PALETA_VISTA and PRENDA_COLOR.match(t)
+                 and PRENDA_COLOR.match(t).group(2) == m.group(2) and t != pedida}
+        if otras:
+            reforzar.append(pedida)
+            negar.append(max(otras, key=otras.get))
+    return {"reforzar": reforzar, "negar": negar}
 
 
 def puntaje_fiel(distancia, ropa):
@@ -640,6 +667,15 @@ def completar(o, resultado):
     resultado["expresion"] = getattr(o, "expresion", EXPRESION_POR_DEFECTO)
 
 
+def anotar_paleta(o, resultado):
+    """La paleta medida en la muestra va al resultado: la app la pasa a la ficha (puente/diseno_anime.con_paleta)."""
+    paleta = getattr(o, "paleta", None) or {}
+    if paleta.get("reforzar"):
+        resultado["paleta"] = paleta
+    else:
+        resultado.pop("paleta", None)
+
+
 def autocontrol(o, trabajo, resultado):
     """Si la LoRA no quedó fiel al diseño original, la reentrena una vez sola, con más pasos, las referencias con más
     peso y el fan art más estricto, y se queda con la mejor de las dos (la LoRA, la muestra y el retrato)."""
@@ -647,6 +683,7 @@ def autocontrol(o, trabajo, resultado):
     if primera is None:
         return
     ropa1 = cobertura_ropa(o, trabajo)
+    anotar_paleta(o, resultado)
     resultado["fidelidad"] = primera
     if ropa1 is not None:
         resultado["ropa_fiel"] = ropa1
@@ -675,6 +712,7 @@ def autocontrol(o, trabajo, resultado):
         muestra_y_retrato(o, trabajo, resultado)
         segunda = fidelidad(o, trabajo)
         ropa2 = cobertura_ropa(o, trabajo)
+        anotar_paleta(o, resultado)
     except Exception:  # noqa: BLE001 — si el segundo intento falla, queda el primero
         logging.exception("Falló el segundo intento")
         segunda, ropa2 = None, None

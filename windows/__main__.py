@@ -955,6 +955,11 @@ def build_window(data_dir=None, pairing_key=None, port=8870):
             trainer.completar_colores(library)
         except Exception:  # noqa: BLE001 — sin colores del retrato quedan las fichas como están
             pass
+        try:   # el diseño, el estilo y la paleta del anime de origen, una vez por ficha (puente/diseno_anime)
+            from puente.diseno_anime import revisar_biblioteca
+            revisar_biblioteca(library)
+        except Exception:  # noqa: BLE001 — sin conexión queda para el próximo arranque
+            pass
     colores_timer = threading.Timer(90, completar_colores)   # después del arranque: no compite con abrir el motor
     colores_timer.daemon = True
     colores_timer.start()
