@@ -378,6 +378,63 @@ MUSE = "sportswear, "
 # la de Nico: remera roja anudada con musculosa negra, o bolero rojo sobre remera rosa de manga larga; pollera rosa con volados
 NICO = ("sportswear, red shirt, t-shirt, oversized shirt, tied shirt, short sleeves, black tank top, layered clothes, smiley face, button badge, pink skirt, layered skirt, frilled skirt, white thighhighs, red shoes",
         "sportswear, cropped jacket, red jacket, front-tie top, pink shirt, long sleeves, smiley face, button badge, pink skirt, layered skirt, frilled skirt, grey thighhighs, red shoes")
+# «Bikini (aleatorio)»: cada imagen sortea un diseño que le queda a la figura de la ficha. Ningún diseño nombra el
+# tamaño del pecho (eso lo pone la ficha, reforzado): «micro», «skindentation» o «underboob» agrandaban el pecho de
+# las menudas. Pecho chico o figura menuda: además volados, bandeau, deportivo y tankini; pecho grande: además tiras,
+# triángulo y aros; pecho mediano o ficha sin figura: todos.
+BIKINI_RANDOM = "Bikini (aleatorio)"
+BIKINI_DESIGNS = {
+    "todas": (
+        "white bikini, frilled bikini, bow",
+        "polka dot bikini, red bikini, frilled bikini",
+        "striped bikini, blue bikini, side-tie bikini bottom",
+        "floral print, print bikini, sarong, hair flower",
+        "black bikini, halterneck, side-tie bikini bottom",
+        "yellow bikini, frilled bikini, bikini skirt",
+        "pink bikini, bow bikini, ribbon",
+        "plaid bikini, green bikini",
+        "white bikini, open shirt, see-through shirt",
+        "navy bikini, sailor bikini, sailor collar",
+        "lace-trimmed bikini, white bikini",
+        "gingham, red bikini, frilled bikini",
+        "orange bikini, layered bikini",
+        "purple bikini, criss-cross halter, side-tie bikini bottom",
+        "light blue bikini, off-shoulder bikini, frills",
+        "black bikini, white trim, bikini skirt",
+        "green bikini, leaf print, sarong",
+        "red bikini, halterneck, front-tie top",
+    ),
+    "chico": (
+        "bandeau, strapless bikini, frilled bikini",
+        "sports bikini, blue bikini, white trim",
+        "tankini, frilled swimsuit",
+        "high-waist bikini, frilled bikini, bow",
+        "frilled bikini, pastel colors, bikini skirt",
+        "white bikini, frilled bikini, see-through cover-up",
+        "pink bikini, frilled bikini, off-shoulder bikini, polka dot",
+        "sports bikini, crop top, swim shorts",
+    ),
+    "grande": (
+        "string bikini, side-tie bikini bottom, triangle bikini",
+        "black bikini, o-ring bikini, o-ring top",
+        "white bikini, front-tie bikini top, side-tie bikini bottom",
+        "multi-strap bikini, black bikini",
+        "red bikini, criss-cross halter, string bikini",
+        "high-waist bikini, retro, polka dot",
+    ),
+}
+
+
+def bikini_designs(figure=()):
+    """Diseños de bikini que le quedan a la figura de la ficha (sus etiquetas de cuerpo)."""
+    figure = set(figure)
+    sizes = [BREAST_SIZES.index(tag) for tag in figure if tag in BREAST_SIZES]
+    small = bool(figure & SMALL_FIGURE) or bool(sizes) and max(sizes) <= 1
+    large = not small and bool(sizes) and min(sizes) >= 3
+    return (*BIKINI_DESIGNS["todas"], *(() if large else BIKINI_DESIGNS["chico"]),
+            *(() if small else BIKINI_DESIGNS["grande"]))
+
+
 VARIANTS = {
     "Love Live · práctica de baile de μ's (cambia por imagen)": (
         MUSE + "orange shirt, t-shirt, short sleeves, black shorts, white socks, sneakers",
@@ -840,7 +897,7 @@ def valid_scene(choices):
 PHOTO_POSE = "Posando para la foto"
 
 
-def scene_tags(choices, rng=None, routine=()):
+def scene_tags(choices, rng=None, routine=(), figure=()):
     if not valid_scene(choices):
         raise ValueError("Opción de escena inválida.")
     choices = moved_camera(choices)
@@ -863,7 +920,8 @@ def scene_tags(choices, rng=None, routine=()):
         else:
             pool = [name for name in RANDOM_CHOICES.get(choice, ()) if name in options] if choice not in mine else []
             name = rng.choice(pool) if rng is not None and pool else choice
-            tags[key] = (rng.choice(VARIANTS[name]) if rng is not None and name in VARIANTS and name not in mine
+            tags[key] = (rng.choice(bikini_designs(figure)) if rng is not None and name == BIKINI_RANDOM and name not in mine
+                         else rng.choice(VARIANTS[name]) if rng is not None and name in VARIANTS and name not in mine
                          else candid_moment(rng, routine) if rng is not None and name == CANDID and name not in mine
                          else routine_moment(rng, routine) if rng is not None and name == ROUTINE and name not in mine
                          else options[name])
@@ -986,7 +1044,9 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
         positive = ", ".join(part for part in split(positive) if to_tag(part) not in foreign)
     rng = random.Random(seed)
     choices = resolve_random(choices, rng)
-    raw = scene_tags(choices, rng, routine)
+    # «Bikini (aleatorio)» sortea según la figura de la ficha (pecho, menuda): lo que le queda a cada personaje
+    figure = {to_tag(part) for part in split(character_text) if FIGURE_TAG.match(to_tag(part))}
+    raw = scene_tags(choices, rng, routine, figure)
     selected = {key: value if (key, choices.get(key)) in VERBATIM else to_danbooru(value, family) for key, value in raw.items()}
     if "clima" in selected and indoor_scene(choices) and OUTDOOR.search(_scene_text("clima", choices.get("clima"))):
         selected["clima"] = f"{selected['clima']}, {THROUGH_WINDOW}"

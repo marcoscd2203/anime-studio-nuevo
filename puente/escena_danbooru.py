@@ -1058,6 +1058,7 @@ TAGS = {
     'raised_cheeks': '',
     'raised_sword': 'sword',
     'random_extracurricular_class': 'classroom',
+    'random_bikini': 'bikini',
     'random_fashion_outfit': '',
     'random_idol_stage_dress': 'idol, dress',
     'random_relaxed_expression': '',

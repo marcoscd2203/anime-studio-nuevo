@@ -55,6 +55,7 @@ CATALOG = {
         "Uniforme original": "original character uniform",
         "Uniforme de porrista basado en el diseño oficial": "cheerleader, pom pom (cheerleading)",
         "Bikini de playa": "bikini",
+        "Bikini (aleatorio)": "random bikini",
         "Bragas clásicas con falda": "classic panties, skirt",
         "Bragas de talle alto con falda": "high-waisted panties, skirt",
         "Bragas tipo short con falda": "boyshort panties, skirt",
