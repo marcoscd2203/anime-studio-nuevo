@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 
 from puente.biblioteca import UNSAVED
 from puente.danbooru import to_tag
-from puente.anticlon import chosen, gender, no_clones
+from puente.anticlon import bare, chosen, gender, no_clones
 from puente import autocontrol
 from puente.escena import (FORMATS, ORIGINAL_OUTFITS, condition_scene, resolve_alternate, routine_of, shared_expression,
                            valid_scene)
@@ -395,6 +395,10 @@ class Comfy:
             family = PROFILES[model["perfil"]]["familia"]
             # Refinador automático: lo escrito en lenguaje natural («Romelia comiendo un helado en la playa») pasa
             # a etiquetas para este motor; un personaje nombrado que no estaba elegido entra con su ficha y sus LoRA.
+            # Crear (PC y celular) guarda una copia del texto del personaje al elegirlo: lo que se corrige después en
+            # la ficha viva (Yuki con menos busto, 12-12-2026) no llegaba hasta volver a elegirla. Se pone al día acá.
+            positive, character_text, negative = ficha_al_dia(
+                positive, character_text, negative, fichas, lambda e: character_prompt(e, family))
             if parameters.get("refinar", True) is not False:
                 positive, character_text, negative, chain = self.refine_prompt(
                     positive, character_text, negative, chain, family, fichas, available)
@@ -770,6 +774,59 @@ def segunda_pasada(nodes, model_link, loras, vae, width, height):
         "65": node("ImageScale", image=["64", 0], upscale_method="lanczos", width=width, height=height, crop="disabled"),
     })
     nodes["7"]["inputs"]["images"] = ["65", 0]
+
+
+def ficha_al_dia(positive, character_text, negative, fichas, prompt_of):
+    """El positivo, el texto de personajes y el negativo con las fichas vivas de los personajes elegidos.
+
+    Lo que la copia guardada en Crear tiene y la ficha ya no (o ahora rechaza en su negativo) sale del positivo; lo
+    nuevo de la ficha entra junto a su vecino, un peso cambiado se actualiza y su negativo se completa. Si la copia difiere
+    en más de un tercio, no se toca nada: no es una edición de la ficha sino otro personaje que no se reconoció."""
+    if not character_text.strip() or not fichas:
+        return positive, character_text, negative
+    picked = chosen(character_text, fichas, prompt_of)
+    if not picked:
+        return positive, character_text, negative
+    old = {bare(part) for part in split(character_text)}
+    new_parts = list(dict.fromkeys(part for entry in picked for part in split(prompt_of(entry))))
+    new = {bare(part) for part in new_parts}
+    rejected = {bare(part) for entry in picked for part in split(str(entry.get("negativo", "")))}
+    gone = (old - new) | (old & rejected)
+    if len(old - new) > len(old) / 3:
+        return positive, character_text, negative
+    removed = [part for part in split(positive) if bare(part) in gone]
+    parts = [part for part in split(positive) if bare(part) not in gone]
+    # Mismo rasgo con otro peso en la ficha («(small breasts:1.2)» -> 1.3): si el positivo lo trae igual que la
+    # copia, va el de la ficha; si el usuario lo reescribió a mano, queda el suyo.
+    copy_of = {bare(part): part.strip() for part in split(character_text)}
+    live = {bare(part): part for part in new_parts}
+    changed = [(part, live[bare(part)]) for part in parts if bare(part) in live
+               and part.strip() == copy_of.get(bare(part)) and part.strip() != live[bare(part)].strip()]
+    parts = [dict(changed).get(part, part) for part in parts]
+    # Solo entra lo nuevo de la ficha: lo de la copia que el usuario sacó del positivo (el uniforme, al pedir
+    # bikini) no vuelve. Cada rasgo nuevo va al lado del que lo precede en la ficha.
+    have = {bare(part) for part in parts}
+    added = []
+    for index, part in enumerate(new_parts):
+        if bare(part) in old or bare(part) in have:
+            continue
+        before = [bare(x) for x in new_parts[:index]]
+        spot = max((i for i, x in enumerate(parts) if bare(x) in before), default=None)
+        if spot is None:
+            spot = max((i for i, x in enumerate(parts) if bare(x) in old | new), default=len(parts) - 1)
+        parts.insert(spot + 1, part)
+        have.add(bare(part))
+        added.append(part)
+    negative_parts = split(negative)
+    seen = {bare(part) for part in negative_parts}
+    for entry in picked:
+        for part in split(str(entry.get("negativo", ""))):
+            if bare(part) not in seen:
+                negative_parts.append(part)
+                seen.add(bare(part))
+    if removed or added or changed:
+        print(f"[ficha al día] fuera: {removed}; nuevas: {added}; peso: {changed}", flush=True)
+    return ", ".join(parts), ", ".join(new_parts), ", ".join(negative_parts)
 
 
 def sin_nitidez(graph):
