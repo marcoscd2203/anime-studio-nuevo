@@ -19,6 +19,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
 
+- 12-12-2026 06:20: la 1.6.174 se cerró sola sin estar generando («access violation» en ntdll.dll dentro de `app.exec()`; la última imagen terminó 06:17). Relanzada con la tarea programada a las 06:23. `errores-graves.log` registra 76 cierres así en total: falta investigar la causa.
+
 **Falta probar a la vista (el usuario)**
 - Imágenes nuevas de Yuki (busto chico), Lisa Imai (81-56-90), Yukina (70-56-80), Alina Clover (80-56-84) y Taki Shiina (82-58-83).
 - Que las expresiones de la personalidad y las rutinas («Rutina» / «Desprevenida») salgan fieles.
