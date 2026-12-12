@@ -6,6 +6,15 @@ Cada frase → etiquetas que existen en Danbooru (verificadas). Lista vacía: no
 Generado automáticamente y revisado a mano."""
 
 TAGS = {
+    'crawling_toward_the_viewer': 'crawling, looking at viewer',
+    'one_hand_reaching_forward': 'reaching, outstretched hand',
+    'hair_hanging_down': 'hair down, hanging hair',
+    'hips_raised': 'ass up',
+    'hands_flat_on_the_floor': 'hands on ground',
+    'hands_on_own_stomach': 'hands on own stomach',
+    'hair_spread_out': 'hair spread out',
+    'legs_crossed_at_the_ankles': 'crossed ankles',
+    'one_hand_resting_on_her_forehead': 'hand on own forehead',
     '1950s_retro_fashion': '1950s (style), polka dot dress',
     '1970s_disco_fashion': '1970s (style), bell-bottoms',
     '90-degree_low_angle': "from below, worm's eye view, foreshortening",

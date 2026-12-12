@@ -14,7 +14,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual** (12-12-2026, 02:30)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.172** (poses en el suelo adaptadas al escenario; diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 detección del anime; 1.6.171 ojos del anime; ver Hecho). Antes 1.6.170. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
+- **PC: 1.6.173** (restos de Escena fuera del positivo, variantes de las poses en el suelo; poses en el suelo adaptadas al escenario; diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 detección del anime; 1.6.171 ojos del anime; ver Hecho). Antes 1.6.170. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
 - **GitHub**: rama y **main en 2f58be1** (1.6.168, subidas el 12-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
 - **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
@@ -81,6 +81,10 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
     - Nyamu: pink.
     - Horikita: red.
   - Respaldo: `datos/personajes.json.antes-diseno-20261212-025536`.
+- 12-12-2026, 1.6.173: «En cuatro en el suelo» salía con la mano en el cuello (el usuario: «Revisa porqué… siempre tiene la mano en el cuello… Agregá más variantes»).
+  - Causa: el positivo de Crear venía del prompt de una imagen anterior y arrastraba la pose «Posando para la foto · Sesión: Yemas en el cuello» y el efecto «Reflection in the water»; como texto del usuario iban reforzados y le ganaban a la pose elegida.
+  - `escena.drop_stale_scene`: las frases del catálogo de Escena (3 palabras o más) que no son de la escena elegida ahora salen del positivo con sus etiquetas de Danbooru.
+  - Variantes por imagen: 8 para «En cuatro en el suelo» (gateando, mirando atrás, mano adelante, pies arriba…) y 7 para «Acostada de espalda en el suelo»; negativo propio (de pie, inclinada, mano en la cara/cuello/mentón).
 - 12-12-2026, 1.6.172: poses «En cuatro en el suelo» y «Acostada de espalda en el suelo» (el usuario: «Agrega la pose… Qué se adapten a las otras opciones de Escena»).
   - Catálogo (`escena_catalogo.py`), traducción a Danbooru (`all fours, on floor` / `on back, lying, on floor`) y `referencias/opciones-de-escena.txt`.
   - Se adaptan solas: cámaras desde abajo (reglas de acostada y en cuatro), negativo boca arriba, y el suelo según el escenario.

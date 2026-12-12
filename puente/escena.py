@@ -436,6 +436,27 @@ def bikini_designs(figure=()):
 
 
 VARIANTS = {
+    # En cuatro y acostada en el suelo: una variante por imagen (siempre en cuatro / boca arriba; el suelo se adapta
+    # al fondo y la cámara a la pose). Sin variantes salía siempre la misma postura.
+    "En cuatro en el suelo": (
+        "on hands and knees on the floor, looking at viewer, head tilt",
+        "on hands and knees on the floor, crawling toward the viewer",
+        "on hands and knees on the floor, arched back, looking back over shoulder",
+        "on hands and knees on the floor, one hand reaching forward",
+        "on hands and knees on the floor, looking down, hair hanging down",
+        "on hands and knees on the floor, feet up, looking at viewer",
+        "on hands and knees on the floor, hips raised, back arched",
+        "on hands and knees on the floor, hands flat on the floor, looking up at the viewer",
+    ),
+    "Acostada de espalda en el suelo": (
+        "lying on back on the floor, supine, arms above head",
+        "lying on back on the floor, supine, arms spread",
+        "lying on back on the floor, supine, one knee up",
+        "lying on back on the floor, supine, hands on own stomach",
+        "lying on back on the floor, supine, hair spread out",
+        "lying on back on the floor, supine, legs crossed at the ankles, looking at viewer",
+        "lying on back on the floor, supine, one hand resting on her forehead",
+    ),
     "Love Live · práctica de baile de μ's (cambia por imagen)": (
         MUSE + "orange shirt, t-shirt, short sleeves, black shorts, white socks, sneakers",
         MUSE + "blue shirt, t-shirt, track pants, blue pants, sneakers, towel around neck",
@@ -759,6 +780,37 @@ OPEN_GROUND = re.compile(r"\b(?:waterfall|schoolyard|port|harbou?r|ruins|city|to
                          r"canals?|cliff|market|vineyard|mount|volcano|wall of china|islands?|planet|chinatown|"
                          r"hot springs?|onsen|riverside|river|bridge|pier|dock|ship|deck|camp|campsite|farm|running track|stadium)s?\b", re.I)
 ON_FLOOR = re.compile(r"\bon (the )?floor\b", re.I)
+
+
+# Restos de Escena en el positivo: al reusar el prompt de una imagen anterior quedaban escritas la pose, el efecto o
+# el lugar de entonces («touching her neck lightly… photoshoot, hand on own neck» con «En cuatro en el suelo»): como
+# texto del usuario iban reforzados y le ganaban a lo elegido ahora. Una frase del catálogo (3 palabras o más) que
+# no es parte de la escena actual sale, con sus etiquetas de Danbooru, salvo las que la escena actual también trae.
+_STALE = {}
+
+
+def stale_scene_phrases():
+    if not _STALE:
+        for key, (_, options) in SCENE_OPTIONS.items():
+            texts = list(options.values()) + [v for name in options for v in VARIANTS.get(name, ())]
+            for text in texts:
+                for part in split(text or ""):
+                    if len(part.split()) >= 3:
+                        _STALE[to_tag(part)] = key
+    return _STALE
+
+
+def drop_stale_scene(positive, current_text, character_text=""):
+    """Quita del positivo las frases de Escena que no son de la escena elegida ahora (ver _STALE)."""
+    stale = stale_scene_phrases()
+    keep = {to_tag(part) for part in split(current_text)} | {to_tag(part) for part in split(character_text)}
+    keep |= {to_tag(t) for part in split(current_text) for t in split(DANBOORU.get(to_tag(part), "") or "")}
+    parts = split(positive)
+    old = {to_tag(part) for part in parts if to_tag(part) in stale and to_tag(part) not in keep}
+    if not old:
+        return positive
+    gone = old | {to_tag(t) for tag in old for t in split(DANBOORU.get(tag, "") or "")} - keep
+    return ", ".join(part for part in parts if to_tag(part) not in gone)
 
 
 def floor_surface(place, tags=()):
@@ -1091,6 +1143,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     # «Bikini (aleatorio)» sortea según la figura de la ficha (pecho, menuda): lo que le queda a cada personaje
     figure = {to_tag(part) for part in split(character_text) if FIGURE_TAG.match(to_tag(part))}
     raw = scene_tags(choices, rng, routine, figure)
+    current = ", ".join(raw.values())
+    positive = drop_stale_scene(positive, f"{current}, {to_danbooru(current, family)}", character_text)
     selected = {key: value if (key, choices.get(key)) in VERBATIM else to_danbooru(value, family) for key, value in raw.items()}
     if "clima" in selected and indoor_scene(choices) and OUTDOOR.search(_scene_text("clima", choices.get("clima"))):
         selected["clima"] = f"{selected['clima']}, {THROUGH_WINDOW}"
