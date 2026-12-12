@@ -436,7 +436,7 @@ def bikini_designs(figure=()):
 
 
 VARIANTS = {
-    # En cuatro y acostada en el suelo: una variante por imagen (siempre en cuatro / boca arriba; el suelo se adapta
+    # En cuatro y acostada en el suelo: una variante por imagen (siempre en cuatro / boca arriba / boca abajo; el suelo se adapta
     # al fondo y la cámara a la pose). Sin variantes salía siempre la misma postura.
     "En cuatro en el suelo": (
         "on hands and knees on the floor, looking at viewer, head tilt",
@@ -456,6 +456,15 @@ VARIANTS = {
         "lying on back on the floor, supine, hair spread out",
         "lying on back on the floor, supine, legs crossed at the ankles, looking at viewer",
         "lying on back on the floor, supine, one hand resting on her forehead",
+    ),
+    "Acostada boca abajo en el suelo": (
+        "lying on stomach on the floor, head rest, feet up, looking at viewer",
+        "lying on stomach on the floor, elbow rest, head rest, crossed ankles",
+        "lying on stomach on the floor, head on arm, crossed arms, looking at viewer",
+        "lying on stomach on the floor, legs up, kicking, looking back",
+        "lying on stomach on the floor, arm support, looking at viewer",
+        "lying on stomach on the floor, hair spread out, closed eyes, head on arm",
+        "lying on stomach on the floor, one hand reaching forward, looking at viewer",
     ),
     "Love Live · práctica de baile de μ's (cambia por imagen)": (
         MUSE + "orange shirt, t-shirt, short sleeves, black shorts, white socks, sneakers",
