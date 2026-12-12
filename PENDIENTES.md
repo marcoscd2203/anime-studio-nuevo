@@ -14,7 +14,8 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual** (11-12-2026, noche)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.163 instalada** (OCR japonés instalado; el traspaso 162→163 cerró sin caída) (sin UAC, Instructivo.html de la raíz restaurado). **APK 2.54** instalada en `datos\movil` (créditos; la 2.53 trajo «Resolución final»).
+- **PC: 1.6.165 instalada** (interruptores de autocontrol, retoque de caras y nitidez; autocontrol más rápido) (sin UAC, Instructivo.html de la raíz restaurado). **APK 2.55** en `datos\movil` (los mismos interruptores).
+- **Sin subir**: la rama lleva 12 commits por delante de GitHub (6e2458a); se suben con el OK del usuario.
 - **GitHub**: rama y **main en 6e2458a** (subidas el 11-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después».
 - GPU libre, sin entrenamientos en curso.
 
@@ -22,9 +23,12 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - 1.6.150-158: autocontrol de cada imagen contra su ficha (pelo y ojos medidos en píxeles, contra el retrato y la hoja), las mejoras de COTE pasadas a las 136 fichas sin reentrenar.
 - 1.6.159 / APK 2.53: «Resolución final» 1080 / 2K / 4K con Real-ESRGAN anime (~4 s por imagen).
 - 1.6.160 / APK 2.54: créditos en Acerca de (PC y APK) y en el setup.
+- 1.6.165 / APK 2.55 (pedido: «revisá por qué se generan lento… opción para desactivar el reescalador… optimizar autocontrol»): el reescalador **no** era la causa (estaba en 1080 = sin reescalar). Medido: imagen base ~10 s, retoque ~11 s por cara, autocontrol ~7 s, y cada reintento del autocontrol es otra generación entera (hasta 2). Los reintentos venían de falsos positivos del etiquetador (Yuki: thighhighs 6/12 y armband 6/12 sin arreglo nunca). Ahora: prendas confundibles no cuentan, se corta el reintento que no mejora y se aprende qué fallas no se arreglan repitiendo (`reintentos` en `datos\autocontrol.json`). Interruptores «Autocontrol», «Retocar caras» y «Nitidez» en Crear (PC y APK); «Sin reescalar · 1080». Nitidez = segunda pasada ×1,5, denoise 0,35, LoRA única ×1,5 (tope 0,9), vuelve al tamaño pedido: +26 s por imagen, por eso apagada.
 - 1.6.161: el retoque de caras ve las caras de planos enteros (Yuki salía con pupilas deformes), fuerza escalonada y tono igualado; el 2K/4K funciona con solo el retoque.
 
 **Lo que sigue abierto (lo más importante)**
+- [ ] Probar a la vista en la PC y el celular los tres interruptores de Crear y que una tanda con todo apagado salga en ~10 s por imagen.
+- [ ] Ver en unos días si el autocontrol dejó de reintentar a Yuki por medias y brazalete (`reintentos` de su entrada en `datos\autocontrol.json`).
 - [ ] Publicar la release (solo cuando el usuario lo pida). Antes: confirmar las licencias de Anima, Camie y DeepGHS para los créditos.
 - [ ] El instalador no trae el modelo de Real-ESRGAN: en otra PC el 2K/4K no corre (sumarlo a la descarga del motor).
 - [ ] Las imágenes viejas de planos enteros que quedaron sin retoque (Ran, Ichinose, Sakayanagi, Horikita…) siguen como estaban; se podría ofrecer «retocar caras» sobre imágenes de la galería.
@@ -48,7 +52,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
   - Retoque de caras extendido a caras grandes (`CARA_CHICA` 1.0, con o sin «detailed eyes, sharp focus»): EMPEORA (piel lavada, ojos más chicos). Descartado.
   - Segunda pasada tipo hires fix (decodificar → ImageScaleBy lanczos ×1,5 → VAEEncode → mismo KSampler, misma semilla, denoise 0,35): ojos claramente más nítidos, iris con profundidad y brillos definidos, sin cambiar el dibujo. Con 0,45 ya redibuja. ~70-100 s extra en 1344×1680 con la GPU de 8 GB. Es la vía elegida.
   - Faltaba ver: la misma pasada con la LoRA del personaje ×1,5 (tope 0,9) solo en la segunda pasada, para acercar el rostro al original (prueba cortada antes de terminar).
-  - Plan: sumarla a `workflow()` en `puente/comfy.py` como opción `nitidez` (activa por defecto, desactivable en Crear/APK), con LoRA reforzada si la prueba la aprueba, y decidir si la salida queda en ×1,5 o vuelve al tamaño pedido (las constantes en px del retoque de caras y del autocontrol asumen ~1 MP). Es cambio de programa: nueva versión (1.6.165) justificada porque aplica a todos los personajes.
+  - [x] Hecha en la 1.6.165 como interruptor «Nitidez» (apagado por defecto porque suma ~26 s): LoRA reforzada solo en la segunda pasada (×1,5, tope 0,9) y vuelta al tamaño pedido, así el retoque, el autocontrol y el reescalado no cambian.
 - **Regla del usuario (11-12-2026)**: las correcciones de personajes se hacen en la ficha (biblioteca viva, ficha-usuario.json y semilla). Subir de versión o reentrenar una LoRA solo si es muy necesario.
 - [ ] Lector de hojas: la personalidad en español de la hoja de Yuki sale ilegible (OCR); se cargó a mano.
 - [x] 1.6.163: hoja oficial de Kotori (Danbooru 10793297) leída en japonés: 身長 145 y 性格 completo («士道の義妹。強気で毒舌でドSな性格だが、実はかなりの兄想い»). La personalidad cortaba en el segundo «性格» del texto; ahora corta solo ante otro «campo:».
