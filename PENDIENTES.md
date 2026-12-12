@@ -12,10 +12,10 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se actualiza sobre la marcha, en cada paso.
 
-**Estado actual** (12-12-2026, 02:30)
+**Estado actual** (12-12-2026, 04:30)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.173** (restos de Escena fuera del positivo, variantes de las poses en el suelo; poses en el suelo adaptadas al escenario; diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 detección del anime; 1.6.171 ojos del anime; ver Hecho). Antes 1.6.170. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
-- **GitHub**: rama y **main en 2f58be1** (1.6.168, subidas el 12-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
+- **PC: 1.6.174** (instalada 12-12 04:25, sin UAC; pose «Acostada boca abajo en el suelo»). Antes **1.6.173** (restos de Escena fuera del positivo, variantes de las poses en el suelo; poses en el suelo adaptadas al escenario; diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 detección del anime; 1.6.171 ojos del anime; ver Hecho). Antes 1.6.170. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
+- **GitHub**: **main en 14a878a** (1.6.173): el 12-12 se fusionó el PR #1 (`claude/vigilant-swirles-9f87c3`, 1.6.169 a 1.6.173) con OK del usuario; igual a la PC. La carpeta principal (`F:\Kizuna Image Forge`) sigue con un main local viejo (1.6.108) y fichas/retratos sin commitear: no compilar desde ahí. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
 - **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
 
@@ -85,6 +85,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
   - Causa: el positivo de Crear venía del prompt de una imagen anterior y arrastraba la pose «Posando para la foto · Sesión: Yemas en el cuello» y el efecto «Reflection in the water»; como texto del usuario iban reforzados y le ganaban a la pose elegida.
   - `escena.drop_stale_scene`: las frases del catálogo de Escena (3 palabras o más) que no son de la escena elegida ahora salen del positivo con sus etiquetas de Danbooru.
   - Variantes por imagen: 8 para «En cuatro en el suelo» (gateando, mirando atrás, mano adelante, pies arriba…) y 7 para «Acostada de espalda en el suelo»; negativo propio (de pie, inclinada, mano en la cara/cuello/mentón).
+- 12-12-2026, 1.6.174 (el usuario: «Agrega en Pose Acostada boca abajo en el suelo»): pose «Acostada boca abajo en el suelo» → `on stomach, lying, on floor`, con 7 variantes por imagen (mentón en las manos con los pies arriba, codos apoyados, cabeza sobre los brazos, piernas pateando y mirando atrás, `arm support`, ojos cerrados, mano hacia adelante), etiquetas validadas contra Camie y negativo propio (`standing`, `sitting`, `all fours`, `on back`, `supine`). El suelo se adapta al fondo como las otras dos (arena, pasto, nieve). La APK la toma de la PC. Falta mirarla en una imagen.
 - 12-12-2026, 1.6.172: poses «En cuatro en el suelo» y «Acostada de espalda en el suelo» (el usuario: «Agrega la pose… Qué se adapten a las otras opciones de Escena»).
   - Catálogo (`escena_catalogo.py`), traducción a Danbooru (`all fours, on floor` / `on back, lying, on floor`) y `referencias/opciones-de-escena.txt`.
   - Se adaptan solas: cámaras desde abajo (reglas de acostada y en cuatro), negativo boca arriba, y el suelo según el escenario.

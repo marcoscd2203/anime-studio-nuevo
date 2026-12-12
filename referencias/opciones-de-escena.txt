@@ -455,6 +455,7 @@ Pose (236)
 - Sentada en el suelo
 - En cuatro en el suelo
 - Acostada de espalda en el suelo
+- Acostada boca abajo en el suelo
 - Arrodillada
 - Extendiendo la mano
 - Flotando

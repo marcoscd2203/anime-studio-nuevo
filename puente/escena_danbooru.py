@@ -821,6 +821,7 @@ TAGS = {
     'lying_on_a_chair_reading': 'lying, on chair, reading',
     'lying_on_back': 'on back, lying',
     'lying_on_back_on_the_floor': 'on back, lying, on floor',
+    'lying_on_stomach_on_the_floor': 'on stomach, lying, on floor',
     'lying_on_back_in_bed': 'on back, lying, on bed',
     'lying_on_her_back_reading_a_book_with_her_knees_bent': 'lying, on back, reading, holding book, knees up',
     'lying_on_her_back_stretching_with_her_arms_above_her_head': 'lying, on back, arms up, stretching',
