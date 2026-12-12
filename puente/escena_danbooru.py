@@ -6,6 +6,15 @@ Cada frase → etiquetas que existen en Danbooru (verificadas). Lista vacía: no
 Generado automáticamente y revisado a mano."""
 
 TAGS = {
+    'crawling_toward_the_viewer': 'crawling, looking at viewer',
+    'one_hand_reaching_forward': 'reaching, outstretched hand',
+    'hair_hanging_down': 'hair down, hanging hair',
+    'hips_raised': 'ass up',
+    'hands_flat_on_the_floor': 'hands on ground',
+    'hands_on_own_stomach': 'hands on own stomach',
+    'hair_spread_out': 'hair spread out',
+    'legs_crossed_at_the_ankles': 'crossed ankles',
+    'one_hand_resting_on_her_forehead': 'hand on own forehead',
     '1950s_retro_fashion': '1950s (style), polka dot dress',
     '1970s_disco_fashion': '1970s (style), bell-bottoms',
     '90-degree_low_angle': "from below, worm's eye view, foreshortening",
@@ -811,6 +820,7 @@ TAGS = {
     'lying_in_bed_with_legs_apart': 'lying, on back, on bed, legs apart',
     'lying_on_a_chair_reading': 'lying, on chair, reading',
     'lying_on_back': 'on back, lying',
+    'lying_on_back_on_the_floor': 'on back, lying, on floor',
     'lying_on_back_in_bed': 'on back, lying, on bed',
     'lying_on_her_back_reading_a_book_with_her_knees_bent': 'lying, on back, reading, holding book, knees up',
     'lying_on_her_back_stretching_with_her_arms_above_her_head': 'lying, on back, arms up, stretching',
@@ -923,6 +933,7 @@ TAGS = {
     'old_library': 'library',
     'on_all_fours_reaching_for_her_phone_on_the_nightstand': 'all fours, reaching, phone, nightstand',
     'on_hands_and_knees_on_the_bed': 'all fours, on bed',
+    'on_hands_and_knees_on_the_floor': 'all fours, on floor',
     'on_the_hotel_bed': 'hotel room, on bed',
     'on_the_verge_of_tears': 'tears',
     'one-point_perspective': '',

@@ -14,7 +14,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual** (12-12-2026, 02:30)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.168 instalada** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
+- **PC: 1.6.173** (restos de Escena fuera del positivo, variantes de las poses en el suelo; poses en el suelo adaptadas al escenario; diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 detección del anime; 1.6.171 ojos del anime; ver Hecho). Antes 1.6.170. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
 - **GitHub**: rama y **main en 2f58be1** (1.6.168, subidas el 12-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
 - **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
@@ -43,6 +43,82 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - 12-12-2026, rutinas: 128 de 136 fichas vivas ya tenían «Rutina ·». Se cargaron las 8 que faltaban (Itsuka Kotori, Yuki Asuna, Nia Liston, Hatsune Miku Retry now, Suou Yuki, Alina Clover, Chofu Noriko, Karuizawa Kei), con actividades separadas por «|» y tags validados contra Camie (`student council` no figura, igual que en Alisa). Las usan «Rutina» y «Desprevenida» de Escena. Las de Horikita, Sakayanagi, Ichinose y Amasawa siguen en prosa: `routine_of` las pasa a actividades con `ROUTINE_WORDS`. Respaldo `personajes.json.antes-rutinas-020606`.
 - 12-12-2026, Alina Clover con busto de 80 cm (el usuario): 80-56-84, 24 cm de diferencia = copa C. `large_breasts` → `(medium_breasts:1.2)` (también en `danbooru`) y `large_breasts` al negativo; peso 1.2 porque el dataset de su LoRA está etiquetado large_breasts. Respaldo `personajes.json.antes-alina-busto80-020828`. Falta mirar una imagen nueva.
 - 12-12-2026, 1.6.168: los objetos de los personajes (martillo de Alina, katanas de Ayame y Kyouka, espada de Asuna, varita de Miku Retry now, bastón de Sakayanagi; hacha, arco, bolsa o peluche de los trajes alternativos; `holding_bottle` de los gestos de Kikuri) solo van con «Desprevenida» (Expresión) o «Rutina» (Contexto). En otra escena salen del prompt y van al negativo (la LoRA entrenada con ellos los dibuja igual), salvo que Escena o lo escrito pida un objeto. `HELD_PROP` / `props_allowed` en `puente/escena.py`, usados en `condition_scene`, `resolve_alternate` y `personalidad.apply`. Los accesorios puestos (moños, auriculares, anteojos) no cuentan. Probado con las 136 fichas en Illustrious y Anima.
+- 12-12-2026, 1.6.169: diseño, estilo y paleta del anime de origen (el usuario: «que el entrenador y el generador tomen datos al menos la primera vez del diseño original del anime de cada personaje… que tome el anime de donde viene el personaje»). Partió de Horikita Suzune con 4 imágenes del anime que pasó el usuario. Su ficha viva, la semilla y `ficha-usuario.json` quedan así:
+  - estilo `anime_coloring, (anime_screencap:0.8)`;
+  - trenza lateral con lazo blanco;
+  - `(black_thighhighs:1.2)` en lugar de kneehighs;
+  - ojos `(purple_eyes:1.1), (orange_eyes:0.8), (gradient_eyes:1.3)`;
+  - `(red_jacket:1.3)`, con purple/magenta_jacket en ropa a evitar;
+  - bikini negro con lazos.
+
+  La comparación de referencia contra motor (scratchpad hori2/hori3) mostró lo que todavía difiere: brillo/bloom de Turbo, ojos más chicos y el busto del bikini.
+
+  Lo nuevo en el código:
+  - `puente/diseno_anime.py`:
+    - AniList dice si el personaje sale en un anime (TV, película u OVA) y en ese caso suma el estilo.
+    - Danbooru da las referencias del personaje en su propia serie (filtra por `tag_string_copyright`): capturas del anime, o el arte oficial sin novela ni manga.
+    - Con esas referencias se corrigen las medias, `gradient_eyes` y el color de las prendas. Los ojos solo se avisan en las notas.
+    - Una vez por ficha, con la clave `diseno-<id>` en `fichas_mejoradas.json` y respaldo `personajes.json.antes-diseno-*`. Sin conexión no se marca.
+  - El programa lo corre en segundo plano después de `completar_colores` (en `windows/__main__.py`).
+  - El entrenador:
+    - `paleta_ropa` en `cobertura_ropa` compara los colores de las prendas del diseño con la muestra (WD) y deja `resultado["paleta"]`;
+    - `Entrenador.diseno_del_anime`, al crear o actualizar la ficha, llama a `revisar_ficha` con esa paleta.
+
+  Pase sobre las 136 fichas vivas (12-12):
+  - 125 con el estilo del anime. Sin él quedan las que no vienen de un anime: Teto, Neru, las VTubers (Pekora, Suisei, Korone, Ayame, Raden), Romelia, Cissia, Graceful SEKAI Dress y Asuna SAO (ficha con disparador de LoRA, sin etiqueta del personaje).
+  - Cambios de diseño:
+    - Sayo Hikawa: brown_dress (antes black_dress).
+    - Takina Inoue: black_socks (antes black_pantyhose).
+    - Ikuyo Kita: black_skirt (antes grey_skirt).
+    - Tōko Kirigaya: blue_shirt (antes white_shirt).
+  - Ojos a revisar (corregidos en la 1.6.171):
+    - Mayu: blue.
+    - Arisa: brown.
+    - Ako: red.
+    - Rinko: purple.
+    - Kanon Shibuya: purple.
+    - Rui Yashio: pink.
+    - Nyamu: pink.
+    - Horikita: red.
+  - Respaldo: `datos/personajes.json.antes-diseno-20261212-025536`.
+- 12-12-2026, 1.6.173: «En cuatro en el suelo» salía con la mano en el cuello (el usuario: «Revisa porqué… siempre tiene la mano en el cuello… Agregá más variantes»).
+  - Causa: el positivo de Crear venía del prompt de una imagen anterior y arrastraba la pose «Posando para la foto · Sesión: Yemas en el cuello» y el efecto «Reflection in the water»; como texto del usuario iban reforzados y le ganaban a la pose elegida.
+  - `escena.drop_stale_scene`: las frases del catálogo de Escena (3 palabras o más) que no son de la escena elegida ahora salen del positivo con sus etiquetas de Danbooru.
+  - Variantes por imagen: 8 para «En cuatro en el suelo» (gateando, mirando atrás, mano adelante, pies arriba…) y 7 para «Acostada de espalda en el suelo»; negativo propio (de pie, inclinada, mano en la cara/cuello/mentón).
+- 12-12-2026, 1.6.172: poses «En cuatro en el suelo» y «Acostada de espalda en el suelo» (el usuario: «Agrega la pose… Qué se adapten a las otras opciones de Escena»).
+  - Catálogo (`escena_catalogo.py`), traducción a Danbooru (`all fours, on floor` / `on back, lying, on floor`) y `referencias/opciones-de-escena.txt`.
+  - Se adaptan solas: cámaras desde abajo (reglas de acostada y en cuatro), negativo boca arriba, y el suelo según el escenario.
+  - Nuevo en `escena.py`: `floor_surface` cambia «on (the) floor» de Pose/Contexto por el suelo del fondo ya sorteado: arena (playas, desierto), nieve, pasto (bosques, campos, parques, jardines) o «ground» (calle, puerto, ruinas, aldea, pista). En interiores (o con la etiqueta `indoors`) queda el piso. Vale también para las poses de suelo que ya existían. Probadas 3000 combinaciones sin errores.
+- 12-12-2026, 1.6.171: ojos del anime (el usuario: «Corregí los ojos de las fichas marcadas para revisar»).
+  - Las 8 fichas marcadas, corregidas en la ficha viva, en la semilla y en el dataset de Horikita. Se usaron las referencias del anime y unas 400 imágenes de Danbooru donde aparece sola cada una:
+    - Arisa: `(brown eyes:1.1), (yellow eyes:0.6)`.
+    - Ako: red.
+    - Rinko: purple.
+    - Kanon Shibuya: purple.
+    - Rui: `pink eyes, (purple eyes:0.8)`.
+    - Nyamu: pink.
+    - Horikita: `(red_eyes:1.2), (purple_eyes:0.7), (orange_eyes:0.6), (gradient_eyes:1.2)`.
+    - El color viejo pasa al negativo.
+  - Mayu:
+    - su campo Danbooru empezaba con `sakuma mayu, idolmaster`, otro personaje, y las referencias salían de ahí; quitado;
+    - ojos amarillos, como el 70 % de su arte;
+    - sin estilo del anime, porque es de Vocaloid.
+  - Código (`puente/diseno_anime.py`):
+    - `con_ojos` cambia el color de ojos en su lugar;
+    - con un color en ≥60 % de las referencias (`OJOS_CLARO`) y el de la ficha casi ausente, se corrige solo; entre 50 y 60 % queda como aviso;
+    - `_par_danbooru` usa la etiqueta del positivo con aclaración y nombre (`mayu_(vocaloid)`) cuando la primera del campo Danbooru no está en el positivo;
+    - las etiquetas nuevas se escriben como predomina en la ficha (espacios o guiones bajos).
+  - Respaldo: `datos/personajes.json.antes-ojos-*`.
+- 12-12-2026, 1.6.170: arreglos de la detección del anime (`puente/diseno_anime.py`). En el primer pase, 46 fichas quedaron sin revisar o sin el estilo.
+  - AniList limitaba las consultas a 30 por minuto:
+    - ahora hay una pausa propia de 2,5 s;
+    - reintenta una vez cuando responde 429;
+    - un 404 significa «no es de anime» y ya no se trata como «sin conexión»;
+    - sin conexión, el pase se corta y lo que falta queda para el próximo arranque.
+  - Nombres que AniList no encontraba: `nombres_para_buscar` prueba sin la aclaración entre paréntesis, con el nombre de pila primero, con vocales largas (ā→aa, Ryo→Ryou, Gotoh→Gotou) y con el nombre de Danbooru.
+  - Danbooru renombró `anime_screencap` a `anime_screenshot`: se cuentan las dos, y 3 capturas del anime alcanzan para decir que es de anime sin preguntarle a AniList.
+  - Un aviso ya anotado no se repite en cada pase.
+- 12-12-2026, fichas del repo al día con la biblioteca viva (PR desde esta rama): `fichas/personajes.json` pasa de 130 a las 136 fichas que trajo el setup 1.6.168 (suma Chofu Noriko, Karuizawa Kei, Horikita, Sakayanagi, Ichinose y Amasawa; las demás con personalidad, expresiones, rutinas y medidas). Retratos: 7 nuevos, 12 actualizados y 5 que ya no usa ninguna ficha, quitados. No se suben `datos/`, `fichas/loras.json` (lo arma `compilar.py` en cada setup) ni los 63 retratos viejos que quedaron en la carpeta principal.
 - APK 2.57 (12-12-2026, «que el visor al abrirlo después de la generación muestre la última imagen y se avance deslizando de derecha a izquierda»): `PantallaCrear.verResultado` abría el visor en la imagen del lote elegida en el lienzo (`sel`); ahora siempre en la última del lote (la más nueva, la primera de la galería, que va de nueva a vieja). Deslizar de derecha a izquierda ya pasaba a la siguiente (más vieja) y la flecha derecha igual: sin cambios. Solo APK. Sin probar en el celular todavía.
 - 1.6.167 (12-12-2026, «agregá más diseños de bikini en una sola opción… que se adapte a la anatomía de cada personaje»): Vestimenta «Bikini (aleatorio)» sortea en cada imagen entre 32 diseños (`BIKINI_DESIGNS` en `puente/escena.py`): 18 para todas; con pecho chico o figura menuda se suman volados, bandeau, deportivo y tankini, y con pecho grande tiras, triángulo y aros. Ningún diseño nombra el tamaño del pecho (nada de micro, skindentation ni underboob); la figura de la ficha va reforzada como con cualquier otra ropa.
 - APK 2.56 (12-12-2026, «revisá el visor de imágenes… necesita arreglos en pantalla completa cuando se desliza»): en `Visor.java`, (1) un toque durante la animación del pase se perdía y el gesto seguía después con el punto de partida y la velocidad del anterior: ahora el dedo atrapa el pase o el rebote donde está (`atraparPase`, `dxBase`, `paseDestino`) y los gestos que empiezan durante una apertura o un fundido se descartan enteros; (2) con navegación por gestos, deslizar desde el borde era «Atrás» y cerraba el visor: se excluyen 200 dp en el centro de cada borde (`setSystemGestureExclusionRects`); (3) pase en diagonal: cuenta como pase si |dx| > 0,7·|dy| (antes bajaba para cerrar); (4) tocar mientras el zoom vuelve a 1× ya no deja la imagen a medio camino; (5) Atrás a mitad de un pase cierra desde la imagen de destino. Solo APK (no hizo falta actualizar la PC). Sin probar en el celular todavía.

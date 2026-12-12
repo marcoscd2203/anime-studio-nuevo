@@ -1706,6 +1706,7 @@ class Entrenador:
         info["ropa_negativo"] = result.get("ropa_negativo") or []
         info["negativo"] = sin_calidad(unir_etiquetas(info.get("negativo_web"), result.get("negativo")))
         info["expresion"] = result.get("expresion") or []
+        info["paleta"] = result.get("paleta") or {}
         if isinstance(result.get("fuerza"), (int, float)):
             info["fuerza"] = round(float(result["fuerza"]), 2)  # la calibrada, no la máxima pedida
         info["asignacion"] = self.asignar(info, library, load_catalog)
@@ -1838,6 +1839,20 @@ class Entrenador:
         return sumar_a_notas(notas, hallado)
 
     @staticmethod
+    def diseno_del_anime(library, ident, info):
+        """Al crear o actualizar la ficha: el diseño, el estilo y la paleta del anime de donde viene el personaje
+        (puente/diseno_anime), con la paleta que el entrenador midió en la muestra. En segundo plano: consulta
+        Danbooru y AniList."""
+        def revisar():
+            time.sleep(5)   # después de que la asignación termine de guardar la ficha y el retrato
+            try:
+                from puente.diseno_anime import revisar_ficha
+                revisar_ficha(library, ident, info.get("paleta"))
+            except Exception:  # noqa: BLE001 — la ficha queda como la armó el entrenador
+                pass
+        threading.Thread(target=revisar, daemon=True).start()
+
+    @staticmethod
     def asignar(info, library, load_catalog):
         load_catalog()
         target = info.get("ficha")
@@ -1873,6 +1888,7 @@ class Entrenador:
                 entry = Entrenador.trajes_de_ficha(entry, info)
                 entry["danbooru"] = prompt_danbooru(entry)
                 entry = library.save_character(entry)
+                Entrenador.diseno_del_anime(library, entry["id"], info)
                 if not Entrenador.poner_retrato(library, entry["id"], info):
                     Entrenador.retrato_automatico(library, entry["id"], info)
                 return f"Ficha nueva «{entry['nombre']}» creada."
@@ -1965,6 +1981,7 @@ class Entrenador:
             entry = Entrenador.trajes_de_ficha(entry, info)
             entry["danbooru"] = prompt_danbooru(entry, previa)
             library.save_character(entry)
+            Entrenador.diseno_del_anime(library, entry["id"], info)
             # el que elegiste antes de entrenar; si no, el que pintó el entrenador cuando la ficha no tenía retrato o
             # se pidió «Retrato nuevo en fichas existentes» (el anterior queda en retratos/anteriores)
             elegido = bool(info.get("retrato")) and Path(str(info["retrato"])).is_file()

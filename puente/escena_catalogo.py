@@ -613,6 +613,8 @@ CATALOG = {
         "De pie en contrapposto": "standing, contrapposto, weight on one leg",
         "Girando": "Turning around",
         "Sentada en el suelo": "Sitting on the floor",
+        "En cuatro en el suelo": "on hands and knees on the floor",
+        "Acostada de espalda en el suelo": "lying on back on the floor, supine",
         "Arrodillada": "Kneeling",
         "Extendiendo la mano": "By reaching out",
         "Flotando": "Floating",
@@ -2222,6 +2224,10 @@ CATALOG["contexto"][1].update({name: CATALOG["camara"][1].pop(name) for name in 
 # Opciones que van al prompt tal cual (sin traducir a etiquetas) y su negativo propio, que se suma al de la ficha.
 VERBATIM = {("contexto", "Masturbing")}
 OPTION_NEGATIVE = {
+    # en cuatro en el suelo: sin la pose de foto de pie inclinada con la mano en la cara o el cuello
+    ("pose", "En cuatro en el suelo"): ("(standing:1.2), (bent over:1.2), (leaning forward:1.1), (hand on own neck:1.2), "
+                                        "(hand on own cheek:1.2), (hand on own face:1.2), (hand on own chin:1.2)"),
+    ("pose", "Acostada de espalda en el suelo"): "(standing:1.2), (sitting:1.2), (all fours:1.2), (on stomach:1.2)",
     # la falda apenas levantada con las dos manos: sin que se vea la ropa interior ni la levante de más
     ("pose", "Sosteniendo su falda hacia arriba"): "skirt lift, panties, pantyshot, underwear, upskirt",
     ("contexto", "Masturbing"): ("bad anatomy, extra fingers, missing fingers, "
