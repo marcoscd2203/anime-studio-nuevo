@@ -20,7 +20,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 - GPU libre, sin entrenamientos en curso.
 
 **Falta probar a la vista (el usuario)**
-- Imágenes nuevas de Yuki (busto chico), Lisa Imai (81-56-90), Yukina (70-56-80) y Alina Clover (80-56-84).
+- Imágenes nuevas de Yuki (busto chico), Lisa Imai (81-56-90), Yukina (70-56-80), Alina Clover (80-56-84) y Taki Shiina (82-58-83).
 - Que las expresiones de la personalidad y las rutinas («Rutina» / «Desprevenida») salgan fieles.
 - 1.6.168: sin «Desprevenida» ni «Rutina», que no aparezcan el martillo de Alina, las katanas de Ayame y Kyouka, etc. Con Turbo (CFG 1) el negativo no actúa: si la LoRA los dibuja igual, bajarle la fuerza en esas escenas.
 - APK 2.56 / 2.57 en el celular: deslizar en el visor y que abra en la última imagen.
@@ -86,6 +86,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
   - `escena.drop_stale_scene`: las frases del catálogo de Escena (3 palabras o más) que no son de la escena elegida ahora salen del positivo con sus etiquetas de Danbooru.
   - Variantes por imagen: 8 para «En cuatro en el suelo» (gateando, mirando atrás, mano adelante, pies arriba…) y 7 para «Acostada de espalda en el suelo»; negativo propio (de pie, inclinada, mano en la cara/cuello/mentón).
 - 12-12-2026, 1.6.174 (el usuario: «Agrega en Pose Acostada boca abajo en el suelo»): pose «Acostada boca abajo en el suelo» → `on stomach, lying, on floor`, con 7 variantes por imagen (mentón en las manos con los pies arriba, codos apoyados, cabeza sobre los brazos, piernas pateando y mirando atrás, `arm support`, ojos cerrados, mano hacia adelante), etiquetas validadas contra Camie y negativo propio (`standing`, `sitting`, `all fours`, `on back`, `supine`). El suelo se adapta al fondo como las otras dos (arena, pasto, nieve). La APK la toma de la PC. Falta mirarla en una imagen.
+- 12-12-2026, ficha viva de Taki Shiina: medidas oficiales 82-58-83 (las dio el usuario). Con `cuerpo_por_medidas` (24 cm = copa C; cintura 58; cadera 83 < 88): `large breasts` → `(medium breasts:1.2), narrow waist` (en `danbooru` sin peso); `large/huge/gigantic breasts, wide hips, thick thighs, plump` al negativo. Peso 1.2 porque sus LoRA son de fan art y agrandan el busto, como con Lisa y Alina. Medidas en sus notas; respaldo `personajes.json.antes-taki-medidas-060718`. La sesión de Crear guardada (Taki elegida) se pone al día sola con `ficha_al_dia`. Sin reentrenar ni subir versión. Falta mirar una imagen nueva.
 - 12-12-2026, 1.6.172: poses «En cuatro en el suelo» y «Acostada de espalda en el suelo» (el usuario: «Agrega la pose… Qué se adapten a las otras opciones de Escena»).
   - Catálogo (`escena_catalogo.py`), traducción a Danbooru (`all fours, on floor` / `on back, lying, on floor`) y `referencias/opciones-de-escena.txt`.
   - Se adaptan solas: cámaras desde abajo (reglas de acostada y en cuatro), negativo boca arriba, y el suelo según el escenario.
