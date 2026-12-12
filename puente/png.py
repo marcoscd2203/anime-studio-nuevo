@@ -89,6 +89,9 @@ def metadata(path):
             continue
         inputs = node.get("inputs", {})
         kind = node.get("class_type", "")
+        if (node.get("_meta") or {}).get("title") == "nitidez":   # la segunda pasada: no es otra LoRA ni otro muestreo
+            info["nitidez"] = True
+            continue
         if kind.startswith("KSampler"):
             info.update(semilla=inputs.get("seed", inputs.get("noise_seed")), pasos=inputs.get("steps"),
                         cfg=inputs.get("cfg"), sampler=inputs.get("sampler_name"),

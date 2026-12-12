@@ -136,7 +136,9 @@ class Comfy:
 
 def grafo_cerca(original, imagen_subida, caja=100):
     """El mismo grafo de la imagen, ahora img2img sobre el recorte agrandado y en primer plano."""
-    g = copy.deepcopy(original)
+    # sin la segunda pasada de nitidez: el recorte ya se dibuja de cerca
+    g = {k: n for k, n in copy.deepcopy(original).items()
+         if not (isinstance(n, dict) and (n.get("_meta") or {}).get("title") == "nitidez")}
     muestreo = next((k for k, n in g.items() if n.get("class_type") == "KSampler"), None)
     if not muestreo:
         return None

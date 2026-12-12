@@ -177,7 +177,10 @@ def clean_create_session(data):
             "loras": loras[:4], "escena": scene, "semilla_azar": data.get("semilla_azar") is not False,
             "semilla": seed, "ajustes_imagen": image,
             "cantidad": max(1, min(15, data["cantidad"])) if type(data.get("cantidad")) is int else 1,
-            "reescalar": data["reescalar"] if data.get("reescalar") in ("1080", "2k", "4k") else "1080"}
+            "reescalar": data["reescalar"] if data.get("reescalar") in ("1080", "2k", "4k") else "1080",
+            # Los dos pasos que siguen a cada imagen; apagados, la imagen se muestra apenas sale de ComfyUI.
+            "autocontrol": data.get("autocontrol") is not False, "retoque_cara": data.get("retoque_cara") is not False,
+            "nitidez": data.get("nitidez") is True}
 
 
 def image_kind(data):

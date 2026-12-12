@@ -1,6 +1,25 @@
 {
  "versiones": [
   {
+   "version": "2.55",
+   "codigo": 255,
+   "fecha": "11-12-2026",
+   "cambios": [
+    {
+     "titulo": "Después de generar: tres interruptores",
+     "detalle": "En Crear, debajo de la resolución: «Autocontrol» (compara la imagen con la ficha y la rehace si salió mal), «Retocar caras» (redibuja de cerca las caras chicas, unos 10 s por cara) y «Nitidez» (una segunda pasada para ojos y líneas finas, unos 26 s por imagen). Apagados, la imagen sale en lo que tarda la PC en dibujarla, unos 10 s."
+    },
+    {
+     "titulo": "Autocontrol más rápido",
+     "detalle": "Ya no rehace imágenes por prendas que se confunden (medias largas con medias a la rodilla, moño con lazo), corta los reintentos que no mejoran y aprende qué fallas no se arreglan repitiendo."
+    },
+    {
+     "titulo": "«Sin reescalar · 1080»",
+     "detalle": "La opción 1080 de la resolución final ahora se llama así: la imagen queda tal como sale."
+    }
+   ]
+  },
+  {
    "version": "2.54",
    "codigo": 254,
    "fecha": "11-12-2026",

@@ -425,7 +425,7 @@ class Comfy:
                 # Semilla fija: la elegida y las siguientes. Al azar: una nueva por imagen (y un sorteo de escena nuevo).
                 seed = (options["semilla"] + index) % (MAX_SEED + 1) if fixed else (
                     options["semilla"] if index == 0 else randbits(31))
-                each = dict(options, semilla=seed)
+                each = dict(options, semilla=seed, nitidez=parameters.get("nitidez") is True)
                 # Lo «Aleatorio» de Escena se sortea siempre de nuevo: con semilla fija (p. ej. tras «Usar ajustes»)
                 # cada tanda repetía la misma escena. Para repetir una imagen exacta, su prompt ya trae la escena.
                 # «Traje alternativo» de Escena: la vestimenta cargada en la ficha (cada imagen sortea de nuevo).
@@ -736,4 +736,52 @@ def workflow(model, positive, negative, width, height, loras=(), options=None, c
         "6": node("VAEDecode", samples=["5", 0], vae=vae),
         "7": node("SaveImage", images=["6", 0], filename_prefix=prefix),
     })
+    if options.get("nitidez"):
+        segunda_pasada(nodes, model_link, loras, vae, width, height)
     return nodes
+
+
+# Nitidez: una segunda pasada al estilo hires-fix. La imagen se agranda ×1,5 (lanczos), se vuelve a muestrear con la
+# misma semilla a denoise 0,35 y vuelve al tamaño pedido: ojos, iris y líneas finas salen definidos en vez de borrosos.
+# Con una sola LoRA, en esa pasada va reforzada (×1,5, tope 0,9; nunca menos): las caras se parecen más al personaje.
+# Medido el 11-12-2026 en la 3070 Ti con Anima Turbo: suma ~26 s a cada imagen (10 s → 36 s), por eso va apagada.
+# Sus nodos llevan la marca NITIDEZ: el autocontrol, el retoque de caras, borrar texto y la lectura de los PNG la
+# reconocen (el muestreo base sigue siendo el «5»; la LoRA reforzada no es una LoRA más de la imagen).
+NITIDEZ = "nitidez"
+NITIDEZ_ESCALA, NITIDEZ_DENOISE, NITIDEZ_LORA, NITIDEZ_TOPE = 1.5, 0.35, 1.5, 0.9
+
+
+def segunda_pasada(nodes, model_link, loras, vae, width, height):
+    def node(kind, **inputs):
+        return {"class_type": kind, "inputs": inputs, "_meta": {"title": NITIDEZ}}
+
+    base = nodes["5"]["inputs"]
+    if len(loras) == 1:
+        strength = loras[0][1]
+        extra = round(max(0.0, min(NITIDEZ_TOPE, strength * NITIDEZ_LORA) - strength), 3)
+        if extra > 0:   # sobre el modelo que ya trae la LoRA: suma la diferencia hasta la fuerza reforzada
+            nodes["60"] = node("LoraLoaderModelOnly", model=model_link, lora_name=loras[0][0], strength_model=extra)
+            model_link = ["60", 0]
+    nodes.update({
+        "61": node("ImageScaleBy", image=["6", 0], upscale_method="lanczos", scale_by=NITIDEZ_ESCALA),
+        "62": node("VAEEncode", pixels=["61", 0], vae=vae),
+        "63": node("KSampler", **dict(base, model=model_link, latent_image=["62", 0], denoise=NITIDEZ_DENOISE)),
+        "64": node("VAEDecode", samples=["63", 0], vae=vae),
+        "65": node("ImageScale", image=["64", 0], upscale_method="lanczos", width=width, height=height, crop="disabled"),
+    })
+    nodes["7"]["inputs"]["images"] = ["65", 0]
+
+
+def sin_nitidez(graph):
+    """El grafo sin la segunda pasada (para img2img sobre recortes, que no la necesitan)."""
+    graph = {k: n for k, n in graph.items() if not es_nitidez(n)}
+    for n in graph.values():
+        if n.get("class_type") in ("SaveImage", "PreviewImage"):
+            imagen = n.get("inputs", {}).get("images")
+            if isinstance(imagen, list) and imagen and imagen[0] not in graph:
+                n["inputs"]["images"] = [next(k for k, m in graph.items() if m.get("class_type") == "VAEDecode"), 0]
+    return graph
+
+
+def es_nitidez(n):
+    return isinstance(n, dict) and (n.get("_meta") or {}).get("title") == NITIDEZ

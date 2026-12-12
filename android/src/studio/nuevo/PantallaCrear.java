@@ -74,7 +74,7 @@ final class PantallaCrear {
     private final Selector modelo, tamano, controlModelo, reescalado;
     private final EditText positivo, semilla;
     private final EditText[] controlNumeros = new EditText[5];
-    private final CheckBox semillaAzar, controlActivo;
+    private final CheckBox semillaAzar, controlActivo, autocontrol, retoqueCaras, nitidez;
     private final SeekBar cantidad;
     private final TextView loraAgregar;
     private final HorizontalScrollView recientesScroll;
@@ -236,7 +236,7 @@ final class PantallaCrear {
         col.addView(titulo("Resolución final"), Estilo.arriba(c, 14));
         reescalado = new Selector(c, e.capas).titulo("Resolución final");
         ArrayList<String[]> resoluciones = new ArrayList<>();
-        resoluciones.add(new String[]{"1080", "1080 (como sale)"});
+        resoluciones.add(new String[]{"1080", "Sin reescalar · 1080"});
         resoluciones.add(new String[]{"2k", "2K · 2560 px"});
         resoluciones.add(new String[]{"4k", "4K · 3840 px"});
         reescalado.opciones(resoluciones);
@@ -244,6 +244,19 @@ final class PantallaCrear {
         reescalado.alCambiar(v -> guardarSesion());
         col.addView(reescalado, Estilo.arriba(c, 6));
         col.addView(Estilo.nota(c, "2K y 4K suman unos segundos por imagen."), Estilo.arriba(c, 6));
+
+        // Después de generar: cada paso con su interruptor. Apagados, la imagen sale en lo que tarda ComfyUI.
+        col.addView(titulo("Después de generar"), Estilo.arriba(c, 14));
+        autocontrol = Estilo.interruptor(c, "Autocontrol", true);
+        autocontrol.setOnCheckedChangeListener((b, si) -> guardarSesion());
+        col.addView(autocontrol, Estilo.arriba(c, 6));
+        retoqueCaras = Estilo.interruptor(c, "Retocar caras", true);
+        retoqueCaras.setOnCheckedChangeListener((b, si) -> guardarSesion());
+        col.addView(retoqueCaras, Estilo.arriba(c, 6));
+        nitidez = Estilo.interruptor(c, "Nitidez", false);
+        nitidez.setOnCheckedChangeListener((b, si) -> guardarSesion());
+        col.addView(nitidez, Estilo.arriba(c, 6));
+        col.addView(Estilo.nota(c, "El autocontrol compara la imagen con la ficha y la rehace si salió mal; el retoque redibuja de cerca las caras chicas (unos 10 s por cara); la nitidez hace una segunda pasada para ojos y líneas finas (unos 26 s por imagen)."), Estilo.arriba(c, 6));
 
         LinearLayout sf = Estilo.fila(c);
         semillaAzar = Estilo.interruptor(c, "Semilla al azar", true);
@@ -601,7 +614,8 @@ final class PantallaCrear {
                 "personajes", pj, "personaje_texto", personajeTexto == null ? JSONObject.NULL : personajeTexto, "tamano", tamano.valor(),
                 "loras", lr, "escena", escena, "semilla_azar", semillaAzar.isChecked(), "semilla", sem,
                 "ajustes_imagen", ajustesImagen == null ? JSONObject.NULL : ajustesImagen, "cantidad", cantidad(),
-                "reescalar", reescalar());
+                "reescalar", reescalar(), "autocontrol", autocontrol.isChecked(), "retoque_cara", retoqueCaras.isChecked(),
+                "nitidez", nitidez.isChecked());
     }
 
     void guardarSesion() {
@@ -659,6 +673,9 @@ final class PantallaCrear {
             semilla.setText(sem == null || sem == JSONObject.NULL ? "" : numero(sem));
             ponerCantidad(Math.max(1, s.optInt("cantidad", 1)));
             reescalado.poner(s.optString("reescalar", "1080"));
+            autocontrol.setChecked(s.optBoolean("autocontrol", true));
+            retoqueCaras.setChecked(s.optBoolean("retoque_cara", true));
+            nitidez.setChecked(s.optBoolean("nitidez", false));
             loraFilas.clear();
             JSONArray lr = s.optJSONArray("loras");
             if (lr != null) for (int i = 0; i < lr.length() && loraFilas.size() < 4; i++) {
@@ -1352,6 +1369,9 @@ final class PantallaCrear {
         }
         EstudioNativo.poner(cuerpo, "cantidad", cant > 0 ? cant : cantidad());
         EstudioNativo.poner(cuerpo, "reescalar", reescalar());
+        EstudioNativo.poner(cuerpo, "autocontrol", autocontrol.isChecked());
+        EstudioNativo.poner(cuerpo, "retoque_cara", retoqueCaras.isChecked());
+        EstudioNativo.poner(cuerpo, "nitidez", nitidez.isChecked());
         // Lo que se crea desde el celular queda «Sin guardar» en la PC hasta que se toca Guardar.
         EstudioNativo.poner(cuerpo, "temporal", true);
         if (sem != null) EstudioNativo.poner(cuerpo, "semilla", sem);

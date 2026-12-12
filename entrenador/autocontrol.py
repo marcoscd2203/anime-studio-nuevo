@@ -66,6 +66,15 @@ PEINADOS_OPUESTOS = (({"single_braid", "side_braid"}, {"twin_braids", "crown_bra
                      ({"twintails", "two_side_up", "low_twintails"}, {"ponytail", "high_ponytail", "side_ponytail"}),
                      ({"short_hair", "very_short_hair"}, {"long_hair", "very_long_hair", "absurdly_long_hair"}))
 UMBRAL_PROHIBIDA = 0.5
+# Prendas que el etiquetador confunde entre sí: si la ficha pide una, ver la otra no es una prohibida (Yuki, con
+# «kneehighs», daba «thighhighs» en la mitad de las imágenes y cada una se rehacía dos veces sin arreglarse).
+CONFUNDIBLES = [{"thighhighs", "kneehighs", "over-kneehighs", "socks"},
+                {"bowtie", "bow", "ribbon"},
+                {"jacket", "blazer", "cardigan"}]
+# Aprender qué no se arregla repitiendo: si una falla ya se intentó corregir varias veces y casi nunca desapareció,
+# la imagen no se rehace por ella (cada repetición es una generación entera, ~10 s con Turbo).
+SIN_ARREGLO_INTENTOS = 3
+SIN_ARREGLO_PARTE = 0.25
 CORTADA = ("cowboy_shot", "upper_body", "portrait", "close-up", "lower_body", "head_out_of_frame")
 PIDE_CUERPO = re.compile(r"\b(full[ _]body)\b", re.IGNORECASE)
 
@@ -121,7 +130,7 @@ def evaluar(generales, caras, esperado, pelo=None, ojos=None):
                                    "visto": visto, "peso": 2})
         # lo que la ficha prohíbe (su negativo y, con el traje original, el de ropa) y la imagen muestra igual
         for prohibida in ficha.get("prohibidas", []):
-            if generales.get(prohibida, 0) >= UMBRAL_PROHIBIDA:
+            if generales.get(prohibida, 0) >= UMBRAL_PROHIBIDA and not confundible(prohibida, todo):
                 fallas.append({"tipo": "prohibida", "visto": prohibida, "peso": 2})
     textos = sorted((t for t, p in generales.items() if p >= UMBRAL_TEXTO and TEXTO.match(t)),
                     key=lambda t: -generales[t])
@@ -137,6 +146,72 @@ def evaluar(generales, caras, esperado, pelo=None, ojos=None):
         fallas.append({"tipo": "encuadre", "etiqueta": "full_body",
                        "visto": max(CORTADA, key=lambda t: generales.get(t, 0)), "peso": 1})
     return fallas
+
+
+def _prenda(etiqueta):
+    """La prenda sin color ni largo: «black_thighhighs» → «thighhighs»."""
+    return re.sub(r"^(?:(?:light|dark)_)?(?:black|white|grey|blue|red|pink|purple|green|brown|yellow|orange|"
+                  r"striped|frilled|lace-trimmed|short|long|cropped|open)_", "", etiqueta)
+
+
+def confundible(prohibida, todo):
+    """True si lo visto es una prenda que el etiquetador confunde con otra que la ficha pide (de otra clase: el color
+    sí cuenta, «white_thighhighs» con «black_thighhighs» pedidas sigue siendo una falla)."""
+    base = _prenda(prohibida)
+    pedidas = {_prenda(t) for t in todo}
+    if base in pedidas:
+        return False
+    return any(base in grupo and pedidas & (grupo - {base}) for grupo in CONFUNDIBLES)
+
+
+def clave_falla(falla):
+    etiqueta = falla.get("visto") if falla["tipo"] == "prohibida" else falla.get("etiqueta")
+    return f"{falla['tipo']}:{etiqueta or ''}"
+
+
+def _leer_memoria(memoria):
+    try:
+        return json.loads(Path(memoria).read_text(encoding="utf-8")) if memoria else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def sin_arreglo(memoria, esperado, fallas):
+    """True si todas las fallas (salvo la firma, que se borra sin repetir) son de las que repetir no arregla para este
+    personaje: ya se intentaron SIN_ARREGLO_INTENTOS veces o más y se fueron en menos de SIN_ARREGLO_PARTE."""
+    fichas = esperado.get("fichas") or []
+    if len(fichas) != 1 or not memoria:
+        return False
+    datos = (_leer_memoria(memoria).get(fichas[0].get("nombre") or "?") or {}).get("reintentos") or {}
+    claves = [clave_falla(f) for f in fallas if not (f["tipo"] == "texto" and f.get("cajas"))]
+    if not claves:
+        return False
+    for clave in claves:
+        intentos, arreglos = (datos.get(clave) or [0, 0])[:2]
+        if intentos < SIN_ARREGLO_INTENTOS or arreglos / intentos >= SIN_ARREGLO_PARTE:
+            return False
+    return True
+
+
+def anotar_reintentos(memoria, esperado, antes, despues):
+    """Por cada falla de la imagen original: un intento más y, si en la elegida ya no está, un arreglo."""
+    fichas = esperado.get("fichas") or []
+    if len(fichas) != 1 or not memoria or not antes:
+        return
+    datos = _leer_memoria(memoria)
+    ficha = datos.setdefault(fichas[0].get("nombre") or "?", {"imagenes": 0, "fallas": {}})
+    quedan = {clave_falla(f) for f in despues}
+    registro = ficha.setdefault("reintentos", {})
+    for clave in dict.fromkeys(clave_falla(f) for f in antes):
+        intentos, arreglos = (registro.get(clave) or [0, 0])[:2]
+        registro[clave] = [intentos + 1, arreglos + (clave not in quedan)]
+    ruta = Path(memoria)
+    temporal = ruta.with_suffix(".tmp")
+    try:
+        temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(temporal, ruta)
+    except OSError:
+        pass
 
 
 def puntaje(fallas):
@@ -197,7 +272,7 @@ def con_negativo(texto, extra):
 def corregir(grafo, fallas, intento):
     """El mismo grafo con otra semilla, el positivo reforzado y el negativo con lo que salió mal (a CFG 2 en Turbo)."""
     g = copy.deepcopy(grafo)
-    muestreo = next((k for k, n in g.items() if n.get("class_type") == "KSampler"), None)
+    muestreo = next((k for k, n in g.items() if n.get("class_type") == "KSampler" and not es_nitidez(n)), None)
     if not muestreo:
         return None
     ks = g[muestreo]["inputs"]
@@ -214,13 +289,22 @@ def corregir(grafo, fallas, intento):
         g[nodo]["inputs"]["text"] = con_negativo(g[nodo]["inputs"]["text"], negativo)
         if float(ks.get("cfg", 7)) < CFG_REINTENTO:
             ks["cfg"] = CFG_REINTENTO
+    # la segunda pasada de nitidez (mismos textos) sigue a la primera: misma semilla y mismo CFG
+    for n in g.values():
+        if n.get("class_type") == "KSampler" and es_nitidez(n):
+            n["inputs"].update(seed=ks["seed"], cfg=ks["cfg"])
     return g
+
+
+def es_nitidez(n):
+    """Los nodos de la segunda pasada de nitidez (puente/comfy.py · segunda_pasada) llevan esta marca."""
+    return isinstance(n, dict) and (n.get("_meta") or {}).get("title") == "nitidez"
 
 
 def borrar_texto(comfy, imagen, grafo, cajas, comfy_dir=None, aire=10):
     """Pinta encima de las cajas de texto con el mismo modelo (inpaint): el resto de la imagen no cambia."""
     from PIL import Image, ImageDraw, ImageFilter
-    g = copy.deepcopy(grafo)
+    g = {k: v for k, v in copy.deepcopy(grafo).items() if not es_nitidez(v)}   # el inpaint no necesita la 2.ª pasada
     muestreo = next((k for k, n in g.items() if n.get("class_type") == "KSampler"), None)
     vae = next(([k, 0] for k, n in g.items() if n.get("class_type") == "VAELoader"), None) or \
         next(([k, 2] for k, n in g.items() if n.get("class_type") == "CheckpointLoaderSimple"), None)
@@ -273,8 +357,7 @@ def anotar(memoria, esperado, fallas_originales):
     ficha = datos.setdefault(nombre, {"imagenes": 0, "fallas": {}})
     ficha["imagenes"] += 1
     for falla in fallas_originales:
-        etiqueta = falla.get("visto") if falla["tipo"] == "prohibida" else falla.get("etiqueta")
-        clave = f"{falla['tipo']}:{etiqueta or ''}"
+        clave = clave_falla(falla)
         ficha["fallas"][clave] = ficha["fallas"].get(clave, 0) + 1
         if falla["tipo"] in ("pelo", "ojos", "peinado", "tono", "tono_ojos", "retrato_pelo", "retrato_ojos") \
                 and falla.get("visto"):
@@ -801,6 +884,9 @@ def controlar(ruta, herramientas, esperado, puerto=8188, comfy_dir=None, memoria
         grafo = None
     mejor = (puntaje_final(fallas), imagen, grafo, fallas)
     comfy = Comfy(puerto)
+    if grafo and mejor[0] > 0.5 and sin_arreglo(memoria, esperado, fallas):
+        resultado["sin_arreglo"] = True   # ya se sabe que repetir no lo arregla: no se gasta otra generación
+        intentos = 0
     for intento in range(intentos if grafo else 0):
         if mejor[0] <= 0.5:   # nada, o solo una firma que se borra
             break
@@ -818,6 +904,10 @@ def controlar(ruta, herramientas, esperado, puerto=8188, comfy_dir=None, memoria
         f2 = mirar(otra)
         if puntaje_final(f2) < mejor[0]:
             mejor = (puntaje_final(f2), otra, nuevo, f2)
+        else:
+            break   # la repetición no mejoró: otra más casi nunca lo logra y cuesta una generación entera
+    if resultado["intentos"]:
+        anotar_reintentos(memoria, esperado, fallas, mejor[3])
     cajas = [c for f in mejor[3] if f["tipo"] == "texto" for c in f.get("cajas", [])]
     if cajas and mejor[2]:
         try:
