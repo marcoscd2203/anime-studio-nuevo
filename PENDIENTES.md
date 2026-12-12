@@ -15,7 +15,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 **Estado actual** (11-12-2026, noche)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
 - **PC: 1.6.165 instalada** (interruptores de autocontrol, retoque de caras y nitidez; autocontrol más rápido) (sin UAC, Instructivo.html de la raíz restaurado). **APK 2.55** en `datos\movil` (los mismos interruptores).
-- **Sin subir**: la rama lleva 12 commits por delante de GitHub (6e2458a); se suben con el OK del usuario.
+- **Subido**: main y la rama al día en GitHub (cab0e27, 12-12-2026, con OK del usuario). La release sigue sin publicar.
 - **GitHub**: rama y **main en 6e2458a** (subidas el 11-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después».
 - GPU libre, sin entrenamientos en curso.
 
