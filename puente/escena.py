@@ -749,6 +749,28 @@ PROP_SHOT = re.compile(r"\b(?:instrument|partly open door|hallway|inside a vehic
                        r"close-up of eyes|reaction shot|crotch|between her legs)\b", re.I)
 # De espaldas: con una pose de foto (mira a cámara) el sorteo no elige planos desde atrás, salvo que la pose mire atrás.
 BEHIND_SHOT = re.compile(r"\b(?:from behind|rear|three quarters from behind)\b", re.I)
+# «En el suelo» (en cuatro, acostada, sentada) con un fondo al aire libre: no hay piso, la pose va sobre lo que haya
+# en ese lugar (pasto, arena, nieve o el suelo). En un interior o sin fondo queda el piso.
+SURFACES = ((re.compile(r"\b(?:beach|sand|sandy|desert|dunes?|shore)s?\b", re.I), "sand"),
+            (re.compile(r"\b(?:snow|snowy|snowfield|blizzard|glacier)s?\b", re.I), "snow"),
+            (re.compile(r"\b(?:grass|grassy|meadow|field|park|garden|forest|lawn|hill|flowers?|picnic|tulips?|woods|orchard|countryside)s?\b", re.I), "grass"))
+# Lugares abiertos que OUTDOOR no nombra (cascada, puerto, ruinas, aldea, lago): el suelo de afuera.
+OPEN_GROUND = re.compile(r"\b(?:waterfall|schoolyard|port|harbou?r|ruins|city|town|village|lake|pond|festival|roof|"
+                         r"canals?|cliff|market|vineyard|mount|volcano|wall of china|islands?|planet|chinatown|"
+                         r"hot springs?|onsen|riverside|river|bridge|pier|dock|ship|deck|camp|campsite|farm|running track|stadium)s?\b", re.I)
+ON_FLOOR = re.compile(r"\bon (the )?floor\b", re.I)
+
+
+def floor_surface(place, tags=()):
+    """El suelo de un lugar al aire libre («grass», «sand», «snow», «ground»); vacío si es un interior.
+
+    Las etiquetas del fondo mandan: «indoors» (un salón iluminado con faroles) es piso, «outdoors» es afuera."""
+    if not place or "indoors" in tags or (INDOOR.search(place) and "outdoors" not in tags):
+        return ""   # «Aula al atardecer» es un interior aunque diga «sunset»
+    found = next((surface for pattern, surface in SURFACES if pattern.search(place)), "")
+    return found or ("ground" if "outdoors" in tags or OUTDOOR.search(place) or OPEN_GROUND.search(place) else "")
+
+
 # Lo que sale de la ventana: con un fondo de interior, el clima elegido a mano se ve afuera, no encima de ella.
 THROUGH_WINDOW = "seen through a window, window"
 
@@ -1087,6 +1109,12 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     def tag_set(text):
         return {to_tag(part) for part in split(text)}
 
+    # el fondo ya sorteado (grupo, variante o editado por el usuario), con sus etiquetas de Danbooru
+    surface = floor_surface(raw.get("fondo", ""), tag_set(to_danbooru(raw.get("fondo", ""), "illustrious")))
+    if surface:
+        for key in ("pose", "contexto"):
+            if key in selected and (key, choices.get(key)) not in VERBATIM:
+                selected[key] = ON_FLOOR.sub(lambda m: f"on {m.group(1) or ''}{surface}", selected[key])
     character = tag_set(character_text) if character_text else set()
     written = {tag for tag in tag_set(positive) if character and tag not in character}
     user = {tag for tag in written if tag not in AGE_ANCHORS and not CHARACTER_COUNT.fullmatch(tag)}

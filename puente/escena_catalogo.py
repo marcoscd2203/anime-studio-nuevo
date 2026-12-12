@@ -613,6 +613,8 @@ CATALOG = {
         "De pie en contrapposto": "standing, contrapposto, weight on one leg",
         "Girando": "Turning around",
         "Sentada en el suelo": "Sitting on the floor",
+        "En cuatro en el suelo": "on hands and knees on the floor",
+        "Acostada de espalda en el suelo": "lying on back on the floor, supine",
         "Arrodillada": "Kneeling",
         "Extendiendo la mano": "By reaching out",
         "Flotando": "Floating",
