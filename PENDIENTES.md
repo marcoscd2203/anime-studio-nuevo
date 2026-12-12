@@ -8,18 +8,25 @@
   - Lo que solo se puede probar a la vista queda anotado acá para que lo pruebe el usuario.
 - Antes de compilar o instalar: revisar este archivo y el registro de versiones (`compilar.py` lo controla), y no actualizar con la GPU ocupada.
 
-## Lo que falta (resumen al 11 de diciembre de 2026, noche)
+## Lo que falta (resumen al 12 de diciembre de 2026, madrugada)
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se actualiza sobre la marcha, en cada paso.
 
-**Estado actual** (11-12-2026, noche)
+**Estado actual** (12-12-2026, 02:30)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.167 instalada** (Vestimenta «Bikini (aleatorio)» según la figura de la ficha; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada; antes 1.6.165: interruptores de autocontrol, retoque de caras y nitidez) (sin UAC, Instructivo.html de la raíz restaurado). **APK 2.57** en `datos\movil` (visor: abre en la última imagen generada; 2.56: deslizar entre imágenes arreglado; 2.55: los mismos interruptores).
-- **Subido**: main y la rama al día en GitHub (cab0e27, 12-12-2026, con OK del usuario). La release sigue sin publicar.
-- **GitHub**: rama y **main en 6e2458a** (subidas el 11-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después».
+- **PC: 1.6.168 instalada** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
+- **GitHub**: rama y **main en 2f58be1** (1.6.168, subidas el 12-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
+- **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
 
-**Hecho hoy (11-12)**
+**Falta probar a la vista (el usuario)**
+- Imágenes nuevas de Yuki (busto chico), Lisa Imai (81-56-90), Yukina (70-56-80) y Alina Clover (80-56-84).
+- Que las expresiones de la personalidad y las rutinas («Rutina» / «Desprevenida») salgan fieles.
+- 1.6.168: sin «Desprevenida» ni «Rutina», que no aparezcan el martillo de Alina, las katanas de Ayame y Kyouka, etc. Con Turbo (CFG 1) el negativo no actúa: si la LoRA los dibuja igual, bajarle la fuerza en esas escenas.
+- APK 2.56 / 2.57 en el celular: deslizar en el visor y que abra en la última imagen.
+- Kotori sin entrenar (hoja en `datasets\Itsuka Kotori\hojas`).
+
+**Hecho (11 y 12-12)**
 - 1.6.150-158: autocontrol de cada imagen contra su ficha (pelo y ojos medidos en píxeles, contra el retrato y la hoja), las mejoras de COTE pasadas a las 136 fichas sin reentrenar.
 - 1.6.159 / APK 2.53: «Resolución final» 1080 / 2K / 4K con Real-ESRGAN anime (~4 s por imagen).
 - 1.6.160 / APK 2.54: créditos en Acerca de (PC y APK) y en el setup.
