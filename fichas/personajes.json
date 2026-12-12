@@ -147,14 +147,14 @@
  {
   "id": "5e27cc9442af",
   "nombre": "Mayu",
-  "positivo": "1girl, mayu (vocaloid), vocaloid, large_breasts, narrow_waist, adult, (yellow eyes:1.2), blonde hair, gradient hair, long hair",
+  "positivo": "1girl, mayu (vocaloid), vocaloid, large_breasts, narrow_waist, adult, (yellow_eyes:1.2), blonde hair, gradient hair, long hair",
   "ropa": "black dress, sleeveless dress, frilled dress, red bowtie, black gloves, elbow gloves, black hat",
-  "danbooru": "sakuma mayu, idolmaster, mayu (vocaloid), vocaloid, adult, large breasts, narrow waist, yellow eyes, blonde hair, gradient hair, long hair, black dress, sleeveless dress, frilled dress, red bowtie, black gloves, elbow gloves, black hat",
-  "negativo": "flat_chest, small_breasts, huge_breasts, gigantic_breasts, wide_hips, thick_thighs, plump, signature, watermark, artist_name, text",
+  "danbooru": "mayu (vocaloid), vocaloid, adult, large breasts, narrow waist, (yellow eyes:1.2), blonde hair, gradient hair, long hair, black dress, sleeveless dress, frilled dress, red bowtie, black gloves, elbow gloves, black hat",
+  "negativo": "flat_chest, small_breasts, huge_breasts, gigantic_breasts, wide_hips, thick_thighs, plump, signature, watermark, artist_name, text, blue_eyes",
   "ropa_negativo": "",
   "trajes": "Vestido: black_gloves, bow, dress, elbow_gloves, gloves\nUniforme escolar: black_sailor_collar, black_shirt, neckerchief, red_neckerchief, sailor_collar, school_uniform, shirt, short_sleeves\nKimono: kimono, ribbon, wide_sleeves",
   "loras": [],
-  "notas": "Personalidad — Callada, dulce y tímida en apariencia, con un lado yandere obsesivo y oscuro.\nExpresiones · light_smile, blush, shy, empty_eyes, head_tilt, own_hands_together\nRutina · holding microphone, microphone, humming | headphones around neck, listening to music | sheet music | stuffed toy, holding stuffed toy",
+  "notas": "Personalidad — Callada, dulce y tímida en apariencia, con un lado yandere obsesivo y oscuro.\nExpresiones · light_smile, blush, shy, empty_eyes, head_tilt, own_hands_together\nRutina · holding microphone, microphone, humming | headphones around neck, listening to music | sheet music | stuffed toy, holding stuffed toy\nDiseño (12-12-2026): el campo Danbooru arrastraba a sakuma_mayu (idolmaster), quitado; ojos yellow_eyes como el 70 % de su arte en solitario; sin estilo del anime (Vocaloid).",
   "retrato": "5e27cc9442af.png"
  },
  {
@@ -283,10 +283,10 @@
  {
   "id": "7365779a697f",
   "nombre": "Arisa Ichigaya",
-  "positivo": "1girl, ichigaya arisa, bang dream!, bang dream! girls band party!, adult, large breasts, (purple eyes:1.2), blonde hair, twintails, long hair, x hair ornament",
+  "positivo": "anime coloring, (anime screencap:0.8), 1girl, ichigaya arisa, bang dream!, bang dream! girls band party!, adult, large breasts, (brown eyes:1.1), (yellow eyes:0.6), blonde hair, twintails, long hair, x hair ornament",
   "ropa": "hanasakigawa school uniform, school uniform, sailor dress, brown dress, double-breasted, white sailor collar, red neck ribbon, long sleeves",
-  "danbooru": "ichigaya arisa, bang dream!, bang dream! girls band party!, adult, large breasts, purple eyes, blonde hair, twintails, long hair, x hair ornament, hanasakigawa school uniform, school uniform, sailor dress, brown dress, double-breasted, white sailor collar, long sleeves",
-  "negativo": "signature, watermark, artist_name, text",
+  "danbooru": "ichigaya arisa, bang dream!, bang dream! girls band party!, anime coloring, (anime screencap:0.8), adult, large breasts, (brown eyes:1.1), (yellow eyes:0.6), blonde hair, twintails, long hair, x hair ornament, hanasakigawa school uniform, school uniform, sailor dress, brown dress, double-breasted, white sailor collar, long sleeves",
+  "negativo": "signature, watermark, artist_name, text, purple_eyes",
   "ropa_negativo": "",
   "trajes": "Uniforme escolar: hanasakigawa school uniform, school uniform, sailor dress, brown dress, double-breasted, white sailor collar, red neck ribbon, long sleeves\nVerano: bikini, swimsuit\nVestido: apron, black_skirt, black_thighhighs, bow, bowtie, frilled_skirt, frills, maid, maid_apron, maid_headdress\nKimono: hakama, hakama_skirt, kimono, long_sleeves, red_hakama, ribbon, skirt, white_kimono, white_ribbon, wide_sleeves\nInvierno casual: black_pantyhose, brown_skirt, brown_sweater, pantyhose, skirt, sweater",
   "loras": [
@@ -299,7 +299,7 @@
     "fuerza": 0.8
    }
   ],
-  "notas": "Poppin'Party.\n\nPersonalidad — Aplicada, práctica y mordaz cuando se avergüenza. Bajo sus protestas se nota el cariño que siente por sus amigas.\nExpresiones · blush, pout, annoyed, embarrassed, frown, crossed_arms, looking_to_the_side\nReferencia — https://en.bang-dream.com/anime/3rd/\n\nBanG Dream! · Poppin'Party\nFicha oficial — https://bang-dream.bushimo.jp/character/poppinparty/ichigaya-arisa/\n\nLoRA — Illustrious · https://civitai.com/models/1457826 · Activación: arisa\n\nLoRA — Anima · https://civitai.com/models/2716089 · Activación: ichigaya arisa\nRutina · instrument case | sheet music, holding pen | holding book, book stack | watering can, plant",
+  "notas": "Poppin'Party.\n\nPersonalidad — Aplicada, práctica y mordaz cuando se avergüenza. Bajo sus protestas se nota el cariño que siente por sus amigas.\nExpresiones · blush, pout, annoyed, embarrassed, frown, crossed_arms, looking_to_the_side\nReferencia — https://en.bang-dream.com/anime/3rd/\n\nBanG Dream! · Poppin'Party\nFicha oficial — https://bang-dream.bushimo.jp/character/poppinparty/ichigaya-arisa/\n\nLoRA — Illustrious · https://civitai.com/models/1457826 · Activación: arisa\n\nLoRA — Anima · https://civitai.com/models/2716089 · Activación: ichigaya arisa\nRutina · instrument case | sheet music, holding pen | holding book, book stack | watering can, plant\nDiseño del anime (12-12-2026): estilo del anime: anime_coloring, (anime_screencap:0.8).\nOjos del anime (12-12-2026): brown_eyes, yellow_eyes (referencias del anime y arte en solitario de Danbooru).",
   "retrato": "7365779a697f.jpg"
  },
  {
@@ -393,10 +393,10 @@
  {
   "id": "60bba40517bd",
   "nombre": "Ako Udagawa",
-  "positivo": "1girl, udagawa ako, bang dream!, udagawaako, adult, small breasts, mature female, (purple eyes:1.2), fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon",
+  "positivo": "anime coloring, (anime screencap:0.8), 1girl, udagawa ako, bang dream!, udagawaako, adult, small breasts, mature female, (red eyes:1.2), fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon",
   "ropa": "black hoodie, oversized clothes, band shirt, black skirt, pleated skirt, studded belt, chain, fingerless gloves, black thighhighs, zettai ryouiki, headphones around neck",
-  "danbooru": "1girl, udagawa ako, bang dream!, adult, small breasts, mature female, purple eyes, fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon, black hoodie, oversized clothes, band shirt, black skirt, pleated skirt, studded belt, chain, fingerless gloves, black thighhighs, zettai ryouiki, headphones around neck",
-  "negativo": "brown hair, blue eyes, short hair, single hair bun, signature, watermark, artist_name, text",
+  "danbooru": "anime coloring, (anime screencap:0.8), 1girl, udagawa ako, bang dream!, adult, small breasts, mature female, (red eyes:1.2), fang, v-shaped eyebrows, hair between eyes, purple hair, long hair, twintails, hair ribbon, sidelocks, black ribbon, black hoodie, oversized clothes, band shirt, black skirt, pleated skirt, studded belt, chain, fingerless gloves, black thighhighs, zettai ryouiki, headphones around neck",
+  "negativo": "brown hair, blue eyes, short hair, single hair bun, signature, watermark, artist_name, text, purple eyes",
   "ropa_negativo": "chibi",
   "trajes": "Vestido: detached_sleeves, dress, necktie, strapless_dress\nUniforme escolar: black_ribbon, blue_necktie, blue_skirt, brown_sweater_vest, collared_shirt, diagonal-striped_necktie, haneoka_school_uniform, miniskirt, necktie, plaid_clothes\nVerano: bikini, black_choker, bow, bow_bikini, choker, frills, purple_bow, swimsuit\nCasual con chaqueta: collared_shirt, green_necktie, grey_jacket, jacket, necktie, shirt, white_shirt\nKimono: black_kimono, bow, floral_print, kimono, long_sleeves, obi, sash, striped_bow, wide_sleeves",
   "loras": [
@@ -409,16 +409,16 @@
     "fuerza": 0.8
    }
   ],
-  "notas": "Roselia.\nCivitai: https://civitai.com/models/1713475\nLoRA: Udagawa Ako [BanG Dream] (Ako_IllustriousV1) · Praelatus\n\nPersonalidad — Inquieta, entusiasta y teatral. Admira a su hermana Tomoe y adora dramatizar con expresiones de fantasía oscura.\nExpresiones · :d, grin, smug, open_mouth, fang, v, outstretched_arm, hand_over_eye, arm_up\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nLoRA — Anima · https://civitai.com/models/2716910 · Activación: udagawa ako\nRutina · holding drumsticks, drumsticks | sheet music, holding pen | handheld game console, playing games",
+  "notas": "Roselia.\nCivitai: https://civitai.com/models/1713475\nLoRA: Udagawa Ako [BanG Dream] (Ako_IllustriousV1) · Praelatus\n\nPersonalidad — Inquieta, entusiasta y teatral. Admira a su hermana Tomoe y adora dramatizar con expresiones de fantasía oscura.\nExpresiones · :d, grin, smug, open_mouth, fang, v, outstretched_arm, hand_over_eye, arm_up\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nLoRA — Anima · https://civitai.com/models/2716910 · Activación: udagawa ako\nRutina · holding drumsticks, drumsticks | sheet music, holding pen | handheld game console, playing games\nDiseño del anime (12-12-2026): estilo del anime: anime_coloring, (anime_screencap:0.8).\nOjos del anime (12-12-2026): red_eyes (referencias del anime y arte en solitario de Danbooru).",
   "retrato": "60bba40517bd.jpg"
  },
  {
   "id": "5b26522b6abd",
   "nombre": "Rinko Shirokane",
-  "positivo": "1girl, shirokane rinko, bang dream!, bang dream! girls band party!, adult, large breasts, mature female, tall female, (blue eyes:1.2), black hair, long hair, straight hair, blunt bangs",
+  "positivo": "anime coloring, (anime screencap:0.8), 1girl, shirokane rinko, bang dream!, bang dream! girls band party!, adult, large breasts, mature female, tall female, (purple eyes:1.2), black hair, long hair, straight hair, blunt bangs",
   "ropa": "black dress, goth fashion, frills, blue rose, hair flower, choker",
-  "danbooru": "1girl, shirokane rinko, bang dream!, bang dream! girls band party!, adult, large breasts, mature female, tall female, blue eyes, black hair, long hair, straight hair, blunt bangs, black dress, goth fashion, frills, blue rose, hair flower, choker",
-  "negativo": "brown hair, purple hair, green eyes, red eyes, short hair, twintails, ponytail, signature, watermark, artist_name, text",
+  "danbooru": "anime coloring, (anime screencap:0.8), 1girl, shirokane rinko, bang dream!, bang dream! girls band party!, adult, large breasts, mature female, tall female, (purple eyes:1.2), black hair, long hair, straight hair, blunt bangs, black dress, goth fashion, frills, blue rose, hair flower, choker",
+  "negativo": "brown hair, purple hair, green eyes, red eyes, short hair, twintails, ponytail, signature, watermark, artist_name, text, blue eyes",
   "ropa_negativo": "chibi",
   "trajes": "Uniforme escolar: brown_dress, dress, hanasakigawa_school_uniform, long_sleeves, neck_ribbon, red_ribbon, ribbon, sailor_collar, school_uniform, serafuku\nVestido: collared_shirt, dress_shirt, floral_print, long_sleeves, open_shirt, shirt, sleeves_past_wrists, white_shirt\nVerano: bikini, hat, open_shirt, shirt, short_sleeves, sun_hat, swimsuit, white_shirt\nKimono: kimono, long_sleeves, purple_kimono\nCasual con chaqueta: jacket, long_sleeves, multicolored_jacket, pants, red_jacket, red_pants, shirt, striped_pants, two-tone_jacket, wet_shirt",
   "loras": [
@@ -431,7 +431,7 @@
     "fuerza": 0.8
    }
   ],
-  "notas": "Roselia.\n\nPersonalidad — Muy tímida, delicada y perseverante. Gana confianza al tocar el piano y se desenvuelve mejor con personas de confianza.\nExpresiones · blush, shy, light_smile, embarrassed, looking_down, own_hands_together, hand_on_own_chest, fidgeting\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nBanG Dream! · Roselia\nFicha oficial — https://bang-dream.bushimo.jp/character/roselia/shirokane-rinko/\n\nLoRA — Illustrious · https://civitai.com/models/131414 · Activación: rinrinko, long hair, black hair, purple eyes, large breasts, bangs\nRutina · instrument case | sheet music, holding pen | handheld game console, playing games | sewing",
+  "notas": "Roselia.\n\nPersonalidad — Muy tímida, delicada y perseverante. Gana confianza al tocar el piano y se desenvuelve mejor con personas de confianza.\nExpresiones · blush, shy, light_smile, embarrassed, looking_down, own_hands_together, hand_on_own_chest, fidgeting\nReferencia — https://roselia-movie.bang-dream.com/character/\n\nBanG Dream! · Roselia\nFicha oficial — https://bang-dream.bushimo.jp/character/roselia/shirokane-rinko/\n\nLoRA — Illustrious · https://civitai.com/models/131414 · Activación: rinrinko, long hair, black hair, purple eyes, large breasts, bangs\nRutina · instrument case | sheet music, holding pen | handheld game console, playing games | sewing\nDiseño del anime (12-12-2026): estilo del anime: anime_coloring, (anime_screencap:0.8).\nOjos del anime (12-12-2026): purple_eyes (referencias del anime y arte en solitario de Danbooru).",
   "retrato": "5b26522b6abd.jpg"
  },
  {
@@ -537,10 +537,10 @@
  {
   "id": "8ba773324b84",
   "nombre": "Kanon Shibuya",
-  "positivo": "1girl, shibuya kanon, love live! superstar!!, adult, medium breasts, (blue eyes:1.2), orange hair, long hair",
+  "positivo": "anime coloring, (anime screencap:0.8), 1girl, shibuya kanon, love live! superstar!!, adult, medium breasts, (purple eyes:1.2), orange hair, long hair",
   "ropa": "white shirt, open clothes, collared shirt, open jacket, red ribbon, neck ribbon, blue jacket, pinafore dress, grey dress",
-  "danbooru": "shibuya kanon, love live! superstar!!, adult, medium breasts, blue eyes, orange hair, long hair, white shirt, open clothes, collared shirt, open jacket, red ribbon, neck ribbon, blue jacket, pinafore dress, grey dress",
-  "negativo": "signature, watermark, artist_name, text",
+  "danbooru": "shibuya kanon, love live! superstar!!, anime coloring, (anime screencap:0.8), adult, medium breasts, (purple eyes:1.2), orange hair, long hair, white shirt, open clothes, collared shirt, open jacket, red ribbon, neck ribbon, blue jacket, pinafore dress, grey dress",
+  "negativo": "signature, watermark, artist_name, text, blue_eyes",
   "ropa_negativo": "",
   "trajes": "Vestido: dress, earrings, heart_earrings, ribbon, thighhighs, white_thighhighs\nCasual con chaqueta: bow, bowtie, collared_dress, cropped_jacket, dress, grey_socks, jacket, kneehighs, pleated_dress, shoes\nVerano: bikini, gloves, gold_gloves, gold_thighhighs, swimsuit, thighhighs\nUniforme escolar: bow, bow_bra, bow_panties, dress, dress_around_one_leg, grey_dress, pinafore_dress, school_uniform, shirt, sleeveless_dress\nCasual: blue_necktie, cardigan_around_waist, clothes_around_waist, loose_socks, necktie, pleated_skirt, shirt, shoes, short_sleeves, skirt",
   "loras": [
@@ -549,7 +549,7 @@
     "fuerza": 0.8
    }
   ],
-  "notas": "Liella!.\n\nPersonalidad — Cercana y sensible. Le apasiona cantar, aunque al principio le intimida hacerlo en público. Gana confianza acompañada por sus amigas.\nExpresiones · smile, light_smile, blush, determined, singing, hand_on_own_chest, own_hands_together\nReferencia — https://www.lovelive-anime.jp/yuigaoka/member/\n\nLoRA — Civitai · Anima · https://civitai.com/models/2708241?modelVersionId=3042022\nAutor: nochekaiser881\nActivación: kanon shibuya, shibuya kanon, long hair, bangs, purple eyes, orange hair, hair between eyes, mature female, medium breasts, anime screencap shirt, dress, ribbon, jacket, white shirt, open clothes, collared shirt, open jacket, red ribbon, neck ribbon, blue jacket, pinafore dress, grey dress,\nRutina · holding microphone, microphone, humming | earphones, listening to music | school bag | holding book, book stack | bento, eating",
+  "notas": "Liella!.\n\nPersonalidad — Cercana y sensible. Le apasiona cantar, aunque al principio le intimida hacerlo en público. Gana confianza acompañada por sus amigas.\nExpresiones · smile, light_smile, blush, determined, singing, hand_on_own_chest, own_hands_together\nReferencia — https://www.lovelive-anime.jp/yuigaoka/member/\n\nLoRA — Civitai · Anima · https://civitai.com/models/2708241?modelVersionId=3042022\nAutor: nochekaiser881\nActivación: kanon shibuya, shibuya kanon, long hair, bangs, purple eyes, orange hair, hair between eyes, mature female, medium breasts, anime screencap shirt, dress, ribbon, jacket, white shirt, open clothes, collared shirt, open jacket, red ribbon, neck ribbon, blue jacket, pinafore dress, grey dress,\nRutina · holding microphone, microphone, humming | earphones, listening to music | school bag | holding book, book stack | bento, eating\nDiseño del anime (12-12-2026): estilo del anime: anime_coloring, (anime_screencap:0.8).\nOjos del anime (12-12-2026): purple_eyes (referencias del anime y arte en solitario de Danbooru).",
   "retrato": "8ba773324b84.jpg"
  },
  {
@@ -1325,10 +1325,10 @@
  {
   "id": "e0fb1a423dbc",
   "nombre": "Rui Yashio",
-  "positivo": "1girl, yashio rui, bang dream!, bang dream! girls band party!, adult, large breasts, hair between eyes, (brown eyes:1.2), black hair, short hair",
+  "positivo": "anime coloring, (anime screencap:0.8), 1girl, yashio rui, bang dream!, bang dream! girls band party!, adult, large breasts, hair between eyes, pink eyes, (purple eyes:0.8), black hair, short hair",
   "ropa": "tsukinomori school uniform, school uniform, blue serafuku, blue shirt, white sailor collar, grey neckerchief, blue skirt, pleated skirt, long sleeves",
-  "danbooru": "yashio rui, bang dream!, bang dream! girls band party!, adult, large breasts, hair between eyes, black hair, short hair, tsukinomori school uniform, school uniform, blue serafuku, blue shirt, white sailor collar, grey neckerchief, blue skirt, pleated skirt, long sleeves",
-  "negativo": "signature, watermark, artist_name, text",
+  "danbooru": "yashio rui, bang dream!, bang dream! girls band party!, anime coloring, (anime screencap:0.8), adult, large breasts, hair between eyes, black hair, pink eyes, (purple eyes:0.8), short hair, tsukinomori school uniform, school uniform, blue serafuku, blue shirt, white sailor collar, grey neckerchief, blue skirt, pleated skirt, long sleeves",
+  "negativo": "signature, watermark, artist_name, text, brown_eyes",
   "ropa_negativo": "",
   "trajes": "Vestido: blue_dress, dress, earrings, halter_dress, long_sleeves, open_shirt, shirt, sleeveless_dress, sleeves_past_wrists, stud_earrings\nVerano: bikini, black_choker, choker, earrings, frills, pearl_earrings, short_sleeves, swimsuit, wristband\nCasual con chaqueta: bead_choker, black_gloves, dress, earrings, elbow_gloves, feather-trimmed_jacket, gloves, jacket, jacket_on_shoulders, mismatched_gloves\nInvierno casual: belt, black_pantyhose, black_sweater, grey_shoes, high-waist_skirt, long_skirt, midriff, open_skirt, pantyhose, plaid_clothes\nKimono: floral_print, floral_print_kimono, kimono, long_sleeves, obi, print_kimono, sash, yellow_kimono",
   "loras": [
@@ -1341,7 +1341,7 @@
     "fuerza": 0.8
    }
   ],
-  "notas": "BanG Dream! · Morfonica\nFicha oficial — https://bang-dream.bushimo.jp/character/morfonica/yashio-rui/\n\nLoRA — Illustrious · https://civitai.com/models/1749740 · Activación: yashiorui\n\nLoRA — Anima · https://civitai.com/models/2737204 · Activación: yashio rui\nPersonalidad — Seria, fría y lógica. Estudiante brillante de pocas palabras, directa y exigente.\nExpresiones · expressionless, serious, closed_mouth, cold_stare, light_smile, crossed_arms, arms_at_sides\nRutina · violin case, instrument case | holding book, reading | sheet music",
+  "notas": "BanG Dream! · Morfonica\nFicha oficial — https://bang-dream.bushimo.jp/character/morfonica/yashio-rui/\n\nLoRA — Illustrious · https://civitai.com/models/1749740 · Activación: yashiorui\n\nLoRA — Anima · https://civitai.com/models/2737204 · Activación: yashio rui\nPersonalidad — Seria, fría y lógica. Estudiante brillante de pocas palabras, directa y exigente.\nExpresiones · expressionless, serious, closed_mouth, cold_stare, light_smile, crossed_arms, arms_at_sides\nRutina · violin case, instrument case | holding book, reading | sheet music\nDiseño del anime (12-12-2026): estilo del anime: anime_coloring, (anime_screencap:0.8).\nOjos del anime (12-12-2026): pink_eyes, purple_eyes (referencias del anime y arte en solitario de Danbooru).",
   "retrato": "e0fb1a423dbc.png"
  },
  {
@@ -1569,10 +1569,10 @@
  {
   "id": "92440f62faf5",
   "nombre": "Nyamu Yūtenji",
-  "positivo": "1girl, yuutenji nyamu, bang dream!, bang dream! it's mygo!!!!!, adult, medium breasts, (red eyes:1.2), purple hair, short hair",
+  "positivo": "anime coloring, (anime screencap:0.8), 1girl, yuutenji nyamu, bang dream!, bang dream! it's mygo!!!!!, adult, medium breasts, (pink eyes:1.2), purple hair, short hair",
   "ropa": "grey shirt, off-shoulder shirt, frilled shirt, see-through sleeves, black choker, black skirt, black gloves, thighhighs",
-  "danbooru": "yuutenji nyamu, bang dream!, bang dream! it's mygo!!!!!, adult, medium breasts, purple hair, short hair, grey shirt, off-shoulder shirt, frilled shirt, see-through sleeves, black choker, black skirt, black gloves, thighhighs",
-  "negativo": "signature, watermark, artist_name, text",
+  "danbooru": "yuutenji nyamu, bang dream!, bang dream! it's mygo!!!!!, anime coloring, (anime screencap:0.8), adult, medium breasts, purple hair, (pink eyes:1.2), short hair, grey shirt, off-shoulder shirt, frilled shirt, see-through sleeves, black choker, black skirt, black gloves, thighhighs",
+  "negativo": "signature, watermark, artist_name, text, red_eyes",
   "ropa_negativo": "",
   "trajes": "Casual con shorts: black_choker, black_shorts, choker, frills, puffy_short_sleeves, puffy_sleeves, short_sleeves, shorts\nVestido: black_dress, dress, garter_belt, necklace, pearl_necklace, red_thighhighs, thighhighs\nCasual con chaqueta: black_boots, black_jacket, black_socks, boots, grey_skirt, jacket, red_shirt, shirt, skirt, socks\nUniforme escolar: brown_sweater, earrings, grey_skirt, pleated_skirt, school_uniform, skirt, sweater\nVerano: black_ribbon, ribbon, swimsuit",
   "loras": [
@@ -1585,7 +1585,7 @@
     "fuerza": 0.8
    }
   ],
-  "notas": "BanG Dream! · Ave Mujica\nFicha oficial — https://bang-dream-on.bushimo.jp/character/avemujica/yutenji-nyamu/\n\nLoRA — Illustrious · https://civitai.com/models/1535862 · Activación: short hair, purple hair, pink eyes, purple eyes, nyamu\n\nLoRA — Anima · https://civitai.com/models/3054976 · Activación: yuutenji_nyamu\nPersonalidad — Ambiciosa, segura y llamativa. Streamer y actriz que busca destacar, directa y competitiva.\nExpresiones · smug, grin, smile, one_eye_closed, :p, v, hand_on_own_hip, pointing_at_viewer\nRutina · holding drumsticks, drumsticks | sheet music, holding pen | smartphone, holding phone | eating, holding food",
+  "notas": "BanG Dream! · Ave Mujica\nFicha oficial — https://bang-dream-on.bushimo.jp/character/avemujica/yutenji-nyamu/\n\nLoRA — Illustrious · https://civitai.com/models/1535862 · Activación: short hair, purple hair, pink eyes, purple eyes, nyamu\n\nLoRA — Anima · https://civitai.com/models/3054976 · Activación: yuutenji_nyamu\nPersonalidad — Ambiciosa, segura y llamativa. Streamer y actriz que busca destacar, directa y competitiva.\nExpresiones · smug, grin, smile, one_eye_closed, :p, v, hand_on_own_hip, pointing_at_viewer\nRutina · holding drumsticks, drumsticks | sheet music, holding pen | smartphone, holding phone | eating, holding food\nDiseño del anime (12-12-2026): estilo del anime: anime_coloring, (anime_screencap:0.8).\nOjos del anime (12-12-2026): pink_eyes (referencias del anime y arte en solitario de Danbooru).",
   "retrato": "92440f62faf5.png"
  },
  {
@@ -2409,9 +2409,9 @@
  {
   "id": "2a9f92c0fb23",
   "nombre": "Horikita Suzune",
-  "positivo": "anime_coloring, (anime_screencap:0.8), 1girl, adult, horikitasuzune, slender, medium_breasts, narrow_waist, black_hair, very_long_hair, straight_hair, shiny_hair, (single_braid:1.1), side_braid, braid, hair_ribbon, white_ribbon, blunt_bangs, hair_between_eyes, sidelocks, (purple_eyes:1.1), (orange_eyes:0.8), (gradient_eyes:1.3), closed_mouth, serious",
+  "positivo": "anime_coloring, (anime_screencap:0.8), 1girl, adult, horikitasuzune, slender, medium_breasts, narrow_waist, black_hair, very_long_hair, straight_hair, shiny_hair, (single_braid:1.1), side_braid, braid, hair_ribbon, white_ribbon, blunt_bangs, hair_between_eyes, sidelocks, (red_eyes:1.2), (purple_eyes:0.7), (orange_eyes:0.6), (gradient_eyes:1.2), closed_mouth, serious",
   "ropa": "advanced_nurturing_high_school_uniform, school_uniform, (red_jacket:1.3), blazer, gold_trim, long_sleeves, white_shirt, collared_shirt, blue_bow, blue_bowtie, white_skirt, pleated_skirt, miniskirt, (black_thighhighs:1.2), zettai_ryouiki, brown_footwear, loafers",
-  "danbooru": "horikita suzune, youkoso jitsuryoku shijou shugi no kyoushitsu e, anime coloring, (anime screencap:0.8), 1girl, adult, horikitasuzune, slender, medium breasts, narrow waist, black hair, very long hair, straight hair, shiny hair, (single braid:1.1), side braid, braid, hair ribbon, white ribbon, blunt bangs, hair between eyes, sidelocks, (purple eyes:1.1), (orange eyes:0.8), (gradient eyes:1.3), closed mouth, serious, advanced nurturing high school uniform, school uniform, (red jacket:1.3), blazer, gold trim, long sleeves, white shirt, collared shirt, blue bow, blue bowtie, white skirt, pleated skirt, miniskirt, (black thighhighs:1.2), zettai ryouiki, brown footwear, loafers",
+  "danbooru": "horikita suzune, youkoso jitsuryoku shijou shugi no kyoushitsu e, anime coloring, (anime screencap:0.8), 1girl, adult, horikitasuzune, slender, medium breasts, narrow waist, black hair, very long hair, straight hair, shiny hair, (single braid:1.1), side braid, braid, hair ribbon, white ribbon, blunt bangs, hair between eyes, sidelocks, (red eyes:1.2), (purple eyes:0.7), (orange eyes:0.6), (gradient eyes:1.2), closed mouth, serious, advanced nurturing high school uniform, school uniform, (red jacket:1.3), blazer, gold trim, long sleeves, white shirt, collared shirt, blue bow, blue bowtie, white skirt, pleated skirt, miniskirt, (black thighhighs:1.2), zettai ryouiki, brown footwear, loafers",
   "negativo": "short_hair, large_breasts, huge_breasts, gigantic_breasts, wide_hips, thick_thighs, plump, twin_braids, crown_braid, blue_eyes, realistic, 3d, signature, watermark, artist_name, text",
   "ropa_negativo": "kneehighs, socks, black_socks, white_socks, pantyhose, black_footwear, purple_jacket, magenta_jacket",
   "trajes": "Uniforme escolar: advanced_nurturing_high_school_uniform, school_uniform, (red_jacket:1.3), blazer, gold_trim, long_sleeves, white_shirt, collared_shirt, blue_bow, blue_bowtie, white_skirt, pleated_skirt, miniskirt, (black_thighhighs:1.2), zettai_ryouiki, brown_footwear, loafers\nDeportivo: gym_uniform, track_jacket, (red_jacket:1.3), zipped, track_pants, sneakers\nCasual: white_shirt, blouse, long_sleeves, frills, black_skirt, long_skirt, loafers\nInvierno: beige_coat, long_coat, red_scarf, plaid_scarf, advanced_nurturing_high_school_uniform, school_uniform, (red_jacket:1.3), blazer, gold_trim, long_sleeves, white_shirt, collared_shirt, blue_bow, blue_bowtie, white_skirt, pleated_skirt, miniskirt, (black_thighhighs:1.2), zettai_ryouiki, brown_footwear, loafers\nVerano: white_shirt, off-shoulder_shirt, frills, short_sleeves, denim_shorts, sandals\nTraje de baño: black_bikini, bikini, side-tie_bikini_bottom, swimsuit\nRopa de estar: pink_cardigan, open_cardigan, white_camisole, lace_trim, pink_shorts",
@@ -2421,7 +2421,7 @@
     "fuerza": 0.6
    }
   ],
-  "notas": "LoRA de Anima entrenada en esta PC. Activación · horikitasuzune. Etiquetas del dataset · adult, large_breasts, black_hair, narrow_waist, hair_ribbon, white_shirt, school_uniform, red_eyes, collared_shirt, white_ribbon, red_jacket, advanced_nurturing_high_school_uniform, braid, blazer, long_sleeves, very_long_hair, pleated_skirt, blue_bow, white_skirt, miniskirt, black_thighhighs, blue_bowtie, brown_shoes, dress_shirt, grey_ribbon, shiny_clothes, zettai_ryouiki, brown_footwear.\nPersonalidad — Inteligente, reservada, disciplinada, perfeccionista, competitiva y con fuerte sentido de la responsabilidad; seria y analítica, le cuesta pedir ayuda.\nExpresiones · serious, expressionless, closed_mouth, cold_stare, light_smile, blush, crossed_arms, arms_at_sides\nRutina · Estudia sola en su cuarto de la residencia o en la biblioteca; de clase va directo a su habitación y apunta a llevar a su clase a la Clase A.\nDiseño del anime (12-12-2026, capturas y arte oficial del usuario) · medias negras largas (no kneehighs), ojos rojos con degradé violeta arriba, coloreado de anime (anime_coloring, anime_screencap 0.8); traje de baño negro con lazos.\nPaleta del anime (12-12-2026): ojos violeta arriba y naranja abajo en degradé, chaqueta roja con peso; morada y magenta al negativo de ropa.",
+  "notas": "LoRA de Anima entrenada en esta PC. Activación · horikitasuzune. Etiquetas del dataset · adult, large_breasts, black_hair, narrow_waist, hair_ribbon, white_shirt, school_uniform, red_eyes, collared_shirt, white_ribbon, red_jacket, advanced_nurturing_high_school_uniform, braid, blazer, long_sleeves, very_long_hair, pleated_skirt, blue_bow, white_skirt, miniskirt, black_thighhighs, blue_bowtie, brown_shoes, dress_shirt, grey_ribbon, shiny_clothes, zettai_ryouiki, brown_footwear.\nPersonalidad — Inteligente, reservada, disciplinada, perfeccionista, competitiva y con fuerte sentido de la responsabilidad; seria y analítica, le cuesta pedir ayuda.\nExpresiones · serious, expressionless, closed_mouth, cold_stare, light_smile, blush, crossed_arms, arms_at_sides\nRutina · Estudia sola en su cuarto de la residencia o en la biblioteca; de clase va directo a su habitación y apunta a llevar a su clase a la Clase A.\nDiseño del anime (12-12-2026, capturas y arte oficial del usuario) · medias negras largas (no kneehighs), ojos rojos con degradé violeta arriba, coloreado de anime (anime_coloring, anime_screencap 0.8); traje de baño negro con lazos.\nPaleta del anime (12-12-2026): ojos violeta arriba y naranja abajo en degradé, chaqueta roja con peso; morada y magenta al negativo de ropa.\nOjos del anime (12-12-2026): red_eyes, purple_eyes, orange_eyes, gradient_eyes (referencias del anime y arte en solitario de Danbooru).",
   "retrato": "2a9f92c0fb23.png"
  },
  {

@@ -37,6 +37,7 @@ MEDIA = re.compile(rf"^(?:({COLOR})_)?({'|'.join(MEDIAS)})$")
 OJOS = re.compile(rf"^({COLOR}|violet|amber|golden)_eyes$")
 _ULTIMA = [0.0]
 _ULTIMA_ANILIST = [0.0]
+OJOS_CLARO = 0.6     # color de ojos en las referencias que alcanza para corregir la ficha sola
 CAPTURAS_ANIME = 3    # capturas del anime en Danbooru que alcanzan para decir que sale de un anime
 PAUSA_ANILIST = 2.5    # AniList admite unas 30 consultas por minuto cuando está cargado
 
@@ -51,7 +52,11 @@ def tag(parte):
 
 def _estilo_de(texto):
     """Cómo escribe la ficha: con guiones bajos o con espacios."""
-    return (lambda t: t) if "_" in str(texto or "") or not str(texto or "").strip() else (lambda t: t.replace("_", " "))
+    con_espacios = sum(" " in re.sub(r"^\(+|:[\d.]+\)+$", "", p.strip()) for p in partes(texto))
+    con_guiones = sum("_" in p for p in partes(texto))
+    if not partes(texto) or con_guiones >= con_espacios:
+        return lambda t: t
+    return lambda t: t.replace("_", " ")
 
 
 def _pausa_anilist():
@@ -215,6 +220,37 @@ def _cambiar(entry, campo_fuera, fuera, campo_dentro, dentro, despues_de=None):
     return entry
 
 
+def con_ojos(entry, nuevos):
+    """Cambia el color de ojos de la ficha por «nuevos» [(etiqueta, peso)]: en el lugar del primero que había, en el
+    positivo y en el Danbooru; los colores viejos pasan al negativo (salvo los que siguen en «nuevos»)."""
+    entry = dict(entry)
+    dentro = {t for t, _ in nuevos}
+    viejos = set()
+    for campo in ("positivo", "danbooru"):
+        if not str(entry.get(campo) or "").strip():
+            continue
+        escribir = _estilo_de(entry[campo]) if campo == "positivo" else (lambda t: t.replace("_", " "))
+        lista, salida, puesto = partes(entry[campo]), [], False
+        for p in lista:
+            t = tag(p)
+            if OJOS.match(t) or t in dentro:
+                viejos.add(t)
+                if not puesto:
+                    salida += [escribir(f"({n}:{w})" if w and w != 1 else n) for n, w in nuevos]
+                    puesto = True
+                continue
+            salida.append(p)
+        if not puesto:
+            donde = next((i + 1 for i, p in enumerate(salida) if tag(p).endswith("_hair")), len(salida))
+            salida[donde:donde] = [escribir(f"({n}:{w})" if w and w != 1 else n) for n, w in nuevos]
+        entry[campo] = ", ".join(salida)
+    entry["negativo"] = _quitar(entry.get("negativo"), dentro)
+    fuera = sorted(viejos - dentro)
+    if fuera:
+        entry["negativo"] = _sumar(entry.get("negativo"), [_estilo_de(entry.get("negativo"))(t) for t in fuera])
+    return entry
+
+
 def con_diseno(entry, total, cuenta):
     """Medias, ojos en degradé y colores de prendas según las referencias. (ficha, cambios, avisos)."""
     entry, cambios, avisos = dict(entry), [], []
@@ -261,12 +297,17 @@ def con_diseno(entry, total, cuenta):
             entry = _cambiar(entry, None, [t], "ropa", [_con_peso(mejor)])
             entry["ropa_negativo"] = _sumar(entry.get("ropa_negativo"), [t])
             cambios.append(f"color del diseño: {mejor} (antes {t})")
-    # ojos: solo aviso
+    # ojos: con un color claro en las referencias (OJOS_CLARO) y el de la ficha casi ausente, se corrige; si no, aviso
     ojos_ficha = {t for t in ficha if OJOS.match(t)}
     ojos_ref = {t: p for t, p in parte.items() if OJOS.match(t)}
     if ojos_ficha and ojos_ref:
         mejor = max(ojos_ref, key=ojos_ref.get)
-        if ojos_ref[mejor] >= 0.5 and mejor not in ojos_ficha and all(ojos_ref.get(t, 0) <= RARO for t in ojos_ficha):
+        distinto = mejor not in ojos_ficha and all(ojos_ref.get(t, 0) <= RARO for t in ojos_ficha)
+        if distinto and ojos_ref[mejor] >= OJOS_CLARO:
+            entry = con_ojos(entry, [(mejor, PESO)])
+            cambios.append(f"ojos del diseño: {mejor} ({round(ojos_ref[mejor] * 100)} %; antes "
+                           f"{', '.join(sorted(ojos_ficha))})")
+        elif distinto and ojos_ref[mejor] >= 0.5:
             avisos.append(f"las referencias del diseño tienen {mejor} ({round(ojos_ref[mejor] * 100)} %) y la ficha "
                           f"{', '.join(sorted(ojos_ficha))}: revisar")
     return entry, cambios, avisos
@@ -286,12 +327,32 @@ def con_paleta(entry, paleta):
     return entry, cambios
 
 
+NO_PERSONAJE = {"1girl", "1boy", "adult", "solo", "anime_coloring", "anime_screencap"}
+
+
+def _par_danbooru(entry):
+    """(personaje, serie) del campo Danbooru, que empieza con «personaje, serie, ...»; ("", "") si empieza con otra
+    cosa (1girl, el estilo). Si esa primera etiqueta no está en el positivo y otra etiqueta de Danbooru más adelante
+    sí (un campo que arrastró otro personaje: «sakuma mayu, idolmaster, mayu (vocaloid), vocaloid»), vale esa: es la
+    que se genera. Solo una etiqueta con el nombre de la ficha y aclaración entre paréntesis («mayu_(vocaloid)»)."""
+    lista = [p.strip().lower().replace(" ", "_") for p in partes(entry.get("danbooru"))]
+    if not lista or lista[0].startswith("(") or lista[0] in NO_PERSONAJE:
+        return "", ""
+    positivo = {p.strip().lower().replace(" ", "_") for p in partes(entry.get("positivo"))}
+    elegido = 0
+    if lista[0] not in positivo:
+        palabras = {w for w in re.findall(r"[a-z]{3,}", str(entry.get("nombre") or "").lower())}
+        elegido = next((i for i, p in enumerate(lista[1:8], 1) if p in positivo and re.search(r"_\(.+\)$", p)
+                        and palabras & set(re.findall(r"[a-z]{3,}", p))), 0)
+    serie = lista[elegido + 1] if elegido + 1 < len(lista) else ""
+    return lista[elegido], ("" if serie.startswith("(") or serie in NO_PERSONAJE else serie)
+
+
 def personaje_danbooru(entry):
-    """La etiqueta de Danbooru del personaje: la primera del campo Danbooru, o la que da imagenes_web."""
-    primera = next(iter(partes(entry.get("danbooru"))), "")
-    crudo = primera.strip().lower().replace(" ", "_")
-    if crudo and not crudo.startswith("(") and crudo not in {"1girl", "1boy", "adult", "anime_coloring"}:
-        return crudo
+    """La etiqueta de Danbooru del personaje (ver _par_danbooru), o la que da imagenes_web."""
+    personaje = _par_danbooru(entry)[0]
+    if personaje:
+        return personaje
     try:
         from puente.imagenes_web import character_source
         return (character_source(entry.get("nombre", "")) or ("",))[0]
@@ -300,11 +361,10 @@ def personaje_danbooru(entry):
 
 
 def serie_danbooru(entry):
-    """La serie de origen: la segunda etiqueta del campo Danbooru (personaje, serie, ...), o la de imagenes_web."""
-    lista = partes(entry.get("danbooru"))
-    if len(lista) > 1 and not lista[1].startswith("(") and tag(lista[1]) not in {"1girl", "1boy", "adult",
-                                                                                   "anime_coloring"}:
-        return lista[1].strip().lower().replace(" ", "_")
+    """La serie de origen: la que sigue al personaje en el campo Danbooru, o la de imagenes_web."""
+    personaje, serie = _par_danbooru(entry)
+    if personaje:
+        return serie
     try:
         from puente.imagenes_web import character_source
         return (character_source(entry.get("nombre", "")) or ("", ""))[1] or ""

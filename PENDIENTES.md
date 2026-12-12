@@ -14,7 +14,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual** (12-12-2026, 02:30)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.170** (diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 arregla la detección del anime; ver Hecho). Antes 1.6.169. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
+- **PC: 1.6.171** (diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 detección del anime; 1.6.171 ojos del anime; ver Hecho). Antes 1.6.170. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
 - **GitHub**: rama y **main en 2f58be1** (1.6.168, subidas el 12-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
 - **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
@@ -71,7 +71,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
     - Takina Inoue: black_socks (antes black_pantyhose).
     - Ikuyo Kita: black_skirt (antes grey_skirt).
     - Tōko Kirigaya: blue_shirt (antes white_shirt).
-  - Ojos a revisar (solo aviso en notas):
+  - Ojos a revisar (corregidos en la 1.6.171):
     - Mayu: blue.
     - Arisa: brown.
     - Ako: red.
@@ -81,6 +81,26 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
     - Nyamu: pink.
     - Horikita: red.
   - Respaldo: `datos/personajes.json.antes-diseno-20261212-025536`.
+- 12-12-2026, 1.6.171: ojos del anime (el usuario: «Corregí los ojos de las fichas marcadas para revisar»).
+  - Las 8 fichas marcadas, corregidas en la ficha viva, en la semilla y en el dataset de Horikita. Se usaron las referencias del anime y unas 400 imágenes de Danbooru donde aparece sola cada una:
+    - Arisa: `(brown eyes:1.1), (yellow eyes:0.6)`.
+    - Ako: red.
+    - Rinko: purple.
+    - Kanon Shibuya: purple.
+    - Rui: `pink eyes, (purple eyes:0.8)`.
+    - Nyamu: pink.
+    - Horikita: `(red_eyes:1.2), (purple_eyes:0.7), (orange_eyes:0.6), (gradient_eyes:1.2)`.
+    - El color viejo pasa al negativo.
+  - Mayu:
+    - su campo Danbooru empezaba con `sakuma mayu, idolmaster`, otro personaje, y las referencias salían de ahí; quitado;
+    - ojos amarillos, como el 70 % de su arte;
+    - sin estilo del anime, porque es de Vocaloid.
+  - Código (`puente/diseno_anime.py`):
+    - `con_ojos` cambia el color de ojos en su lugar;
+    - con un color en ≥60 % de las referencias (`OJOS_CLARO`) y el de la ficha casi ausente, se corrige solo; entre 50 y 60 % queda como aviso;
+    - `_par_danbooru` usa la etiqueta del positivo con aclaración y nombre (`mayu_(vocaloid)`) cuando la primera del campo Danbooru no está en el positivo;
+    - las etiquetas nuevas se escriben como predomina en la ficha (espacios o guiones bajos).
+  - Respaldo: `datos/personajes.json.antes-ojos-*`.
 - 12-12-2026, 1.6.170: arreglos de la detección del anime (`puente/diseno_anime.py`). En el primer pase, 46 fichas quedaron sin revisar o sin el estilo.
   - AniList limitaba las consultas a 30 por minuto:
     - ahora hay una pausa propia de 2,5 s;
