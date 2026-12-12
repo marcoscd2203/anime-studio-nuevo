@@ -14,7 +14,7 @@ import re
 import unicodedata
 
 from puente.danbooru import to_tag
-from puente.escena import DEFAULT_EXPRESSIONS, GAZE_TAG, OPTION_TAGS
+from puente.escena import DEFAULT_EXPRESSIONS, GAZE_TAG, HELD_PROP, OPTION_TAGS, props_allowed
 from puente.etiquetas import split
 
 # Rasgo (raíz sin tildes) → (expresiones, gestos). Solo etiquetas reales de Danbooru.
@@ -139,6 +139,8 @@ def apply(positive, entry, seed, chance_face=0.85, chance_gesture=0.5, scene=Non
     gesture_pool = own_gestures if own_gestures and (not gestures or rng.random() < 0.7) else gestures or own_gestures
     if gaze_chosen:
         gesture_pool = [tag for tag in gesture_pool if tag not in VIEWER_GESTURES and not GAZE_TAG.match(tag)]
+    if not props_allowed(scene):  # «holding_bottle» de Kikuri: un objeto, solo con «Desprevenida» o «Rutina»
+        gesture_pool = [tag for tag in gesture_pool if not HELD_PROP.search(tag)]
     if gesture_pool and not pose_chosen and rng.random() < chance_gesture:
         gesture = rng.choice(gesture_pool)
         if gesture not in tags:

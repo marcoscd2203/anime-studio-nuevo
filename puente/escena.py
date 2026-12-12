@@ -466,6 +466,27 @@ CANDID_FACE_WORDS = re.compile(r"(^|_)(?:smile|grin|serious|expressionless|yawni
 # Escena o la personalidad de la ficha, y puede mirar a cámara. Con varias fichas, una de todos los días.
 ROUTINE = "Rutina"
 ROUTINE_LINE = re.compile(r"^\s*rutina\s*[·—:\-–]\s*(.+)$", re.I | re.M)
+# Los objetos que el personaje lleva en la mano o encima (el martillo de Alina, la katana de Ayame, la varita de
+# Miku Retry now, el bastón de Sakayanagi, la bolsa o el peluche de un traje alternativo) solo van con «Desprevenida»
+# o «Rutina» (pedido del 12-12-2026): en cualquier otra escena salen del prompt y van al negativo, porque la LoRA
+# entrenada con ellos los dibuja igual. Lo que pidió Escena (una pose con espada) o lo que escribiste se queda; los
+# accesorios puestos (moños, auriculares, anteojos) no son objetos y tampoco salen.
+HELD_PROP = re.compile(r"(^|_)(?:holding|sword|katana|blade|sheath|sheathed|scabbard|weapon|gun|rifle|pistol|staff|"
+                       r"wand|spear|polearm|lance|shield|hammer|axe|scythe|knife|dagger|bow_\(weapon\)|arrow|quiver|"
+                       r"cane|microphone|guitar|drumsticks|instrument|instrument_case|guitar_case|violin|book|grimoire|"
+                       r"smartphone|phone|cup|teacup|bottle|umbrella|bag|broom|tray|lollipop|stuffed_toy|"
+                       r"stuffed_animal|controller|clipboard|basket|folding_fan|paper_fan)(_|$)")
+
+
+def props_allowed(choices):
+    """¿Esta escena lleva los objetos de la ficha? Solo «Desprevenida» (Expresión) y «Rutina» (Contexto)."""
+    choices = choices or {}
+    return choices.get("expresion") == CANDID or choices.get("contexto") == ROUTINE
+
+
+def without_props(text):
+    """El texto sin los objetos en la mano (lo demás, tal cual)."""
+    return ", ".join(part for part in split(text) if not HELD_PROP.search(to_tag(part)))
 
 
 # La rutina escrita en prosa (la de las hojas de personaje y la web: «Estudia sola en su cuarto o en la biblioteca;
@@ -692,10 +713,11 @@ def resolve_alternate(choices, entries, rng):
         if not outfits:
             continue
         if choice == ALTERNATE_RANDOM:
-            picked.append(rng.choice(outfits)[1])
+            outfit = rng.choice(outfits)[1]
         else:
             index = ALTERNATE_OUTFITS.index(choice)
-            picked.append(outfits[min(index, len(outfits) - 1)][1])
+            outfit = outfits[min(index, len(outfits) - 1)][1]
+        picked.append(outfit if props_allowed(choices) else without_props(outfit))
     out = dict(choices)
     out.pop(CUSTOM_KEY, None)
     if picked:
@@ -1253,6 +1275,8 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     gaze_away = (bool(required & GAZE_AWAY) or nadir_away) and not {to_tag(tag) for tag in GAZE_NEGATIVE} & asked
     has_count = any(CHARACTER_COUNT.fullmatch(tag) for tag in asked)
     group_pose = choices.get("pose") in GROUP_POSES
+    props = props_allowed(choices)
+    dropped_props = []
     base = []
     for part in split(positive):
         tag = to_tag(part)
@@ -1271,6 +1295,9 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
                 continue  # bañándose: pelo mojado y suelto, sin la coleta / moño / trenzas de la ficha
             if (has_count and CHARACTER_COUNT.fullmatch(tag) and tag not in asked) or (group_pose and tag in {"solo", "solo_focus"}):
                 continue
+            if not props and character and HELD_PROP.search(tag):
+                dropped_props.append(tag)
+                continue  # su martillo / katana / varita: solo con «Desprevenida» o «Rutina»
         base.append(part)
     # «pony tail» pedido tiene que ganarle a «ponytail» del negativo de la ficha: se compara sin _ ni espacios.
     loose = {tag.replace("_", "") for tag in asked}
@@ -1280,6 +1307,9 @@ def condition_scene(positive, negative, choices, seed, original_outfit="", chara
     if replace_outfit:
         loose |= {to_tag(part).replace("_", "") for part in split(original_outfit_negative)}
     negative_tags = [part for part in split(negative) if to_tag(part).replace("_", "") not in loose]
+    if dropped_props and not any(HELD_PROP.search(tag) for tag in asked):  # con una espada pedida, «weapon» no va
+        have = {to_tag(tag) for tag in negative_tags}
+        negative_tags += [tag.replace("_", " ") for tag in dict.fromkeys(dropped_props) if tag not in have]
     if undress_scene:  # «Bañándose»: nada de censura, también con la prenda a medio sacar
         wanted = UNCENSORED_NEGATIVE + (NUDE_NEGATIVE if "completely_nude" in asked else ())
         negative_tags = [tag for tag in negative_tags if to_tag(tag) not in {"uncensored", "explicit", "nipples", "pussy"}]
