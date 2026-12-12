@@ -14,7 +14,7 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
 
 **Estado actual** (12-12-2026, 02:30)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
-- **PC: 1.6.169** (diseño, estilo y paleta del anime de origen en fichas y entrenador; ver Hecho). Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
+- **PC: 1.6.170** (diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 arregla la detección del anime; ver Hecho). Antes 1.6.169. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
 - **GitHub**: rama y **main en 2f58be1** (1.6.168, subidas el 12-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
 - **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
@@ -64,7 +64,32 @@ Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se 
     - `paleta_ropa` en `cobertura_ropa` compara los colores de las prendas del diseño con la muestra (WD) y deja `resultado["paleta"]`;
     - `Entrenador.diseno_del_anime`, al crear o actualizar la ficha, llama a `revisar_ficha` con esa paleta.
 
-  Pase sobre las 136 fichas vivas: ver el resultado más abajo.
+  Pase sobre las 136 fichas vivas (12-12):
+  - 125 con el estilo del anime. Sin él quedan las que no vienen de un anime: Teto, Neru, las VTubers (Pekora, Suisei, Korone, Ayame, Raden), Romelia, Cissia, Graceful SEKAI Dress y Asuna SAO (ficha con disparador de LoRA, sin etiqueta del personaje).
+  - Cambios de diseño:
+    - Sayo Hikawa: brown_dress (antes black_dress).
+    - Takina Inoue: black_socks (antes black_pantyhose).
+    - Ikuyo Kita: black_skirt (antes grey_skirt).
+    - Tōko Kirigaya: blue_shirt (antes white_shirt).
+  - Ojos a revisar (solo aviso en notas):
+    - Mayu: blue.
+    - Arisa: brown.
+    - Ako: red.
+    - Rinko: purple.
+    - Kanon Shibuya: purple.
+    - Rui Yashio: pink.
+    - Nyamu: pink.
+    - Horikita: red.
+  - Respaldo: `datos/personajes.json.antes-diseno-20261212-025536`.
+- 12-12-2026, 1.6.170: arreglos de la detección del anime (`puente/diseno_anime.py`). En el primer pase, 46 fichas quedaron sin revisar o sin el estilo.
+  - AniList limitaba las consultas a 30 por minuto:
+    - ahora hay una pausa propia de 2,5 s;
+    - reintenta una vez cuando responde 429;
+    - un 404 significa «no es de anime» y ya no se trata como «sin conexión»;
+    - sin conexión, el pase se corta y lo que falta queda para el próximo arranque.
+  - Nombres que AniList no encontraba: `nombres_para_buscar` prueba sin la aclaración entre paréntesis, con el nombre de pila primero, con vocales largas (ā→aa, Ryo→Ryou, Gotoh→Gotou) y con el nombre de Danbooru.
+  - Danbooru renombró `anime_screencap` a `anime_screenshot`: se cuentan las dos, y 3 capturas del anime alcanzan para decir que es de anime sin preguntarle a AniList.
+  - Un aviso ya anotado no se repite en cada pase.
 - 12-12-2026, fichas del repo al día con la biblioteca viva (PR desde esta rama): `fichas/personajes.json` pasa de 130 a las 136 fichas que trajo el setup 1.6.168 (suma Chofu Noriko, Karuizawa Kei, Horikita, Sakayanagi, Ichinose y Amasawa; las demás con personalidad, expresiones, rutinas y medidas). Retratos: 7 nuevos, 12 actualizados y 5 que ya no usa ninguna ficha, quitados. No se suben `datos/`, `fichas/loras.json` (lo arma `compilar.py` en cada setup) ni los 63 retratos viejos que quedaron en la carpeta principal.
 - APK 2.57 (12-12-2026, «que el visor al abrirlo después de la generación muestre la última imagen y se avance deslizando de derecha a izquierda»): `PantallaCrear.verResultado` abría el visor en la imagen del lote elegida en el lienzo (`sel`); ahora siempre en la última del lote (la más nueva, la primera de la galería, que va de nueva a vieja). Deslizar de derecha a izquierda ya pasaba a la siguiente (más vieja) y la flecha derecha igual: sin cambios. Solo APK. Sin probar en el celular todavía.
 - 1.6.167 (12-12-2026, «agregá más diseños de bikini en una sola opción… que se adapte a la anatomía de cada personaje»): Vestimenta «Bikini (aleatorio)» sortea en cada imagen entre 32 diseños (`BIKINI_DESIGNS` en `puente/escena.py`): 18 para todas; con pecho chico o figura menuda se suman volados, bandeau, deportivo y tankini, y con pecho grande tiras, triángulo y aros. Ningún diseño nombra el tamaño del pecho (nada de micro, skindentation ni underboob); la figura de la ficha va reforzada como con cualquier otra ropa.

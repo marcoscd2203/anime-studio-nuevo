@@ -36,6 +36,9 @@ PRENDA = re.compile(rf"^({COLOR})_({'|'.join(PRENDAS)})$")
 MEDIA = re.compile(rf"^(?:({COLOR})_)?({'|'.join(MEDIAS)})$")
 OJOS = re.compile(rf"^({COLOR}|violet|amber|golden)_eyes$")
 _ULTIMA = [0.0]
+_ULTIMA_ANILIST = [0.0]
+CAPTURAS_ANIME = 3    # capturas del anime en Danbooru que alcanzan para decir que sale de un anime
+PAUSA_ANILIST = 2.5    # AniList admite unas 30 consultas por minuto cuando está cargado
 
 
 def partes(texto):
@@ -51,6 +54,13 @@ def _estilo_de(texto):
     return (lambda t: t) if "_" in str(texto or "") or not str(texto or "").strip() else (lambda t: t.replace("_", " "))
 
 
+def _pausa_anilist():
+    espera = PAUSA_ANILIST - (time.monotonic() - _ULTIMA_ANILIST[0])
+    if espera > 0:
+        time.sleep(espera)
+    _ULTIMA_ANILIST[0] = time.monotonic()
+
+
 def _pausa():
     """Danbooru corta con 429 si se le pide seguido: una consulta por segundo como mucho."""
     espera = 1.1 - (time.monotonic() - _ULTIMA[0])
@@ -64,16 +74,65 @@ def es_de_anime(nombre):
     """True si el personaje sale en un anime (lo más popular de AniList), False si no, None sin conexión."""
     from puente.medidas import ERRORES, NAVEGADOR, _pedir
     consulta = ("query($q:String){Character(search:$q){media(perPage:4,sort:POPULARITY_DESC){nodes{format}}}}")
-    try:
-        datos = json.loads(_pedir("https://graphql.anilist.co", {"query": consulta, "variables": {"q": nombre}},
-                                  agente=NAVEGADOR))
-    except ERRORES:
+    from urllib.error import HTTPError
+    datos = None
+    for intento in range(2):
+        _pausa_anilist()
+        try:
+            datos = json.loads(_pedir("https://graphql.anilist.co", {"query": consulta, "variables": {"q": nombre}},
+                                      agente=NAVEGADOR))
+            break
+        except HTTPError as error:
+            if error.code == 404:          # AniList no conoce al personaje
+                return False
+            if error.code == 429 and not intento:   # límite de consultas: esperar lo que pide y reintentar
+                try:
+                    espera = int(error.headers.get("Retry-After") or 60)
+                except (TypeError, ValueError):
+                    espera = 60
+                time.sleep(min(max(espera, 5), 90))
+                continue
+            return None
+        except ERRORES:
+            return None
+        except Exception:  # noqa: BLE001 — respuesta rara: como si no lo conociera
+            return False
+    if datos is None:
         return None
-    except Exception:  # noqa: BLE001 — 404 de AniList: no lo conoce
-        return False
     personaje = ((datos or {}).get("data") or {}).get("Character") or {}
     formatos = {(n or {}).get("format") for n in ((personaje.get("media") or {}).get("nodes") or [])}
     return bool(formatos & FORMATOS_ANIME)
+
+
+def nombres_para_buscar(entry, personaje=""):
+    """Cómo buscarlo en AniList: el nombre de la ficha sin aclaraciones («Rem (Re:Zero)» → «Rem», «Hatsune Miku V6»
+    → «Hatsune Miku») y el de Danbooru, que suele usar la grafía del anime («souryuu asuka langley»)."""
+    nombres = []
+    nombre = re.sub(r"\s*\(.*?\)\s*", " ", str(entry.get("nombre") or "")).strip()
+    if nombre:
+        nombres.append(nombre)
+        palabras = nombre.split()
+        if len(palabras) > 2:            # variantes: «Hatsune Miku Lucky Orb Miku», «Yatogami Tohka2»
+            nombres.append(" ".join(palabras[:2]))
+    nombres.append(re.sub(r"\d+$", "", nombre).strip())
+    if personaje:
+        nombres.append(re.sub(r"_\(.*?\)$", "", personaje).replace("_", " ").strip())
+    largas = str.maketrans({"ā": "aa", "ī": "ii", "ū": "uu", "ē": "ei", "ō": "ou",
+                            "Ā": "Aa", "Ī": "Ii", "Ū": "Uu", "Ē": "Ei", "Ō": "Ou"})
+    for n in list(nombres):          # AniList: nombre de pila primero y vocales largas escritas («Asuna Yuuki»)
+        n = re.sub(r"\s+(SAO|SV\d*|V\d+)$", "", n.translate(largas))
+        palabras = n.split()
+        largo = [re.sub(r"oh$", "ou", w) if len(w) > 3 else (w + "u" if re.fullmatch(r"\w{1,3}o", w) else w)
+                 for w in palabras]        # «Gotoh» → «Gotou», «Ryo» → «Ryou»
+        for variante in ([palabras, largo] if largo != palabras else [palabras]):
+            nombres.append(" ".join(variante))
+            if len(variante) == 2:
+                nombres.append(f"{variante[1]} {variante[0]}")
+    vistos = []
+    for n in nombres:
+        if n and n.lower() not in {v.lower() for v in vistos}:
+            vistos.append(n)
+    return vistos
 
 
 def referencias(personaje, serie=""):
@@ -258,19 +317,26 @@ def revisar(entry, paleta=None, red=True):
     entry, cambios, avisos = dict(entry), [], []
     if red:
         personaje = personaje_danbooru(entry)
-        anime = es_de_anime(entry.get("nombre") or personaje.replace("_", " "))
-        if anime is None:
-            raise ConnectionError("AniList no respondió")
+        total, cuenta = referencias(personaje, serie_danbooru(entry)) if personaje else (0, Counter())
+        # De un anime: muchas capturas del anime en Danbooru, o AniList lo pone en una serie de TV, película u OVA
+        anime = cuenta.get("anime_screencap", 0) + cuenta.get("anime_screenshot", 0) >= CAPTURAS_ANIME
+        for nombre in ([] if anime else nombres_para_buscar(entry, personaje)):
+            anime = es_de_anime(nombre)
+            if anime is None:
+                raise ConnectionError("AniList no respondió")
+            if anime:
+                break
         if anime:
             entry, hechos = con_estilo(entry)
             cambios += hechos
         if personaje:
-            total, cuenta = referencias(personaje, serie_danbooru(entry))
             entry, hechos, vistos = con_diseno(entry, total, cuenta)
             cambios += hechos
             avisos += vistos
     entry, hechos = con_paleta(entry, paleta)
     cambios += hechos
+    viejas = str(entry.get("notas") or "")
+    avisos = [a for a in avisos if a not in viejas]      # un aviso ya anotado no se repite en cada pase
     if cambios or avisos:
         linea = f"Diseño del anime ({time.strftime('%d-%m-%Y')}): " + "; ".join(cambios + avisos) + "."
         entry["notas"] = (str(entry.get("notas") or "").rstrip() + "\n" + linea).strip()
@@ -291,6 +357,8 @@ def revisar_biblioteca(library, solo=None):
             continue
         try:
             revisada, cambios, avisos = revisar(entry)
+        except ConnectionError:  # sin conexión o con límite: el resto queda para el próximo pase
+            break
         except Exception:  # noqa: BLE001 — una ficha que falla no frena a las demás
             continue
         if cambios or avisos:
