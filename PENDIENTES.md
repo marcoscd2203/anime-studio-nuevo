@@ -12,10 +12,10 @@
 
 Juntado de todas las anotaciones de abajo; el detalle está en cada entrada. Se actualiza sobre la marcha, en cada paso.
 
-**Estado actual** (12-12-2026, 02:30)
+**Estado actual** (12-12-2026, 04:30)
 - Rama con lo más nuevo: `claude/vigilant-swirles-9f87c3` (worktree `wizardly-satoshi-635f22`).
 - **PC: 1.6.173** (restos de Escena fuera del positivo, variantes de las poses en el suelo; poses en el suelo adaptadas al escenario; diseño, estilo y paleta del anime de origen en fichas y entrenador; 1.6.170 detección del anime; 1.6.171 ojos del anime; ver Hecho). Antes 1.6.170. Antes **1.6.168** (12-12 02:14, sin UAC, Instructivo.html de la raíz restaurado): los objetos de los personajes solo con «Desprevenida» o «Rutina»; 1.6.167: «Bikini (aleatorio)»; 1.6.166: las fichas corregidas llegan a la sesión de Crear guardada. **APK 2.57** en `datos\movil`.
-- **GitHub**: rama y **main en 2f58be1** (1.6.168, subidas el 12-12 con OK del usuario), iguales a la PC. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
+- **GitHub**: **main en 14a878a** (1.6.173): el 12-12 se fusionó el PR #1 (`claude/vigilant-swirles-9f87c3`, 1.6.169 a 1.6.173) con OK del usuario; igual a la PC. La carpeta principal (`F:\Kizuna Image Forge`) sigue con un main local viejo (1.6.108) y fichas/retratos sin commitear: no compilar desde ahí. **Release sin publicar** desde la 1.6.137: el usuario dijo «para después» (antes, confirmar las licencias de Anima, Camie y DeepGHS para los créditos).
 - **Fichas vivas** (`datos\personajes.json`, 136): personalidad y «Expresiones ·» en 132; «Rutina ·» en las 136. Sin personalidad por decisión del usuario («déjalos así nomás»): Nonoka Miyanaga, Miyako Fuji, Yuki (Animates) y Cissia.
 - GPU libre, sin entrenamientos en curso.
 
