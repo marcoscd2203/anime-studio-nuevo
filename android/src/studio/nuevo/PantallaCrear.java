@@ -1767,13 +1767,16 @@ final class PantallaCrear {
         if (destino != null) seleccionarLote(destino, false, paso);
     }
 
-    /** Abre la imagen generada en el visor de Galería, pudiendo pasar a las anteriores. */
+    /** Abre en el visor de Galería siempre la última imagen generada (la más nueva, la primera de la galería),
+     *  aunque el lienzo muestre otra del lote: deslizando de derecha a izquierda se pasa a las anteriores. */
     private void verResultado() {
         if (mostrado == null || trabajo == null) return;
         JSONArray im = trabajo.optJSONArray("imagenes");
-        JSONObject elegida = im != null && sel >= 0 ? im.optJSONObject(sel) : trabajo.optJSONObject("imagen");
+        List<Integer> listas = listasLote();
+        int ultima = listas.isEmpty() ? -1 : listas.get(listas.size() - 1);
+        JSONObject elegida = im != null && ultima >= 0 ? im.optJSONObject(ultima) : trabajo.optJSONObject("imagen");
         String nombre = elegida == null ? "" : elegida.optString("filename");
-        String url = im != null && sel >= 0 ? urlLote(trabajo, sel) : "/api/imagen?id=" + EstudioNativo.enc(mostrado) + "&t=vista&c=2";
+        String url = im != null && ultima >= 0 ? urlLote(trabajo, ultima) : "/api/imagen?id=" + EstudioNativo.enc(mostrado) + "&t=vista&c=2";
         if (nombre.isEmpty()) { e.visor.abrirUnico(url); return; }
         String sub = elegida.optString("subfolder").replace('\\', '/');
         e.galeria.verNombre(nombre, sub.endsWith("/" + PantallaGaleria.SIN_GUARDAR) ? PantallaGaleria.SIN_GUARDAR : null, () -> e.visor.abrirUnico(url));
