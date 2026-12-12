@@ -1,6 +1,25 @@
 {
  "versiones": [
   {
+   "version": "2.56",
+   "codigo": 256,
+   "fecha": "12-12-2026",
+   "cambios": [
+    {
+     "titulo": "Visor: deslizar entre imágenes sin trabas",
+     "detalle": "Se puede pasar rápido de una imagen a otra: un toque a mitad del pase lo agarra donde está en vez de perderse, y el rebote al soltar ya no hace saltar la imagen."
+    },
+    {
+     "titulo": "El borde ya no cierra el visor",
+     "detalle": "Con la navegación por gestos, deslizar desde el centro del borde de la pantalla pasa de imagen en vez de volver atrás."
+    },
+    {
+     "titulo": "Pases en diagonal",
+     "detalle": "Un deslizamiento algo inclinado sigue pasando de imagen; para cerrar hay que bajar la imagen de forma más vertical."
+    }
+   ]
+  },
+  {
    "version": "2.55",
    "codigo": 255,
    "fecha": "11-12-2026",

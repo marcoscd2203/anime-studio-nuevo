@@ -75,8 +75,10 @@ final class Visor extends FrameLayout {
     private float ultimoX, ultimoY;
     private int modo;            // 0 nada · 1 arrastre con zoom · 2 pase · 3 bajar para cerrar · 4 pellizco · -1 ignorar
     private boolean multiples, ignorarToque;
-    private float dx;
+    private float dx, dxBase;
     private int dir;
+    /** Índice al que va el pase en curso (-1 si no hay): un toque lo atrapa en el aire en vez de perderse. */
+    private int paseDestino = -1;
     private VelocityTracker velocidad;
     private final RectF caja = new RectF(), clip = new RectF(), clipA = new RectF(), clipB = new RectF();
     private final float[] lim = new float[4], geo = new float[3];
@@ -192,6 +194,20 @@ final class Visor extends FrameLayout {
     }
 
     private int dp(float v) { return Estilo.dp(c, v); }
+
+    /**
+     * Con la navegación por gestos, deslizar desde el borde era «Atrás» y cerraba el visor a mitad de un pase.
+     * Se reserva el centro de cada borde (el sistema admite hasta 200 dp por lado) para pasar de imagen.
+     */
+    @Override protected void onLayout(boolean cambio, int l, int t, int r, int b) {
+        super.onLayout(cambio, l, t, r, b);
+        if (!cambio || android.os.Build.VERSION.SDK_INT < 29) return;
+        int w = r - l, h = b - t, alto = Math.min(h, dp(200)), ancho = dp(40), arriba = (h - alto) / 2;
+        ArrayList<Rect> zonas = new ArrayList<>();
+        zonas.add(new Rect(0, arriba, ancho, arriba + alto));
+        zonas.add(new Rect(w - ancho, arriba, w, arriba + alto));
+        setSystemGestureExclusionRects(zonas);
+    }
 
     private LinearLayout.LayoutParams margenIzq(int lado, int margen) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(lado, lado);
@@ -338,6 +354,13 @@ final class Visor extends FrameLayout {
         terminarTransicion();
         detenerLanzamiento();
         removeCallbacks(toqueSimple);
+        // Atrás a mitad de un pase: se termina el pase y se cierra desde la imagen a la que se iba.
+        // Un rebote en curso no pelea con la animación de cierre: esa sale desde donde está la imagen.
+        if (paseDestino >= 0) atraparPase();
+        img.animate().cancel();
+        vecina.animate().cancel();
+        vecina.setVisibility(INVISIBLE);
+        dx = 0; dir = 0; dxBase = 0;
         cerrando = true;
         animando = true;
         int este = indice;
@@ -375,7 +398,7 @@ final class Visor extends FrameLayout {
         mostrarCelda();
         animando = false;
         cerrando = false;
-        dx = 0; dir = 0;
+        dx = 0; dir = 0; dxBase = 0; paseDestino = -1;
     }
 
     private void ocultarCelda(int i) {
@@ -637,30 +660,45 @@ final class Visor extends FrameLayout {
         // Un toque durante el fundido de la presentación también la detiene.
         boolean detuvo = presentando && ev.getActionMasked() == MotionEvent.ACTION_DOWN;
         if (detuvo) pararPresentacion();
-        if (animando || cerrando) return true;
+        boolean abajo = ev.getActionMasked() == MotionEvent.ACTION_DOWN;
+        if ((animando && !(abajo && paseDestino >= 0)) || cerrando) {
+            // Un gesto que empieza durante una apertura o un fundido se descarta entero: antes, al terminar la
+            // animación, sus movimientos seguían con el punto de partida y la velocidad del gesto anterior.
+            if (abajo) { modo = -1; multiples = false; ignorarToque = true; }
+            return true;
+        }
         if (velocidad == null) velocidad = VelocityTracker.obtain();
-        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) velocidad.clear();
+        if (abajo) velocidad.clear();
         velocidad.addMovement(ev);
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 ignorarToque = detuvo;
                 pararPresentacion();
                 detenerLanzamiento();
-                if (s > 1.01f) {
-                    // Si venía de una animación de zoom, se sigue desde donde está la imagen.
+                float base = 0;
+                if (s > 1.01f || img.getScaleX() > 1.01f) {
+                    // Si venía de una animación de zoom (también la que vuelve a 1×), se sigue desde donde está la
+                    // imagen: antes, tocar mientras se alejaba la dejaba a medio camino y desplazada.
                     img.animate().cancel();
                     s = img.getScaleX(); x = img.getTranslationX(); y = img.getTranslationY();
-                }
+                } else base = atraparPase();
                 modo = 0;
                 multiples = false;
                 tx = txI = ev.getX(); ty = tyI = ev.getY();
                 arrX = x; arrY = y;
                 toqueT = SystemClock.uptimeMillis();
+                dxBase = base;
+                if (base != 0) {
+                    // El dedo agarra las imágenes donde están: se sigue deslizando sin salto ni toque perdido.
+                    ignorarToque = true;
+                    removeCallbacks(toqueSimple);
+                    colocar(base);
+                }
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (ev.getPointerCount() > 2) return true;  // un tercer dedo no hace saltar el pellizco
                 if (ev.getPointerCount() == 2 && modo != -1) {
-                    if (modo == 2) volverPase();
+                    if (modo == 2 || dx != 0) volverPase();
                     if (modo == 3) volverDeCerrar();
                     multiples = true;
                     modo = 4;
@@ -678,8 +716,10 @@ final class Visor extends FrameLayout {
                 float mdx = ev.getX() - txI, mdy = ev.getY() - tyI;
                 if (modo == 0) {
                     if (Math.hypot(mdx, mdy) < dp(8)) return true;
-                    if (s > 1.01f) modo = 1;
-                    else if (Math.abs(mdx) > Math.abs(mdy) && indice >= 0) modo = 2;
+                    if (dxBase != 0) modo = 2;
+                    else if (s > 1.01f) modo = 1;
+                    // Un pase algo diagonal sigue siendo pase (antes, pasada la diagonal, bajaba para cerrar).
+                    else if (Math.abs(mdx) > Math.abs(mdy) * .7f && indice >= 0) modo = 2;
                     else modo = 3;
                     removeCallbacks(toqueSimple);
                     // Arranca desde acá: sin el salto de la distancia mínima.
@@ -691,7 +731,7 @@ final class Visor extends FrameLayout {
                     x = goma(arrX + mdx, lim[0], lim[1], zona.getWidth());
                     y = goma(arrY + mdy, lim[2], lim[3], zona.getHeight());
                     ponerTransformacion();
-                } else if (modo == 2) colocar(mdx);
+                } else if (modo == 2) colocar(dxBase + mdx);
                 else if (modo == 3) arrastrarCerrar(mdx, mdy);
                 return true;
             }
@@ -707,7 +747,9 @@ final class Visor extends FrameLayout {
                 float ux = ev.getX(), uy = ev.getY();
                 int m = modo;
                 modo = 0;
+                dxBase = 0;
                 if (m == 1) { lanzar(vx, vy); return true; }
+                if (m == 0 && dx != 0) { volverPase(); return true; }  // se atrapó un pase y se soltó sin mover
                 if (m == 2) {
                     float umbral = Math.min(zona.getWidth() * .18f, dp(90));
                     float aFavor = -vx * dir;
@@ -737,7 +779,8 @@ final class Visor extends FrameLayout {
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
-                if (modo == 2) volverPase();
+                dxBase = 0;
+                if (modo == 2 || (modo == 0 && dx != 0)) volverPase();
                 if (modo == 3) volverDeCerrar();
                 if (modo == 1) lanzar(0, 0);
                 modo = 0;
@@ -863,6 +906,7 @@ final class Visor extends FrameLayout {
         int nuevo = indice + d;
         if (nuevo < 0 || nuevo >= items().size() || animando) { volverPase(); return; }
         animando = true;
+        paseDestino = nuevo;
         float ancho = zona.getWidth() + dp(24);
         ponerVecina(items().get(nuevo));
         if (dir == 0) vecina.setTranslationX(dx + d * ancho);
@@ -877,6 +921,7 @@ final class Visor extends FrameLayout {
 
     /** La vecina ya está en su lugar: pasa a ser la imagen actual. */
     private void mostrarVecina(int nuevo) {
+        paseDestino = -1;
         indice = nuevo;
         Drawable dv = vecina.getDrawable();
         img.animate().cancel();
@@ -894,6 +939,27 @@ final class Visor extends FrameLayout {
         fondo.setAlpha(255);
         dx = 0;
         dir = 0;
+    }
+
+    /**
+     * Al apoyar el dedo con un pase o un rebote en curso, los frena donde están y devuelve el corrimiento de la
+     * imagen actual (0 si estaba quieta). Si el pase iba a la vecina, esa ya pasa a ser la actual.
+     */
+    private float atraparPase() {
+        float t;
+        if (paseDestino >= 0) {
+            t = vecina.getTranslationX();
+            int n = paseDestino;
+            vecina.animate().cancel();
+            img.animate().cancel();
+            mostrarVecina(n);
+        } else {
+            t = img.getTranslationX();
+            if (Math.abs(t) < 1) return 0;
+            img.animate().cancel();
+            vecina.animate().cancel();
+        }
+        return Math.abs(t) < 1 ? 0 : t;
     }
 
     private void mover(int paso) {
